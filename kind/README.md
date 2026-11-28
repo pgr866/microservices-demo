@@ -132,6 +132,8 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`, or `-n lab` to try from another namespace) |
 | [`netpol-deny-all.yaml`](lab/netpol-deny-all.yaml) | A NetworkPolicy that closes every pod of the namespace, in and out, DNS included (`-n boutique`) |
 | [`netpol-shop.yaml`](lab/netpol-shop.yaml) | The NetworkPolicies the shop needs under it: DNS for every pod, and who may call each service, on which port (`-n boutique`) |
+| [`netpol-gray.yaml`](lab/netpol-gray.yaml) | A gray failure by hand: no one may reach the pods labeled `fault=gray`, which stay `Ready`. Only without other policies (`-n boutique`) |
+| [`cnp-gray.yaml`](lab/cnp-gray.yaml) | The same as a `CiliumNetworkPolicy` that denies, for when NetworkPolicies already let the pod in (`-n boutique`) |
 
 The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend` and the DNS. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
@@ -231,6 +233,24 @@ kubectl get pods -n kube-system -l k8s-app=kube-dns -o wide
 ```
 
 What it does to the shop is in the [fault catalog](../docs/fault-catalog.md) (fault 12).
+
+## What a NetworkPolicy drops
+
+A NetworkPolicy drops what it doesn't allow without an answer, so the caller only sees a wait until its deadline. Without Hubble, the agent of Cilium on the node of the pod still shows each drop, with both ends and the port the pod sees:
+
+```sh
+kubectl exec -n kube-system <cilium pod of the node> -c cilium-agent -- cilium-dbg monitor --type drop
+kubectl exec -n kube-system <cilium pod of the node> -c cilium-agent -- cilium-dbg metrics list | grep 'Policy denied'
+kubectl describe netpol <name> -n boutique                 # the rules as Kubernetes reads them
+```
+
+```text
+xx drop (Policy denied) ... identity 21203->63564: 10.244.2.60:36752 -> 10.244.3.215:8082 tcp ACK
+```
+
+`cilium-dbg monitor` stops with Ctrl+C (or `timeout 10` in front of `kubectl`). The metric `cilium_drop_count_total` counts the drops of the node by direction and reason, with no pod or namespace. `cilium-dbg endpoint list` shows, for each pod of the node, its labels and whether a policy closes its way in (`POLICY (ingress) ENFORCEMENT`) and out.
+
+Cilium knows a pod by its labels. After `kubectl label pod`, the pod took ~30 s to get its new identity, and a policy that selects the new label only applied then: wait until `cilium-dbg endpoint list` shows the label before measuring. A new policy over labels already there applies at once.
 
 ## Cilium settings
 
