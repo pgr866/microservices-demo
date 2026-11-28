@@ -100,7 +100,7 @@ kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
 
 ## Lab pods
 
-[`lab/`](lab/) holds the pods of the hand experiments of the resources block, which run in a namespace of their own. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
+[`lab/`](lab/) holds the pods of the hand experiments of the [resources block](../docs/notas/resources.md), which run in a namespace of their own. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md) (5 to 8).
 
 ```sh
 kubectl create namespace lab
@@ -116,11 +116,11 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`quota.yaml`](lab/quota.yaml) | A `LimitRange` and a `ResourceQuota` for the namespace |
 | [`noisy.yaml`](lab/noisy.yaml) | A noisy neighbor: stress-ng on 8 CPU threads, on the node of `frontend` |
 
-The nodes share the CPU of the machine, so the noisy neighbor slows it all down, the desktop included. What protects the pods of its node are the weights of their cgroups: when CPU is short, the kernel shares it among the pods of a node in proportion to their CPU requests, and a pod that requests none gets what the others leave.
+The stress pods run [stress-ng](https://github.com/ColinIanKing/stress-ng) from its author's image, which has no version tags, only one per commit: the one of release V0.22.02, pinned by digest.
 
 The fake carts stay in Redis after the pod is gone. To remove them without restarting Redis: `kubectl exec -n boutique deploy/redis-cart -- redis-cli EVAL "for _, k in ipairs(redis.call('KEYS', 'cart:lab-*')) do redis.call('DEL', k) end" 0`.
 
-The stress pods run [stress-ng](https://github.com/ColinIanKing/stress-ng) from its author's image, which has no version tags, only one per commit: the one of release V0.22.02, pinned by digest.
+The nodes share the CPU of the machine, so the noisy neighbor can take all of it, the desktop's included. What protects the pods of its node are the weights of their cgroups: when CPU is short, the kernel shares it among the pods of a node in proportion to their CPU requests, and a pod that requests none gets what the others leave.
 
 **Memory pressure in kind.** Each node reports the whole machine as its own (8 CPU and 13.6 GiB here, four times over), and kind sets no memory threshold for the kubelet to evict pods, only disk ones at 0 %. As the kubelet sees it, a node never runs low: the machine would run out first. To see an eviction, raise the threshold of one node for a while, to a bit less than it has free (`node.memory.availableBytes` in `kubectl get --raw /api/v1/nodes/boutique-worker2/proxy/stats/summary`), and put it back afterwards:
 

@@ -5,3 +5,4 @@ One short note per block of Task 4: what the topic is, how it fails and how it i
 | Note | Block |
 |---|---|
 | [workloads.md](workloads.md) | Deployments, ReplicaSets, rollouts, probes and how a pod stops |
+| [resources.md](resources.md) | Requests and limits, QoS classes, CPU throttling, `OOMKilled`, quotas and noisy neighbors |
