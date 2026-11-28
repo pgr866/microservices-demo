@@ -75,11 +75,28 @@ kubectl delete -k kind/watch -n boutique
 
 ```text
 19:00:14.192  200
+19:00:24.270  latency  p50 9 ms  p95 12 ms  max 46 ms  (91 requests)
 19:00:34.979  503  after 20.8 s of 200 (186 requests)
 19:00:35.992  200  after 1.0 s of 503 (10 requests)
 ```
 
-Each line is the time (UTC, like the logs of the services) of the first request that got a new answer. `0` means no HTTP answer at all, with the error. The page needs `productcatalogservice`, `currencyservice` and `cartservice`; without `adservice` or `recommendationservice` it still answers 200. It is a tool for these hand experiments, not the measurement of the campaign: with a single user, a hung request delays the next ones.
+Each line with a status is the time (UTC, like the logs of the services) of the first request that got a new answer. `0` means no HTTP answer at all, with the error. Every 10 s, a `latency` line gives the median, the 95th percentile and the slowest of the requests of those 10 s, whatever their answer. The page needs `productcatalogservice`, `currencyservice` and `cartservice`; without `adservice` or `recommendationservice` it still answers 200. It is a tool for these hand experiments, not the measurement of the campaign: with a single user, a hung request delays the next ones, and fewer requests make it into the 10 s.
+
+## Load the shop
+
+[`load/`](load/load.js) is k6 at a constant arrival rate: `RATE` page loads a second (50 in [`pod.yaml`](load/pod.yaml)), half of them the home page and half a product page, however long the shop takes to answer. It prints nothing: the watch pod shows what a user sees meanwhile.
+
+```sh
+kubectl apply -k kind/load -n boutique
+kubectl delete -k kind/load -n boutique
+```
+
+The CPU each container uses, and the periods its limit throttled, are in the cAdvisor metrics of the kubelet of its node (`kubectl get pods -o wide`), counted since the container started: two readings a minute apart give the rate. The CPU limit works in periods of 100 ms: a container with a limit of 200m may use 20 ms of CPU in each, across all its threads, and once it has, it waits for the next period.
+
+```sh
+kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
+  grep -E 'container_cpu_(usage_seconds|cfs_periods|cfs_throttled_periods)_total' | grep 'pod="frontend'
+```
 
 ## Lab pods
 

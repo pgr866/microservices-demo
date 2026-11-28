@@ -1,0 +1,13 @@
+# Background load on the shop of its namespace. See ../README.md#load-the-shop.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app: load
+    includeSelectors: false
+resources:
+  - pod.yaml
+configMapGenerator:
+  - name: load-script
+    files:
+      - load.js

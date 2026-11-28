@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: load
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 12345
+    runAsGroup: 12345
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: k6
+      # The same k6 as the end-to-end tests (e2e/job.yaml).
+      image: grafana/k6:2.3.0@sha256:9c2dee7f8ed74d317e4027c06a10f169b625638189de8d4555d0b3486a5aeb34
+      # Silent: the latency is the watch pod's to show. No progress bar, no summary and no
+      # "Request Failed" warning for each request without an answer.
+      args:
+        - run
+        - --quiet
+        - --summary-mode=disabled
+        - --no-color
+        - --log-output=none
+        - load.js
+      workingDir: /load
+      env:
+        - name: BASE_URL
+          value: http://frontend
+        # Page loads a second.
+        - name: RATE
+          value: "50"
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      # A limit well above what k6 uses at these rates, so that the load itself isn't throttled.
+      resources:
+        requests:
+          cpu: 200m
+          memory: 128Mi
+        limits:
+          cpu: "1"
+          memory: 512Mi
+      volumeMounts:
+        - name: script
+          mountPath: /load
+          readOnly: true
+  volumes:
+    - name: script
+      configMap:
+        name: load-script
+---
+# For the hardened scenario's deny-all; harmless without it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: load
+spec:
+  podSelector:
+    matchLabels:
+      app: load
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: frontend
+      ports:
+        - port: 8082
+          protocol: TCP
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
