@@ -1,0 +1,43 @@
+# A noisy neighbor: stress-ng keeping 8 CPU threads busy (as many as the machine has), on the
+# node of the frontend pod of the boutique namespace. It sets no resources: where the namespace
+# has a LimitRange, that sets them, as E3 will do. See ../README.md#lab-pods.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: noisy
+  labels:
+    app: noisy
+spec:
+  affinity:
+    podAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app: frontend
+          namespaces:
+            - boutique
+          topologyKey: kubernetes.io/hostname
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: stress
+      image: ghcr.io/colinianking/stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d@sha256:60f60a04a44b16b5325d53a12ddfc5de7ad16f24418f3de4b852277a780b5ced
+      args: [--temp-path, /tmp, --cpu, "8"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  # stress-ng needs a writable directory; the root filesystem is read-only.
+  volumes:
+    - name: tmp
+      emptyDir: {}
