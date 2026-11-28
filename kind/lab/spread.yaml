@@ -1,0 +1,23 @@
+# A patch for the Deployment of productcatalogservice: its pods spread over the nodes, at most one
+# more on any node than on the emptiest one (maxSkew), or the pod waits (DoNotSchedule). Unlike
+# anti-affinity, more replicas than nodes still fit, and a rollout has room for its extra pod.
+# See ../README.md#lab-pods.
+#
+#   kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml
+spec:
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: productcatalogservice
+          # Count only the pods of the same version of the template: otherwise the new pods of a
+          # rollout spread around the old ones, and once those go, the new ones are left uneven.
+          matchLabelKeys:
+            - pod-template-hash
+          # Leave out the nodes whose taints the pod doesn't tolerate. By default the control plane
+          # counts too, as a node with no pods, and once each worker has one, no other pod fits.
+          nodeTaintsPolicy: Honor

@@ -117,6 +117,10 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`noisy.yaml`](lab/noisy.yaml) | A noisy neighbor: stress-ng on 8 CPU threads, on the node of `frontend` |
 | [`pools.yaml`](lab/pools.yaml) | Three stand-ins for k6 against a tainted `carga` pool: with a toleration, with node affinity, with both ([node pools](#node-pools)) |
 | [`noexecute.yaml`](lab/noexecute.yaml) | A pod on `boutique-worker2` that tolerates a `NoExecute` taint for 30 s |
+| [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
+| [`spread.yaml`](lab/spread.yaml) | A patch: the pods of `productcatalogservice` spread over the workers, at most one more on any of them |
+
+The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
 
 The stress pods run [stress-ng](https://github.com/ColinIanKing/stress-ng) from its author's image, which has no version tags, only one per commit: the one of release V0.22.02, pinned by digest.
 
