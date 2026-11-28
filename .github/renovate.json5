@@ -32,7 +32,7 @@
       enabled: false,
     },
     {
-      // The sandbox image of the kind nodes, which kind/lab/big.yaml uses
+      // The sandbox image of the kind nodes, which the pods of kind/lab/ use
       // because the nodes already have it: it goes with the node image.
       matchPackageNames: ['registry.k8s.io/pause'],
       enabled: false,
