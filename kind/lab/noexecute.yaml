@@ -1,0 +1,43 @@
+# A pod on boutique-worker2 that tolerates the taint lab=noexecute:NoExecute for 30 s: once the
+# node gets it, the pods with no toleration go at once, and this one 30 s later. Every pod gets the
+# same kind of toleration, for 300 s, for the taints of a node that stops answering.
+# See ../README.md#lab-pods.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: noexecute
+  labels:
+    app: noexecute
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: boutique-worker2
+  tolerations:
+    - key: lab
+      operator: Equal
+      value: noexecute
+      effect: NoExecute
+      tolerationSeconds: 30
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65535
+    runAsGroup: 65535
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: pause
+      # The image of the sandbox container of every pod, already in the nodes: it does nothing.
+      image: registry.k8s.io/pause:3.10
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 10m
+          memory: 16Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL

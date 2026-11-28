@@ -100,7 +100,7 @@ kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
 
 ## Lab pods
 
-[`lab/`](lab/) holds the pods of the hand experiments of the [resources block](../docs/notas/resources.md), which run in a namespace of their own. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md) (5 to 8).
+[`lab/`](lab/) holds the pods of the hand experiments of the [resources block](../docs/notas/resources.md) and the scheduling block, which run in a namespace of their own. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
 
 ```sh
 kubectl create namespace lab
@@ -115,6 +115,8 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`big.yaml`](lab/big.yaml) | Three pods that request 4 CPU each, one per worker: a fourth replica stays `Pending` |
 | [`quota.yaml`](lab/quota.yaml) | A `LimitRange` and a `ResourceQuota` for the namespace |
 | [`noisy.yaml`](lab/noisy.yaml) | A noisy neighbor: stress-ng on 8 CPU threads, on the node of `frontend` |
+| [`pools.yaml`](lab/pools.yaml) | Three stand-ins for k6 against a tainted `carga` pool: with a toleration, with node affinity, with both ([node pools](#node-pools)) |
+| [`noexecute.yaml`](lab/noexecute.yaml) | A pod on `boutique-worker2` that tolerates a `NoExecute` taint for 30 s |
 
 The stress pods run [stress-ng](https://github.com/ColinIanKing/stress-ng) from its author's image, which has no version tags, only one per commit: the one of release V0.22.02, pinned by digest.
 
@@ -155,7 +157,26 @@ docker exec boutique-control-plane mv /root/kube-scheduler.yaml.orig /etc/kubern
 "Successfully bound pod to node" pod="boutique/productcatalogservice-f4cb7dbfd-9755m" node="boutique-worker2" evaluatedNodes=4 feasibleNodes=3
 ```
 
-Each plugin scores each node from 0 to 100, times its weight: 3 for the taints the pod tolerates, 2 for node affinity, pod affinity and topology spread, 1 for the others (the first lines of the log, `the scheduler starts to work with those plugins`, list them). With a single node left after the filter there are no scores. At this verbosity the log grows by about a megabyte every few minutes: put the manifest back once done.
+Each plugin scores each node from 0 to 100, times its weight: 3 for taints (only `PreferNoSchedule` ones the pod doesn't tolerate lower it), 2 for node affinity, pod affinity and topology spread, 1 for the others (the first lines of the log, `the scheduler starts to work with those plugins`, list them). With a single node left after the filter there are no scores. At this verbosity the log grows by about a megabyte every few minutes: put the manifest back once done.
+
+## Node pools
+
+The AKS cluster will have three node pools (Task 7): `sistema`, `carga` and `app`. For the scheduler, a pool is a label and a taint on each of its nodes. kind has no pools: the hand experiments need its three workers for the shop. To try them on the three workers for a while, and to remove them:
+
+```sh
+kubectl label node boutique-worker pool=sistema
+kubectl label node boutique-worker2 pool=carga && kubectl taint node boutique-worker2 pool=carga:NoSchedule
+kubectl label node boutique-worker3 pool=app && kubectl taint node boutique-worker3 pool=app:NoSchedule
+
+kubectl taint node boutique-worker2 pool- && kubectl taint node boutique-worker3 pool-
+kubectl label node boutique-worker boutique-worker2 boutique-worker3 pool-
+```
+
+A `NoSchedule` taint keeps new pods that don't tolerate it off the node, and leaves the ones already there; a `NoExecute` taint also evicts them, at once or after the `tolerationSeconds` of their toleration ([`lab/noexecute.yaml`](lab/noexecute.yaml)). A toleration only lets a pod in: to send it to a pool it takes node affinity as well ([`lab/pools.yaml`](lab/pools.yaml)). `sistema` has no taint, so whatever tolerates neither of the others lands there.
+
+## Freeze a node
+
+`docker pause boutique-worker2` freezes every process of the node, its kubelet and its pods, while the kernel still answers on the network: a node that hangs. `docker unpause boutique-worker2` brings it back, and its kubelet then removes the pods that were evicted meanwhile. What happens in between is in the [fault catalog](../docs/fault-catalog.md).
 
 ## Cilium settings
 
