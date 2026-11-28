@@ -1,0 +1,17 @@
+# A patch for the Deployment of productcatalogservice: never two of its pods on the same node.
+# With as many replicas as nodes, the extra pod of a rollout has nowhere to go and the rollout
+# stops. The rule binds both ways: the pods that have it keep any other pod of the service off
+# their node, even one without the rule, so changing it in a running Deployment stops the rollout
+# too. See ../README.md#lab-pods.
+#
+#   kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/anti-affinity.yaml
+spec:
+  template:
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: productcatalogservice
+              topologyKey: kubernetes.io/hostname

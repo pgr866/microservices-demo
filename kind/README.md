@@ -100,7 +100,7 @@ kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
 
 ## Lab pods
 
-[`lab/`](lab/) holds the pods of the hand experiments of the [resources block](../docs/notas/resources.md), which run in a namespace of their own. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md) (5 to 8).
+[`lab/`](lab/) holds the pods of the hand experiments of the [resources block](../docs/notas/resources.md) and the scheduling block, which run in a namespace of their own. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
 
 ```sh
 kubectl create namespace lab
@@ -115,6 +115,13 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`big.yaml`](lab/big.yaml) | Three pods that request 4 CPU each, one per worker: a fourth replica stays `Pending` |
 | [`quota.yaml`](lab/quota.yaml) | A `LimitRange` and a `ResourceQuota` for the namespace |
 | [`noisy.yaml`](lab/noisy.yaml) | A noisy neighbor: stress-ng on 8 CPU threads, on the node of `frontend` |
+| [`pools.yaml`](lab/pools.yaml) | Three stand-ins for k6 against a tainted `carga` pool: with a toleration, with node affinity, with both ([node pools](#node-pools)) |
+| [`noexecute.yaml`](lab/noexecute.yaml) | A pod on `boutique-worker2` that tolerates a `NoExecute` taint for 30 s |
+| [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
+| [`spread.yaml`](lab/spread.yaml) | A patch: the pods of `productcatalogservice` spread over the workers, at most one more on any of them |
+| [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
+
+The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
 
 The stress pods run [stress-ng](https://github.com/ColinIanKing/stress-ng) from its author's image, which has no version tags, only one per commit: the one of release V0.22.02, pinned by digest.
 
@@ -134,6 +141,58 @@ docker exec boutique-worker2 systemctl restart kubelet
 ```
 
 Restarting the kubelet doesn't stop the pods. Do it while the node has more free than the threshold: on start, the kubelet admits again the pods already running, and under memory pressure it rejects the BestEffort ones. The second change makes the node leave `MemoryPressure` 30 s after the pressure ends, instead of 5 min.
+
+## The scheduler's scores
+
+For each new pod, the scheduler first filters out the nodes where it can't go (a taint it doesn't tolerate, a label it requires, requests that don't fit), then scores the rest and binds the pod to the one with the highest score. The reasons of the filter are in the `FailedScheduling` events of a `Pending` pod; the scores, only in the scheduler's log at its highest verbosity. To see them, raise it for a while. The scheduler is a static pod of the control plane: its kubelet restarts it when its manifest changes, and would run as one more pod any file left in `/etc/kubernetes/manifests`, so the original is kept in `/root`:
+
+```sh
+docker exec boutique-control-plane sh -c 'cp /etc/kubernetes/manifests/kube-scheduler.yaml /root/kube-scheduler.yaml.orig &&
+  sed "s|    - --leader-elect=true|&\n    - --v=10|" /root/kube-scheduler.yaml.orig > /root/kube-scheduler.yaml.v10 &&
+  mv /root/kube-scheduler.yaml.v10 /etc/kubernetes/manifests/kube-scheduler.yaml'
+kubectl logs -n kube-system kube-scheduler-boutique-control-plane |
+  grep 'pod="boutique/productcatalogservice-' | grep -E 'scored|final score|bound'
+
+docker exec boutique-control-plane mv /root/kube-scheduler.yaml.orig /etc/kubernetes/manifests/kube-scheduler.yaml
+```
+
+```text
+"Plugin scored node for pod" pod="boutique/productcatalogservice-f4cb7dbfd-9755m" plugin="NodeResourcesFit" node="boutique-worker2" score=93
+"Calculated node's final score for pod" pod="boutique/productcatalogservice-f4cb7dbfd-9755m" node="boutique-worker2" score=667
+"Successfully bound pod to node" pod="boutique/productcatalogservice-f4cb7dbfd-9755m" node="boutique-worker2" evaluatedNodes=4 feasibleNodes=3
+```
+
+Each plugin scores each node from 0 to 100, times its weight: 3 for taints (only `PreferNoSchedule` ones the pod doesn't tolerate lower it), 2 for node affinity, pod affinity and topology spread, 1 for the others (the first lines of the log, `the scheduler starts to work with those plugins`, list them). With a single node left after the filter there are no scores. At this verbosity the log grows by about a megabyte every few minutes: put the manifest back once done.
+
+## Node pools
+
+The AKS cluster will have three node pools (Task 7): `sistema`, `carga` and `app`. For the scheduler, a pool is a label and a taint on each of its nodes. kind has no pools: the hand experiments need its three workers for the shop. To try them on the three workers for a while, and to remove them:
+
+```sh
+kubectl label node boutique-worker pool=sistema
+kubectl label node boutique-worker2 pool=carga && kubectl taint node boutique-worker2 pool=carga:NoSchedule
+kubectl label node boutique-worker3 pool=app && kubectl taint node boutique-worker3 pool=app:NoSchedule
+
+kubectl taint node boutique-worker2 pool- && kubectl taint node boutique-worker3 pool-
+kubectl label node boutique-worker boutique-worker2 boutique-worker3 pool-
+```
+
+A `NoSchedule` taint keeps new pods that don't tolerate it off the node, and leaves the ones already there; a `NoExecute` taint also evicts them, at once or after the `tolerationSeconds` of their toleration ([`lab/noexecute.yaml`](lab/noexecute.yaml)). A toleration only lets a pod in: to send it to a pool it takes node affinity as well ([`lab/pools.yaml`](lab/pools.yaml)). `sistema` has no taint, so whatever tolerates neither of the others lands there.
+
+## Drain a node
+
+`kubectl drain` cordons a node, so that no new pod goes there (`SchedulingDisabled` in `kubectl get nodes`), and then evicts its pods through the API, which keeps the `PodDisruptionBudget`s: an eviction that would leave a service below its budget is refused, and `drain` tries again every 5 s. It takes every pod of the node, and by default refuses three kinds: DaemonSet pods, which belong to the node (`--ignore-daemonsets`); pods with an `emptyDir`, whose data goes with them (`--delete-emptydir-data`, for `redis-cart`); and pods with no controller, which no one would create again (`--force`, for the watch and load pods). `--dry-run=server` shows what it would do.
+
+```sh
+kubectl drain boutique-worker2 --ignore-daemonsets --timeout=60s
+kubectl uncordon boutique-worker2
+```
+
+The node stays cordoned after the drain, also after one that failed, until `uncordon`; the pods already moved don't come back. In kind they move to another node of the same machine, so a drain frees no CPU.
+
+## Freeze a node
+
+`docker pause boutique-worker2` freezes every process of the node, its kubelet and its pods, while the kernel still answers on the network: a node that hangs. `docker unpause boutique-worker2` brings it back, and its kubelet then removes the pods that were evicted meanwhile. What happens in between is in the [fault catalog](../docs/fault-catalog.md).
 
 ## Cilium settings
 
