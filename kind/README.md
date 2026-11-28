@@ -119,6 +119,7 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`noexecute.yaml`](lab/noexecute.yaml) | A pod on `boutique-worker2` that tolerates a `NoExecute` taint for 30 s |
 | [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
 | [`spread.yaml`](lab/spread.yaml) | A patch: the pods of `productcatalogservice` spread over the workers, at most one more on any of them |
+| [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
 
 The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
 
@@ -177,6 +178,17 @@ kubectl label node boutique-worker boutique-worker2 boutique-worker3 pool-
 ```
 
 A `NoSchedule` taint keeps new pods that don't tolerate it off the node, and leaves the ones already there; a `NoExecute` taint also evicts them, at once or after the `tolerationSeconds` of their toleration ([`lab/noexecute.yaml`](lab/noexecute.yaml)). A toleration only lets a pod in: to send it to a pool it takes node affinity as well ([`lab/pools.yaml`](lab/pools.yaml)). `sistema` has no taint, so whatever tolerates neither of the others lands there.
+
+## Drain a node
+
+`kubectl drain` cordons a node, so that no new pod goes there (`SchedulingDisabled` in `kubectl get nodes`), and then evicts its pods through the API, which keeps the `PodDisruptionBudget`s: an eviction that would leave a service below its budget is refused, and `drain` tries again every 5 s. It takes every pod of the node, and by default refuses three kinds: DaemonSet pods, which belong to the node (`--ignore-daemonsets`); pods with an `emptyDir`, whose data goes with them (`--delete-emptydir-data`, for `redis-cart`); and pods with no controller, which no one would create again (`--force`, for the watch and load pods). `--dry-run=server` shows what it would do.
+
+```sh
+kubectl drain boutique-worker2 --ignore-daemonsets --timeout=60s
+kubectl uncordon boutique-worker2
+```
+
+The node stays cordoned after the drain, also after one that failed, until `uncordon`; the pods already moved don't come back. In kind they move to another node of the same machine, so a drain frees no CPU.
 
 ## Freeze a node
 

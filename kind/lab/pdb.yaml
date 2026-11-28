@@ -1,0 +1,14 @@
+# A PodDisruptionBudget for productcatalogservice of the boutique namespace: an eviction (by
+# kubectl drain, a node upgrade or the cluster autoscaler) may not leave it with fewer than one
+# ready pod. With one replica no eviction is allowed, and a drain of its node waits forever; with
+# two, one at a time. Deleting a pod, a NoExecute taint or a node that fails don't go through
+# evictions, and the budget doesn't stop them. See ../README.md#lab-pods.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: productcatalogservice
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: productcatalogservice
