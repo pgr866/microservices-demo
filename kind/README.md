@@ -81,6 +81,35 @@ kubectl delete -k kind/watch -n boutique
 
 Each line is the time (UTC, like the logs of the services) of the first request that got a new answer. `0` means no HTTP answer at all, with the error. The page needs `productcatalogservice`, `currencyservice` and `cartservice`; without `adservice` or `recommendationservice` it still answers 200. It is a tool for these hand experiments, not the measurement of the campaign: with a single user, a hung request delays the next ones.
 
+## Lab pods
+
+[`lab/`](lab/) holds the pods of the hand experiments of the resources block, which run in a namespace of their own. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
+
+```sh
+kubectl create namespace lab
+kubectl apply -n lab -f kind/lab/qos.yaml
+kubectl delete namespace lab               # removes everything the lab created
+```
+
+| File | What it does |
+|---|---|
+| [`qos.yaml`](lab/qos.yaml) | One pod per QoS class on `boutique-worker2`, each holding a fixed amount of memory |
+
+They run [stress-ng](https://github.com/ColinIanKing/stress-ng) from its author's image, which has no version tags, only one per commit: the one of release V0.22.02, pinned by digest.
+
+**Memory pressure in kind.** Each node reports the whole machine as its own (8 CPU and 13.6 GiB here, four times over), and kind sets no memory threshold for the kubelet to evict pods, only disk ones at 0 %. As the kubelet sees it, a node never runs low: the machine would run out first. To see an eviction, raise the threshold of one node for a while, to a bit less than it has free (`node.memory.availableBytes` in `kubectl get --raw /api/v1/nodes/boutique-worker2/proxy/stats/summary`), and put it back afterwards:
+
+```sh
+docker exec boutique-worker2 cp /var/lib/kubelet/config.yaml /var/lib/kubelet/config.yaml.orig
+docker exec boutique-worker2 sed -i 's/^evictionHard:/evictionHard:\n  memory.available: 12400Mi/; s/^evictionPressureTransitionPeriod: 0s/evictionPressureTransitionPeriod: 30s/' /var/lib/kubelet/config.yaml
+docker exec boutique-worker2 systemctl restart kubelet
+
+docker exec boutique-worker2 mv /var/lib/kubelet/config.yaml.orig /var/lib/kubelet/config.yaml
+docker exec boutique-worker2 systemctl restart kubelet
+```
+
+Restarting the kubelet doesn't stop the pods. Do it while the node has more free than the threshold: on start, the kubelet admits again the pods already running, and under memory pressure it rejects the BestEffort ones. The second change makes the node leave `MemoryPressure` 30 s after the pressure ends, instead of 5 min.
+
 ## Cilium settings
 
 The reasons are in [`cilium-values.yaml`](cilium-values.yaml). In short:
