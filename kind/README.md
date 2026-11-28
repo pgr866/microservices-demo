@@ -80,6 +80,14 @@ kubectl delete -k kind/watch -n boutique
 19:00:35.992  200  after 1.0 s of 503 (10 requests)
 ```
 
+`BASE_URL` (`http://frontend` in [`pod.yaml`](watch/pod.yaml)) goes through the DNS of the cluster, and k6 keeps each answer for 5 minutes. To watch a DNS failure as a user from outside the cluster sees it, who never asks CoreDNS, give it the ClusterIP of `frontend` instead:
+
+```sh
+kubectl kustomize kind/watch |
+  sed "s|value: http://frontend|value: http://$(kubectl get svc frontend -n boutique -o jsonpath='{.spec.clusterIP}')|" |
+  kubectl apply -n boutique -f -
+```
+
 Each line with a status is the time (UTC, like the logs of the services) of the first request that got a new answer. `0` means no HTTP answer at all, with the error. Every 10 s, a `latency` line gives the median, the 95th percentile and the slowest of the requests of those 10 s, whatever their answer. The page needs `productcatalogservice`, `currencyservice` and `cartservice`; without `adservice` or `recommendationservice` it still answers 200. It is a tool for these hand experiments, not the measurement of the campaign: with a single user, a hung request delays the next ones, and fewer requests make it into the 10 s.
 
 ## Load the shop
@@ -207,6 +215,18 @@ docker exec <node> nsenter -t <pid> -n ss -tn state established
 ```
 
 In `frontend`, the other end of each connection is the ClusterIP of a Service, one per service; in the pod that answers, the other end is the pod IP of `frontend`. How Cilium resolves each Service, with the state of each backend, is in its agent on the node of the client (`cilium-dbg service list`). There are no rules of kube-proxy (`iptables-save | grep -c KUBE-SVC` gives 0 on any node).
+
+## Take the DNS down
+
+CoreDNS answers at the ClusterIP of the `kube-dns` Service, in `kube-system`, which every pod has as its `nameserver` (`kubectl exec -n boutique intruder -- cat /etc/resolv.conf`). With its two replicas at 0, every lookup fails at once, as when the node that holds both of them fails:
+
+```sh
+kubectl scale deployment/coredns -n kube-system --replicas=0
+kubectl scale deployment/coredns -n kube-system --replicas=2
+kubectl get pods -n kube-system -l k8s-app=kube-dns -o wide
+```
+
+What it does to the shop is in the [fault catalog](../docs/fault-catalog.md) (fault 12).
 
 ## Cilium settings
 
