@@ -135,6 +135,28 @@ docker exec boutique-worker2 systemctl restart kubelet
 
 Restarting the kubelet doesn't stop the pods. Do it while the node has more free than the threshold: on start, the kubelet admits again the pods already running, and under memory pressure it rejects the BestEffort ones. The second change makes the node leave `MemoryPressure` 30 s after the pressure ends, instead of 5 min.
 
+## The scheduler's scores
+
+For each new pod, the scheduler first filters out the nodes where it can't go (a taint it doesn't tolerate, a label it requires, requests that don't fit), then scores the rest and binds the pod to the one with the highest score. The reasons of the filter are in the `FailedScheduling` events of a `Pending` pod; the scores, only in the scheduler's log at its highest verbosity. To see them, raise it for a while. The scheduler is a static pod of the control plane: its kubelet restarts it when its manifest changes, and would run as one more pod any file left in `/etc/kubernetes/manifests`, so the original is kept in `/root`:
+
+```sh
+docker exec boutique-control-plane sh -c 'cp /etc/kubernetes/manifests/kube-scheduler.yaml /root/kube-scheduler.yaml.orig &&
+  sed "s|    - --leader-elect=true|&\n    - --v=10|" /root/kube-scheduler.yaml.orig > /root/kube-scheduler.yaml.v10 &&
+  mv /root/kube-scheduler.yaml.v10 /etc/kubernetes/manifests/kube-scheduler.yaml'
+kubectl logs -n kube-system kube-scheduler-boutique-control-plane |
+  grep 'pod="boutique/productcatalogservice-' | grep -E 'scored|final score|bound'
+
+docker exec boutique-control-plane mv /root/kube-scheduler.yaml.orig /etc/kubernetes/manifests/kube-scheduler.yaml
+```
+
+```text
+"Plugin scored node for pod" pod="boutique/productcatalogservice-f4cb7dbfd-9755m" plugin="NodeResourcesFit" node="boutique-worker2" score=93
+"Calculated node's final score for pod" pod="boutique/productcatalogservice-f4cb7dbfd-9755m" node="boutique-worker2" score=667
+"Successfully bound pod to node" pod="boutique/productcatalogservice-f4cb7dbfd-9755m" node="boutique-worker2" evaluatedNodes=4 feasibleNodes=3
+```
+
+Each plugin scores each node from 0 to 100, times its weight: 3 for the taints the pod tolerates, 2 for node affinity, pod affinity and topology spread, 1 for the others (the first lines of the log, `the scheduler starts to work with those plugins`, list them). With a single node left after the filter there are no scores. At this verbosity the log grows by about a megabyte every few minutes: put the manifest back once done.
+
 ## Cilium settings
 
 The reasons are in [`cilium-values.yaml`](cilium-values.yaml). In short:
