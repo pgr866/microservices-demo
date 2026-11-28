@@ -112,6 +112,8 @@ kubectl delete namespace lab               # removes everything the lab created
 |---|---|
 | [`qos.yaml`](lab/qos.yaml) | One pod per QoS class on `boutique-worker2`, each holding a fixed amount of memory |
 | [`redis-fill.yaml`](lab/redis-fill.yaml) | Fills `redis-cart` of the `boutique` namespace with fake carts until the pod is deleted |
+| [`big.yaml`](lab/big.yaml) | Three pods that request 4 CPU each, one per worker: a fourth replica stays `Pending` |
+| [`quota.yaml`](lab/quota.yaml) | A `LimitRange` and a `ResourceQuota` for the namespace |
 
 The fake carts stay in Redis after the pod is gone. To remove them without restarting Redis: `kubectl exec -n boutique deploy/redis-cart -- redis-cli EVAL "for _, k in ipairs(redis.call('KEYS', 'cart:lab-*')) do redis.call('DEL', k) end" 0`.
 
