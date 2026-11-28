@@ -129,7 +129,11 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`spread.yaml`](lab/spread.yaml) | A patch: the pods of `productcatalogservice` spread over the workers, at most one more on any of them |
 | [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
 | [`headless.yaml`](lab/headless.yaml) | A headless Service for `productcatalogservice`: the DNS gives the IP of each pod instead of a fixed one (`-n boutique`) |
-| [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`) |
+| [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`, or `-n lab` to try from another namespace) |
+| [`netpol-deny-all.yaml`](lab/netpol-deny-all.yaml) | A NetworkPolicy that closes every pod of the namespace, in and out, DNS included (`-n boutique`) |
+| [`netpol-shop.yaml`](lab/netpol-shop.yaml) | The NetworkPolicies the shop needs under it: DNS for every pod, and who may call each service, on which port (`-n boutique`) |
+
+The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend` and the DNS. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
 The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
 
