@@ -2,7 +2,7 @@
 
 Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4) and 2026-11-28 (5 to 8): one replica per service, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). From fault 5 on, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4) and 2026-11-28 (5 to 11): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; from fault 9 on, the user alone.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -14,11 +14,13 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 6 | [`Pending` for resources or quota](#6-pending-for-resources-or-quota) | Resources | Done |
 | 7 | [CPU throttling](#7-cpu-throttling) | Resources | Done |
 | 8 | [Noisy neighbor](#8-noisy-neighbor) | Resources | Done |
-| 9 | `drain` of a node, with and without PDB | Scheduling | |
-| 10 | DNS failure | Network | |
-| 11 | NetworkPolicy that blocks by mistake (mesh traffic too) | Network | |
-| 12 | Unbalanced gRPC replicas without the mesh | Resilience | |
-| 13 | Gray failure: a `Ready` replica that returns errors | Resilience | |
+| 9 | [`drain` of a node, with and without PDB](#9-drain-of-a-node-with-and-without-pdb) | Scheduling | Done |
+| 10 | [Placement rule that can't be met](#10-placement-rule-that-cant-be-met) | Scheduling | Done |
+| 11 | [A node that hangs](#11-a-node-that-hangs) | Scheduling | Done |
+| 12 | DNS failure | Network | |
+| 13 | NetworkPolicy that blocks by mistake (mesh traffic too) | Network | |
+| 14 | Unbalanced gRPC replicas without the mesh | Resilience | |
+| 15 | Gray failure: a `Ready` replica that returns errors | Resilience | |
 
 ## 1. CrashLoopBackOff
 
@@ -298,3 +300,98 @@ kubectl get --raw /api/v1/nodes/<node>/proxy/metrics/cadvisor |
 **Signals:** the latency of the user grows while the pods of the shop use no more CPU than before, and their own limits throttle them no more (here less: `frontend` used 81-83m, against 165m without the neighbor): the CPU of the node went elsewhere. `kubectl describe node` lists the requests of the neighbor, and cAdvisor its use.
 
 **For the experiment (E3):** for CPU, a neighbor without requests is no neighbor, in any scenario: it has to request CPU in all four. Then a `LimitRange` whose default limit is below that request rejects the pod (`must be less than or equal to cpu limit of 200m`). How much it requests and what limit B and D give it is to be decided in Task 12.
+
+## 9. `drain` of a node, with and without PDB
+
+`kubectl drain` cordons a node, so that no new pod goes there, and evicts its pods through the Eviction API, which keeps the `PodDisruptionBudget`s; their controllers create them again on other nodes. A PDB says how many pods of a service have to stay available through evictions ([`pdb.yaml`](../kind/lab/pdb.yaml): `minAvailable: 1`).
+
+**Provoked:** drains of `boutique-worker2`, with `productcatalogservice` alone on it and the watch pod on another node. With two replicas, the drained one was the one `frontend` sent its calls to (see below).
+
+```sh
+kubectl drain boutique-worker2 --ignore-daemonsets --timeout=60s
+kubectl apply -n boutique -f kind/lab/pdb.yaml
+kubectl uncordon boutique-worker2
+```
+
+| Replicas of `productcatalogservice` | The drain | The user saw |
+|---|---|---|
+| 1, no PDB | Done in 1.1 s | 503 for 2.8 s, as with a `kubectl delete pod` |
+| 1, PDB | Retried every 5 s until its `--timeout`, then failed (exit code 1), and left the node cordoned | Nothing |
+| 2 spread over two nodes ([`spread.yaml`](../kind/lab/spread.yaml)), PDB | Done in 1.1 s | Nothing (2 of 4); 503 for 0.9 and 1.0 s (2 of 4) |
+| The same, with a 5 s `preStop` pause | Done in 6.1 s: it waits for the pause | Nothing (3 of 3) |
+| 2 on the same node, no PDB | Both evicted at once, done in 2.1 s | 503 for 2.9 s |
+| 2 on the same node, PDB | One, then the other once its replacement was ready: 7.7 s | 503 for 1.0 s |
+
+```sh
+kubectl patch deployment productcatalogservice -n boutique \
+  -p '{"spec":{"template":{"spec":{"containers":[{"name":"server","lifecycle":{"preStop":{"sleep":{"seconds":5}}}}]}}}}'
+```
+
+- **A drain takes every pod of the node.** By default it refuses DaemonSet pods (`--ignore-daemonsets`), pods with an `emptyDir` (`--delete-emptydir-data`: `redis-cart`, whose carts would go with the pod) and pods with no controller (`--force`: the watch pod, which no one would create again). `kubectl drain <node> --dry-run=server` lists them: on `boutique-worker3` there were six, `frontend`, `cartservice` and `redis-cart` among them.
+- **A PDB over a single replica stops the maintenance of its node for good:** `Cannot evict pod as it would violate the pod's disruption budget`, with `ALLOWED DISRUPTIONS` at 0, while the user sees nothing. A node upgrade waits the same way. With two replicas it allows one eviction at a time, which only matters when both are on the same node.
+- **A PDB only stops evictions.** With the same budget at 0, a `NoExecute` taint took the pod (503 for 2.3 s; fault 11). A `kubectl delete pod`, Chaos Mesh's kill or a node that fails don't go through evictions either.
+- **With two replicas, only the one `frontend` uses counts.** `frontend` keeps a single gRPC connection per service, so all its calls go to one replica and the other gets none (fault 14). When that one is stopped, `frontend` reconnects at once, and half the times Cilium still sends the new connection to the pod being stopped, which no longer listens (fault 3): 1 s of reconnect backoff. The same happened in rollouts and scale-downs with two to four replicas: 20 pods stopped, three cuts of ~1 s. The `preStop` pause keeps the old pod serving until it is out of the Service, and `frontend` reconnected to the new one.
+
+**Signals:** `SchedulingDisabled` in `kubectl get nodes` (the taint `node.kubernetes.io/unschedulable`), the retries of `kubectl drain`, `ALLOWED DISRUPTIONS` in `kubectl get pdb`. Which replica `frontend` uses: the connections from its pod IP in the sockets of each replica, read on its node (`/proc/<pid>/net/tcp6`, in hex, with the PID from `crictl inspect`). The connection table of Cilium (`cilium-dbg bpf ct list global`) also keeps entries of connections already closed.
+
+**Fix:** the resilience factor as a whole: two replicas spread over the nodes, a PDB, and the `preStop` pause. A PDB only where there are two replicas (never on `redis-cart`), and `kubectl uncordon` after every drain, also after one that failed.
+
+## 10. Placement rule that can't be met
+
+A required rule (node affinity, pod anti-affinity, topology spread) is a filter of the scheduler: when no node passes it, the pod stays `Pending`, and a rollout that needs it stops. The scheduler's scores can be seen in its log ([`kind/README.md`](../kind/README.md#the-schedulers-scores)).
+
+**Provoked** on `productcatalogservice`:
+
+| Rule | What there was | The reason, in `FailedScheduling` |
+|---|---|---|
+| Required node affinity to a label no node has | New pod `Pending`, rollout stuck, the old pod serving | `3 node(s) didn't match Pod's node affinity/selector` |
+| The label put on `boutique-worker3`, then taken off | Placed 70 ms after the label; it kept running without it. Once deleted, its replacement stayed `Pending` and the Service had no endpoints: the shop without its catalog | |
+| Required anti-affinity by node ([`anti-affinity.yaml`](../kind/lab/anti-affinity.yaml)), 4 replicas, 3 workers | The fourth `Pending` | `3 node(s) didn't match pod anti-affinity rules` |
+| The same, 3 replicas and a rollout | The extra pod of the rollout `Pending`: rollout stuck, the user saw nothing | |
+| Anti-affinity changed to topology spread in the running Deployment | Rollout stuck: the old pods kept the new ones off their nodes | `3 node(s) didn't satisfy existing pods anti-affinity rules` |
+| Topology spread by node, `maxSkew: 1`, 3 replicas and a rollout | Rollout stuck: the control plane counted as a node with no pods | `3 node(s) didn't match pod topology spread constraints` |
+| The same, with `nodeTaintsPolicy: Honor` | Done, but 2-1-0: the new pods spread around the old ones, which then went | |
+| Also with `matchLabelKeys: [pod-template-hash]` | 1-1-1 after each of two rollouts | |
+| Topology spread by zone | `Pending`: the nodes of kind have no zone label | `didn't match pod topology spread constraints (missing required label)` |
+
+```sh
+kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml
+kubectl get events -n boutique --field-selector reason=FailedScheduling
+kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml   # back to git
+```
+
+- **A rule is only checked when a pod is placed** (*IgnoredDuringExecution*). A node that loses the label keeps its pods, and nothing moves pods to rebalance them: the two CoreDNS replicas prefer different nodes and have shared `boutique-worker` since the cluster was created. A rule that stops being met shows at the next move: a delete, a drain, the kill of E2.
+- **The event gives one reason per node: the first filter it failed.** The change from anti-affinity to spread was stopped by both rules; the second only showed once the first was fixed.
+- **A preference that can't be met says nothing.** A preferred affinity to a label no node had gave 0 points to every node, and the pod went where it would have gone anyway.
+- **These rules stop rollouts as silently as an exact quota** (fault 6): the old pods serve, `kubectl rollout status` fails after 10 min, and the new version never comes.
+
+**Fix:** for the resilience factor, topology spread by node with `DoNotSchedule`, `matchLabelKeys: [pod-template-hash]` and `nodeTaintsPolicy: Honor` ([`spread.yaml`](../kind/lab/spread.yaml)): more replicas than nodes still fit, a rollout has room for its extra pod, and it ends even. Not anti-affinity: with as many replicas as `app` nodes, every rollout would stop. Not by zone, which kind doesn't have.
+
+## 11. A node that hangs
+
+**Provoked:** `boutique-worker2` frozen with `docker pause` for 7 min 41 s, with `productcatalogservice` alone on it. Every process of the node stops, its kubelet and its pod, while its kernel still answers on the network.
+
+```sh
+docker pause boutique-worker2
+docker unpause boutique-worker2
+```
+
+| After the freeze | Kubernetes | The user |
+|---|---|---|
+| 0 s | | 504 on every page: each request waits for the 5 s deadline of `frontend` |
+| 52-54 s | Node `Unknown`, with the taints `node.kubernetes.io/unreachable` (`NoSchedule` and `NoExecute`); the pod not ready, out of the Service | 504 |
+| 352 s | Pod evicted, 300 s after the taint; its replacement ready on `boutique-worker3` 3 s later | 504 |
+| 7 min 41 s | Node back; the old pod removed | 200, after 459.2 s of 504 |
+
+- **Every pod tolerates for 300 s a node that stops answering.** Kubernetes gives every pod that sets none the tolerations `node.kubernetes.io/not-ready` and `node.kubernetes.io/unreachable`, `NoExecute`, for 300 s. With one replica, a node that hangs takes ~6 min (54 s + 300 s) before its pods are replaced.
+- **The user wasn't served even then.** `frontend` kept its gRPC connection to the frozen pod: nothing refused or closed it, since the kernel of the node still acknowledged it, and Cilium keeps a terminating backend for the connections it already had (`terminating-not-serving` in `cilium-dbg service list`). Each call waited for its deadline (`DeadlineExceeded` in the logs of `frontend`) for 1 min 44 s after the new pod was ready, until the node came back. Kubernetes had done all it does; the user was still down. By the same mechanism, a second replica wouldn't help if `frontend`'s only connection were on the frozen one: to check in the resilience block (fault 15).
+- **A `NoExecute` taint put by hand evicts at once.** On `boutique-worker2`, its three pods went in the same second (503 for 2.9 s), and a pod that tolerated it for 30 s ([`noexecute.yaml`](../kind/lab/noexecute.yaml)) went 30 s later. It ignores PDBs (fault 9).
+
+**Signals:** the node `NotReady` or `Unknown`, with its taints; pods `Terminating` that never finish; the IP of the old pod as `terminating-not-serving` in Cilium's Service; 504 with `DeadlineExceeded`, not 503 with `connection refused` as when the pod is gone (fault 4).
+
+```sh
+kubectl get node boutique-worker2 -o jsonpath='{.spec.taints}'
+kubectl exec -n kube-system <cilium pod of the node of frontend> -c cilium-agent -- cilium-dbg service list
+```
+
+**What changes it:** a shorter `tolerationSeconds` for those two taints in the pods of the app replaces them sooner, and has to be the same in the four scenarios; replicas on other nodes keep the Service with a ready pod; whether the mesh ends the stuck connection (Envoy balances each request, and its outlier detection ejects a replica that fails) is to be checked in the mesh block. A node that hangs is not part of the campaign: E2 kills a pod.
