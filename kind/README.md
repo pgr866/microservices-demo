@@ -75,11 +75,65 @@ kubectl delete -k kind/watch -n boutique
 
 ```text
 19:00:14.192  200
+19:00:24.270  latency  p50 9 ms  p95 12 ms  max 46 ms  (91 requests)
 19:00:34.979  503  after 20.8 s of 200 (186 requests)
 19:00:35.992  200  after 1.0 s of 503 (10 requests)
 ```
 
-Each line is the time (UTC, like the logs of the services) of the first request that got a new answer. `0` means no HTTP answer at all, with the error. The page needs `productcatalogservice`, `currencyservice` and `cartservice`; without `adservice` or `recommendationservice` it still answers 200. It is a tool for these hand experiments, not the measurement of the campaign: with a single user, a hung request delays the next ones.
+Each line with a status is the time (UTC, like the logs of the services) of the first request that got a new answer. `0` means no HTTP answer at all, with the error. Every 10 s, a `latency` line gives the median, the 95th percentile and the slowest of the requests of those 10 s, whatever their answer. The page needs `productcatalogservice`, `currencyservice` and `cartservice`; without `adservice` or `recommendationservice` it still answers 200. It is a tool for these hand experiments, not the measurement of the campaign: with a single user, a hung request delays the next ones, and fewer requests make it into the 10 s.
+
+## Load the shop
+
+[`load/`](load/load.js) is k6 at a constant arrival rate: `RATE` page loads a second (50 in [`pod.yaml`](load/pod.yaml)), half of them the home page and half a product page, however long the shop takes to answer. It prints nothing: the watch pod shows what a user sees meanwhile.
+
+```sh
+kubectl apply -k kind/load -n boutique
+kubectl delete -k kind/load -n boutique
+```
+
+The CPU each container uses, and the periods its limit throttled, are in the cAdvisor metrics of the kubelet of its node (`kubectl get pods -o wide`), counted since the container started: two readings a minute apart give the rate. The CPU limit works in periods of 100 ms: a container with a limit of 200m may use 20 ms of CPU in each, across all its threads, and once it has, it waits for the next period.
+
+```sh
+kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
+  grep -E 'container_cpu_(usage_seconds|cfs_periods|cfs_throttled_periods)_total' | grep 'pod="frontend'
+```
+
+## Lab pods
+
+[`lab/`](lab/) holds the pods of the hand experiments of the [resources block](../docs/notas/resources.md), which run in a namespace of their own. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md) (5 to 8).
+
+```sh
+kubectl create namespace lab
+kubectl apply -n lab -f kind/lab/qos.yaml
+kubectl delete namespace lab               # removes everything the lab created
+```
+
+| File | What it does |
+|---|---|
+| [`qos.yaml`](lab/qos.yaml) | One pod per QoS class on `boutique-worker2`, each holding a fixed amount of memory |
+| [`redis-fill.yaml`](lab/redis-fill.yaml) | Fills `redis-cart` of the `boutique` namespace with fake carts until the pod is deleted |
+| [`big.yaml`](lab/big.yaml) | Three pods that request 4 CPU each, one per worker: a fourth replica stays `Pending` |
+| [`quota.yaml`](lab/quota.yaml) | A `LimitRange` and a `ResourceQuota` for the namespace |
+| [`noisy.yaml`](lab/noisy.yaml) | A noisy neighbor: stress-ng on 8 CPU threads, on the node of `frontend` |
+
+The stress pods run [stress-ng](https://github.com/ColinIanKing/stress-ng) from its author's image, which has no version tags, only one per commit: the one of release V0.22.02, pinned by digest.
+
+The fake carts stay in Redis after the pod is gone. To remove them without restarting Redis: `kubectl exec -n boutique deploy/redis-cart -- redis-cli EVAL "for _, k in ipairs(redis.call('KEYS', 'cart:lab-*')) do redis.call('DEL', k) end" 0`.
+
+The nodes share the CPU of the machine, so the noisy neighbor can take all of it, the desktop's included. What protects the pods of its node are the weights of their cgroups: when CPU is short, the kernel shares it among the pods of a node in proportion to their CPU requests, and a pod that requests none gets what the others leave.
+
+**Memory pressure in kind.** Each node reports the whole machine as its own (8 CPU and 13.6 GiB here, four times over), and kind sets no memory threshold for the kubelet to evict pods, only disk ones at 0 %. As the kubelet sees it, a node never runs low: the machine would run out first. To see an eviction, raise the threshold of one node for a while, to a bit less than it has free (`node.memory.availableBytes` in `kubectl get --raw /api/v1/nodes/boutique-worker2/proxy/stats/summary`), and put it back afterwards:
+
+```sh
+docker exec boutique-worker2 cp /var/lib/kubelet/config.yaml /var/lib/kubelet/config.yaml.orig
+docker exec boutique-worker2 sed -i 's/^evictionHard:/evictionHard:\n  memory.available: 12400Mi/; s/^evictionPressureTransitionPeriod: 0s/evictionPressureTransitionPeriod: 30s/' /var/lib/kubelet/config.yaml
+docker exec boutique-worker2 systemctl restart kubelet
+
+docker exec boutique-worker2 mv /var/lib/kubelet/config.yaml.orig /var/lib/kubelet/config.yaml
+docker exec boutique-worker2 systemctl restart kubelet
+```
+
+Restarting the kubelet doesn't stop the pods. Do it while the node has more free than the threshold: on start, the kubelet admits again the pods already running, and under memory pressure it rejects the BestEffort ones. The second change makes the node leave `MemoryPressure` 30 s after the pressure ends, instead of 5 min.
 
 ## Cilium settings
 

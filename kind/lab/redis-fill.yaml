@@ -1,0 +1,58 @@
+# Fills redis-cart in the boutique namespace with fake carts of 1 KB, 1000 at a time, about five
+# times a second, until the pod is deleted: a cache that keeps growing (fault 5 of the catalog).
+# See ../README.md#lab-pods.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: redis-fill
+  labels:
+    app: redis-fill
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: fill
+      # The same image as redis-cart, for its redis-cli.
+      image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      command: ["sh", "-c"]
+      # Small calls, so that Redis serves the shop in between: a single script of many keys would
+      # block it while it runs. Every 20 calls, a line with the memory Redis uses and the carts
+      # it evicted. sh doesn't stop on SIGTERM by itself: the trap stops it at once.
+      args:
+        - |
+          trap 'exit 0' TERM
+          redis() { redis-cli -h redis-cart.boutique "$@"; }
+          i=0
+          while true; do
+            redis EVAL "for i = tonumber(ARGV[1]), tonumber(ARGV[2]) do
+                redis.call('HSET', 'cart:lab-' .. i, 'OLJCESPC7Z', string.rep('x', 1000))
+                redis.call('EXPIRE', 'cart:lab-' .. i, 172800)
+              end" 0 $((i * 1000 + 1)) $(((i + 1) * 1000)) > /dev/null 2>&1 ||
+              echo "$(date -u +%T) write failed"
+            i=$((i + 1))
+            if [ $((i % 20)) -eq 0 ]; then
+              used=$(redis INFO memory | grep '^used_memory_human' | cut -d: -f2 | tr -d '\r')
+              evicted=$(redis INFO stats | grep '^evicted_keys' | cut -d: -f2 | tr -d '\r')
+              echo "$(date -u +%T) carts=$((i * 1000)) used_memory=$used evicted=$evicted"
+            fi
+            sleep 0.2
+          done
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        requests:
+          cpu: 50m
+          memory: 32Mi
+        limits:
+          cpu: 200m
+          memory: 64Mi

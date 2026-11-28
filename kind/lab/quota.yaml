@@ -1,0 +1,35 @@
+# Rules for the resources of the lab namespace, the kind the hardened scenarios (B and D) will set.
+# See ../README.md#lab-pods.
+#
+# LimitRange: per container. Fills in requests and limits for a container that sets none, and
+# rejects one that asks for more than the maximum.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: lab
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 100m
+        memory: 64Mi
+      default:
+        cpu: 200m
+        memory: 128Mi
+      max:
+        cpu: "1"
+        memory: 1Gi
+---
+# ResourceQuota: for the whole namespace. Rejects a pod that would take the sum of the pods'
+# requests or limits, or their number, over these.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: lab
+spec:
+  hard:
+    pods: "5"
+    requests.cpu: "1"
+    requests.memory: 1Gi
+    limits.cpu: "2"
+    limits.memory: 2Gi

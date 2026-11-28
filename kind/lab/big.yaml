@@ -1,0 +1,43 @@
+# Pods that request 4 CPU each and use none: each worker has room for only one, since it has 8 CPU
+# and the shop already requests some. A fourth replica stays Pending, although the three workers
+# have more than 4 CPU free in total. See ../README.md#lab-pods.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: big
+  labels:
+    app: big
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: big
+  template:
+    metadata:
+      labels:
+        app: big
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65535
+        runAsGroup: 65535
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: pause
+          # The image of the sandbox container of every pod, already in the nodes: it does nothing.
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: "4"
+              memory: 16Mi
+            limits:
+              cpu: "4"
+              memory: 16Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL

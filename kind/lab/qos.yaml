@@ -1,0 +1,122 @@
+# One pod per QoS class on the same worker, each holding a fixed amount of memory: who the
+# kubelet evicts first when the node runs low. See ../README.md#lab-pods.
+#
+#   qos-besteffort   no requests or limits       holds 200M  (200M over its request of 0)
+#   qos-burstable    requests 100Mi, limit 1Gi   holds 400M  (~300M over its request)
+#   qos-guaranteed   requests = limits = 600Mi   holds 500M  (under its request)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: qos-besteffort
+  labels:
+    app: qos
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: boutique-worker2
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: stress
+      image: ghcr.io/colinianking/stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d@sha256:60f60a04a44b16b5325d53a12ddfc5de7ad16f24418f3de4b852277a780b5ced
+      # One worker that maps the memory, writes it once and then sleeps holding it.
+      args: [--temp-path, /tmp, --vm, "1", --vm-bytes, 200M, --vm-keep, --vm-hang, "0"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  # stress-ng needs a writable directory; the root filesystem is read-only.
+  volumes:
+    - name: tmp
+      emptyDir: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: qos-burstable
+  labels:
+    app: qos
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: boutique-worker2
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: stress
+      image: ghcr.io/colinianking/stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d@sha256:60f60a04a44b16b5325d53a12ddfc5de7ad16f24418f3de4b852277a780b5ced
+      args: [--temp-path, /tmp, --vm, "1", --vm-bytes, 400M, --vm-keep, --vm-hang, "0"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 100Mi
+        limits:
+          memory: 1Gi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  # stress-ng needs a writable directory; the root filesystem is read-only.
+  volumes:
+    - name: tmp
+      emptyDir: {}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: qos-guaranteed
+  labels:
+    app: qos
+spec:
+  nodeSelector:
+    kubernetes.io/hostname: boutique-worker2
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: stress
+      image: ghcr.io/colinianking/stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d@sha256:60f60a04a44b16b5325d53a12ddfc5de7ad16f24418f3de4b852277a780b5ced
+      args: [--temp-path, /tmp, --vm, "1", --vm-bytes, 500M, --vm-keep, --vm-hang, "0"]
+      # Requests equal to limits, for CPU and memory, in every container.
+      resources:
+        requests:
+          cpu: 50m
+          memory: 600Mi
+        limits:
+          cpu: 50m
+          memory: 600Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  # stress-ng needs a writable directory; the root filesystem is read-only.
+  volumes:
+    - name: tmp
+      emptyDir: {}
