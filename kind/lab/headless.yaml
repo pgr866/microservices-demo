@@ -1,0 +1,16 @@
+# A headless Service for productcatalogservice of the boutique namespace (kubectl apply -n
+# boutique): no ClusterIP, so the DNS answers with the IP of each ready pod instead of a single
+# fixed IP, and no one balances in between. Next to the normal Service, it shows what each one
+# gives a client. See ../README.md#lab-pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: productcatalogservice-headless
+spec:
+  clusterIP: None
+  selector:
+    app: productcatalogservice
+  ports:
+    - name: grpc
+      port: 3550
+      targetPort: 3550

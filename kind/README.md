@@ -100,7 +100,7 @@ kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
 
 ## Lab pods
 
-[`lab/`](lab/) holds the pods of the hand experiments of the [resources block](../docs/notas/resources.md) and the scheduling block, which run in a namespace of their own. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
+[`lab/`](lab/) holds the pods of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md) and network blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
 
 ```sh
 kubectl create namespace lab
@@ -120,6 +120,8 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
 | [`spread.yaml`](lab/spread.yaml) | A patch: the pods of `productcatalogservice` spread over the workers, at most one more on any of them |
 | [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
+| [`headless.yaml`](lab/headless.yaml) | A headless Service for `productcatalogservice`: the DNS gives the IP of each pod instead of a fixed one (`-n boutique`) |
+| [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`) |
 
 The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
 
@@ -193,6 +195,18 @@ The node stays cordoned after the drain, also after one that failed, until `unco
 ## Freeze a node
 
 `docker pause boutique-worker2` freezes every process of the node, its kubelet and its pods, while the kernel still answers on the network: a node that hangs. `docker unpause boutique-worker2` brings it back, and its kubelet then removes the pods that were evicted meanwhile. What happens in between is in the [fault catalog](../docs/fault-catalog.md).
+
+## A pod's connections
+
+Most images of the shop have no shell, so the open connections of a pod are read from its node, entering only its network namespace with the PID of its container:
+
+```sh
+kubectl get pod <pod> -n boutique -o wide                         # its node and its container ID
+docker exec <node> crictl inspect -o go-template --template '{{.info.pid}}' <container-id without containerd://>
+docker exec <node> nsenter -t <pid> -n ss -tn state established
+```
+
+In `frontend`, the other end of each connection is the ClusterIP of a Service, one per service; in the pod that answers, the other end is the pod IP of `frontend`. How Cilium resolves each Service, with the state of each backend, is in its agent on the node of the client (`cilium-dbg service list`). There are no rules of kube-proxy (`iptables-save | grep -c KUBE-SVC` gives 0 on any node).
 
 ## Cilium settings
 
