@@ -2,7 +2,7 @@
 
 Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4) and 2026-11-28 (5 to 11): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; from fault 9 on, the user alone.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4) and 2026-11-28 (5 to 13): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; from fault 9 on, the user alone.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -17,8 +17,8 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 9 | [`drain` of a node, with and without PDB](#9-drain-of-a-node-with-and-without-pdb) | Scheduling | Done |
 | 10 | [Placement rule that can't be met](#10-placement-rule-that-cant-be-met) | Scheduling | Done |
 | 11 | [A node that hangs](#11-a-node-that-hangs) | Scheduling | Done |
-| 12 | DNS failure | Network | |
-| 13 | NetworkPolicy that blocks by mistake (mesh traffic too) | Network | |
+| 12 | [DNS failure](#12-dns-failure) | Network | Done |
+| 13 | [NetworkPolicy that blocks by mistake](#13-networkpolicy-that-blocks-by-mistake) | Network | Done; the traffic of the mesh, in the mesh block |
 | 14 | Unbalanced gRPC replicas without the mesh | Resilience | |
 | 15 | Gray failure: a `Ready` replica that returns errors | Resilience | |
 
@@ -395,3 +395,85 @@ kubectl exec -n kube-system <cilium pod of the node of frontend> -c cilium-agent
 ```
 
 **What changes it:** a shorter `tolerationSeconds` for those two taints in the pods of the app replaces them sooner, and has to be the same in the four scenarios; replicas on other nodes keep the Service with a ready pod; whether the mesh ends the stuck connection (Envoy balances each request, and its outlier detection ejects a replica that fails) is to be checked in the mesh block. A node that hangs is not part of the campaign: E2 kills a pod.
+
+## 12. DNS failure
+
+**Provoked:** CoreDNS scaled to 0 for 1 min 37 s, with the watch pod pointed at the ClusterIP of `frontend` (as a user from outside the cluster, who never asks CoreDNS; [`kind/README.md`](../kind/README.md#watch-the-shop)). Its two replicas shared `boutique-worker`, so this is also what the loss of that node would do to the DNS.
+
+```sh
+kubectl scale deployment/coredns -n kube-system --replicas=0
+kubectl scale deployment/coredns -n kube-system --replicas=2
+```
+
+| While CoreDNS was down | The user saw |
+|---|---|
+| The shop running | Nothing |
+| The catalog pod deleted | 503 for 2.7 s, as with the DNS up (fault 3) |
+| The `frontend` pod deleted | No answer for 11.7 s (the new pod getting ready), then 503 on every page |
+| CoreDNS back, ready 2 s after scaling up | 503 for 11.6 s more: 73.9 s in a row |
+
+- **A Service needs the DNS only once.** `frontend` asks for the address of a service at its first call, and again when its connection breaks; if the DNS fails then, grpc-go keeps the address it had. The ClusterIP doesn't change when the pod does, so the deleted catalog pod cost what it always costs, while `frontend` logged `name resolver error`.
+- **A new pod has nothing to keep.** The new `frontend` got ready (its readiness probe doesn't call other services) and failed every page at once: `dns: A record lookup error: lookup productcatalogservice on 10.96.0.10:53: read udp ...: read: connection refused`. With no pod behind the `kube-dns` Service, Cilium refuses each query at once.
+- **The user waits longer than the DNS.** After a failed lookup, the client waits longer each time before the next one, like the reconnect backoff of fault 4: the user was served 11.6 s after CoreDNS was ready.
+- **k6 keeps each answer 5 minutes,** and only asks on a new connection: with `http://frontend`, the watch itself would have shown none of this.
+
+**Signals:** `dns: A record lookup error` in the logs of the pods that start or reconnect, with `connection refused` (no CoreDNS) or `i/o timeout` (the queries dropped, fault 13); `kubectl get endpointslices -n kube-system -l kubernetes.io/service-name=kube-dns` with no endpoints; `nslookup` from a pod ([`intruder.yaml`](../kind/lab/intruder.yaml)): `Connection refused` at once.
+
+**Fix and placement:** CoreDNS back. Its two replicas had shared `boutique-worker` since the cluster was created: CoreDNS prefers its replicas on different nodes (preferred anti-affinity), but a preference is checked only when a pod is placed (fault 10), and only one worker was ready then. Scaled back up with every node ready, they went to `boutique-control-plane` and `boutique-worker2`, and they stay there: [`kind/up.sh`](../kind/up.sh) now restarts CoreDNS at the end if its replicas share a node, so that a new cluster ends the same way. In AKS, where they go depends on the `sistema` pool: to check in the first session (AGENTS.md, Task 7).
+
+## 13. NetworkPolicy that blocks by mistake
+
+Under [`netpol-deny-all.yaml`](../kind/lab/netpol-deny-all.yaml) and [`netpol-shop.yaml`](../kind/lab/netpol-shop.yaml), with the shop healthy (e2e Job green), one mistake at a time:
+
+```sh
+kubectl delete netpol allow-dns -n boutique
+kubectl patch netpol frontend -n boutique --type=json -p '[{"op":"replace","path":"/spec/ingress/0/ports/0/port","value":80}]'
+kubectl delete netpol productcatalogservice -n boutique
+kubectl apply -n boutique -f kind/lab/netpol-shop.yaml        # back to the right rules
+```
+
+| Mistake | The user saw | Back to the right rules |
+|---|---|---|
+| The rules forgotten, the deny-all alone | No answer at once, on open connections too (50.5 s) | 503 for ~5 s more: `cartservice` had lost Redis (`Can't access cart storage`) |
+| The DNS rule forgotten, the shop running | Nothing | |
+| The same, and `frontend` deleted | 504 for 25.5 s (`dial udp 10.96.0.10:53: i/o timeout`, at the 5 s deadline), then 503 at once | 6.5 s more |
+| The port of the Service (80) in the rule of `frontend`, not the pod's (8082) | No answer at once | Served at once |
+| The rule of the catalog forgotten | 504 on every page (`DeadlineExceeded`) | Served at once: the connection had stayed open |
+
+- **A policy drops without an answer.** The caller waits until its deadline: 504 at 5 s for `frontend`, a timeout for the watch. A pod that is gone gives 503 at once (fault 4). With the DNS, the same: a dropped query waits (`i/o timeout`), a query with no CoreDNS is refused (fault 12).
+- **It applies at once, to the connections already open.** The watch's next packet on its open connection was dropped (`tcp ACK` in the drop below), and `cartservice` lost its connection to Redis.
+- **The port is the pod's.** Cilium translates the ClusterIP before it checks a policy, so the rule sees 8082, the port of the container, and 80, the port of the Service, matches nothing.
+- **A missing DNS rule waits for the next pod.** Running pods already have their addresses (fault 12): the mistake showed only once `frontend` restarted.
+
+**Diagnosis without Hubble:** the agent of Cilium on the node of either end shows each drop, with both pod IPs and the port, and counts them:
+
+```sh
+kubectl exec -n kube-system <cilium pod of the node> -c cilium-agent -- cilium-dbg monitor --type drop
+kubectl exec -n kube-system <cilium pod of the node> -c cilium-agent -- cilium-dbg metrics list | grep 'Policy denied'
+kubectl describe netpol frontend -n boutique
+```
+
+```text
+xx drop (Policy denied) ... 10.244.3.215:51357 -> 10.244.2.174:53 udp                  # the DNS rule forgotten
+xx drop (Policy denied) ... 10.244.2.60:36752 -> 10.244.3.215:8082 tcp ACK             # port 80 in the rule of frontend
+cilium_drop_count_total   direction=EGRESS reason=Policy denied   65.000000
+To Port: 80/TCP
+From: <any> (traffic not restricted by source)
+```
+
+The metric has no pod or namespace: it says that something is dropped on the node, and the monitor says what.
+
+**The kubelet's probes pass.** Through every mistake, the deny-all alone included, no pod stopped being ready or restarted: the probes come from the pod's own node, and Cilium lets that traffic through. So a policy can make a gray failure by hand: [`netpol-gray.yaml`](../kind/lab/netpol-gray.yaml) closes the pods labeled `fault=gray` to everyone. Over the replica of `productcatalogservice` that `frontend` used, of two, with no other policies:
+
+| | |
+|---|---|
+| The closed pod | `1/1 Running`, `ready=true` in the EndpointSlice; 64 liveness and 65 readiness checks, all successful |
+| The user | 504 for 25.5 s, then the connection was reset and `frontend`'s reconnects landed on the same pod (`drop ... tcp SYN`): 504 and 503 for 119 s in all, until a reconnect went to the other replica |
+| Kubernetes | Nothing: the pod is ready |
+
+Two limits for the resilience block (fault 15):
+
+- **Policies only add.** With the shop's rules in place (scenarios B and D), the gray policy takes nothing away, and the user saw nothing. A `CiliumNetworkPolicy` can deny, and a deny wins ([`cnp-gray.yaml`](../kind/lab/cnp-gray.yaml)): 504 at once, the pod still ready, its probes successful.
+- **Cilium knows a pod by its labels.** After `kubectl label pod`, the pod took 29 s, both times, to get its new identity, and the policy only applied then. A new policy over labels already there applied at once.
+
+**Fix:** `kubectl apply` of the right rules, and an e2e Job after every change to the policies, followed by a restart of a pod, which brings out a forgotten DNS rule. The deny-all and its rules go in the same apply.

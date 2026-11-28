@@ -38,3 +38,16 @@ if ! cilium status --context "$CONTEXT" --wait >/dev/null; then
 fi
 cilium status --context "$CONTEXT"
 kubectl --context "$CONTEXT" wait --for=condition=Ready nodes --all --timeout=2m
+
+# CoreDNS is placed while the nodes get ready, and both replicas can land on the
+# first one that does: its anti-affinity is only a preference, checked when a pod
+# is placed. Placed again with every node ready, they go to different nodes, as
+# in AKS, and the DNS no longer depends on a single node.
+kubectl --context "$CONTEXT" rollout status deployment/coredns -n kube-system --timeout=2m
+nodes=$(kubectl --context "$CONTEXT" get pods -n kube-system -l k8s-app=kube-dns \
+  -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u | wc -l)
+if [ "$nodes" -lt 2 ]; then
+  kubectl --context "$CONTEXT" rollout restart deployment/coredns -n kube-system
+  kubectl --context "$CONTEXT" rollout status deployment/coredns -n kube-system --timeout=2m
+fi
+kubectl --context "$CONTEXT" get pods -n kube-system -l k8s-app=kube-dns -o wide

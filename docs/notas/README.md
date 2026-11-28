@@ -7,3 +7,4 @@ One short note per block of Task 4: what the topic is, how it fails and how it i
 | [workloads.md](workloads.md) | Deployments, ReplicaSets, rollouts, probes and how a pod stops |
 | [resources.md](resources.md) | Requests and limits, QoS classes, CPU throttling, `OOMKilled`, quotas and noisy neighbors |
 | [scheduling.md](scheduling.md) | How the scheduler places pods, node affinity, taints and tolerations, the spread of replicas, PDBs and drains |
+| [network.md](network.md) | Services and how Cilium resolves them without kube-proxy, DNS with CoreDNS, and NetworkPolicies |

@@ -38,7 +38,7 @@ kubectl get nodes                  # context kind-boutique
 kind delete cluster --name boutique
 ```
 
-`up.sh` creates the cluster if it doesn't exist and installs or updates Cilium, so it can run again after changing `cilium-values.yaml`. Until Cilium is up, the nodes stay `NotReady` and CoreDNS `Pending`: there is no CNI to give pods an IP.
+`up.sh` creates the cluster if it doesn't exist and installs or updates Cilium, so it can run again after changing `cilium-values.yaml`. Until Cilium is up, the nodes stay `NotReady` and CoreDNS `Pending`: there is no CNI to give pods an IP. Then the two replicas of CoreDNS can land on the first node that gets ready, so if they share a node, `up.sh` restarts CoreDNS once every node is ready, and they go to different ones (fault 12 of the [fault catalog](../docs/fault-catalog.md)).
 
 After a reboot, the nodes start again with Docker, and the pods restart within a minute. If Docker only starts on demand (`docker.socket` enabled, `docker.service` not), `kubectl` alone gets `connection refused`, since it doesn't use Docker: run any Docker command first (`docker ps`), or start Docker at boot with `sudo systemctl enable docker.service`.
 
