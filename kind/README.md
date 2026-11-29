@@ -99,7 +99,13 @@ kubectl apply -k kind/load -n boutique
 kubectl delete -k kind/load -n boutique
 ```
 
-The CPU each container uses, and the periods its limit throttled, are in the cAdvisor metrics of the kubelet of its node (`kubectl get pods -o wide`), counted since the container started: two readings a minute apart give the rate. The CPU limit works in periods of 100 ms: a container with a limit of 200m may use 20 ms of CPU in each, across all its threads, and once it has, it waits for the next period.
+At 50 page loads a second, `frontend` can't keep up within the CPU limit of the manifests (200m): on 2026-11-29 the user's median went to ~200 ms (fault 7 of the [fault catalog](../docs/fault-catalog.md)). Where the latency isn't the point, as in the resilience block, a lower rate keeps it out of the way:
+
+```sh
+kubectl kustomize kind/load | sed 's/value: "50"/value: "20"/' | kubectl apply -n boutique -f -
+```
+
+The CPU each container uses, and the periods its limit throttled, are in the cAdvisor metrics of the kubelet of its node (`kubectl get pods -o wide`), counted since the container started: two readings a minute apart give the rate. cAdvisor refreshes them every 10-15 s, so the time between two readings is that of their samples, the last field of each line (in ms), not that of the two commands: with the time of the commands, `frontend` seemed to use 243m with a limit of 200m. The CPU limit works in periods of 100 ms: a container with a limit of 200m may use 20 ms of CPU in each, across all its threads, and once it has, it waits for the next period.
 
 ```sh
 kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
@@ -126,7 +132,7 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`pools.yaml`](lab/pools.yaml) | Three stand-ins for k6 against a tainted `carga` pool: with a toleration, with node affinity, with both ([node pools](#node-pools)) |
 | [`noexecute.yaml`](lab/noexecute.yaml) | A pod on `boutique-worker2` that tolerates a `NoExecute` taint for 30 s |
 | [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
-| [`spread.yaml`](lab/spread.yaml) | A patch: the pods of `productcatalogservice` spread over the workers, at most one more on any of them |
+| [`spread.yaml`](lab/spread.yaml) | A patch for any Deployment: its pods spread over the workers, at most one more on any of them |
 | [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
 | [`headless.yaml`](lab/headless.yaml) | A headless Service for `productcatalogservice`: the DNS gives the IP of each pod instead of a fixed one (`-n boutique`) |
 | [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`, or `-n lab` to try from another namespace) |
@@ -220,7 +226,15 @@ docker exec <node> crictl inspect -o go-template --template '{{.info.pid}}' <con
 docker exec <node> nsenter -t <pid> -n ss -tn state established
 ```
 
-In `frontend`, the other end of each connection is the ClusterIP of a Service, one per service; in the pod that answers, the other end is the pod IP of `frontend`. How Cilium resolves each Service, with the state of each backend, is in its agent on the node of the client (`cilium-dbg service list`). There are no rules of kube-proxy (`iptables-save | grep -c KUBE-SVC` gives 0 on any node).
+In `frontend`, the other end of each connection is the ClusterIP of a Service, one per service; in the pod that answers, the other end is the pod IP of its client (`kubectl get pods -n boutique -o wide` gives the pod of each IP).
+
+With two replicas, those connections say which one works: `frontend` keeps a single connection per service, so a replica gets the calls of the clients connected to it, and none if no client is (fault 14 of the [fault catalog](../docs/fault-catalog.md)). Only the connections into the port of the service, in each replica:
+
+```sh
+docker exec <node> nsenter -t <pid> -n ss -Htn state established '( sport = :3550 )'
+```
+
+The CPU of each replica, from cAdvisor ([load the shop](#load-the-shop)), says the same in another way: a replica with no client uses only what its probes cost, ~1m. How Cilium resolves each Service, with the state of each backend, is in its agent on the node of the client (`cilium-dbg service list`). There are no rules of kube-proxy (`iptables-save | grep -c KUBE-SVC` gives 0 on any node).
 
 ## Take the DNS down
 
