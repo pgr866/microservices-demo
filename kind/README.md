@@ -216,6 +216,17 @@ The node stays cordoned after the drain, also after one that failed, until `unco
 
 `docker pause boutique-worker2` freezes every process of the node, its kubelet and its pods, while the kernel still answers on the network: a node that hangs. `docker unpause boutique-worker2` brings it back, and its kubelet then removes the pods that were evicted meanwhile. What happens in between is in the [fault catalog](../docs/fault-catalog.md).
 
+## Freeze a pod
+
+`docker pause` freezes a whole node. To freeze a single pod, its process stops and resumes with a signal from its node (the PID as in [a pod's connections](#a-pods-connections)), while the kernel still answers on its network, as in an app that hangs:
+
+```sh
+docker exec <node> kill -STOP <pid>
+docker exec <node> kill -CONT <pid>
+```
+
+Unlike on a frozen node, the kubelet keeps checking the pod: after three failed readiness checks the pod is no longer ready, and the liveness probe restarts its container. A stopped process doesn't take SIGTERM, so the kubelet waits the whole grace period (30 s) before the SIGKILL. While the pod isn't ready, the agent of Cilium keeps it in the Service as `(maintenance)` (`cilium-dbg service list` on the node of the client): no new connection goes to it, and those it had keep going there. What it does to the user is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
+
 ## A pod's connections
 
 Most images of the shop have no shell, so the open connections of a pod are read from its node, entering only its network namespace with the PID of its container:
@@ -265,6 +276,18 @@ xx drop (Policy denied) ... identity 21203->63564: 10.244.2.60:36752 -> 10.244.3
 `cilium-dbg monitor` stops with Ctrl+C (or `timeout 10` in front of `kubectl`). The metric `cilium_drop_count_total` counts the drops of the node by direction and reason, with no pod or namespace. `cilium-dbg endpoint list` shows, for each pod of the node, its labels and whether a policy closes its way in (`POLICY (ingress) ENFORCEMENT`) and out.
 
 Cilium knows a pod by its labels. After `kubectl label pod`, the pod took ~30 s to get its new identity, and a policy that selects the new label only applied then: wait until `cilium-dbg endpoint list` shows the label before measuring. A new policy over labels already there applies at once.
+
+## Refuse a replica's callers
+
+A NetworkPolicy closes a pod in silence ([`lab/netpol-gray.yaml`](lab/netpol-gray.yaml)): its callers get no answer and wait. To make a replica refuse them instead, as a port where nothing listens does, while the kubelet's probes still pass, a rule of the firewall of the kernel in the network namespace of its pod answers each packet into its port with a reset, except those of its own node, which come from the address of `cilium_host` and are the probes:
+
+```sh
+host=$(docker exec <node> ip -4 -o addr show cilium_host | awk '{print $4}' | cut -d/ -f1)
+docker exec <node> nsenter -t <pid> -n iptables -I INPUT -p tcp --dport 3550 ! -s $host -j REJECT --reject-with tcp-reset
+docker exec <node> nsenter -t <pid> -n iptables -D INPUT -p tcp --dport 3550 ! -s $host -j REJECT --reject-with tcp-reset
+```
+
+It applies at once, to the open connections too, needs no label, and doesn't depend on other policies, so it works the same with the shop's NetworkPolicies in place. The rule lives in the network namespace of the pod and goes with it. What each kind of cut does to the user is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
 
 ## Cilium settings
 
