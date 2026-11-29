@@ -1,0 +1,17 @@
+# A gray failure by hand (kubectl apply -n boutique): no one may reach the pods labeled
+# fault=gray, while the kubelet's probes, which come from the pod's own node, still pass, so the
+# pod stays Ready and in its Service. Label one replica first:
+#   kubectl label pod <pod> -n boutique fault=gray
+# Only where no other NetworkPolicy allows that pod in (scenarios A and C): policies only add,
+# and with netpol-shop.yaml in place this one takes nothing away. There, cnp-gray.yaml.
+# See ../README.md#lab-pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gray
+spec:
+  podSelector:
+    matchLabels:
+      fault: gray
+  policyTypes:
+    - Ingress

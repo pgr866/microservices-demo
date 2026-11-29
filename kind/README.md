@@ -38,7 +38,7 @@ kubectl get nodes                  # context kind-boutique
 kind delete cluster --name boutique
 ```
 
-`up.sh` creates the cluster if it doesn't exist and installs or updates Cilium, so it can run again after changing `cilium-values.yaml`. Until Cilium is up, the nodes stay `NotReady` and CoreDNS `Pending`: there is no CNI to give pods an IP.
+`up.sh` creates the cluster if it doesn't exist and installs or updates Cilium, so it can run again after changing `cilium-values.yaml`. Until Cilium is up, the nodes stay `NotReady` and CoreDNS `Pending`: there is no CNI to give pods an IP. Then the two replicas of CoreDNS can land on the first node that gets ready, so if they share a node, `up.sh` restarts CoreDNS once every node is ready, and they go to different ones (fault 12 of the [fault catalog](../docs/fault-catalog.md)).
 
 After a reboot, the nodes start again with Docker, and the pods restart within a minute. If Docker only starts on demand (`docker.socket` enabled, `docker.service` not), `kubectl` alone gets `connection refused`, since it doesn't use Docker: run any Docker command first (`docker ps`), or start Docker at boot with `sudo systemctl enable docker.service`.
 
@@ -80,6 +80,14 @@ kubectl delete -k kind/watch -n boutique
 19:00:35.992  200  after 1.0 s of 503 (10 requests)
 ```
 
+`BASE_URL` (`http://frontend` in [`pod.yaml`](watch/pod.yaml)) goes through the DNS of the cluster, and k6 keeps each answer for 5 minutes. To watch a DNS failure as a user from outside the cluster sees it, who never asks CoreDNS, give it the ClusterIP of `frontend` instead:
+
+```sh
+kubectl kustomize kind/watch |
+  sed "s|value: http://frontend|value: http://$(kubectl get svc frontend -n boutique -o jsonpath='{.spec.clusterIP}')|" |
+  kubectl apply -n boutique -f -
+```
+
 Each line with a status is the time (UTC, like the logs of the services) of the first request that got a new answer. `0` means no HTTP answer at all, with the error. Every 10 s, a `latency` line gives the median, the 95th percentile and the slowest of the requests of those 10 s, whatever their answer. The page needs `productcatalogservice`, `currencyservice` and `cartservice`; without `adservice` or `recommendationservice` it still answers 200. It is a tool for these hand experiments, not the measurement of the campaign: with a single user, a hung request delays the next ones, and fewer requests make it into the 10 s.
 
 ## Load the shop
@@ -100,7 +108,7 @@ kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
 
 ## Lab pods
 
-[`lab/`](lab/) holds the pods of the hand experiments of the [resources block](../docs/notas/resources.md) and the scheduling block, which run in a namespace of their own. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
+[`lab/`](lab/) holds the pods of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md) and network blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
 
 ```sh
 kubectl create namespace lab
@@ -120,6 +128,14 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
 | [`spread.yaml`](lab/spread.yaml) | A patch: the pods of `productcatalogservice` spread over the workers, at most one more on any of them |
 | [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
+| [`headless.yaml`](lab/headless.yaml) | A headless Service for `productcatalogservice`: the DNS gives the IP of each pod instead of a fixed one (`-n boutique`) |
+| [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`, or `-n lab` to try from another namespace) |
+| [`netpol-deny-all.yaml`](lab/netpol-deny-all.yaml) | A NetworkPolicy that closes every pod of the namespace, in and out, DNS included (`-n boutique`) |
+| [`netpol-shop.yaml`](lab/netpol-shop.yaml) | The NetworkPolicies the shop needs under it: DNS for every pod, and who may call each service, on which port (`-n boutique`) |
+| [`netpol-gray.yaml`](lab/netpol-gray.yaml) | A gray failure by hand: no one may reach the pods labeled `fault=gray`, which stay `Ready`. Only without other policies (`-n boutique`) |
+| [`cnp-gray.yaml`](lab/cnp-gray.yaml) | The same as a `CiliumNetworkPolicy` that denies, for when NetworkPolicies already let the pod in (`-n boutique`) |
+
+The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend` and the DNS. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
 The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
 
@@ -193,6 +209,48 @@ The node stays cordoned after the drain, also after one that failed, until `unco
 ## Freeze a node
 
 `docker pause boutique-worker2` freezes every process of the node, its kubelet and its pods, while the kernel still answers on the network: a node that hangs. `docker unpause boutique-worker2` brings it back, and its kubelet then removes the pods that were evicted meanwhile. What happens in between is in the [fault catalog](../docs/fault-catalog.md).
+
+## A pod's connections
+
+Most images of the shop have no shell, so the open connections of a pod are read from its node, entering only its network namespace with the PID of its container:
+
+```sh
+kubectl get pod <pod> -n boutique -o wide                         # its node and its container ID
+docker exec <node> crictl inspect -o go-template --template '{{.info.pid}}' <container-id without containerd://>
+docker exec <node> nsenter -t <pid> -n ss -tn state established
+```
+
+In `frontend`, the other end of each connection is the ClusterIP of a Service, one per service; in the pod that answers, the other end is the pod IP of `frontend`. How Cilium resolves each Service, with the state of each backend, is in its agent on the node of the client (`cilium-dbg service list`). There are no rules of kube-proxy (`iptables-save | grep -c KUBE-SVC` gives 0 on any node).
+
+## Take the DNS down
+
+CoreDNS answers at the ClusterIP of the `kube-dns` Service, in `kube-system`, which every pod has as its `nameserver` (`kubectl exec -n boutique intruder -- cat /etc/resolv.conf`). With its two replicas at 0, every lookup fails at once, as when the node that holds both of them fails:
+
+```sh
+kubectl scale deployment/coredns -n kube-system --replicas=0
+kubectl scale deployment/coredns -n kube-system --replicas=2
+kubectl get pods -n kube-system -l k8s-app=kube-dns -o wide
+```
+
+What it does to the shop is in the [fault catalog](../docs/fault-catalog.md) (fault 12).
+
+## What a NetworkPolicy drops
+
+A NetworkPolicy drops what it doesn't allow without an answer, so the caller only sees a wait until its deadline. Without Hubble, the agent of Cilium on the node of the pod still shows each drop, with both ends and the port the pod sees:
+
+```sh
+kubectl exec -n kube-system <cilium pod of the node> -c cilium-agent -- cilium-dbg monitor --type drop
+kubectl exec -n kube-system <cilium pod of the node> -c cilium-agent -- cilium-dbg metrics list | grep 'Policy denied'
+kubectl describe netpol <name> -n boutique                 # the rules as Kubernetes reads them
+```
+
+```text
+xx drop (Policy denied) ... identity 21203->63564: 10.244.2.60:36752 -> 10.244.3.215:8082 tcp ACK
+```
+
+`cilium-dbg monitor` stops with Ctrl+C (or `timeout 10` in front of `kubectl`). The metric `cilium_drop_count_total` counts the drops of the node by direction and reason, with no pod or namespace. `cilium-dbg endpoint list` shows, for each pod of the node, its labels and whether a policy closes its way in (`POLICY (ingress) ENFORCEMENT`) and out.
+
+Cilium knows a pod by its labels. After `kubectl label pod`, the pod took ~30 s to get its new identity, and a policy that selects the new label only applied then: wait until `cilium-dbg endpoint list` shows the label before measuring. A new policy over labels already there applies at once.
 
 ## Cilium settings
 

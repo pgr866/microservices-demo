@@ -1,0 +1,14 @@
+# Deny all: every pod of the namespace it goes to (kubectl apply -n boutique) is selected, with
+# no rule, so nothing may come in or go out of any of them, DNS included, except what other
+# NetworkPolicies allow (netpol-shop.yaml, and those of the watch, load and e2e pods). Policies
+# only add what is allowed: none can take back what another allows. The kubelet's probes come
+# from the pod's own node, and Cilium lets them through. See ../README.md#lab-pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-all
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress

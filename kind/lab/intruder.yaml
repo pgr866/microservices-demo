@@ -1,0 +1,29 @@
+# A pod no one authorized, in the namespace of the shop (kubectl apply -n boutique): the image of
+# redis-cart, for its redis-cli and the nslookup and nc of its busybox. It asks the DNS and tries
+# to read the carts in redis-cart, which has no password: only the NetworkPolicies of
+# netpol-deny-all.yaml and netpol-shop.yaml stop it (H2 and E3). Its label matches none of their
+# rules. See ../README.md#lab-pods.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: intruder
+  labels:
+    app: intruder
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: tools
+      image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      command: [sleep, "86400"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
