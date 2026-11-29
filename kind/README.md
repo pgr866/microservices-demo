@@ -133,6 +133,8 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`noexecute.yaml`](lab/noexecute.yaml) | A pod on `boutique-worker2` that tolerates a `NoExecute` taint for 30 s |
 | [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
 | [`spread.yaml`](lab/spread.yaml) | A patch for any Deployment: its pods spread over the workers, at most one more on any of them |
+| [`resilience.yaml`](lab/resilience.yaml) | A patch for any of the ten services: two replicas spread over the workers and a 5 s `preStop` pause ([the resilience factor](#the-resilience-factor-by-hand)) |
+| [`pdb-shop.yaml`](lab/pdb-shop.yaml) | A `PodDisruptionBudget` for each of the ten services, only with two replicas (`-n boutique`) |
 | [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
 | [`headless.yaml`](lab/headless.yaml) | A headless Service for `productcatalogservice`: the DNS gives the IP of each pod instead of a fixed one (`-n boutique`) |
 | [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`, or `-n lab` to try from another namespace) |
@@ -163,6 +165,37 @@ docker exec boutique-worker2 systemctl restart kubelet
 ```
 
 Restarting the kubelet doesn't stop the pods. Do it while the node has more free than the threshold: on start, the kubelet admits again the pods already running, and under memory pressure it rejects the BestEffort ones. The second change makes the node leave `MemoryPressure` 30 s after the pressure ends, instead of 5 min.
+
+## The resilience factor by hand
+
+What the resilience component will add to scenarios C and D (Task 8), as two files over the manifests: [`lab/resilience.yaml`](lab/resilience.yaml), a patch for any of the ten services (two replicas spread over the workers, and the 5 s `preStop` pause), and [`lab/pdb-shop.yaml`](lab/pdb-shop.yaml), a PDB for each. `redis-cart` stays at one replica.
+
+```sh
+for d in adservice cartservice checkoutservice currencyservice emailservice frontend paymentservice productcatalogservice recommendationservice shippingservice; do
+  kubectl patch deployment $d -n boutique --patch-file kind/lab/resilience.yaml
+done
+kubectl apply -n boutique -f kind/lab/pdb-shop.yaml
+
+kubectl replace -n boutique -f kubernetes-manifests/      # back to git
+kubectl delete -n boutique -f kind/lab/pdb-shop.yaml
+```
+
+The ten rollouts run at once, and without the pause the old pods close too early (fault 3): the user sees a few 503 meanwhile. Each worker then holds one replica of most services, ~21 pods of the shop in all.
+
+E2 will kill a pod of the service under test while a user is watching. The two ways of Chaos Mesh, by hand (fault 3 of the [fault catalog](../docs/fault-catalog.md)):
+
+```sh
+kubectl delete pod <pod> -n boutique --grace-period=0 --force     # pod-kill: a new pod, after a SIGTERM
+docker exec <node> kill -9 <pid>                                  # container-kill: a crash, the same pod restarts
+```
+
+The two recovery times are when the pod is ready again, the last transition of its `Ready` condition (to the second), and when the watch is served again, its next `200` line:
+
+```sh
+kubectl get pod <pod> -n boutique -o jsonpath='{.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+```
+
+A container that dies again within 10 min waits longer each time before the kubelet starts it again (10 s, then 20 s; the back-off of fault 1): a test that kills the same container again starts from a different state.
 
 ## The scheduler's scores
 
