@@ -1,0 +1,20 @@
+# A patch for the Deployment of adservice (probe review, Task 9): a startup probe that checks every
+# second, up to 60 s, instead of the initialDelaySeconds of its readiness and liveness probes,
+# which hold off the first check whether the app is up or not. The other two only start once it
+# has passed. See ../README.md#lab-pods.
+#
+#   kubectl patch deployment adservice -n boutique --patch-file kind/lab/startup-adservice.yaml
+spec:
+  template:
+    spec:
+      containers:
+        - name: server
+          startupProbe:
+            grpc:
+              port: 9555
+            periodSeconds: 1
+            failureThreshold: 60
+          readinessProbe:
+            initialDelaySeconds: null
+          livenessProbe:
+            initialDelaySeconds: null

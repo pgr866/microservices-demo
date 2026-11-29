@@ -135,6 +135,7 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`spread.yaml`](lab/spread.yaml) | A patch for any Deployment: its pods spread over the workers, at most one more on any of them |
 | [`resilience.yaml`](lab/resilience.yaml) | A patch for any of the ten services: two replicas spread over the workers and a 5 s `preStop` pause ([the resilience factor](#the-resilience-factor-by-hand)) |
 | [`pdb-shop.yaml`](lab/pdb-shop.yaml) | A `PodDisruptionBudget` for each of the ten services, only with two replicas (`-n boutique`) |
+| [`startup-cartservice.yaml`](lab/startup-cartservice.yaml), [`startup-adservice.yaml`](lab/startup-adservice.yaml), [`startup-frontend.yaml`](lab/startup-frontend.yaml), [`startup-currencyservice.yaml`](lab/startup-currencyservice.yaml) | Patches: a startup probe that checks every second, instead of the initial delays of the other two probes ([probes on a restart](#probes-on-a-restart)) |
 | [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
 | [`headless.yaml`](lab/headless.yaml) | A headless Service for `productcatalogservice`: the DNS gives the IP of each pod instead of a fixed one (`-n boutique`) |
 | [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`, or `-n lab` to try from another namespace) |
@@ -196,6 +197,22 @@ kubectl get pod <pod> -n boutique -o jsonpath='{.status.conditions[?(@.type=="Re
 ```
 
 A container that dies again within 10 min waits longer each time before the kubelet starts it again (10 s, then 20 s; the back-off of fault 1): a test that kills the same container again starts from a different state.
+
+### Probes on a restart
+
+A new pod gets traffic only once its readiness probe passes, so the probes add to the recovery of a service with one replica. The startup probes of the probe review (Task 9) are a patch per service, `lab/startup-<service>.yaml`, which takes the initial delays out of the other two probes: they wait for the startup probe instead, which checks every second. The checks a new pod failed are its `Unhealthy` events; the time of each one that passed is in the kubelet's probe metrics (fault 2 of the [fault catalog](../docs/fault-catalog.md)):
+
+```sh
+kubectl patch deployment cartservice -n boutique --patch-file kind/lab/startup-cartservice.yaml
+kubectl get events -n boutique --field-selector involvedObject.name=<pod>,reason=Unhealthy
+kubectl get --raw /api/v1/nodes/<node>/proxy/metrics/probes | grep 'pod="<pod>"' | grep -E 'prober_probe_(total|duration_seconds_(sum|count))'
+```
+
+The probe that needs more time to answer only takes a field (`timeoutSeconds`, 1 s by default):
+
+```sh
+kubectl patch deployment cartservice -n boutique -p '{"spec":{"template":{"spec":{"containers":[{"name":"server","livenessProbe":{"timeoutSeconds":3}}]}}}}'
+```
 
 ## The scheduler's scores
 
