@@ -73,7 +73,7 @@ kubectl patch deployment productcatalogservice -n boutique \
 
 **Fix:** the right port, and for a slow start a startup probe instead of a long `initialDelaySeconds`. With `startupProbe` (gRPC every 2 s, up to 30 failures, so 60 s to start) in front of the same aggressive liveness probe, `adservice` started with no restarts. It still took 25 s to get ready, though it listened at 7 s: its readiness probe waits 20 s before the first check and then checks every 15 s. Until a pod is marked ready it gets no traffic, even if it could already serve, and that adds to the recovery time when it replaces a pod that died (fault 3; probe review, Task 9).
 
-**The startup probe on a restart** (resilience block, with 20 page loads a second): one replica killed as E2 will, with the probes of the manifests and with a startup probe every second in place of the initial delays ([`kind/lab/startup-<service>.yaml`](../kind/README.md#probes-on-a-restart)):
+**The startup probe on a restart** (resilience block, with 20 page loads a second): one replica killed as E2 will, with the probes the manifests had then (before the fix below) and with a startup probe every second in place of the initial delays ([`kind/lab/startup-<service>.yaml`](../kind/README.md#probes-on-a-restart)):
 
 | Service | Ready after the kill | With the startup probe | The user without it, after the kill | With the startup probe |
 |---|---|---|---|---|
@@ -84,7 +84,7 @@ kubectl patch deployment productcatalogservice -n boutique \
 
 The startup probe fails while the app starts (`connection refused`, then timeouts), which is its job, and the readiness probe passes right after it. `currencyservice` has no initial delay: Node.js listens ~2 s after the start, so its first readiness check fails and the next one comes 10 s later. The user waits longer than the pod for the reconnect backoff (fault 4), which grows with the outage.
 
-**A right probe that is too tight: `cartservice`.** Nothing provoked: its probes use the default `timeoutSeconds: 1`, and the first health check after a start fails with `Liveness probe failed: timeout: health rpc did not complete within 1s`. The app listens 4 s after it starts, but .NET compiles the code of a call the first time it runs, and the CPU limit of 300m holds it back. It doesn't restart, since the liveness probe needs 3 failures in a row and the second one passes, but there is a single failure of margin. With a higher limit the failure goes away:
+**A right probe that is too tight: `cartservice`.** Nothing provoked: its probes used the default `timeoutSeconds: 1`, and the first health check after a start fails with `Liveness probe failed: timeout: health rpc did not complete within 1s`. The app listens 4 s after it starts, but .NET compiles the code of a call the first time it runs, and the CPU limit of 300m holds it back. It doesn't restart, since the liveness probe needs 3 failures in a row and the second one passes, but there is a single failure of margin. With a higher limit the failure goes away:
 
 | CPU limit | First liveness check failed | CPU periods throttled in the first ~40 s |
 |---|---|---|
@@ -100,7 +100,7 @@ kubectl get --raw /api/v1/nodes/<node>/proxy/metrics/cadvisor | grep 'pod="<pod>
 
 In the experiment, only scenarios B and D set limits on the containers of the app, so only there would a cold start come this close to a restart. Under load, the same start also slows down the first requests of the user to 1.5 s (fault 7).
 
-Under load (resilience block), the first liveness check of `adservice` failed as well (2 of 2 starts), and the first readiness check of `cartservice` too. Two fixes, measured on `cartservice` with its limit of 300m:
+Under load (resilience block), the first readiness check of `cartservice` failed too. Two fixes, measured on `cartservice` with its limit of 300m:
 
 | Probes of `cartservice` | First checks | Ready after the kill | The user |
 |---|---|---|---|
@@ -109,7 +109,11 @@ Under load (resilience block), the first liveness check of `adservice` failed as
 | Both with `timeoutSeconds: 3` | Both passed (2 of 2) | 22.1-22.2 s | 503 for 25.9-26.0 s |
 | A startup probe | Neither failed: the startup probe absorbs the cold start (4-5 failures while it starts) | 5.4-6.2 s | 503 for 8.4-9.8 s |
 
-A longer timeout fixes the margin of the probe and leaves the recovery as it is; the startup probe fixes the margin and shortens the recovery. Where each goes is in AGENTS.md (Task 9).
+A longer timeout fixes the margin of the probe and leaves the recovery as it is; the startup probe fixes the margin and shortens the recovery.
+
+`adservice` has the same margin. Under load its first liveness check failed in 4 of 4 starts, with the JVM held back by its limit of 300m: the probe metrics give it just over 1 s. With `timeoutSeconds: 3` on both probes, no check failed in 3 of 3 starts, and it was ready after the same 31 s.
+
+**Fix:** `timeoutSeconds: 3` on both probes of `cartservice` and `adservice`, in the base: the same in the four scenarios, since only B and D have limits and the fix changes nothing where there are none (AGENTS.md, Task 9). It is in [`kubernetes-manifests/`](../kubernetes-manifests/) since 2026-11-29, and the first start of each with it, under load, failed no check. The startup probe goes in the resilience component.
 
 ## 3. Forced pod kill
 

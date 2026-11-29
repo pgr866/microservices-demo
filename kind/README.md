@@ -208,10 +208,10 @@ kubectl get events -n boutique --field-selector involvedObject.name=<pod>,reason
 kubectl get --raw /api/v1/nodes/<node>/proxy/metrics/probes | grep 'pod="<pod>"' | grep -E 'prober_probe_(total|duration_seconds_(sum|count))'
 ```
 
-The probe that needs more time to answer only takes a field (`timeoutSeconds`, 1 s by default):
+The probe that needs more time to answer only takes a field (`timeoutSeconds`, 1 s by default; the manifests give 3 s to both probes of `cartservice` and `adservice`, fault 2):
 
 ```sh
-kubectl patch deployment cartservice -n boutique -p '{"spec":{"template":{"spec":{"containers":[{"name":"server","livenessProbe":{"timeoutSeconds":3}}]}}}}'
+kubectl patch deployment <service> -n boutique -p '{"spec":{"template":{"spec":{"containers":[{"name":"server","livenessProbe":{"timeoutSeconds":3}}]}}}}'
 ```
 
 ## The scheduler's scores
