@@ -33,6 +33,14 @@ meshConfig:
     attempts: 0
   defaultInboundHttpRetryPolicy: {}
 
+  # A connection that isn't open after 1 s fails (10 s by default). Inside the
+  # cluster a connection opens in about a millisecond, so after 1 s the other
+  # end is unreachable, as a replica that drops its packets: the proxy then
+  # counts the failure, and the circuit breaker of C and D can eject that
+  # replica, before frontend's own deadline (REQUEST_TIMEOUT, 5 s) cuts the
+  # request and the proxy only sees it cancelled. The same in the four scenarios.
+  connectTimeout: 1s
+
   defaultConfig:
     # Envoy keeps only a few of its own counters by default, none of them per
     # upstream service. These show what the mesh did to each request: retries,

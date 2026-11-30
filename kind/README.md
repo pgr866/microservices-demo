@@ -114,7 +114,7 @@ kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
 
 ## Lab pods
 
-[`lab/`](lab/) holds the pods, patches and policies of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md), [network](../docs/notas/network.md), [resilience](../docs/notas/resilience.md) and [security](../docs/notas/security.md) blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
+[`lab/`](lab/) holds the pods, patches and policies of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md), [network](../docs/notas/network.md), [resilience](../docs/notas/resilience.md), [security](../docs/notas/security.md) and [mesh](../docs/notas/mesh.md) blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
 
 ```sh
 kubectl create namespace lab
@@ -148,6 +148,8 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`security.yaml`](lab/security.yaml) | A patch for any of the eleven Deployments: the pod side of the security factor ([the security factor](#the-security-factor-by-hand)) |
 | [`quota-shop.yaml`](lab/quota-shop.yaml) | The `LimitRange` of `quota.yaml` and a `ResourceQuota` sized for the shop with two replicas, one pod more per Deployment and the test pods (`-n boutique`) |
 | [`kyverno-policies.yaml`](lab/kyverno-policies.yaml) | Three Kyverno policies for the namespaces labeled `security=on`: requests and limits, images by digest, no ServiceAccount token ([Kyverno](#kyverno)) |
+| [`circuit-breaker.yaml`](lab/circuit-breaker.yaml) | The circuit breaker of the mesh for `productcatalogservice`: ejects a replica that fails five requests in a row ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
+| [`timeout-catalog.yaml`](lab/timeout-catalog.yaml) | A deadline of 1 s for each call to `productcatalogservice`, set by the proxy of the client ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
 
 The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend`, the DNS and, for their Istio proxy, `istiod`. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
@@ -545,6 +547,32 @@ docker exec <node> nsenter -t <pid> -n iptables -D INPUT ...                    
 ```
 
 The replica stays ready, its probes pass, and it applies at once, to the open connections too. What each one does to the user, with and without retries and circuit breaker, is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
+
+### The circuit breaker
+
+Two files for `productcatalogservice`, the service of E2 and E2b, with two replicas ([the resilience factor](#the-resilience-factor-by-hand)):
+
+- [`lab/circuit-breaker.yaml`](lab/circuit-breaker.yaml), part of the resilience factor (C and D): a `DestinationRule` that makes each client's proxy eject a replica after five failures in a row, for 30 s the first time (60 s the second, and so on), never more than half of them, and keep at most 100 requests open to the service. Without it is C′.
+- [`lab/timeout-catalog.yaml`](lab/timeout-catalog.yaml), the same in the four scenarios: a `VirtualService` that gives each call to the catalog 1 s. With the 1 s to open a connection of [`istiod-values.yaml`](istiod-values.yaml), the proxy gives up on a replica that drops its packets before `frontend`'s deadline of 5 s, and counts it as a failure; if `frontend` gives up first, the proxy only sees the request cancelled.
+
+```sh
+kubectl apply -n boutique -f kind/lab/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
+kubectl delete -n boutique -f kind/lab/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
+```
+
+The proxy of each client decides on its own: `frontend`'s and `recommendationservice`'s, which also calls the catalog, each eject the replica after their own failures. An ejection shows in the proxy of the client, while Kubernetes still has the replica ready and in the Service:
+
+```sh
+kubectl exec -n boutique <frontend pod> -c istio-proxy -- pilot-agent request GET clusters | grep 'outbound|3550||productcatalogservice' | grep health_flags
+kubectl exec -n boutique <frontend pod> -c istio-proxy -- pilot-agent request GET stats | grep 'outbound|3550||productcatalogservice' | grep -E 'ejections_(active|enforced_total)|rq_timeout|connect_(fail|timeout)|pending_overflow'
+```
+
+```text
+outbound|3550||productcatalogservice.boutique.svc.cluster.local::10.244.1.231:3550::health_flags::healthy
+outbound|3550||productcatalogservice.boutique.svc.cluster.local::10.244.2.177:3550::health_flags::/failed_outlier_check
+```
+
+The counters are kept since the proxy started: two readings, before and after, give what a test did. The proxy applies a new `DestinationRule` or `VirtualService` a few seconds after `kubectl apply`, with no restart; `config_dump` shows it in the cluster (`outlier_detection`, `circuit_breakers`, `connect_timeout`) and the route (`timeout`) of the service.
 
 ## Cilium settings
 
