@@ -146,6 +146,8 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`api-client.yaml`](lab/api-client.yaml) | A pod with the ServiceAccount of `productcatalogservice` and its token, and curl to call the API server with it ([RBAC](#rbac-and-the-token-of-a-pod), `-n boutique`) |
 | [`role-too-broad.yaml`](lab/role-too-broad.yaml) | A Role that reads Secrets and execs into pods, bound to that ServiceAccount, and a fake Secret for it to read (`-n boutique`) |
 | [`security.yaml`](lab/security.yaml) | A patch for any of the eleven Deployments: the pod side of the security factor ([the security factor](#the-security-factor-by-hand)) |
+| [`quota-shop.yaml`](lab/quota-shop.yaml) | The `LimitRange` of `quota.yaml` and a `ResourceQuota` sized for the shop with two replicas, one pod more per Deployment and the test pods (`-n boutique`) |
+| [`kyverno-policies.yaml`](lab/kyverno-policies.yaml) | Three Kyverno policies for the namespaces labeled `security=on`: requests and limits, images by digest, no ServiceAccount token ([Kyverno](#kyverno)) |
 
 The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend` and the DNS. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
@@ -341,6 +343,35 @@ docker exec <node> nsenter -t <pid> -n iptables -D INPUT -p tcp --dport 3550 ! -
 ```
 
 It applies at once, to the open connections too, needs no label, and doesn't depend on other policies, so it works the same with the shop's NetworkPolicies in place. The rule lives in the network namespace of the pod and goes with it. What each kind of cut does to the user is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
+
+## The security factor by hand
+
+What the security component will add to scenarios B and D (Task 8), over the manifests, without the parts of the mesh (mTLS `STRICT` and `AuthorizationPolicy`) and `verifyImages`: the labels of the namespace (Pod Security Admission at `restricted`, and `security=on` for Kyverno), the patch of [`lab/security.yaml`](lab/security.yaml) on the eleven Deployments (seccomp profile, no ServiceAccount token), the NetworkPolicies, the `LimitRange` and `ResourceQuota` of [`lab/quota-shop.yaml`](lab/quota-shop.yaml), and the Kyverno policies, which need Kyverno installed ([Kyverno](#kyverno)). The requests and limits are already in the manifests.
+
+```sh
+kubectl apply -f kind/lab/kyverno-policies.yaml
+kubectl label ns boutique security=on pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36 \
+  pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/warn-version=v1.36 \
+  pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/audit-version=v1.36
+kubectl apply -n boutique -f kind/lab/quota-shop.yaml -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml
+for d in adservice cartservice checkoutservice currencyservice emailservice frontend paymentservice productcatalogservice recommendationservice shippingservice redis-cart; do
+  kubectl patch deployment $d -n boutique --patch-file kind/lab/security.yaml
+done
+```
+
+Back to git: first the labels (with `restricted` enforced, the pods of the original manifests would be refused), then the rest.
+
+```sh
+kubectl label ns boutique security- pod-security.kubernetes.io/enforce- pod-security.kubernetes.io/enforce-version- \
+  pod-security.kubernetes.io/warn- pod-security.kubernetes.io/warn-version- \
+  pod-security.kubernetes.io/audit- pod-security.kubernetes.io/audit-version-
+kubectl replace -n boutique -f kubernetes-manifests/
+kubectl delete -n boutique -f kind/lab/quota-shop.yaml
+kubectl delete netpol --all -n boutique
+kubectl delete -f kind/lab/kyverno-policies.yaml
+```
+
+Each new pod then goes through three checks of the API server, in this order: the `LimitRange` fills in the requests and limits a container lacks, Pod Security Admission and the Kyverno policies check the pod (so a pod that sets no resources passes Kyverno's rule with the defaults), and the `ResourceQuota` charges it to the namespace. The intruder of E3 gets the defaults and is admitted, and only the NetworkPolicies keep it out of `redis-cart`. With the resilience factor on top ([the resilience factor](#the-resilience-factor-by-hand)), scenario D, the quota holds the 21 pods and still has room for one more per Deployment.
 
 ## RBAC and the token of a pod
 
