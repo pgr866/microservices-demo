@@ -8,3 +8,8 @@ spec:
     spec:
       # No token of the ServiceAccount in the pod: no service calls the API server.
       automountServiceAccountToken: false
+      # The one rule of Pod Security Admission's restricted level the manifests don't meet: the
+      # container runtime's default seccomp profile, which blocks the system calls no app needs.
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault

@@ -370,6 +370,29 @@ kubectl run attacker -n boutique --rm -i --restart=Never --quiet \
 
 An exec goes from the API server to the kubelet of the node, not over the network of the pods, so the NetworkPolicies of `redis-cart` don't see it. What does stop it is the deny-all: it also closes the way from a pod to the API server, and the request waits until curl gives up. What a Role that is too wide gives away is in the [fault catalog](../docs/fault-catalog.md) (fault 16).
 
+## Pod Security Admission
+
+A part of the API server that checks each new pod against one of three levels, set by labels on its namespace: `privileged` (anything goes, the default of a namespace with no label), `baseline` (no host namespaces, no privileged containers, no added capabilities beyond a short list) and `restricted` (also non-root, no privilege escalation, every capability dropped, a seccomp profile and only some volume types). Each level can be set in three modes at once: `enforce` rejects the pod, `warn` returns a warning to the client, and `audit` writes an annotation in the audit log of the API server, which kind doesn't keep. Each mode takes a version: `v1.36` keeps the rules of that release, while `latest` would take the new rules of each upgrade, and could reject on the next release a pod that passes today.
+
+```sh
+kubectl label --dry-run=server --overwrite ns boutique pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36
+kubectl label ns boutique pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36 \
+  pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/warn-version=v1.36 \
+  pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/audit-version=v1.36
+kubectl label ns boutique pod-security.kubernetes.io/enforce- pod-security.kubernetes.io/enforce-version- \
+  pod-security.kubernetes.io/warn- pod-security.kubernetes.io/warn-version- \
+  pod-security.kubernetes.io/audit- pod-security.kubernetes.io/audit-version-
+```
+
+The dry run names the pods already running that the new level would reject, and changes nothing. For a manifest, `kubectl apply --dry-run=server` in a namespace with the `warn` label says what each one breaks (kubectl prints each warning once, however many objects repeat it). The manifests of the shop only lack the seccomp profile, which [`lab/security.yaml`](lab/security.yaml) adds; the watch, load and e2e pods and the lab pods meet `restricted` already.
+
+The level only applies when a pod is created: the pods already running stay. A Deployment that breaks it is accepted, with a warning; the pods its ReplicaSet creates are rejected, and that shows only in the `FailedCreate` events of the ReplicaSet and in the `ReplicaFailure` condition of the Deployment (fault 17 of the [fault catalog](../docs/fault-catalog.md)). The API server counts each decision by mode and level:
+
+```sh
+kubectl get events -n boutique --field-selector reason=FailedCreate
+kubectl get --raw /metrics | grep '^pod_security_evaluations_total' | grep 'decision="deny"'
+```
+
 ## Cilium settings
 
 The reasons are in [`cilium-values.yaml`](cilium-values.yaml). In short:
