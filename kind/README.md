@@ -149,7 +149,7 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`quota-shop.yaml`](lab/quota-shop.yaml) | The `LimitRange` of `quota.yaml` and a `ResourceQuota` sized for the shop with two replicas, one pod more per Deployment and the test pods (`-n boutique`) |
 | [`kyverno-policies.yaml`](lab/kyverno-policies.yaml) | Three Kyverno policies for the namespaces labeled `security=on`: requests and limits, images by digest, no ServiceAccount token ([Kyverno](#kyverno)) |
 
-The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend` and the DNS. `kubectl delete netpol --all -n boutique` removes them all, those three included.
+The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend`, the DNS and, for their Istio proxy, `istiod`. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
 The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
 
@@ -457,6 +457,41 @@ kubectl delete -f kind/lab/kyverno-policies.yaml
 ```
 
 Each new pod then goes through three checks of the API server, in this order: the `LimitRange` fills in the requests and limits a container lacks, Pod Security Admission and the Kyverno policies check the pod (so a pod that sets no resources passes Kyverno's rule with the defaults), and the `ResourceQuota` charges it to the namespace. The intruder of E3 gets the defaults and is admitted, and only the NetworkPolicies keep it out of `redis-cart`. With the resilience factor on top ([the resilience factor](#the-resilience-factor-by-hand)), scenario D, the quota holds the 21 pods and still has room for one more per Deployment.
+
+## Istio
+
+[Istio](https://istio.io) in sidecar mode: each new pod of a namespace labeled `istio-injection=enabled` gets one more container, the proxy (Envoy), and all the traffic of the pod goes in and out through it. `istiod` is the control plane: it gives each proxy its config and its certificate. The proxy is added only when a pod is created, so labeling a namespace with the shop running takes a restart of every Deployment.
+
+| | Version | Why |
+|---|---|---|
+| Istio | 1.32.0 (Helm charts `base`, `cni` and `istiod`) | Supported on Kubernetes 1.33 to 1.37, until ~June 2027, past the campaign. Installed with Helm, the same charts and values that will go to AKS, not the AKS add-on |
+
+```sh
+helm repo add istio https://blob.istio.io/istio-release/charts
+helm install istio-base istio/base --version 1.32.0 -n istio-system --create-namespace --wait
+helm install istio-cni istio/cni --version 1.32.0 -n istio-system --wait
+helm install istiod istio/istiod --version 1.32.0 -n istio-system -f kind/istiod-values.yaml --wait
+kubectl label ns boutique istio-injection=enabled
+for d in $(kubectl get deploy -n boutique -o name); do kubectl rollout restart $d -n boutique; done
+```
+
+The charts moved: the repo of older docs, `https://istio-release.storage.googleapis.com/charts`, stops at 1.30.8. [`istiod-values.yaml`](istiod-values.yaml) has the reasons of each value. Each pod of the shop then shows `2/2` in `kubectl get pods`, and its spec two init containers: `istio-validation`, which checks that the redirection is in place and exits, and `istio-proxy`, which keeps running (`restartPolicy: Always`): a native sidecar, which the kubelet starts before the app, holding the app until the proxy is ready, and stops after it. The kubelet's HTTP and gRPC probes are rewritten to the proxy's agent (`port: 15020`, `/app-health/<container>/...`), which checks the app from inside the pod.
+
+**istio-cni.** The proxy needs the traffic of the pod redirected to it, a few iptables rules in the network namespace of the pod. Without `istio-cni`, an init container of each pod, `istio-init`, writes them, and for that it adds `NET_ADMIN` and `NET_RAW` and runs as root: Pod Security Admission at `restricted` rejects it. With it, a DaemonSet writes them as each pod is created, chained after Cilium in the CNI config of each node (`/etc/cni/net.d/05-cilium.conflist`, which `cni.exclusive: false` lets it edit), and the pod's own containers run as user 1337 with every capability dropped. To see the difference without installing twice, install `istiod` first with `--set pilot.cni.enabled=false` and dry-run a pod that meets `restricted` in a namespace with both labels:
+
+```sh
+kubectl create namespace lab
+kubectl label ns lab istio-injection=enabled pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36
+kubectl kustomize kind/watch | kubectl apply -n lab --dry-run=server -f -
+```
+
+```text
+pods "watch" is forbidden: violates PodSecurity "restricted:v1.36": unrestricted capabilities (container "istio-init" must not include "NET_ADMIN", "NET_RAW" in securityContext.capabilities.add), runAsNonRoot != true (...), runAsUser=0 (...)
+```
+
+The same dry run passes once `istio-cni` is installed and `istiod` upgraded without the `--set`.
+
+**The test pods.** The watch, load and e2e pods get a proxy too, as k6 will in the campaign, and their own NetworkPolicies let them out to `istiod` (port 15012), where the proxy gets its certificate and config. Without that rule the proxy never gets ready, and, as a native sidecar, it holds the app: the e2e Job stayed `Init:1/2`, k6 never started, and the proxy logged `dial tcp <istiod>:15012: i/o timeout` (fault 13 of the [fault catalog](../docs/fault-catalog.md)). The CPU and memory of each proxy are those of its `istio-proxy` container in cAdvisor ([load the shop](#load-the-shop)).
 
 ## Cilium settings
 

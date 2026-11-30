@@ -77,3 +77,15 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
+    # The Istio sidecar gets its certificate and its config from istiod; without
+    # this rule it never gets ready, and with a native sidecar the app never starts.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              app: istiod
+      ports:
+        - port: 15012
+          protocol: TCP

@@ -1,0 +1,35 @@
+# istiod (the control plane of the Istio mesh) on kind, as it will go to AKS.
+# Chart version in README.md.
+
+pilot:
+  # The sidecars' traffic redirection is set up by the istio-cni node agent
+  # (istio-cni-values.yaml), not by an init container in each pod: that one
+  # needs NET_ADMIN and NET_RAW and runs as root, which Pod Security Admission
+  # rejects at restricted (scenarios B and D).
+  cni:
+    enabled: true
+
+  # One replica on a fixed number of nodes: the autoscaler would add load and
+  # change the cluster during a measurement.
+  autoscaleEnabled: false
+  replicaCount: 1
+
+  env:
+    # Native sidecars: the proxy is an init container that keeps running
+    # (restartPolicy: Always), so it starts before the app and stops after it.
+    # The default since Istio 1.27; set here so a compatibility profile
+    # can't turn it off without anyone noticing.
+    ENABLE_NATIVE_SIDECARS: "true"
+
+global:
+  proxy:
+    # What each sidecar reserves, the same in the four scenarios. Measured with
+    # the shop in kind: 30-48 MiB each, idle or at 20 page loads a second, and
+    # ~4m of CPU idle, up to 219m in frontend's at 20 a second. The default
+    # requests (100m, 128Mi) would reserve 2.1 CPU for the 21 proxies of
+    # scenario D, nearly as much as the apps. The limits stay at the chart's
+    # (2 CPU, 1Gi) until the LimitRange of B and D (security block of the mesh).
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
