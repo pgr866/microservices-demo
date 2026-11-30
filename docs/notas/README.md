@@ -8,3 +8,4 @@ One short note per block of Task 4: what the topic is, how it fails and how it i
 | [resources.md](resources.md) | Requests and limits, QoS classes, CPU throttling, `OOMKilled`, quotas and noisy neighbors |
 | [scheduling.md](scheduling.md) | How the scheduler places pods, node affinity, taints and tolerations, the spread of replicas, PDBs and drains |
 | [network.md](network.md) | Services and how Cilium resolves them without kube-proxy, DNS with CoreDNS, and NetworkPolicies |
+| [resilience.md](resilience.md) | Replicas without the mesh, gray failures, the resilience factor by hand, the kill of E2 and the probes on a restart |

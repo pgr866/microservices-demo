@@ -1,0 +1,27 @@
+# The Deployment side of the resilience factor (scenarios C and D), by hand: a patch for any of the
+# ten services of the shop, which keep no state (redis-cart, which does, stays at one replica).
+# Two replicas spread over the nodes (as spread.yaml), and a 5 s pause before the container gets
+# SIGTERM, so that it keeps serving while it is taken out of the Service. Its other half is
+# pdb-shop.yaml. See ../README.md#the-resilience-factor-by-hand.
+#
+#   kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/resilience.yaml
+spec:
+  replicas: 2
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector: {}
+          matchLabelKeys:
+            - app
+            - pod-template-hash
+          nodeTaintsPolicy: Honor
+      containers:
+        - name: server
+          # Within the 30 s of grace of the manifests: the pause counts in them.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5

@@ -2,7 +2,7 @@
 
 Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4) and 2026-11-28 (5 to 13): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; from fault 9 on, the user alone.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) and 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 and 15, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -19,8 +19,8 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 11 | [A node that hangs](#11-a-node-that-hangs) | Scheduling | Done |
 | 12 | [DNS failure](#12-dns-failure) | Network | Done |
 | 13 | [NetworkPolicy that blocks by mistake](#13-networkpolicy-that-blocks-by-mistake) | Network | Done; the traffic of the mesh, in the mesh block |
-| 14 | Unbalanced gRPC replicas without the mesh | Resilience | |
-| 15 | Gray failure: a `Ready` replica that returns errors | Resilience | |
+| 14 | [Unbalanced gRPC replicas without the mesh](#14-unbalanced-grpc-replicas-without-the-mesh) | Resilience | Done; with the mesh, in the mesh block |
+| 15 | [Gray failure: a `Ready` replica that doesn't serve](#15-gray-failure-a-ready-replica-that-doesnt-serve) | Resilience | Done; with the mesh, in the mesh block |
 
 ## 1. CrashLoopBackOff
 
@@ -73,7 +73,18 @@ kubectl patch deployment productcatalogservice -n boutique \
 
 **Fix:** the right port, and for a slow start a startup probe instead of a long `initialDelaySeconds`. With `startupProbe` (gRPC every 2 s, up to 30 failures, so 60 s to start) in front of the same aggressive liveness probe, `adservice` started with no restarts. It still took 25 s to get ready, though it listened at 7 s: its readiness probe waits 20 s before the first check and then checks every 15 s. Until a pod is marked ready it gets no traffic, even if it could already serve, and that adds to the recovery time when it replaces a pod that died (fault 3; probe review, Task 9).
 
-**A right probe that is too tight: `cartservice`.** Nothing provoked: its probes use the default `timeoutSeconds: 1`, and the first health check after a start fails with `Liveness probe failed: timeout: health rpc did not complete within 1s`. The app listens 4 s after it starts, but .NET compiles the code of a call the first time it runs, and the CPU limit of 300m holds it back. It doesn't restart, since the liveness probe needs 3 failures in a row and the second one passes, but there is a single failure of margin. With a higher limit the failure goes away:
+**The startup probe on a restart** (resilience block, with 20 page loads a second): one replica killed as E2 will, with the probes the manifests had then (before the fix below) and with a startup probe every second in place of the initial delays ([`kind/lab/startup-<service>.yaml`](../kind/README.md#probes-on-a-restart)):
+
+| Service | Ready after the kill | With the startup probe | The user without it, after the kill | With the startup probe |
+|---|---|---|---|---|
+| `cartservice` | 31.1-31.2 s | 5.4-6.2 s | 503 for 42.4-43.7 s | 503 for 8.4-9.8 s |
+| `adservice` | 31.0-31.2 s | 9.1-9.6 s | Nothing (the ad is optional) | Nothing |
+| `frontend` | 11.1-11.4 s | 1.1-1.6 s | No answer for 11.5-12.4 s | For 2.1-2.6 s |
+| `currencyservice` | 11.3-11.8 s | 2.9-3.7 s | 503 for 14.8-18.2 s | 503 for 5.1-5.3 s |
+
+The startup probe fails while the app starts (`connection refused`, then timeouts), which is its job, and the readiness probe passes right after it. `currencyservice` has no initial delay: Node.js listens ~2 s after the start, so its first readiness check fails and the next one comes 10 s later. The user waits longer than the pod for the reconnect backoff (fault 4), which grows with the outage.
+
+**A right probe that is too tight: `cartservice`.** Nothing provoked: its probes used the default `timeoutSeconds: 1`, and the first health check after a start fails with `Liveness probe failed: timeout: health rpc did not complete within 1s`. The app listens 4 s after it starts, but .NET compiles the code of a call the first time it runs, and the CPU limit of 300m holds it back. It doesn't restart, since the liveness probe needs 3 failures in a row and the second one passes, but there is a single failure of margin. With a higher limit the failure goes away:
 
 | CPU limit | First liveness check failed | CPU periods throttled in the first ~40 s |
 |---|---|---|
@@ -88,6 +99,21 @@ kubectl get --raw /api/v1/nodes/<node>/proxy/metrics/cadvisor | grep 'pod="<pod>
 ```
 
 In the experiment, only scenarios B and D set limits on the containers of the app, so only there would a cold start come this close to a restart. Under load, the same start also slows down the first requests of the user to 1.5 s (fault 7).
+
+Under load (resilience block), the first readiness check of `cartservice` failed too. Two fixes, measured on `cartservice` with its limit of 300m:
+
+| Probes of `cartservice` | First checks | Ready after the kill | The user |
+|---|---|---|---|
+| The manifests (`timeoutSeconds: 1`) | Liveness and readiness failed (2 of 2) | 31.1-31.2 s | 503 for 42.4-43.7 s |
+| Liveness with `timeoutSeconds: 3` | Liveness passed (3 of 3; the first took ~1.5-2 s), readiness failed | 30.0-30.8 s | 503 for 43.6-47.1 s |
+| Both with `timeoutSeconds: 3` | Both passed (2 of 2) | 22.1-22.2 s | 503 for 25.9-26.0 s |
+| A startup probe | Neither failed: the startup probe absorbs the cold start (4-5 failures while it starts) | 5.4-6.2 s | 503 for 8.4-9.8 s |
+
+A longer timeout fixes the margin of the probe and leaves the recovery as it is; the startup probe fixes the margin and shortens the recovery.
+
+`adservice` has the same margin. Under load its first liveness check failed in 4 of 4 starts, with the JVM held back by its limit of 300m: the probe metrics give it just over 1 s. With `timeoutSeconds: 3` on both probes, no check failed in 3 of 3 starts, and it was ready after the same 31 s.
+
+**Fix:** `timeoutSeconds: 3` on both probes of `cartservice` and `adservice`, in the base: the same in the four scenarios, since only B and D have limits and the fix changes nothing where there are none (AGENTS.md, Task 9). It is in [`kubernetes-manifests/`](../kubernetes-manifests/) since 2026-11-29, and the first start of each with it, under load, failed no check. The startup probe goes in the resilience component.
 
 ## 3. Forced pod kill
 
@@ -120,6 +146,19 @@ docker exec <node> crictl inspect -o go-template --template '{{.info.pid}}' <con
 The pause belongs to the resilience factor (C and D); a forced kill skips it, which is what E2 wants.
 
 **`terminationGracePeriodSeconds`:** seven services had 5 s. The apps stop in milliseconds, so 5 s cut nothing here, but it left no room: the code waits up to 10 s for calls in flight, sized for the 30 s default, and a `preStop` pause counts within the grace period. The manifests now leave the 30 s default in the ten services. It is a limit, not a wait, so it delays nothing.
+
+**With the resilience factor** (resilience block, 20 page loads a second): the kill of E2, by hand, with one replica and with two ([`resilience.yaml`](../kind/lab/resilience.yaml) and [`pdb-shop.yaml`](../kind/lab/pdb-shop.yaml): spread, PDB and `preStop` pause), killing the replica the watch's `frontend` used. The ready time is the same with one replica or two:
+
+| Kill | Pod ready | The user, one replica | The user, two replicas |
+|---|---|---|---|
+| pod-kill (`--grace-period=0 --force`), `productcatalogservice` | 0.1-1.1 s | 503 for 2.3-2.8 s (3 of 3) | One failed request in 1 of 3, nothing in 2; 0-2 failed pages per kill |
+| pod-kill, `currencyservice` | 11.1-11.8 s | 503 for 14.8-18.2 s (3 of 3) | One failed request in 1 of 3, nothing in 2; 1-2 failed pages |
+| container-kill (`kill -9`), the first of the container, `productcatalogservice` | 0.3-0.7 s | 503 for 1.0 s | 503 for 1.0 s in 1 of 3, nothing in 2; 0-31 failed pages |
+| container-kill, `currencyservice` | 11.3-11.4 s | 503 for 17.6 s | 503 for 2.9 s in 1 of 3, nothing in 2; 0-52 failed pages |
+
+- **With one replica the two recovery times part,** as in fault 4: the user waits the reconnect backoff after the pod is ready, 1.6-2 s for the catalog, 3-7 s for the currency. With two, the user is served all along, and the time until the pod is ready no longer reaches them.
+- **A crash costs more than a pod-kill with two replicas.** Its container's connections are reset by the kernel at once, while the pod is still ready in the Service for a moment: some reconnects land on it and are refused. A pod-kill leaves the API first, and the app gets SIGTERM.
+- **A crash depends on the last one.** Killed again within 10 min, the container waits for the back-off of fault 1 before it starts: `productcatalogservice` ready after 10.4 s, then 22.4 s (503 for 14.2 s, then 27.0 s); `currencyservice` after 21.5 s, then 34.5 s (503 for 25.4 s, then 40.9 s). A pod-kill always starts a new pod, with no history.
 
 **Java exits with 143.** `adservice` ends with exit code 143 on every stop, also when its shutdown finishes cleanly: it is what the JVM returns after SIGTERM. While the old pod is removed, `kubectl get pods` shows it as `Error`, which is not a failure.
 
@@ -263,6 +302,7 @@ kubectl patch pod <pod> -n boutique --subresource resize \
 | `cartservice`, 50m | 47m | 33 % | 8 / 66-99 ms |
 | `cartservice`, 20m | 21m | 79 % | ~90 / 103-185 ms |
 
+- **At 50 page loads a second `frontend` is right at its limit.** On 2026-11-29, with the same manifests, the median of the user itself went to ~200 ms: a small difference in the machine tips it from throttled to saturated. The resilience block ran at 20 page loads a second.
 - **The user pays in the tail first.** `frontend` needed a quarter more than its limit: the median didn't move and the p95 grew 7 times, with the slowest requests at ~100 ms, a whole period. The median moves too only when a container gets far less than it needs.
 - **A container is throttled below its limit.** `cartservice` used about half of its 100m and was throttled in 12 % of the periods: the work comes in bursts, and a burst spends the share of a period in a few ms.
 - **Steady throttling doesn't fail the probes:** a health check needs very little CPU. None failed, even at 20m, and every liveness check of `frontend`, before and while it was throttled at 92 %, took under 0.1 s.
@@ -353,6 +393,7 @@ A required rule (node affinity, pod anti-affinity, topology spread) is a filter 
 | The same, with `nodeTaintsPolicy: Honor` | Done, but 2-1-0: the new pods spread around the old ones, which then went | |
 | Also with `matchLabelKeys: [pod-template-hash]` | 1-1-1 after each of two rollouts | |
 | Topology spread by zone | `Pending`: the nodes of kind have no zone label | `didn't match pod topology spread constraints (missing required label)` |
+| One patch for every service: `labelSelector` on the key `app` and `matchLabelKeys: [app, pod-template-hash]` | Deployment accepted, every new pod refused by the API, the old one serving (resilience block) | No `FailedScheduling`: `FailedCreate` in the ReplicaSet, `"app": exists in both matchLabelKeys and labelSelector` |
 
 ```sh
 kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml
@@ -365,7 +406,7 @@ kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml  
 - **A preference that can't be met says nothing.** A preferred affinity to a label no node had gave 0 points to every node, and the pod went where it would have gone anyway.
 - **These rules stop rollouts as silently as an exact quota** (fault 6): the old pods serve, `kubectl rollout status` fails after 10 min, and the new version never comes.
 
-**Fix:** for the resilience factor, topology spread by node with `DoNotSchedule`, `matchLabelKeys: [pod-template-hash]` and `nodeTaintsPolicy: Honor` ([`spread.yaml`](../kind/lab/spread.yaml)): more replicas than nodes still fit, a rollout has room for its extra pod, and it ends even. Not anti-affinity: with as many replicas as `app` nodes, every rollout would stop. Not by zone, which kind doesn't have.
+**Fix:** for the resilience factor, topology spread by node with `DoNotSchedule`, `matchLabelKeys: [pod-template-hash]` and `nodeTaintsPolicy: Honor` ([`spread.yaml`](../kind/lab/spread.yaml), which takes an empty `labelSelector` and `matchLabelKeys: [app, pod-template-hash]`, so that one patch serves every service): more replicas than nodes still fit, a rollout has room for its extra pod, and it ends even. Not anti-affinity: with as many replicas as `app` nodes, every rollout would stop. Not by zone, which kind doesn't have.
 
 ## 11. A node that hangs
 
@@ -384,7 +425,7 @@ docker unpause boutique-worker2
 | 7 min 41 s | Node back; the old pod removed | 200, after 459.2 s of 504 |
 
 - **Every pod tolerates for 300 s a node that stops answering.** Kubernetes gives every pod that sets none the tolerations `node.kubernetes.io/not-ready` and `node.kubernetes.io/unreachable`, `NoExecute`, for 300 s. With one replica, a node that hangs takes ~6 min (54 s + 300 s) before its pods are replaced.
-- **The user wasn't served even then.** `frontend` kept its gRPC connection to the frozen pod: nothing refused or closed it, since the kernel of the node still acknowledged it, and Cilium keeps a terminating backend for the connections it already had (`terminating-not-serving` in `cilium-dbg service list`). Each call waited for its deadline (`DeadlineExceeded` in the logs of `frontend`) for 1 min 44 s after the new pod was ready, until the node came back. Kubernetes had done all it does; the user was still down. By the same mechanism, a second replica wouldn't help if `frontend`'s only connection were on the frozen one: to check in the resilience block (fault 15).
+- **The user wasn't served even then.** `frontend` kept its gRPC connection to the frozen pod: nothing refused or closed it, since the kernel of the node still acknowledged it, and Cilium keeps a terminating backend for the connections it already had (`terminating-not-serving` in `cilium-dbg service list`). Each call waited for its deadline (`DeadlineExceeded` in the logs of `frontend`) for 1 min 44 s after the new pod was ready, until the node came back. Kubernetes had done all it does; the user was still down. By the same mechanism, a second replica doesn't help while `frontend`'s only connection is on the frozen one: a single frozen pod kept it hung with the pod already out of the Service (fault 15).
 - **A `NoExecute` taint put by hand evicts at once.** On `boutique-worker2`, its three pods went in the same second (503 for 2.9 s), and a pod that tolerated it for 30 s ([`noexecute.yaml`](../kind/lab/noexecute.yaml)) went 30 s later. It ignores PDBs (fault 9).
 
 **Signals:** the node `NotReady` or `Unknown`, with its taints; pods `Terminating` that never finish; the IP of the old pod as `terminating-not-serving` in Cilium's Service; 504 with `DeadlineExceeded`, not 503 with `connection refused` as when the pod is gone (fault 4).
@@ -477,3 +518,53 @@ Two limits for the resilience block (fault 15):
 - **Cilium knows a pod by its labels.** After `kubectl label pod`, the pod took 29 s, both times, to get its new identity, and the policy only applied then. A new policy over labels already there applied at once.
 
 **Fix:** `kubectl apply` of the right rules, and an e2e Job after every change to the policies, followed by a restart of a pod, which brings out a forgotten DNS rule. The deny-all and its rules go in the same apply.
+
+## 14. Unbalanced gRPC replicas without the mesh
+
+**Provoked:** two replicas of `productcatalogservice` and of `currencyservice`, spread over the workers ([`spread.yaml`](../kind/lab/spread.yaml)), with 20 page loads a second and the watch pod; then two replicas of `frontend` as well. The work of each replica is its CPU in cAdvisor, and its clients are the connections in its sockets ([`kind/README.md`](../kind/README.md#a-pods-connections)).
+
+```sh
+kubectl patch deployment currencyservice -n boutique --patch-file kind/lab/spread.yaml
+kubectl scale deployment currencyservice -n boutique --replicas=2
+```
+
+| One `frontend` | The replica `frontend` is connected to | The other one |
+|---|---|---|
+| `currencyservice` | 87m of CPU | 1m, its probes: no client at all |
+| `productcatalogservice` | 79m | 14m: only `recommendationservice` |
+
+- **One connection, one replica.** `frontend` opens one gRPC connection per service and Cilium chooses a backend only when a connection opens, so every call of `frontend` goes to one replica. The second one is a spare, not a half: it only works for the clients that happened to connect to it.
+- **Killing the replica in use** (pod-kill, as E2) cost the user 503 for 1.0 s in 3 of 9 kills, when the reconnect hit the pod being stopped (fault 3), and nothing in 6. **Killing the other one** cost nothing (4 of 4).
+- **Everyone ends on the survivor.** At a kill, the clients of the dead replica reconnect at once, while its replacement isn't ready yet (under 1 s for the catalog, ~11 s for the currency): the only ready backend is the other replica, and they all go there. In 4 kills with two `frontend`s, every client ended on the surviving replica and the new pod got none. Nothing moves them back: the imbalance only grows.
+- **Two `frontend`s split the users the same way.** The watch keeps one connection to one `frontend` (147m of CPU, against 56m for the other one, which only had the load). Each `frontend` has its own connection to each service, on the replica chance gave it: the catalog got one `frontend` each (78m and 19m), the currency both on the same replica (105m and 1m). A kill only cost pages to a `frontend` whose connection was on the dead replica, and not every time: 10 failed pages in 2 of 4 kills, on one `frontend` each time.
+
+**Signals:** a replica with ~1m of CPU, what its probes cost, is a replica with no client; its sockets show no connection from `frontend`. Nothing in Kubernetes: both replicas are ready and in the Service.
+
+**What changes it:** the mesh, where Envoy balances each request over the replicas instead of each connection (to check in the mesh block). Not the code, which is frozen. For E2, without the mesh, killing one of two replicas at random would split the runs in two: half of them nothing, half a reconnect.
+
+## 15. Gray failure: a `Ready` replica that doesn't serve
+
+**Provoked:** two replicas of `productcatalogservice`, one `frontend`, 20 page loads a second and the watch pod. One replica failed while it stays ready, in three ways: closed in silence by a NetworkPolicy ([`netpol-gray.yaml`](../kind/lab/netpol-gray.yaml); the label first, and the policy once Cilium shows it, ~36 s later), refusing its callers with a reset while its node still reaches it ([`kind/README.md`](../kind/README.md#refuse-a-replicas-callers)), and frozen ([`kind/README.md`](../kind/README.md#freeze-a-pod)).
+
+| On the replica `frontend` used | The replica | The user saw |
+|---|---|---|
+| Closed in silence | Ready, no restarts; 120 liveness and 121 readiness checks, all successful | 504 on every page for 938.8 s (15.6 min), until `frontend` gave up on its connection and reconnected to the other replica |
+| Refusing its callers | Ready, no restarts, every check successful | 503 for 1.0 s, then served by the other replica |
+| Frozen, with the probes of the manifests | Not ready after ~20 s; liveness failed 3 times, restart at 30 s; killed at 60 s (exit code 137) | 504 for 56.1 s, then 503 for 4.4 s: served after 60.6 s |
+| Frozen, with no liveness probe | Not ready after 28 s, out of the Service, no restart | 504 for 112.3 s, until the process was thawed |
+| Closed in silence or refusing, on the other replica | Ready | Nothing; 0 failed pages in 60 s |
+
+```sh
+kubectl label pod <pod> -n boutique fault=gray && kubectl apply -n boutique -f kind/lab/netpol-gray.yaml
+docker exec <node> nsenter -t <pid> -n iptables -I INPUT -p tcp --dport 3550 ! -s <cilium_host> -j REJECT --reject-with tcp-reset
+docker exec <node> kill -STOP <pid>
+```
+
+- **Silence holds the line for minutes.** With its packets dropped, `frontend`'s connection stayed open and kept retransmitting (`ss -tnoi`: `timer:(on,1min16sec,11)`, the 11th retransmission and the next in over a minute), and each call waited for its deadline (`DeadlineExceeded`). The replica had already dropped its own side (no connection left in its sockets), and nothing told `frontend`. What ended it was `frontend`'s own kernel, after 15 retransmissions (`net.ipv4.tcp_retries2`), ~15 min. In fault 13, with the user alone, a reset came after 25.5 s instead: how long a silent cut lasts depends on what ends the connection, and nothing in Kubernetes does.
+- **A refusal is over in a second.** The reset reached `frontend` at once (`connection reset by peer`; the first reconnect landed on the same replica, `connection refused`), the reconnect backoff waited 1 s, and the next one landed on the other replica. A refusing replica only costs the reconnects that hit it.
+- **But it is a trap for the next reconnect.** With the other replica refusing, killing the good one sent the reconnects to the refusing one, the only ready backend while the new pod started: 503 for 2.5 s, 75 failed pages, against 1.0 s at most without it (fault 14).
+- **Out of the Service doesn't mean out of use.** Frozen, the replica failed its probes and left the Service after 20-30 s. Cilium kept it as `(maintenance)` (`cilium-dbg service list` on the node of `frontend`): no new connection goes to it, and the open ones keep going there, while the kernel of the frozen pod still acknowledges them. `frontend` was freed only when its connection broke: at the SIGKILL that ended the grace period of the restart (a stopped process doesn't take SIGTERM, so the kubelet waited the whole 30 s), or by thawing the process, after which the same connection served again. This answers fault 11: with two replicas, `frontend` stays hung while its connection is on the frozen one. Unlike a frozen node, the kubelet is still there and restarts the pod.
+
+**Signals:** the replica ready and its probes successful, while `frontend` logs errors for one service only: `DeadlineExceeded` (silence, freeze) or `connection reset by peer` and `connection refused` (refusal). In `frontend`'s sockets, a connection with retransmissions and data waiting (`ss -tnoi` in its network namespace). The CPU of the replica falls to what its probes cost.
+
+**What changes it:** the circuit breaker of the mesh (E2b): Envoy balances each request and ejects a replica that fails, if it counts the failure as one. A refusal counts at once; a drop only if Envoy gives up before the deadline of `frontend` does (AGENTS.md, E2b). Without the mesh, the kind of failure matters more than the number of replicas: refusing costs ~1 s, a drop up to 15 min. A shorter wait for a hung connection would take keepalives in the gRPC clients, and the code is frozen.

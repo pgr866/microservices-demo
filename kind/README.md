@@ -99,7 +99,13 @@ kubectl apply -k kind/load -n boutique
 kubectl delete -k kind/load -n boutique
 ```
 
-The CPU each container uses, and the periods its limit throttled, are in the cAdvisor metrics of the kubelet of its node (`kubectl get pods -o wide`), counted since the container started: two readings a minute apart give the rate. The CPU limit works in periods of 100 ms: a container with a limit of 200m may use 20 ms of CPU in each, across all its threads, and once it has, it waits for the next period.
+At 50 page loads a second, `frontend` can't keep up within the CPU limit of the manifests (200m): on 2026-11-29 the user's median went to ~200 ms (fault 7 of the [fault catalog](../docs/fault-catalog.md)). Where the latency isn't the point, as in the resilience block, a lower rate keeps it out of the way:
+
+```sh
+kubectl kustomize kind/load | sed 's/value: "50"/value: "20"/' | kubectl apply -n boutique -f -
+```
+
+The CPU each container uses, and the periods its limit throttled, are in the cAdvisor metrics of the kubelet of its node (`kubectl get pods -o wide`), counted since the container started: two readings a minute apart give the rate. cAdvisor refreshes them every 10-15 s, so the time between two readings is that of their samples, the last field of each line (in ms), not that of the two commands: with the time of the commands, `frontend` seemed to use 243m with a limit of 200m. The CPU limit works in periods of 100 ms: a container with a limit of 200m may use 20 ms of CPU in each, across all its threads, and once it has, it waits for the next period.
 
 ```sh
 kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
@@ -108,7 +114,7 @@ kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
 
 ## Lab pods
 
-[`lab/`](lab/) holds the pods of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md) and network blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
+[`lab/`](lab/) holds the pods, patches and policies of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md), [network](../docs/notas/network.md) and [resilience](../docs/notas/resilience.md) blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
 
 ```sh
 kubectl create namespace lab
@@ -126,7 +132,10 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`pools.yaml`](lab/pools.yaml) | Three stand-ins for k6 against a tainted `carga` pool: with a toleration, with node affinity, with both ([node pools](#node-pools)) |
 | [`noexecute.yaml`](lab/noexecute.yaml) | A pod on `boutique-worker2` that tolerates a `NoExecute` taint for 30 s |
 | [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
-| [`spread.yaml`](lab/spread.yaml) | A patch: the pods of `productcatalogservice` spread over the workers, at most one more on any of them |
+| [`spread.yaml`](lab/spread.yaml) | A patch for any Deployment: its pods spread over the workers, at most one more on any of them |
+| [`resilience.yaml`](lab/resilience.yaml) | A patch for any of the ten services: two replicas spread over the workers and a 5 s `preStop` pause ([the resilience factor](#the-resilience-factor-by-hand)) |
+| [`pdb-shop.yaml`](lab/pdb-shop.yaml) | A `PodDisruptionBudget` for each of the ten services, only with two replicas (`-n boutique`) |
+| [`startup-cartservice.yaml`](lab/startup-cartservice.yaml), [`startup-adservice.yaml`](lab/startup-adservice.yaml), [`startup-frontend.yaml`](lab/startup-frontend.yaml), [`startup-currencyservice.yaml`](lab/startup-currencyservice.yaml) | Patches: a startup probe that checks every second, instead of the initial delays of the other two probes ([probes on a restart](#probes-on-a-restart)) |
 | [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
 | [`headless.yaml`](lab/headless.yaml) | A headless Service for `productcatalogservice`: the DNS gives the IP of each pod instead of a fixed one (`-n boutique`) |
 | [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`, or `-n lab` to try from another namespace) |
@@ -157,6 +166,53 @@ docker exec boutique-worker2 systemctl restart kubelet
 ```
 
 Restarting the kubelet doesn't stop the pods. Do it while the node has more free than the threshold: on start, the kubelet admits again the pods already running, and under memory pressure it rejects the BestEffort ones. The second change makes the node leave `MemoryPressure` 30 s after the pressure ends, instead of 5 min.
+
+## The resilience factor by hand
+
+What the resilience component will add to scenarios C and D (Task 8), as two files over the manifests: [`lab/resilience.yaml`](lab/resilience.yaml), a patch for any of the ten services (two replicas spread over the workers, and the 5 s `preStop` pause), and [`lab/pdb-shop.yaml`](lab/pdb-shop.yaml), a PDB for each. `redis-cart` stays at one replica.
+
+```sh
+for d in adservice cartservice checkoutservice currencyservice emailservice frontend paymentservice productcatalogservice recommendationservice shippingservice; do
+  kubectl patch deployment $d -n boutique --patch-file kind/lab/resilience.yaml
+done
+kubectl apply -n boutique -f kind/lab/pdb-shop.yaml
+
+kubectl replace -n boutique -f kubernetes-manifests/      # back to git
+kubectl delete -n boutique -f kind/lab/pdb-shop.yaml
+```
+
+The ten rollouts run at once, and without the pause the old pods close too early (fault 3): the user sees a few 503 meanwhile. Each worker then holds one replica of most services, ~21 pods of the shop in all.
+
+E2 will kill a pod of the service under test while a user is watching. The two ways of Chaos Mesh, by hand (fault 3 of the [fault catalog](../docs/fault-catalog.md)):
+
+```sh
+kubectl delete pod <pod> -n boutique --grace-period=0 --force     # pod-kill: a new pod, after a SIGTERM
+docker exec <node> kill -9 <pid>                                  # container-kill: a crash, the same pod restarts
+```
+
+The two recovery times are when the pod is ready again, the last transition of its `Ready` condition (to the second), and when the watch is served again, its next `200` line:
+
+```sh
+kubectl get pod <pod> -n boutique -o jsonpath='{.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+```
+
+A container that dies again within 10 min waits longer each time before the kubelet starts it again (10 s, then 20 s; the back-off of fault 1): a test that kills the same container again starts from a different state.
+
+### Probes on a restart
+
+A new pod gets traffic only once its readiness probe passes, so the probes add to the recovery of a service with one replica. The startup probes of the probe review (Task 9) are a patch per service, `lab/startup-<service>.yaml`, which takes the initial delays out of the other two probes: they wait for the startup probe instead, which checks every second. The checks a new pod failed are its `Unhealthy` events; the time of each one that passed is in the kubelet's probe metrics (fault 2 of the [fault catalog](../docs/fault-catalog.md)):
+
+```sh
+kubectl patch deployment cartservice -n boutique --patch-file kind/lab/startup-cartservice.yaml
+kubectl get events -n boutique --field-selector involvedObject.name=<pod>,reason=Unhealthy
+kubectl get --raw /api/v1/nodes/<node>/proxy/metrics/probes | grep 'pod="<pod>"' | grep -E 'prober_probe_(total|duration_seconds_(sum|count))'
+```
+
+The probe that needs more time to answer only takes a field (`timeoutSeconds`, 1 s by default; the manifests give 3 s to both probes of `cartservice` and `adservice`, fault 2):
+
+```sh
+kubectl patch deployment <service> -n boutique -p '{"spec":{"template":{"spec":{"containers":[{"name":"server","livenessProbe":{"timeoutSeconds":3}}]}}}}'
+```
 
 ## The scheduler's scores
 
@@ -210,6 +266,17 @@ The node stays cordoned after the drain, also after one that failed, until `unco
 
 `docker pause boutique-worker2` freezes every process of the node, its kubelet and its pods, while the kernel still answers on the network: a node that hangs. `docker unpause boutique-worker2` brings it back, and its kubelet then removes the pods that were evicted meanwhile. What happens in between is in the [fault catalog](../docs/fault-catalog.md).
 
+## Freeze a pod
+
+`docker pause` freezes a whole node. To freeze a single pod, its process stops and resumes with a signal from its node (the PID as in [a pod's connections](#a-pods-connections)), while the kernel still answers on its network, as in an app that hangs:
+
+```sh
+docker exec <node> kill -STOP <pid>
+docker exec <node> kill -CONT <pid>
+```
+
+Unlike on a frozen node, the kubelet keeps checking the pod: after three failed readiness checks the pod is no longer ready, and the liveness probe restarts its container. A stopped process doesn't take SIGTERM, so the kubelet waits the whole grace period (30 s) before the SIGKILL. While the pod isn't ready, the agent of Cilium keeps it in the Service as `(maintenance)` (`cilium-dbg service list` on the node of the client): no new connection goes to it, and those it had keep going there. What it does to the user is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
+
 ## A pod's connections
 
 Most images of the shop have no shell, so the open connections of a pod are read from its node, entering only its network namespace with the PID of its container:
@@ -220,7 +287,15 @@ docker exec <node> crictl inspect -o go-template --template '{{.info.pid}}' <con
 docker exec <node> nsenter -t <pid> -n ss -tn state established
 ```
 
-In `frontend`, the other end of each connection is the ClusterIP of a Service, one per service; in the pod that answers, the other end is the pod IP of `frontend`. How Cilium resolves each Service, with the state of each backend, is in its agent on the node of the client (`cilium-dbg service list`). There are no rules of kube-proxy (`iptables-save | grep -c KUBE-SVC` gives 0 on any node).
+In `frontend`, the other end of each connection is the ClusterIP of a Service, one per service; in the pod that answers, the other end is the pod IP of its client (`kubectl get pods -n boutique -o wide` gives the pod of each IP).
+
+With two replicas, those connections say which one works: `frontend` keeps a single connection per service, so a replica gets the calls of the clients connected to it, and none if no client is (fault 14 of the [fault catalog](../docs/fault-catalog.md)). Only the connections into the port of the service, in each replica:
+
+```sh
+docker exec <node> nsenter -t <pid> -n ss -Htn state established '( sport = :3550 )'
+```
+
+The CPU of each replica, from cAdvisor ([load the shop](#load-the-shop)), says the same in another way: a replica with no client uses only what its probes cost, ~1m. How Cilium resolves each Service, with the state of each backend, is in its agent on the node of the client (`cilium-dbg service list`). There are no rules of kube-proxy (`iptables-save | grep -c KUBE-SVC` gives 0 on any node).
 
 ## Take the DNS down
 
@@ -251,6 +326,18 @@ xx drop (Policy denied) ... identity 21203->63564: 10.244.2.60:36752 -> 10.244.3
 `cilium-dbg monitor` stops with Ctrl+C (or `timeout 10` in front of `kubectl`). The metric `cilium_drop_count_total` counts the drops of the node by direction and reason, with no pod or namespace. `cilium-dbg endpoint list` shows, for each pod of the node, its labels and whether a policy closes its way in (`POLICY (ingress) ENFORCEMENT`) and out.
 
 Cilium knows a pod by its labels. After `kubectl label pod`, the pod took ~30 s to get its new identity, and a policy that selects the new label only applied then: wait until `cilium-dbg endpoint list` shows the label before measuring. A new policy over labels already there applies at once.
+
+## Refuse a replica's callers
+
+A NetworkPolicy closes a pod in silence ([`lab/netpol-gray.yaml`](lab/netpol-gray.yaml)): its callers get no answer and wait. To make a replica refuse them instead, as a port where nothing listens does, while the kubelet's probes still pass, a rule of the firewall of the kernel in the network namespace of its pod answers each packet into its port with a reset, except those of its own node, which come from the address of `cilium_host` and are the probes:
+
+```sh
+host=$(docker exec <node> ip -4 -o addr show cilium_host | awk '{print $4}' | cut -d/ -f1)
+docker exec <node> nsenter -t <pid> -n iptables -I INPUT -p tcp --dport 3550 ! -s $host -j REJECT --reject-with tcp-reset
+docker exec <node> nsenter -t <pid> -n iptables -D INPUT -p tcp --dport 3550 ! -s $host -j REJECT --reject-with tcp-reset
+```
+
+It applies at once, to the open connections too, needs no label, and doesn't depend on other policies, so it works the same with the shop's NetworkPolicies in place. The rule lives in the network namespace of the pod and goes with it. What each kind of cut does to the user is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
 
 ## Cilium settings
 
