@@ -1,0 +1,38 @@
+# A Role far wider than the service needs, given to the ServiceAccount of productcatalogservice
+# (kubectl apply -n boutique), and a Secret for it to read: the shop has none. The service doesn't
+# call the API at all; a Role like this one is what a chart or a copied example brings "just in
+# case". Through it, a pod that was taken over reads every Secret of the namespace and runs
+# commands in any other pod, redis-cart included. See ../README.md#rbac-and-the-token-of-a-pod.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: payment-gateway
+type: Opaque
+stringData:
+  api-key: lab-not-a-real-key
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: too-broad
+rules:
+  - apiGroups: [""]
+    resources: [secrets, pods]
+    verbs: [get, list]
+  # exec into a pod: a create of its exec subresource.
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: too-broad
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: too-broad
+subjects:
+  - kind: ServiceAccount
+    name: productcatalogservice
+    namespace: boutique

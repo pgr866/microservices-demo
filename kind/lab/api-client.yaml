@@ -1,0 +1,28 @@
+# A pod that runs as the ServiceAccount of productcatalogservice, with the token Kubernetes mounts
+# in every pod by default, and curl to call the API server with it: what an attacker who took over
+# that service could do (kubectl apply -n boutique). The services have no shell or curl, but the
+# token is the same file in their pods. See ../README.md#rbac-and-the-token-of-a-pod.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: api-client
+  labels:
+    app: api-client
+spec:
+  serviceAccountName: productcatalogservice
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: curl
+      image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+      command: [sleep, "86400"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL

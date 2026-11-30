@@ -114,7 +114,7 @@ kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
 
 ## Lab pods
 
-[`lab/`](lab/) holds the pods, patches and policies of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md), [network](../docs/notas/network.md) and [resilience](../docs/notas/resilience.md) blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
+[`lab/`](lab/) holds the pods, patches and policies of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md), [network](../docs/notas/network.md), [resilience](../docs/notas/resilience.md) and [security](../docs/notas/security.md) blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
 
 ```sh
 kubectl create namespace lab
@@ -143,6 +143,9 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`netpol-shop.yaml`](lab/netpol-shop.yaml) | The NetworkPolicies the shop needs under it: DNS for every pod, and who may call each service, on which port (`-n boutique`) |
 | [`netpol-gray.yaml`](lab/netpol-gray.yaml) | A gray failure by hand: no one may reach the pods labeled `fault=gray`, which stay `Ready`. Only without other policies (`-n boutique`) |
 | [`cnp-gray.yaml`](lab/cnp-gray.yaml) | The same as a `CiliumNetworkPolicy` that denies, for when NetworkPolicies already let the pod in (`-n boutique`) |
+| [`api-client.yaml`](lab/api-client.yaml) | A pod with the ServiceAccount of `productcatalogservice` and its token, and curl to call the API server with it ([RBAC](#rbac-and-the-token-of-a-pod), `-n boutique`) |
+| [`role-too-broad.yaml`](lab/role-too-broad.yaml) | A Role that reads Secrets and execs into pods, bound to that ServiceAccount, and a fake Secret for it to read (`-n boutique`) |
+| [`security.yaml`](lab/security.yaml) | A patch for any of the eleven Deployments: the pod side of the security factor ([the security factor](#the-security-factor-by-hand)) |
 
 The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend` and the DNS. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
@@ -338,6 +341,34 @@ docker exec <node> nsenter -t <pid> -n iptables -D INPUT -p tcp --dport 3550 ! -
 ```
 
 It applies at once, to the open connections too, needs no label, and doesn't depend on other policies, so it works the same with the shop's NetworkPolicies in place. The rule lives in the network namespace of the pod and goes with it. What each kind of cut does to the user is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
+
+## RBAC and the token of a pod
+
+The API server knows two kinds of callers. A person, like the admin of kind, is whoever the client certificate of the kubeconfig names: Kubernetes keeps no users, and trusts the name and groups in the certificate. A pod is its ServiceAccount, `system:serviceaccount:<namespace>:<name>`, and proves it with a token that the kubelet mounts in the pod by default, in `/var/run/secrets/kubernetes.io/serviceaccount`. RBAC then says what each one may do: a Role lists verbs on resources of one namespace (a ClusterRole, of the whole cluster), and a RoleBinding gives it to users, groups or ServiceAccounts. With no binding, a ServiceAccount may only ask who it is and what it may do.
+
+```sh
+kubectl auth whoami                                       # kubernetes-admin, group kubeadm:cluster-admins
+kubectl auth can-i --list -n boutique --as=system:serviceaccount:boutique:productcatalogservice
+```
+
+`--as` asks as another identity, with the admin's right to impersonate. From inside a pod, the token is a bearer header for any HTTP client ([`lab/api-client.yaml`](lab/api-client.yaml), with the ServiceAccount of `productcatalogservice`):
+
+```sh
+kubectl apply -n boutique -f kind/lab/api-client.yaml
+kubectl exec -n boutique api-client -- sh -c 'S=/var/run/secrets/kubernetes.io/serviceaccount
+  curl -s --cacert $S/ca.crt -H "Authorization: Bearer $(cat $S/token)" https://kubernetes.default.svc/api/v1/namespaces/boutique/secrets'
+```
+
+An exec needs more than curl (the API upgrades the connection to a stream), so a one-off pod with kubectl and the same ServiceAccount does it. The image of kubectl has no shell; its entrypoint is `kubectl`:
+
+```sh
+kubectl run attacker -n boutique --rm -i --restart=Never --quiet \
+  --image=registry.k8s.io/kubectl:v1.36.4@sha256:b8d523e7b8cdc5e3caa0f8891ee9f504abf137dec786e6e0ddd33e4f272c2f13 \
+  --overrides='{"spec":{"serviceAccountName":"productcatalogservice"}}' \
+  -- exec -n boutique <redis-cart pod> -- redis-cli --scan --pattern 'cart:*'
+```
+
+An exec goes from the API server to the kubelet of the node, not over the network of the pods, so the NetworkPolicies of `redis-cart` don't see it. What does stop it is the deny-all: it also closes the way from a pod to the API server, and the request waits until curl gives up. What a Role that is too wide gives away is in the [fault catalog](../docs/fault-catalog.md) (fault 16).
 
 ## Cilium settings
 
