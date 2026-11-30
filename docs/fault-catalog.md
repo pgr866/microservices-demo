@@ -2,7 +2,7 @@
 
 Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 18, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 20, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -18,12 +18,14 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 10 | [Placement rule that can't be met](#10-placement-rule-that-cant-be-met) | Scheduling | Done |
 | 11 | [A node that hangs](#11-a-node-that-hangs) | Scheduling | Done |
 | 12 | [DNS failure](#12-dns-failure) | Network | Done |
-| 13 | [NetworkPolicy that blocks by mistake](#13-networkpolicy-that-blocks-by-mistake) | Network | Done; the traffic of the mesh, in the mesh block |
-| 14 | [Unbalanced gRPC replicas without the mesh](#14-unbalanced-grpc-replicas-without-the-mesh) | Resilience | Done; with the mesh, in the mesh block |
-| 15 | [Gray failure: a `Ready` replica that doesn't serve](#15-gray-failure-a-ready-replica-that-doesnt-serve) | Resilience | Done; with the mesh, in the mesh block |
+| 13 | [NetworkPolicy that blocks by mistake](#13-networkpolicy-that-blocks-by-mistake) | Network, mesh | Done; the shop's policies with the mesh, in the security block of the mesh |
+| 14 | [Unbalanced gRPC replicas without the mesh](#14-unbalanced-grpc-replicas-without-the-mesh) | Resilience, mesh | Done; the mesh balances each request |
+| 15 | [Gray failure: a `Ready` replica that doesn't serve](#15-gray-failure-a-ready-replica-that-doesnt-serve) | Resilience, mesh | Done; Chaos Mesh's partition, in the pilot |
 | 16 | [A Role that is too wide](#16-a-role-that-is-too-wide) | Security | Done |
 | 17 | [Pod Security Admission rejects the pods of a Deployment](#17-pod-security-admission-rejects-the-pods-of-a-deployment) | Security | Done |
 | 18 | [The policy engine is down](#18-the-policy-engine-is-down) | Security | Done; `verifyImages`, in week 8 |
+| 19 | [Retries that hide a failing replica](#19-retries-that-hide-a-failing-replica) | Mesh | Done |
+| 20 | [The proxy only counts what it gives up on](#20-the-proxy-only-counts-what-it-gives-up-on) | Mesh | Done; at the rate of the campaign, in the pilot |
 
 ## 1. CrashLoopBackOff
 
@@ -167,6 +169,17 @@ The pause belongs to the resilience factor (C and D); a forced kill skips it, wh
 
 **Java exits with 143.** `adservice` ends with exit code 143 on every stop, also when its shutdown finishes cleanly: it is what the JVM returns after SIGTERM. While the old pod is removed, `kubectl get pods` shows it as `Error`, which is not a failure.
 
+**With the mesh** (mesh block): the same pod-kill of `productcatalogservice`, with the Istio sidecar in every pod, three times each.
+
+| | New pod ready | The user saw |
+|---|---|---|
+| One replica | ~3 s after the kill: the proxy started 1-2 s after the pod was created, and the app 1-2 s after the proxy | 503 for 2.8-3.5 s, served again within half a second of the pod being ready |
+| Two replicas (the resilience factor) | The same | Nothing: 0 failed pages in 3 of 3 |
+| Rollout, two replicas | | Nothing: 0 failed pages in 2 of 2 |
+
+- **The two recovery times meet.** Without the mesh, the user waited the reconnect backoff after the pod was ready (fault 4); with it, `frontend` talks to its own proxy, which sends each request to a ready pod as soon as there is one. What the mesh adds instead is the start of the proxy, before the app: ~2 s more until the new pod is ready, the same in the four scenarios.
+- **The proxy stops after the app.** On a delete, the proxy started draining at once (its own `preStop`), the app kept serving through its 5 s pause and stopped, and the kubelet stopped the proxy 50 ms after the app had exited (native sidecar). With two replicas, the proxy of `frontend` stopped sending requests to the pod as soon as it left the API, so no request was lost.
+
 ## 4. gRPC reconnect backoff
 
 **Provoked:** `cartservice` scaled to 0 and, a while later, back to 1.
@@ -193,6 +206,8 @@ kubectl scale deployment/cartservice -n boutique --replicas=1
 - Not the code: the clients could shorten the backoff (`grpc.WithConnectParams`), but the services are frozen, and the experiment measures the defaults.
 
 For the experiment, this backoff is the gap between its two recovery times, until the pod is ready and until the user is served. The pod took 22 s to get ready while it listened after ~4 s: `initialDelaySeconds: 15` of its readiness probe and then a check every 10 s (probe review, Task 9).
+
+**With the mesh** (mesh block), the same scale to 0 and back: the user was served again in the same second the new pod was ready, after 30 s and after 2 min without `cartservice` (18.8 s and 40.4 s later without the mesh). `frontend` keeps its connection to its own proxy, which never refuses it: with no pod behind the Service, the proxy answers each call at once with `Unavailable: no healthy upstream`, and sends the next one to the new pod as soon as it is ready. The reconnect backoff no longer reaches the user.
 
 ## 5. OOMKilled
 
@@ -444,6 +459,8 @@ kubectl exec -n kube-system <cilium pod of the node of frontend> -c cilium-agent
 
 **What changes it:** a shorter `tolerationSeconds` for those two taints in the pods of the app replaces them sooner, and has to be the same in the four scenarios; replicas on other nodes keep the Service with a ready pod; whether the mesh ends the stuck connection (Envoy balances each request, and its outlier detection ejects a replica that fails) is to be checked in the mesh block. A node that hangs is not part of the campaign: E2 kills a pod.
 
+**With the mesh** (mesh block): not provoked. Each worker that held a replica of the catalog also held `frontend`, the watch or `istiod`, and freezing it would have mixed in another fault. From the frozen pod of fault 15 with the mesh, what to expect, still to check: the proxy of `frontend` stops sending requests to a pod as soon as it is not ready, over the connections already open too, so the hung connection that kept the user waiting for minutes would end when the node is given up for lost (~54 s here), not when it comes back; with one replica the user would then get `no healthy upstream` (503) until the replacement is ready, ~5 min later. With the circuit breaker and the deadlines of fault 20, the replica on the node would be ejected within a second or two.
+
 ## 12. DNS failure
 
 **Provoked:** CoreDNS scaled to 0 for 1 min 37 s, with the watch pod pointed at the ClusterIP of `frontend` (as a user from outside the cluster, who never asks CoreDNS; [`kind/README.md`](../kind/README.md#watch-the-shop)). Its two replicas shared `boutique-worker`, so this is also what the loss of that node would do to the DNS.
@@ -526,6 +543,8 @@ Two limits for the resilience block (fault 15):
 
 **Fix:** `kubectl apply` of the right rules, and an e2e Job after every change to the policies, followed by a restart of a pod, which brings out a forgotten DNS rule. The deny-all and its rules go in the same apply.
 
+**The traffic of the mesh** (mesh block): the e2e Job, with its own NetworkPolicy (out only to `frontend` and the DNS), in a namespace with the Istio sidecar. The proxy of the Job asks `istiod` for its certificate and config on port 15012, and the policy dropped it (`drop (Policy denied) ... -> <istiod>:15012 tcp SYN`). The proxy never got ready, and as a native sidecar it holds the app until it is: the Job stayed `Init:1/2`, k6 never started, and the only trace was in the proxy's log (`dial tcp <istiod>:15012: i/o timeout`). Nothing fails: it would have waited 10 min for the proxy's startup probe, and then started over. **Fix:** an egress rule to the pods of `istiod` on 15012 in the policies of the e2e, watch and load pods, harmless without the mesh; with it, the Job passed and completed, its proxy included. The shop's own policies with the mesh come in the security block of the mesh.
+
 ## 14. Unbalanced gRPC replicas without the mesh
 
 **Provoked:** two replicas of `productcatalogservice` and of `currencyservice`, spread over the workers ([`spread.yaml`](../kind/lab/spread.yaml)), with 20 page loads a second and the watch pod; then two replicas of `frontend` as well. The work of each replica is its CPU in cAdvisor, and its clients are the connections in its sockets ([`kind/README.md`](../kind/README.md#a-pods-connections)).
@@ -548,6 +567,8 @@ kubectl scale deployment currencyservice -n boutique --replicas=2
 **Signals:** a replica with ~1m of CPU, what its probes cost, is a replica with no client; its sockets show no connection from `frontend`. Nothing in Kubernetes: both replicas are ready and in the Service.
 
 **What changes it:** the mesh, where Envoy balances each request over the replicas instead of each connection (to check in the mesh block). Not the code, which is frozen. For E2, without the mesh, killing one of two replicas at random would split the runs in two: half of them nothing, half a reconnect.
+
+**With the mesh** (mesh block): the proxy of `frontend` sent 3464 and 3449 requests to each replica of `productcatalogservice` in a minute (`rq_total` of each endpoint in `clusters`, [`kind/README.md`](../kind/README.md#what-the-proxy-sees-and-does)). `frontend` keeps a single connection, to its own proxy, which chooses a replica for each request. That needs the proxy to see the ClusterIP of the Service, not a pod IP Cilium already chose: in `frontend`'s sockets, the app's connection goes to the ClusterIP and the proxy's to each pod (Cilium resolves Services at the socket only for host-network processes, `socketLB.hostNamespaceOnly`). For E2, killing either replica is the same.
 
 ## 15. Gray failure: a `Ready` replica that doesn't serve
 
@@ -575,6 +596,20 @@ docker exec <node> kill -STOP <pid>
 **Signals:** the replica ready and its probes successful, while `frontend` logs errors for one service only: `DeadlineExceeded` (silence, freeze) or `connection reset by peer` and `connection refused` (refusal). In `frontend`'s sockets, a connection with retransmissions and data waiting (`ss -tnoi` in its network namespace). The CPU of the replica falls to what its probes cost.
 
 **What changes it:** the circuit breaker of the mesh (E2b): Envoy balances each request and ejects a replica that fails, if it counts the failure as one. A refusal counts at once; a drop only if Envoy gives up before the deadline of `frontend` does (AGENTS.md, E2b). Without the mesh, the kind of failure matters more than the number of replicas: refusing costs ~1 s, a drop up to 15 min. A shorter wait for a hung connection would take keepalives in the gRPC clients, and the code is frozen.
+
+**With the mesh** (mesh block): the same replica of two, now with the proxy choosing a replica for each request, so every fault hits half the calls, whichever replica it is on. Without retries (fault 19), for 90 s, with the deadlines of 1 s of fault 20, without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kind/lab/circuit-breaker.yaml)):
+
+| On one replica of two | C′: failed pages / the user | C: failed pages / the user | Ejections in C |
+|---|---|---|---|
+| Refusing its callers | 1322 / 417 requests with 503 | 19 and 21 / 5 and 7 with 503 | 2, the second when it came back after 30 s |
+| Dropping in silence | 466, and 68 after / 20 with 503, each after 1 s | 30 / one with 503 | 3 |
+| Frozen (C′ only, without the deadlines) | 141 / 4 requests with 504 or 503, each after 5 s: 30 s in all, until it was no longer ready | | |
+
+- **The circuit breaker shows in the proxy, not in Kubernetes.** While the replica was out, the proxy of `frontend` marked it `failed_outlier_check` and counted `ejections_active: 1`, while the pod was ready and in the Service ([`kind/README.md`](../kind/README.md#the-circuit-breaker)). Each client decides on its own: `recommendationservice`, which also calls the catalog, has its own proxy and its own ejections.
+- **An ejection costs a few requests, and so does each return.** Five failures in a row eject the replica, but the calls already in flight to it fail as well: ~15 per ejection for a refusal, ~6 for a drop, at this rate. After 30 s it gets requests again, fails, and is ejected for 60 s.
+- **A frozen pod costs half as much.** Without the mesh, `frontend`'s connection stayed on it until the liveness probe restarted it (60.6 s); with it, the proxy stopped using it when it was no longer ready (~30 s), since it chooses among the ready pods for each request. Before that, half the calls waited until `frontend`'s deadline, some cut by `frontend` (`context deadline exceeded`, 504) and some by the proxy (`upstream request timeout`, 503), the race of fault 20.
+
+So for E2b, H4c (whether the circuit breaker cuts the errors of a gray failure, C against C′) shows by a factor of 15 to 70 here. A refusal and a drop both get ejected, with the deadlines of fault 20.
 
 ## 16. A Role that is too wide
 
@@ -622,6 +657,8 @@ kubectl delete pod <productcatalogservice pod> -n boutique --grace-period=0 --fo
 
 **Fix:** the seccomp profile in the pod template ([`security.yaml`](../kind/lab/security.yaml)): the new ReplicaSet created its pod at once, and the user was served again 12 s after the patch of the eleven Deployments. Before the label, the dry run, which names the pods that would break the level; and, for the manifests, `kubectl apply --dry-run=server` in a namespace with the `warn` label. Kyverno's policies refuse a Deployment that breaks them at `kubectl apply` ([security note](notas/security.md)), so this trap is particular to Pod Security Admission.
 
+**The sidecar of Istio** (mesh block) brings the same trap with it. Without `istio-cni`, each pod of the mesh gets an init container, `istio-init`, that writes the redirection to the proxy, and for that it adds `NET_ADMIN` and `NET_RAW` and runs as root. A dry run of the watch pod, which meets `restricted`, in a namespace with the level and the sidecar: `violates PodSecurity "restricted:v1.36": unrestricted capabilities (container "istio-init" must not include "NET_ADMIN", "NET_RAW" ...), runAsNonRoot != true (...), runAsUser=0 (...)`. In B and D, a Deployment would be accepted and every new pod refused, as above. With `istio-cni`, a DaemonSet writes the redirection, and the pod's own containers run as user 1337 with no capabilities: the same dry run passed ([`kind/README.md`](../kind/README.md#istio)). It is installed in the four scenarios, decided.
+
 ## 18. The policy engine is down
 
 **Provoked:** with the three Kyverno policies on the shop ([`kyverno-policies.yaml`](../kind/lab/kyverno-policies.yaml)), the only pod of Kyverno's admission controller killed at the same time as the pod of `productcatalogservice`, with `failurePolicy: Fail` and then `Ignore`; and Kyverno scaled to 0.
@@ -646,3 +683,39 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 **Signals:** the `FailedCreate` events of the ReplicaSet: `failed calling webhook "vpol.validate.kyverno.svc-fail": failed to call webhook: Post "https://kyverno-svc.kyverno.svc:443/vpol/...": dial tcp ...: connect: connection refused`; the webhook histogram of the API server with `rejected="true"` (`apiserver_admission_webhook_admission_duration_seconds`); and `kubectl get validatingwebhookconfigurations` with no Kyverno in it, after a scale to 0.
 
 **Fix (decided):** `failurePolicy: Fail`, with more than one replica of the admission controller (three in AKS, in the `sistema` pool, Task 13), so that a lost pod doesn't stop the admission; and Kyverno never scaled to 0 while B or D is under test. `Ignore` would make the security of B and D depend on Kyverno being up, without anyone seeing it.
+
+## 19. Retries that hide a failing replica
+
+**Provoked:** with the mesh, two replicas of `productcatalogservice`, one of them refusing its callers for 60 s (a reset to every connection into its port while its probes pass, [`kind/README.md`](../kind/README.md#a-replica-that-refuses-or-drops-with-the-sidecar)), first with the retries Istio has by default, then with none.
+
+| Retries | The user saw | Failed pages in 60 s | The proxy of `frontend` |
+|---|---|---|---|
+| Istio's default | Nothing failed; the median page went from 30 to ~76 ms | 3 | 3189 connections refused, 3240 retries, 3108 of them served by the other replica, 11 that ran out of tries |
+| None | 503 on and off for the whole minute: 262 of ~600 requests | 852 | 1152 connections refused, each one an error |
+
+- **Two layers of retries.** The proxy of the client retries a call twice on a failed connection, a refused stream, or an `Unavailable` or `Cancelled` answer, on another replica if there is one (`retry_policy` of each route in `config_dump`: `connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes`, `num_retries: 2`). The proxy of the server retries twice towards its own app if the app resets the connection before it takes the request (`reset-before-request`).
+- **The fault goes on; the user doesn't see it.** Half the calls still went to the bad replica, failed and were sent again: each page waited for it, about 2.5 times slower, and only failed when both tries did.
+- **For the experiment,** they would hide what E2 and E2b inject, and not by the same amount in every scenario: with one replica there is nowhere else to retry.
+
+**Signals:** in the proxy of the client, `upstream_rq_retry` and `upstream_rq_retry_success` going up with `upstream_cx_connect_fail`, and `rq_error` on one endpoint only in `clusters` ([`kind/README.md`](../kind/README.md#what-the-proxy-sees-and-does)). Istio keeps none of these counters by default: [`istiod-values.yaml`](../kind/istiod-values.yaml) keeps them.
+
+**Fix (decided):** no retries in the whole mesh, in [`istiod-values.yaml`](../kind/istiod-values.yaml): `defaultHttpRetryPolicy` with `attempts: 0` and an empty `defaultInboundHttpRetryPolicy`. It took no restart: every route lost its `retry_policy` a few seconds later, and the errors came back. Per service, it would take a `VirtualService` for each of the ten services in each scenario, and one left out would retry without anyone seeing it; a `VirtualService` that sets `retries` would bring them back for its routes, so none does.
+
+## 20. The proxy only counts what it gives up on
+
+**Provoked:** the same two replicas, one of them dropping its callers' packets in silence instead of refusing them, under four settings: without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kind/lab/circuit-breaker.yaml)), each without and with a deadline of the proxy below `frontend`'s: 1 s to open a connection, for the whole mesh ([`istiod-values.yaml`](../kind/istiod-values.yaml)), and 1 s per call to the catalog ([`timeout-catalog.yaml`](../kind/lab/timeout-catalog.yaml)).
+
+| | Failed pages during the fault | After it ended | The user | The proxy of `frontend` |
+|---|---|---|---|---|
+| C′, no deadline of its own (60 s) | 273 | 243 more, for 48 s | Pages that waited 5 s, then 504 | 230 requests cut at `frontend`'s deadline |
+| C, no deadline of its own (90 s) | 228 | none | 504 or 503 after waits of 5 s, 4 times | 3 ejections, after 53 requests cut at the deadline |
+| C′, deadlines of 1 s (90 s) | 466 | 68 more, for 17 s | 503 after 1 s, 20 times | 901 requests cut at 1 s |
+| C, deadlines of 1 s (90 s) | 30 | none | One 503 | 3 ejections, after 16 requests cut at 1 s and 2 connections not open in 1 s |
+
+- **Without a deadline of its own, the proxy races `frontend`.** `frontend` sends its remaining deadline with each call (`grpc-timeout`), and the proxy keeps to it, so both give up at the same moment. When `frontend` wins, the proxy only sees a cancelled request and counts nothing (`context deadline exceeded` in `frontend`'s logs, 504 to the user); when the proxy wins, it counts a failure, and `frontend` gets `Unavailable: upstream request timeout` (503). Five failures in a row eject the replica, so each ejection cost several waits of 5 s.
+- **A silent replica outlasts the fault.** The packets of the proxy's connection to it were retransmitted further and further apart, and after the drop ended the connection stayed hung until the next retransmission: 48 s more of errors without a deadline of its own, 17 s with 1 s. Under the circuit breaker the replica was ejected meanwhile, and nothing used that connection.
+- **A deadline below `frontend`'s ends the race.** At 1 s the proxy always gives up first and counts it: errors in 1 s instead of 5, and an ejection about a second after the fault starts.
+
+**Signals:** `upstream_rq_timeout` and `upstream_cx_connect_timeout` in the proxy of the client; in `frontend`'s logs, `upstream request timeout` (the proxy gave up) against `context deadline exceeded` (`frontend` did).
+
+**Fix (decided):** 1 s to open a connection in the whole mesh (`connectTimeout`, 10 s by default; a connection inside the cluster opens in about a millisecond), and 1 s for each call to `productcatalogservice` in a `VirtualService`, the same in the four scenarios: a successful call took ~1 ms, 22 ms the slowest in a hundred and 38 ms the slowest in a thousand, at 20 page loads a second. To check at the rate of the campaign in the pilot, where the latencies will be higher. Whether Chaos Mesh's partition drops or refuses is still to see in the pilot; with these deadlines, the circuit breaker ejects the replica either way.

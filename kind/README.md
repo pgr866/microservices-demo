@@ -477,13 +477,6 @@ kubectl label ns boutique istio-injection=enabled
 for d in $(kubectl get deploy -n boutique -o name); do kubectl rollout restart $d -n boutique; done
 ```
 
-Without the label, the pods created from then on have no proxy, and `istiod` stays: that is how the shop goes from scenario A to its variant A0 (the shop without the mesh, for E1) and back, with a restart of every Deployment each way. The watch and load pods follow their namespace too: delete and apply them again after the change.
-
-```sh
-kubectl label ns boutique istio-injection-
-for d in $(kubectl get deploy -n boutique -o name); do kubectl rollout restart $d -n boutique; done
-```
-
 The charts moved: the repo of older docs, `https://istio-release.storage.googleapis.com/charts`, stops at 1.30.8. [`istiod-values.yaml`](istiod-values.yaml) has the reasons of each value. Each pod of the shop then shows `2/2` in `kubectl get pods`, and its spec two init containers: `istio-validation`, which checks that the redirection is in place and exits, and `istio-proxy`, which keeps running (`restartPolicy: Always`): a native sidecar, which the kubelet starts before the app, holding the app until the proxy is ready, and stops after it. The kubelet's HTTP and gRPC probes are rewritten to the proxy's agent (`port: 15020`, `/app-health/<container>/...`), which checks the app from inside the pod.
 
 **istio-cni.** The proxy needs the traffic of the pod redirected to it, a few iptables rules in the network namespace of the pod. Without `istio-cni`, an init container of each pod, `istio-init`, writes them, and for that it adds `NET_ADMIN` and `NET_RAW` and runs as root: Pod Security Admission at `restricted` rejects it. With it, a DaemonSet writes them as each pod is created, chained after Cilium in the CNI config of each node (`/etc/cni/net.d/05-cilium.conflist`, which `cni.exclusive: false` lets it edit), and the pod's own containers run as user 1337 with every capability dropped. To see the difference without installing twice, install `istiod` first with `--set pilot.cni.enabled=false` and dry-run a pod that meets `restricted` in a namespace with both labels:
@@ -499,6 +492,22 @@ pods "watch" is forbidden: violates PodSecurity "restricted:v1.36": unrestricted
 ```
 
 The same dry run passes once `istio-cni` is installed and `istiod` upgraded without the `--set`.
+
+**Without the sidecars.** Without the label, the pods created from then on have no proxy, and `istiod` stays: that is how the shop goes from scenario A to its variant A0 (the shop without the mesh, for E1) and back, with a restart of every Deployment each way. The watch and load pods follow their namespace too: delete and apply them again after the change.
+
+```sh
+kubectl label ns boutique istio-injection-
+for d in $(kubectl get deploy -n boutique -o name); do kubectl rollout restart $d -n boutique; done
+```
+
+**Uninstall,** once the sidecars are gone:
+
+```sh
+helm uninstall istiod istio-cni istio-base -n istio-system --wait && kubectl delete namespace istio-system
+kubectl get crd -o name | grep 'istio.io' | xargs kubectl delete
+```
+
+Helm keeps the 15 CRDs of `base` on uninstall, hence the last line. On its way out, `istio-cni` takes its plugin out of the CNI config of each node and its binary out of `/opt/cni/bin`: the config of Cilium was left with the same content as before Istio (rewritten, with its keys in another order), and the pods created afterwards started and passed the e2e Job.
 
 **The test pods.** The watch, load and e2e pods get a proxy too, as k6 will in the campaign, and their own NetworkPolicies let them out to `istiod` (port 15012), where the proxy gets its certificate and config. Without that rule the proxy never gets ready, and, as a native sidecar, it holds the app: the e2e Job stayed `Init:1/2`, k6 never started, and the proxy logged `dial tcp <istiod>:15012: i/o timeout` (fault 13 of the [fault catalog](../docs/fault-catalog.md)). The CPU and memory of each proxy are those of its `istio-proxy` container in cAdvisor ([load the shop](#load-the-shop)).
 
