@@ -493,6 +493,47 @@ The same dry run passes once `istio-cni` is installed and `istiod` upgraded with
 
 **The test pods.** The watch, load and e2e pods get a proxy too, as k6 will in the campaign, and their own NetworkPolicies let them out to `istiod` (port 15012), where the proxy gets its certificate and config. Without that rule the proxy never gets ready, and, as a native sidecar, it holds the app: the e2e Job stayed `Init:1/2`, k6 never started, and the proxy logged `dial tcp <istiod>:15012: i/o timeout` (fault 13 of the [fault catalog](../docs/fault-catalog.md)). The CPU and memory of each proxy are those of its `istio-proxy` container in cAdvisor ([load the shop](#load-the-shop)).
 
+### What the proxy sees and does
+
+The mesh only works if the proxy sees the ClusterIP of a Service, not the IP of a pod that Cilium already chose: then it knows the service, and balances and cuts each request itself. Cilium resolves Services at the socket only for host-network processes (`socketLB.hostNamespaceOnly`, [Cilium settings](#cilium-settings)), so inside a pod the app's connection still goes to the ClusterIP, and the proxy's go to the pods ([a pod's connections](#a-pods-connections), with `-p` for the process):
+
+```sh
+docker exec <node> nsenter -t <pid> -n ss -Htnp state established '( dport = :3550 )'
+```
+
+```text
+10.244.1.170:34148  10.96.248.143:3550  users:(("frontend",...))    # the app, to the ClusterIP of the catalog; the proxy takes it
+10.244.1.170:44252  10.244.2.38:3550    users:(("envoy",...))       # the proxy, to each replica
+10.244.1.170:40996  10.244.1.171:3550   users:(("envoy",...))
+```
+
+With socket load balancing in the pod, the app would show a pod IP, and the proxy would pass its traffic through to that pod with no balancing and no circuit breaker, without any error. The proxy's admin API (`pilot-agent request`, in the `istio-proxy` container) shows its view of each service: `clusters` gives each endpoint with its requests, errors and health (`failed_outlier_check` when ejected), and `stats` the counters of each service, which [`istiod-values.yaml`](istiod-values.yaml) keeps (Istio drops most of them by default), and `config_dump` the whole config:
+
+```sh
+kubectl exec -n boutique <frontend pod> -c istio-proxy -- pilot-agent request GET clusters | grep 'outbound|3550||productcatalogservice' | grep -E 'rq_total|rq_error|health_flags'
+kubectl exec -n boutique <frontend pod> -c istio-proxy -- pilot-agent request GET stats | grep 'outbound|3550||productcatalogservice'
+```
+
+Envoy balances each request, not each connection: with two replicas of `productcatalogservice`, the proxy of `frontend` sent 3464 and 3449 requests to each in a minute, where without the mesh one replica got all of them (fault 14 of the [fault catalog](../docs/fault-catalog.md)).
+
+**No retries.** By default the proxy of the client retries a call twice on a failed connection, a refused stream or an `Unavailable` answer (to another replica if there is one), and the proxy of the server retries twice towards its own app if the app resets the connection before it takes the request. [`istiod-values.yaml`](istiod-values.yaml) turns both off for the whole mesh. It takes no restart: istiod pushes the new routes to every proxy. Each route of the config dump then has no `retry_policy`:
+
+```sh
+kubectl exec -n boutique <frontend pod> -c istio-proxy -- pilot-agent request GET config_dump | grep -c '"retry_policy"'   # 0
+```
+
+### A replica that refuses or drops, with the sidecar
+
+The iptables rule of [refuse a replica's callers](#refuse-a-replicas-callers) doesn't work as it is in a pod with a sidecar: the pod's own iptables send what comes into port 3550 to the proxy (port 15006) before the rule sees it, and the probes come to the proxy's agent (port 15020), not to 3550. Matching the port the connection was opened to, and only what comes from outside the pod (`eth0`; the proxy reaches its app over `lo`):
+
+```sh
+docker exec <node> nsenter -t <pid> -n iptables -I INPUT -i eth0 -p tcp -m conntrack --ctorigdstport 3550 -j REJECT --reject-with tcp-reset   # refuses
+docker exec <node> nsenter -t <pid> -n iptables -I INPUT -i eth0 -p tcp -m conntrack --ctorigdstport 3550 -j DROP                            # drops in silence
+docker exec <node> nsenter -t <pid> -n iptables -D INPUT ...                                                                                  # the same rule, to remove it
+```
+
+The replica stays ready, its probes pass, and it applies at once, to the open connections too. What each one does to the user, with and without retries and circuit breaker, is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
+
 ## Cilium settings
 
 The reasons are in [`cilium-values.yaml`](cilium-values.yaml). In short:

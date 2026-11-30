@@ -21,6 +21,32 @@ pilot:
     # can't turn it off without anyone noticing.
     ENABLE_NATIVE_SIDECARS: "true"
 
+meshConfig:
+  # No retries anywhere in the mesh, the same in the four scenarios: they would
+  # hide the faults the experiment injects. By default the client's proxy
+  # retries a call twice on a failed connection or an Unavailable answer, and
+  # the server's proxy retries twice towards its own app when the app resets
+  # the connection before taking the request. Here, for every service, and
+  # for the clients outside the shop (k6, the e2e Job, the Gateway): a
+  # VirtualService with retries of its own would bring them back for its routes.
+  defaultHttpRetryPolicy:
+    attempts: 0
+  defaultInboundHttpRetryPolicy: {}
+
+  defaultConfig:
+    # Envoy keeps only a few of its own counters by default, none of them per
+    # upstream service. These show what the mesh did to each request: retries,
+    # failed or timed out connections, requests cut by its deadlines or by the
+    # connection pool, and the replicas the circuit breaker ejected. Scraped by
+    # Prometheus from each proxy (port 15090) as envoy_cluster_*.
+    proxyStatsMatcher:
+      inclusionRegexps:
+        - ".*\\.outlier_detection\\..*"
+        - ".*\\.upstream_rq_retry.*"
+        - ".*\\.upstream_cx_connect_(fail|timeout)"
+        - ".*\\.upstream_rq_(timeout|per_try_timeout|pending_overflow)"
+        - ".*\\.upstream_cx_(overflow|destroy_remote_with_active_rq)"
+
 global:
   proxy:
     # What each sidecar reserves, the same in the four scenarios. Measured with
