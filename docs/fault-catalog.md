@@ -2,7 +2,7 @@
 
 Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) and 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 and 15, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 18, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -21,6 +21,9 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 13 | [NetworkPolicy that blocks by mistake](#13-networkpolicy-that-blocks-by-mistake) | Network | Done; the traffic of the mesh, in the mesh block |
 | 14 | [Unbalanced gRPC replicas without the mesh](#14-unbalanced-grpc-replicas-without-the-mesh) | Resilience | Done; with the mesh, in the mesh block |
 | 15 | [Gray failure: a `Ready` replica that doesn't serve](#15-gray-failure-a-ready-replica-that-doesnt-serve) | Resilience | Done; with the mesh, in the mesh block |
+| 16 | [A Role that is too wide](#16-a-role-that-is-too-wide) | Security | Done |
+| 17 | [Pod Security Admission rejects the pods of a Deployment](#17-pod-security-admission-rejects-the-pods-of-a-deployment) | Security | Done |
+| 18 | [The policy engine is down](#18-the-policy-engine-is-down) | Security | Done; `verifyImages`, in week 8 |
 
 ## 1. CrashLoopBackOff
 
@@ -160,6 +163,8 @@ The pause belongs to the resilience factor (C and D); a forced kill skips it, wh
 - **A crash costs more than a pod-kill with two replicas.** Its container's connections are reset by the kernel at once, while the pod is still ready in the Service for a moment: some reconnects land on it and are refused. A pod-kill leaves the API first, and the app gets SIGTERM.
 - **A crash depends on the last one.** Killed again within 10 min, the container waits for the back-off of fault 1 before it starts: `productcatalogservice` ready after 10.4 s, then 22.4 s (503 for 14.2 s, then 27.0 s); `currencyservice` after 21.5 s, then 34.5 s (503 for 25.4 s, then 40.9 s). A pod-kill always starts a new pod, with no history.
 
+**With the security factor** (security block): the same pod-kill of `productcatalogservice`, a pod picked at random, six times in each scenario. The admission added ~10-15 ms to the creation of the new pod (in the API 97-117 ms after the kill, against 85-98 ms without it), and nothing that the user saw: with one replica, 503 for 0.9-2.7 s in 6 of 6 without security, and for 2.0-2.7 s in 4 of 6 with it, nothing in the other 2. Whether there was a 503 at all depended on whether the old pod stopped before the new one was ready (~0.8-1.8 s), not on the admission. With two replicas, at most one failed request, with or without security. The steps of the admission are in the [security note](notas/security.md).
+
 **Java exits with 143.** `adservice` ends with exit code 143 on every stop, also when its shutdown finishes cleanly: it is what the JVM returns after SIGTERM. While the old pod is removed, `kubectl get pods` shows it as `Error`, which is not a failure.
 
 ## 4. gRPC reconnect backoff
@@ -280,6 +285,8 @@ kubectl get events -n lab --field-selector reason=FailedCreate
 | `kubectl delete pod`, with a 5 s `preStop` pause | Ready in 1.2 s, nothing (2 of 2) | Ready in 6.3 s (2 of 2), 503 for 2.3 s and 2.9 s |
 
 A rollout needs one more pod for a while (`maxSurge`), and a deleted pod counts until it's gone, its pause included. So an exact quota stops rollouts without a sound, and makes the replacement of a pod wait for the old one: the pause that spares the user errors (fault 3) then costs them errors. **Fix:** room in the quota for one more pod per Deployment, in requests and limits as well as in the count.
+
+**The quota is the slowest step of the admission** (security block): before the pod is stored, the API server writes the new usage to the `ResourceQuota`, 8-30 ms per pod in kind, against 0.1 ms for Pod Security Admission and the `LimitRange`, and 3-12 ms for Kyverno. A namespace without a `LimitRange` sometimes pays 5-11 ms in `LimitRanger` instead: it looks up the API when its cache has none for the namespace, and keeps that answer for 30 s.
 
 ## 7. CPU throttling
 
@@ -568,3 +575,74 @@ docker exec <node> kill -STOP <pid>
 **Signals:** the replica ready and its probes successful, while `frontend` logs errors for one service only: `DeadlineExceeded` (silence, freeze) or `connection reset by peer` and `connection refused` (refusal). In `frontend`'s sockets, a connection with retransmissions and data waiting (`ss -tnoi` in its network namespace). The CPU of the replica falls to what its probes cost.
 
 **What changes it:** the circuit breaker of the mesh (E2b): Envoy balances each request and ejects a replica that fails, if it counts the failure as one. A refusal counts at once; a drop only if Envoy gives up before the deadline of `frontend` does (AGENTS.md, E2b). Without the mesh, the kind of failure matters more than the number of replicas: refusing costs ~1 s, a drop up to 15 min. A shorter wait for a hung connection would take keepalives in the gRPC clients, and the code is frozen.
+
+## 16. A Role that is too wide
+
+**Provoked:** a Role that reads the Secrets and pods of the namespace and execs into pods ([`role-too-broad.yaml`](../kind/lab/role-too-broad.yaml)), bound to the ServiceAccount of `productcatalogservice`, which doesn't call the API at all, with a fake Secret to read. The attacker is a pod with that ServiceAccount and the token Kubernetes mounts by default ([`api-client.yaml`](../kind/lab/api-client.yaml)), as anyone who took over the catalog would have.
+
+| The token of the catalog | What the attacker got |
+|---|---|
+| With no Role | 403 to list the Secrets: it may only ask who it is (`system:serviceaccount:boutique:productcatalogservice`) and what it may do |
+| With the Role | The Secret (200, and its value in base64, which is not encryption); 403 for the Secrets of the whole cluster, since a Role is per namespace |
+| With the Role, through an exec into `redis-cart` | Every cart, with its products and quantities |
+| With the Role, under the NetworkPolicies of the shop | No answer from the API server: curl gave up after 5 s |
+| No token in the pod (`automountServiceAccountToken: false`) | Nothing to send; the shop works the same (e2e Job, 51 of 51 checks) |
+
+```sh
+kubectl auth can-i --list -n boutique --as=system:serviceaccount:boutique:productcatalogservice
+kubectl apply -n boutique -f kind/lab/role-too-broad.yaml
+```
+
+- **An exec doesn't go over the network of the pods.** It goes from the attacker to the API server, and from there to the kubelet of the node of `redis-cart`, which runs the command in its container. The NetworkPolicies of Redis never see it: the only network step is from the pod to the API server.
+- **That is the step the deny-all closes.** A pod with no egress rule to the API server can't use its token at all. RBAC limits what the token can do; the NetworkPolicies, whether the pod can reach the API to try.
+
+**Signals:** a RoleBinding to the ServiceAccount of a service that doesn't need the API (`kubectl get rolebindings -n boutique -o wide`), and its permissions with `kubectl auth can-i --list --as=...`. Who used it shows only in the audit log of the API server, which kind doesn't keep.
+
+**Fix:** remove the Role, and take the token out of the pods that don't call the API: then a Role added later by mistake has no token to use. The ten services and `redis-cart` get `automountServiceAccountToken: false` in the security factor ([`security.yaml`](../kind/lab/security.yaml)), and a Kyverno policy refuses a pod in B and D that mounts one ([`kyverno-policies.yaml`](../kind/lab/kyverno-policies.yaml)).
+
+## 17. Pod Security Admission rejects the pods of a Deployment
+
+**Provoked:** the `restricted` level enforced, version `v1.36`, on the namespace of the shop while it runs with the manifests, whose pods lack only the seccomp profile; then a pod-kill of `productcatalogservice`.
+
+```sh
+kubectl label --dry-run=server --overwrite ns boutique pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36
+kubectl label ns boutique pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36
+kubectl delete pod <productcatalogservice pod> -n boutique --grace-period=0 --force
+```
+
+**What Kubernetes did:** the label was accepted with a warning that the 11 pods of the shop break the level (`seccompProfile`), and every pod stayed: the level only applies when a pod is created. After the kill, the ReplicaSet tried again and again to create the replacement, and each one was refused: 14 `FailedCreate` in 2 min, closer together at first and further apart later. The Deployment stayed at `0/1`, with `ReplicaFailure=True FailedCreate`, and a `kubectl apply` of the same Deployment was accepted, with a warning (`would violate PodSecurity`).
+
+**What the user saw:** 503 from the kill until the patch, 148.4 s, and it would have lasted until someone looked.
+
+**Signals:**
+
+- The events of the ReplicaSet: `Error creating: pods "productcatalogservice-..." is forbidden: violates PodSecurity "restricted:v1.36": seccompProfile (pod or container "server" must set securityContext.seccompProfile.type to "RuntimeDefault" or "Localhost")`.
+- The counters of the API server: `pod_security_evaluations_total{decision="deny",mode="enforce",resource="pod"}` goes up with each try.
+- A bare pod that breaks the level is refused at once, with a 403 to whoever created it.
+
+**Fix:** the seccomp profile in the pod template ([`security.yaml`](../kind/lab/security.yaml)): the new ReplicaSet created its pod at once, and the user was served again 12 s after the patch of the eleven Deployments. Before the label, the dry run, which names the pods that would break the level; and, for the manifests, `kubectl apply --dry-run=server` in a namespace with the `warn` label. Kyverno's policies refuse a Deployment that breaks them at `kubectl apply` ([security note](notas/security.md)), so this trap is particular to Pod Security Admission.
+
+## 18. The policy engine is down
+
+**Provoked:** with the three Kyverno policies on the shop ([`kyverno-policies.yaml`](../kind/lab/kyverno-policies.yaml)), the only pod of Kyverno's admission controller killed at the same time as the pod of `productcatalogservice`, with `failurePolicy: Fail` and then `Ignore`; and Kyverno scaled to 0.
+
+| Kyverno | Failure policy | The catalog's new pod | The user saw |
+|---|---|---|---|
+| Its pod killed; ready again 20 s later | `Fail` | Refused 11 times (`connection refused`, `no route to host`, and once after the 10 s timeout); created 1.7 s after Kyverno was ready | 503 for 27.2 s |
+| Its pod killed | `Ignore` | Created at once, unchecked | 503 for 2.3 s |
+| Its pod killed | `Ignore` | A pod with an image by tag got in; its PolicyReport said `FAIL` ~50 s later, and it kept running | — |
+| Scaled to 0 | Either | Created at once, unchecked: Kyverno had deleted its webhooks on the way out | 503 for 2.2 s |
+
+```sh
+kubectl delete pod -n kyverno -l app.kubernetes.io/component=admission-controller --grace-period=0 --force
+kubectl patch validatingpolicies.policies.kyverno.io <policy> --type=merge -p '{"spec":{"failurePolicy":"Ignore"}}'
+kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
+```
+
+- **A Kyverno that crashes keeps its webhooks.** The API server still calls it for every pod of B and D, and with `Fail` refuses what it can't check: no pod could replace the dead one while Kyverno restarted (20-30 s here; its readiness probe checks every 10 s). The other replicas of a service with two keep serving, but every pod-kill or rollout waits.
+- **A Kyverno that stops on purpose removes them.** Scaled to 0, it deleted its webhook configurations, and from then on nothing was checked: the failure policy no longer applies. Its pod killed, with the Deployment still at one replica, kept them.
+- **`Ignore` lets in, and reports later.** What got in while Kyverno was down stayed: the background scan of the reports controller marked it as failing, and nothing removed it. Against a Kyverno that hangs instead of refusing, the API server would wait the 10 s of the timeout for each pod before letting it in.
+
+**Signals:** the `FailedCreate` events of the ReplicaSet: `failed calling webhook "vpol.validate.kyverno.svc-fail": failed to call webhook: Post "https://kyverno-svc.kyverno.svc:443/vpol/...": dial tcp ...: connect: connection refused`; the webhook histogram of the API server with `rejected="true"` (`apiserver_admission_webhook_admission_duration_seconds`); and `kubectl get validatingwebhookconfigurations` with no Kyverno in it, after a scale to 0.
+
+**Fix (decided):** `failurePolicy: Fail`, with more than one replica of the admission controller (three in AKS, in the `sistema` pool, Task 13), so that a lost pod doesn't stop the admission; and Kyverno never scaled to 0 while B or D is under test. `Ignore` would make the security of B and D depend on Kyverno being up, without anyone seeing it.

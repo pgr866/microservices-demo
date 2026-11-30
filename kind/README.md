@@ -344,35 +344,6 @@ docker exec <node> nsenter -t <pid> -n iptables -D INPUT -p tcp --dport 3550 ! -
 
 It applies at once, to the open connections too, needs no label, and doesn't depend on other policies, so it works the same with the shop's NetworkPolicies in place. The rule lives in the network namespace of the pod and goes with it. What each kind of cut does to the user is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
 
-## The security factor by hand
-
-What the security component will add to scenarios B and D (Task 8), over the manifests, without the parts of the mesh (mTLS `STRICT` and `AuthorizationPolicy`) and `verifyImages`: the labels of the namespace (Pod Security Admission at `restricted`, and `security=on` for Kyverno), the patch of [`lab/security.yaml`](lab/security.yaml) on the eleven Deployments (seccomp profile, no ServiceAccount token), the NetworkPolicies, the `LimitRange` and `ResourceQuota` of [`lab/quota-shop.yaml`](lab/quota-shop.yaml), and the Kyverno policies, which need Kyverno installed ([Kyverno](#kyverno)). The requests and limits are already in the manifests.
-
-```sh
-kubectl apply -f kind/lab/kyverno-policies.yaml
-kubectl label ns boutique security=on pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36 \
-  pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/warn-version=v1.36 \
-  pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/audit-version=v1.36
-kubectl apply -n boutique -f kind/lab/quota-shop.yaml -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml
-for d in adservice cartservice checkoutservice currencyservice emailservice frontend paymentservice productcatalogservice recommendationservice shippingservice redis-cart; do
-  kubectl patch deployment $d -n boutique --patch-file kind/lab/security.yaml
-done
-```
-
-Back to git: first the labels (with `restricted` enforced, the pods of the original manifests would be refused), then the rest.
-
-```sh
-kubectl label ns boutique security- pod-security.kubernetes.io/enforce- pod-security.kubernetes.io/enforce-version- \
-  pod-security.kubernetes.io/warn- pod-security.kubernetes.io/warn-version- \
-  pod-security.kubernetes.io/audit- pod-security.kubernetes.io/audit-version-
-kubectl replace -n boutique -f kubernetes-manifests/
-kubectl delete -n boutique -f kind/lab/quota-shop.yaml
-kubectl delete netpol --all -n boutique
-kubectl delete -f kind/lab/kyverno-policies.yaml
-```
-
-Each new pod then goes through three checks of the API server, in this order: the `LimitRange` fills in the requests and limits a container lacks, Pod Security Admission and the Kyverno policies check the pod (so a pod that sets no resources passes Kyverno's rule with the defaults), and the `ResourceQuota` charges it to the namespace. The intruder of E3 gets the defaults and is admitted, and only the NetworkPolicies keep it out of `redis-cart`. With the resilience factor on top ([the resilience factor](#the-resilience-factor-by-hand)), scenario D, the quota holds the 21 pods and still has room for one more per Deployment.
-
 ## RBAC and the token of a pod
 
 The API server knows two kinds of callers. A person, like the admin of kind, is whoever the client certificate of the kubeconfig names: Kubernetes keeps no users, and trusts the name and groups in the certificate. A pod is its ServiceAccount, `system:serviceaccount:<namespace>:<name>`, and proves it with a token that the kubelet mounts in the pod by default, in `/var/run/secrets/kubernetes.io/serviceaccount`. RBAC then says what each one may do: a Role lists verbs on resources of one namespace (a ClusterRole, of the whole cluster), and a RoleBinding gives it to users, groups or ServiceAccounts. With no binding, a ServiceAccount may only ask who it is and what it may do.
@@ -430,7 +401,7 @@ kubectl get --raw /metrics | grep '^pod_security_evaluations_total' | grep 'deci
 
 | | Version | Why |
 |---|---|---|
-| Kyverno | 1.20.0 (Helm chart 3.10.0) | The first release tested on Kubernetes 1.36 (1.34 to 1.37). From 1.20, the old `ClusterPolicy` objects are no longer enforced: the policies are `ValidatingPolicy` (`policies.kyverno.io/v1`) |
+| Kyverno | 1.20.0 (Helm chart 3.10.0) | The release the docs give as tested on Kubernetes 1.36 (1.34 to 1.37); they give no range for older ones. From 1.20, the old `ClusterPolicy` objects are no longer enforced: the policies are `ValidatingPolicy` (`policies.kyverno.io/v1`) |
 
 ```sh
 helm repo add kyverno https://kyverno.github.io/kyverno/
@@ -444,7 +415,7 @@ helm uninstall kyverno -n kyverno --wait && kubectl delete namespace kyverno
 kubectl delete crd cleanuppolicies.kyverno.io clustercleanuppolicies.kyverno.io clusterpolicies.kyverno.io policies.kyverno.io policyexceptions.kyverno.io
 ```
 
-The chart keeps the CRDs of the old policies on uninstall, hence the last line. Only two of its four controllers run: the admission controller, which answers the API server, and the reports controller, which writes the PolicyReports; nothing uses the other two. With the three policies and the shop, they took 121 MiB of memory (143 MiB idle with all four).
+The chart keeps the CRDs of the old policies on uninstall, hence the last line. Only two of its four controllers run: the admission controller, which answers the API server, and the reports controller, which writes the PolicyReports; nothing uses the other two. With the three policies and the shop, they took 121-130 MiB of memory (143 MiB idle with all four).
 
 [`lab/kyverno-policies.yaml`](lab/kyverno-policies.yaml) has three policies, for what Pod Security Admission doesn't check: CPU and memory requests and limits in every container, images by digest (the shop's own `boutique/*` images of kind excepted), and no ServiceAccount token. Each also covers the pod template of Deployments and Jobs (`autogen`), so a Deployment that breaks one is refused at `kubectl apply`, not when its ReplicaSet creates pods. `kubectl get validatingwebhookconfigurations kyverno-resource-validating-webhook-cfg -o yaml` shows the webhook Kyverno registers for them, with its namespace selector and failure policy.
 
@@ -457,6 +428,35 @@ kubectl get events -n boutique --field-selector reason=PolicyViolation
 ```
 
 **When Kyverno is down.** With `failurePolicy: Fail` (the policies' choice), the API server refuses a pod it can't check; with `Ignore`, it lets it in unchecked. A Kyverno that crashes keeps its webhooks, and the calls fail at once (`connection refused`) or after their 10 s timeout. A Kyverno scaled to 0 deletes them on the way out, and from then on nothing is checked, whatever the failure policy. What each choice does to a pod-kill is in the [fault catalog](../docs/fault-catalog.md) (fault 18).
+
+## The security factor by hand
+
+What the security component will add to scenarios B and D (Task 8), over the manifests, without the parts of the mesh (mTLS `STRICT` and `AuthorizationPolicy`) and `verifyImages`: the labels of the namespace (Pod Security Admission at `restricted`, and `security=on` for Kyverno), the patch of [`lab/security.yaml`](lab/security.yaml) on the eleven Deployments (seccomp profile, no ServiceAccount token), the NetworkPolicies, the `LimitRange` and `ResourceQuota` of [`lab/quota-shop.yaml`](lab/quota-shop.yaml), and the Kyverno policies, which need Kyverno installed ([Kyverno](#kyverno)). The requests and limits are already in the manifests.
+
+```sh
+kubectl apply -f kind/lab/kyverno-policies.yaml
+kubectl label ns boutique security=on pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36 \
+  pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/warn-version=v1.36 \
+  pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/audit-version=v1.36
+kubectl apply -n boutique -f kind/lab/quota-shop.yaml -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml
+for d in adservice cartservice checkoutservice currencyservice emailservice frontend paymentservice productcatalogservice recommendationservice shippingservice redis-cart; do
+  kubectl patch deployment $d -n boutique --patch-file kind/lab/security.yaml
+done
+```
+
+Back to git: first the labels (with `restricted` enforced, the pods of the original manifests would be refused), then the rest.
+
+```sh
+kubectl label ns boutique security- pod-security.kubernetes.io/enforce- pod-security.kubernetes.io/enforce-version- \
+  pod-security.kubernetes.io/warn- pod-security.kubernetes.io/warn-version- \
+  pod-security.kubernetes.io/audit- pod-security.kubernetes.io/audit-version-
+kubectl replace -n boutique -f kubernetes-manifests/
+kubectl delete -n boutique -f kind/lab/quota-shop.yaml
+kubectl delete netpol --all -n boutique
+kubectl delete -f kind/lab/kyverno-policies.yaml
+```
+
+Each new pod then goes through three checks of the API server, in this order: the `LimitRange` fills in the requests and limits a container lacks, Pod Security Admission and the Kyverno policies check the pod (so a pod that sets no resources passes Kyverno's rule with the defaults), and the `ResourceQuota` charges it to the namespace. The intruder of E3 gets the defaults and is admitted, and only the NetworkPolicies keep it out of `redis-cart`. With the resilience factor on top ([the resilience factor](#the-resilience-factor-by-hand)), scenario D, the quota holds the 21 pods and still has room for one more per Deployment.
 
 ## Cilium settings
 
