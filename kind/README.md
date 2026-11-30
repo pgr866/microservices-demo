@@ -522,6 +522,18 @@ Envoy balances each request, not each connection: with two replicas of `productc
 kubectl exec -n boutique <frontend pod> -c istio-proxy -- pilot-agent request GET config_dump | grep -c '"retry_policy"'   # 0
 ```
 
+### The sidecar on start and stop
+
+A new pod runs `istio-validation`, then the proxy, which asks `istiod` for its certificate and config, and only once the proxy is ready the app: the times are in its status.
+
+```sh
+kubectl get pod <pod> -n boutique -o jsonpath='{.metadata.creationTimestamp} {.status.initContainerStatuses[?(@.name=="istio-proxy")].state.running.startedAt} {.status.containerStatuses[?(@.name=="server")].state.running.startedAt} {.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+```
+
+For `productcatalogservice` it was 1-2 s from the pod to the proxy and 1-2 s more to the app, ready ~3 s after the pod was created, against ~1 s without the mesh. On a stop, the injector's `preStop` of the proxy starts draining it at once (`Agent draining proxy` in its log), the app keeps serving through its own `preStop` pause, and the kubelet stops the proxy only once the app has exited: 50 ms after it, in the logs of both containers (`kubectl logs -f <pod> -c istio-proxy --timestamps`, and `-c server`, from before the delete).
+
+The kubelet's probes go to the proxy's agent, which checks the app from inside the pod. A frozen app still fails them: not ready after ~30 s, restarted by its liveness probe ([freeze a pod](#freeze-a-pod)). What changes is what `frontend` does meanwhile: its proxy chooses a replica for each request among the ready ones, so a pod that is no longer ready gets no more requests, also over the connections already open.
+
 ### A replica that refuses or drops, with the sidecar
 
 The iptables rule of [refuse a replica's callers](#refuse-a-replicas-callers) doesn't work as it is in a pod with a sidecar: the pod's own iptables send what comes into port 3550 to the proxy (port 15006) before the rule sees it, and the probes come to the proxy's agent (port 15020), not to 3550. Matching the port the connection was opened to, and only what comes from outside the pod (`eth0`; the proxy reaches its app over `lo`):
