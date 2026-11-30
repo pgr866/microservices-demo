@@ -1,0 +1,42 @@
+# The LimitRange and ResourceQuota of the security factor (scenarios B and D), for the namespace of
+# the shop (kubectl apply -n boutique). quota.yaml has the same LimitRange, with a quota sized for
+# the lab namespace, which the shop doesn't fit in. See ../README.md#the-security-factor-by-hand.
+#
+# LimitRange: per container. Fills in requests and limits for a container that sets none (the
+# intruder of E3, the noisy neighbor), and rejects one that asks for more than the maximum.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: shop
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 100m
+        memory: 64Mi
+      default:
+        cpu: 200m
+        memory: 128Mi
+      max:
+        cpu: "1"
+        memory: 1Gi
+---
+# ResourceQuota: for the whole namespace, the same in B and D. Sized from the requests and limits
+# of kubernetes-manifests/ for scenario D (two replicas of the ten services and one of redis-cart,
+# 21 pods: 2.47 CPU and 1.98 GiB requested, 4.53 CPU and 3.71 GiB of limits), plus one pod more of
+# each Deployment, so that a rollout or the replacement of a dead pod never waits for the quota
+# (11 pods, 1.27 CPU and 1.09 GiB requested, 2.33 CPU and 1.98 GiB of limits; fault 6), plus the
+# test pods that run in the namespace (watch, load, e2e and the intruder: 4 pods, 0.45 CPU and
+# 320 MiB requested, 1.95 CPU and 1 GiB of limits). Rounded up. Task 8 sizes it again with the
+# proxies of the mesh and the requests of the campaign.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: shop
+spec:
+  hard:
+    pods: "40"
+    requests.cpu: 4500m
+    requests.memory: 3584Mi
+    limits.cpu: "9"
+    limits.memory: 7Gi

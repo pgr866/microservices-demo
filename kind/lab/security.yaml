@@ -1,0 +1,15 @@
+# The Deployment side of the security factor (scenarios B and D), by hand: a patch for any of the
+# eleven Deployments of the shop, redis-cart included, since it only touches the pod.
+# See ../README.md#the-security-factor-by-hand.
+#
+#   kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/security.yaml
+spec:
+  template:
+    spec:
+      # No token of the ServiceAccount in the pod: no service calls the API server.
+      automountServiceAccountToken: false
+      # The one rule of Pod Security Admission's restricted level the manifests don't meet: the
+      # container runtime's default seccomp profile, which blocks the system calls no app needs.
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
