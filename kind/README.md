@@ -477,6 +477,13 @@ kubectl label ns boutique istio-injection=enabled
 for d in $(kubectl get deploy -n boutique -o name); do kubectl rollout restart $d -n boutique; done
 ```
 
+Without the label, the pods created from then on have no proxy, and `istiod` stays: that is how the shop goes from scenario A to its variant A0 (the shop without the mesh, for E1) and back, with a restart of every Deployment each way. The watch and load pods follow their namespace too: delete and apply them again after the change.
+
+```sh
+kubectl label ns boutique istio-injection-
+for d in $(kubectl get deploy -n boutique -o name); do kubectl rollout restart $d -n boutique; done
+```
+
 The charts moved: the repo of older docs, `https://istio-release.storage.googleapis.com/charts`, stops at 1.30.8. [`istiod-values.yaml`](istiod-values.yaml) has the reasons of each value. Each pod of the shop then shows `2/2` in `kubectl get pods`, and its spec two init containers: `istio-validation`, which checks that the redirection is in place and exits, and `istio-proxy`, which keeps running (`restartPolicy: Always`): a native sidecar, which the kubelet starts before the app, holding the app until the proxy is ready, and stops after it. The kubelet's HTTP and gRPC probes are rewritten to the proxy's agent (`port: 15020`, `/app-health/<container>/...`), which checks the app from inside the pod.
 
 **istio-cni.** The proxy needs the traffic of the pod redirected to it, a few iptables rules in the network namespace of the pod. Without `istio-cni`, an init container of each pod, `istio-init`, writes them, and for that it adds `NET_ADMIN` and `NET_RAW` and runs as root: Pod Security Admission at `restricted` rejects it. With it, a DaemonSet writes them as each pod is created, chained after Cilium in the CNI config of each node (`/etc/cni/net.d/05-cilium.conflist`, which `cni.exclusive: false` lets it edit), and the pod's own containers run as user 1337 with every capability dropped. To see the difference without installing twice, install `istiod` first with `--set pilot.cni.enabled=false` and dry-run a pod that meets `restricted` in a namespace with both labels:
