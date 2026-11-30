@@ -393,6 +393,40 @@ kubectl get events -n boutique --field-selector reason=FailedCreate
 kubectl get --raw /metrics | grep '^pod_security_evaluations_total' | grep 'decision="deny"'
 ```
 
+## Kyverno
+
+[Kyverno](https://kyverno.io) checks each request against policies written as CEL expressions, as a webhook: the API server sends it the object and waits for its answer before storing it. It only runs in the namespaces of the security factor (scenarios B and D), labeled `security=on` ([`kyverno-values.yaml`](kyverno-values.yaml)): the API server doesn't call it for the others.
+
+| | Version | Why |
+|---|---|---|
+| Kyverno | 1.20.0 (Helm chart 3.10.0) | The first release tested on Kubernetes 1.36 (1.34 to 1.37). From 1.20, the old `ClusterPolicy` objects are no longer enforced: the policies are `ValidatingPolicy` (`policies.kyverno.io/v1`) |
+
+```sh
+helm repo add kyverno https://kyverno.github.io/kyverno/
+helm install kyverno kyverno/kyverno --version 3.10.0 -n kyverno --create-namespace -f kind/kyverno-values.yaml --wait
+kubectl label ns boutique security=on
+kubectl apply -f kind/lab/kyverno-policies.yaml
+
+kubectl delete -f kind/lab/kyverno-policies.yaml
+kubectl label ns boutique security-
+helm uninstall kyverno -n kyverno --wait && kubectl delete namespace kyverno
+kubectl delete crd cleanuppolicies.kyverno.io clustercleanuppolicies.kyverno.io clusterpolicies.kyverno.io policies.kyverno.io policyexceptions.kyverno.io
+```
+
+The chart keeps the CRDs of the old policies on uninstall, hence the last line. Only two of its four controllers run: the admission controller, which answers the API server, and the reports controller, which writes the PolicyReports; nothing uses the other two. With the three policies and the shop, they took 121 MiB of memory (143 MiB idle with all four).
+
+[`lab/kyverno-policies.yaml`](lab/kyverno-policies.yaml) has three policies, for what Pod Security Admission doesn't check: CPU and memory requests and limits in every container, images by digest (the shop's own `boutique/*` images of kind excepted), and no ServiceAccount token. Each also covers the pod template of Deployments and Jobs (`autogen`), so a Deployment that breaks one is refused at `kubectl apply`, not when its ReplicaSet creates pods. `kubectl get validatingwebhookconfigurations kyverno-resource-validating-webhook-cfg -o yaml` shows the webhook Kyverno registers for them, with its namespace selector and failure policy.
+
+**Audit and Deny.** `validationActions: [Deny]` refuses the request; `[Audit]` lets it in and only records the failure (`[Audit, Warn]` also returns a warning to the client). Either way, the reports controller checks the objects already there in the background and writes one PolicyReport per object, ~35-50 s after it changes, with a `PolicyViolation` event on it:
+
+```sh
+kubectl get policyreports -n boutique                      # PASS / FAIL per object
+kubectl get policyreport <name> -n boutique -o jsonpath='{range .results[*]}{.policy} {.result} {.message}{"\n"}{end}'
+kubectl get events -n boutique --field-selector reason=PolicyViolation
+```
+
+**When Kyverno is down.** With `failurePolicy: Fail` (the policies' choice), the API server refuses a pod it can't check; with `Ignore`, it lets it in unchecked. A Kyverno that crashes keeps its webhooks, and the calls fail at once (`connection refused`) or after their 10 s timeout. A Kyverno scaled to 0 deletes them on the way out, and from then on nothing is checked, whatever the failure policy. What each choice does to a pod-kill is in the [fault catalog](../docs/fault-catalog.md) (fault 18).
+
 ## Cilium settings
 
 The reasons are in [`cilium-values.yaml`](cilium-values.yaml). In short:

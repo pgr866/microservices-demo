@@ -1,0 +1,19 @@
+# Values of the Kyverno chart for the kind cluster (see README.md#kyverno).
+#
+# Kyverno only sees the namespaces with the security factor (scenarios B and D), labeled
+# security=on: the API server doesn't even call it for the others, so A and C pay nothing for it,
+# and with Kyverno down, only B and D stop admitting pods.
+config:
+  webhooks:
+    namespaceSelector:
+      matchLabels:
+        security: "on"
+
+# Nothing uses them: the policies only validate. The background controller runs the policies that
+# generate resources or mutate existing ones, the cleanup controller those that delete them. The
+# admission controller (which answers the API server) and the reports controller (which writes the
+# PolicyReports) stay.
+backgroundController:
+  enabled: false
+cleanupController:
+  enabled: false
