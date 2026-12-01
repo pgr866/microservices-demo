@@ -1,0 +1,72 @@
+# Load of the campaign (k6)
+
+The load and the user who watches (usuario testigo) of the experiment, with [k6](https://k6.io), run inside the cluster as Jobs in a namespace of their own, and the calibration of the rate of the campaign (Task 12). The model, the measurements and what they mean are in the [note](../docs/notas/load.md); the faults provoked, in the [fault catalog](../docs/fault-catalog.md) (35 to 38); the decisions on the second recovery time and the calibration, in [ADR 0005](../docs/adr/0005-metric-time-to-served-again.md) and [ADR 0006](../docs/adr/0006-calibration-of-the-rate.md).
+
+| File | What it holds |
+|---|---|
+| [`load.js`](load.js) | The load: `RATE` page loads a second at a constant arrival rate, with the mix of `lib/mix.js` |
+| [`witness.js`](witness.js) | The witness: `RATE` purchases a second (2), a new user each, who stops at the first page that fails; one line of JSON per page load |
+| [`calibrate.js`](calibrate.js) | The calibration: the load in steps until the shop saturates, and the rate of the campaign, 60 % of the last step it held |
+| [`lib/run.js`](lib/run.js) | What every script shares: labels, deadline, warm-up and measurement, virtual users, summary |
+| [`lib/mix.js`](lib/mix.js) | The page mix of the load, from the pages and forms of [`e2e/lib/shop.js`](../e2e/lib/shop.js) |
+| [`lab/fixed-vus.js`](lab/fixed-vus.js) | The load with fixed users instead of a fixed rate, only to see what the campaign avoids (fault 35) |
+| [`job.yaml`](job.yaml) | One k6 process of one run, as a Job; `run.sh` fills it in |
+| [`namespace.yaml`](namespace.yaml), [`netpol.yaml`](netpol.yaml), [`kustomization.yaml`](kustomization.yaml) | The namespace `k6`, in the mesh and under restricted Pod Security, what its pods may reach, and the scripts as ConfigMaps |
+| [`run.sh`](run.sh) | One run against one scenario: the Jobs, the wait, the logs and the summaries, in `results/<run>/` |
+| [`collect.py`](collect.py) | Splits the log of each pod into the summary of k6 and the witness's page loads |
+| [`mttr.py`](mttr.py) | The two recovery times of a fault: until the new pod is ready, and until the witness is served as before |
+
+## The load and the witness
+
+**The load** asks for `RATE` page loads a second whatever the shop's latency (`constant-arrival-rate`): an open model, in which users arrive whether the shop is fast or not, so that when it slows down the requests pile up as they would with real users. With a fixed number of users (`constant-vus`, a closed model), each one waits for its page before asking for the next: when the shop hangs they stop asking, and the latency of the moments the shop was worst goes unmeasured (coordinated omission, fault 35). Each page load is one iteration, picked by weight: home 20 %, product 45 %, cart 10 %, add to the cart 15 %, currency 5 %, order 5 %. Between them they reach the ten services. Each virtual user (VU) keeps its cookies: a returning user, with a session, a currency and a cart of their own, who only orders with something in the cart.
+
+**The witness** is a user apart, in a pod of its own, so that the load generator can't slow it down: twice a second, a new user goes through the home page, a product, adding it to the cart and placing the order, and stops at the first page that fails. It writes one line of JSON per page load (when it was asked for, how long it took, the answer), from which `mttr.py` computes when the user was served again after a fault, to the millisecond.
+
+Both run `WARMUP` (1 min) and then `DURATION` (5 min): two k6 scenarios, so that the summary of the measurement leaves the warm-up out. Every request waits up to 10 s, twice frontend's deadline: the cut is always the shop's (504), never k6's. No retries: k6 never retries a request, nor an arrival-rate executor an iteration.
+
+**Virtual users.** Each VU runs one iteration at a time, so k6 needs rate × latency of them. When the shop hangs up to frontend's deadline of 5 s, many more: k6 creates them all before the run starts, since one created on demand comes too late and its iteration is dropped (fault 36). ~0.7 MiB each: the load has 1 GiB, enough up to ~180 page loads a second, with some room. A run in which k6 dropped iterations didn't send the rate asked, and `collect.py` flags it as not valid.
+
+## Run
+
+From the root of the repo, with the cluster, Istio and the scenario up ([`kind/README.md`](../kind/README.md#the-scenarios)):
+
+```sh
+kubectl apply -k k6                                          # the namespace, its NetworkPolicy and the scripts
+k6/run.sh boutique-a a-1                                     # the load (20 a second) and the witness, 1m + 5m
+RATE=50 WARMUP=30s DURATION=2m k6/run.sh boutique-c c-1      # another rate and length
+k6/run.sh boutique-a cal-1 calibration                       # the calibration, steps of 2 min from 20 to 300
+python3 k6/mttr.py results/a-1 --fault 2026-12-01T19:30:00.000Z --prometheus http://localhost:9090
+```
+
+`run.sh` applies `k6/` (nothing changes if it is there), creates one Job per role, waits for them, keeps the log of each pod and how it ended in `results/<run>/`, splits them with `collect.py`, and deletes the Jobs. It blocks until the run ends: a fault is provoked meanwhile, from another terminal (Chaos Mesh in the pipeline of the experiment). Each run gets a name of its own (`<scenario>-<n>`): it is a label of every metric of k6, and the Jobs are named after it.
+
+What a run leaves in `results/<run>/`:
+
+| File | What it holds |
+|---|---|
+| `run.json` | The scenario, the rates, the warm-up and the duration, and when the run started and ended (UTC) |
+| `<role>.log`, `<role>.state` | The log of the pod, and how its k6 container ended |
+| `<role>-summary.json` | The summary of k6: every metric of the run, exact, the measurement apart from the warm-up |
+| `witness-requests.csv` | One row per page load of the witness: when, how long, the answer |
+
+`results/` is not in git: those of the campaign are kept as artifacts of the pipeline of the experiment.
+
+## In Prometheus
+
+Each k6 process pushes its metrics to Prometheus every 5 s (remote write), each sample with the time k6 took it, labeled with the scenario under test (`namespace`), the run and the role (load, witness, calibration). The latency goes as a native histogram, whose buckets Prometheus adds before computing a percentile, over any window: not as the percentiles k6 computes itself, one per answer code and since the start of the run, which can't be added or averaged into anything true (fault 37). When a run ends, k6 marks its series as ended. The recording rules of `boutique.k6` and `boutique.witness` ([`observability/rules.yaml`](../observability/rules.yaml)) and the dashboard of the witness read them ([`observability/README.md`](../observability/README.md)).
+
+The exact numbers of a run, the measurement alone, are in its summary; Prometheus has the series over time, warm-up included, with buckets ~9 % apart.
+
+## The calibration
+
+`calibrate.js` raises the rate in steps (`RATES`, 20 to 300 by 20; `STEP`, 2 min each, the first 30 s left out), against scenario A, and stops at the first step that doesn't hold: 1 % of the requests failed, the p95 is over twice that of the first step, or k6 dropped iterations with the shop answering (then the calibration measured k6: not valid). The rate of the campaign is 60 % of the last step held ([ADR 0006](../docs/adr/0006-calibration-of-the-rate.md)). `STOP=false` runs every step: the load in steps of E1.
+
+In kind the number means nothing: the five nodes share one machine, and the shop saturates when the machine does. The method is what is tried here, to run as it is in AKS.
+
+## Security
+
+The namespace `k6` has the labels of the mesh and of restricted Pod Security. Each pod runs as a user that isn't root, with no capability, no token of the API and a read-only filesystem, on the `carga` pool, with requests equal to its limits. Its NetworkPolicy lets it reach the DNS, `istiod` (for its proxy), the frontend of the shop by hand and of each scenario on 8082, and Prometheus on 9090 (remote write); in, only Prometheus, to read its proxy on 15090 (fault 33). In B and D, mTLS `STRICT` and the `AuthorizationPolicy` let any identity of the mesh reach `frontend`, k6's included.
+
+## Lab tools apart
+
+[`kind/watch`](../kind/README.md#watch-the-shop) and [`kind/load`](../kind/README.md#load-the-shop) stay for the hand experiments: a pod each in the namespace of the shop, which runs until deleted, the watch printing a line each time the answer changes. The faults 1 to 34 were measured with them. The campaign uses this directory.

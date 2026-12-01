@@ -6,7 +6,7 @@ The whole shop with the production images of the 10 services, each run like in K
 - `cart-concurrent.js`: 50 users add the same product to the same cart at once, and the cart must end up with all 50 (atomic increments in Redis).
 - `payment-hung.js`: run with `paymentservice` paused, so that it takes the call but never answers. The order must fail with 504 when the 5 s request deadline runs out, show no internal details, and keep the cart. When `run.sh` resumes it, `paymentservice` still processes that pending charge, so with `KEEP=1` its log shows a transaction with no order.
 - `redis-down.js`: run with `redis-cart` stopped. The cart page must fail at once with 503, not wait out the deadline, and show no internal details.
-- `lib/shop.js`: the shop's pages and forms, shared with the load test journeys.
+- `lib/shop.js`: the shop's pages and forms, one function each, with the nine products and the currencies of the shop. The load and the witness of the campaign ([`k6/`](../k6/README.md)) import it instead of copying it; in the cluster they get it from the ConfigMap `shop-lib`, which [`lib/kustomization.yaml`](lib/kustomization.yaml) generates for them.
 
 Before k6 starts, the `ready` service waits, for up to 120 s, until every service answers its health check (gRPC `Health/Check` with `SERVING`, `/_healthz` for frontend, and the port of `redis-cart`), like the Kubernetes readiness probes. If a service doesn't answer, the run fails and names it.
 

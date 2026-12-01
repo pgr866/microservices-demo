@@ -36,7 +36,7 @@ seconds() { # 1m30s -> 90
 
 # What each role runs, at which rate, with which resources: fixed, the same for every scenario. At
 # 50 page loads a second the load used 0.06 CPU and ~0.7 MiB per VU created up front (lib/run.js):
-# 1 GiB holds the VUs of a stall up to ~200 page loads a second (fault 36).
+# 1 GiB holds the VUs of a stall up to ~180 page loads a second (fault 36).
 role() {
   case $1 in
     load) SCRIPT=load.js RATE=$LOAD_RATE CPU=1 MEMORY=1Gi ;;

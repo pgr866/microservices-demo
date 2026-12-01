@@ -29,7 +29,6 @@ Find **Protocol Buffers Descriptions** at the [`./protos` directory](/protos).
 | [checkoutservice](/src/checkoutservice)             | Go            | Retrieves user cart, prepares order and orchestrates the payment, shipping and the email notification.                            |
 | [recommendationservice](/src/recommendationservice) | Python        | Recommends other products based on what's given in the cart.                                                                      |
 | [adservice](/src/adservice)                         | Java          | Provides text ads based on given context words.                                                                                   |
-| [loadgenerator](/src/loadgenerator)                 | Python/Locust | Continuously sends requests imitating realistic user shopping flows to the frontend.                                              |
 
 ## Screenshots
 
@@ -68,6 +67,8 @@ kubectl get pods -n boutique
 ```
 
 [`kubernetes-manifests/`](/kubernetes-manifests/README.md) is the shop as plain YAML, to deploy by hand. [`kustomize/`](/kustomize/README.md) builds the four scenarios of the experiment from a common base, each in a namespace of its own: scenario A, with the Istio mesh installed as in [`kind/README.md`](/kind/README.md#the-scenarios), is `kubectl apply -k kustomize/overlays/a`. In AKS, the images will come from ACR, pushed by the CD pipeline.
+
+[`k6/`](/k6/README.md) loads a scenario as the experiment does, from inside the cluster: the load at a constant rate, a user who watches, and the calibration of the rate (`k6/run.sh boutique-a a-1`). [`observability/`](/observability/README.md) is what Prometheus and Grafana read and show.
 
 ## Documentation
 
