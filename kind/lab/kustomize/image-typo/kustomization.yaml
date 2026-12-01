@@ -3,6 +3,7 @@
 # image of frontend is boutique/frontend (kustomize/base), so the entry changes
 # nothing, and neither Kustomize nor the API server says so. The Deployment keeps
 # the image of the base.
+# See ../../../README.md#what-kustomize-doesnt-say.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

@@ -1,6 +1,7 @@
 # Fault 26: a patch whose target matches nothing (the Deployment is "frontend").
 # Kustomize applies it to no resource and says nothing, and the API server has
 # nothing to refuse: the change is simply not there.
+# See ../../../README.md#what-kustomize-doesnt-say.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

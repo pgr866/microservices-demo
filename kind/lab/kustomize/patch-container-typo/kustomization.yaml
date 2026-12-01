@@ -2,6 +2,7 @@
 # frontend is "server"). Kustomize merges containers by name, so it adds a second
 # container that only has the env var, without a word; the API server refuses the
 # Deployment because that container has no image.
+# See ../../../README.md#what-kustomize-doesnt-say.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
