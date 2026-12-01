@@ -66,7 +66,7 @@ Each overlay went in the same way: the namespace alone, a bare pod and the overl
 
 **Memory.** With two scenarios and the shop by hand, each worker held 1.6-2.3 GiB and the control plane ~2 GiB, and the host of 13.6 GiB had 3.6-3.8 GiB free: the four at once don't fit. Two at a time, or the ones not measured scaled to 0, as the campaign will do.
 
-**Node pools: with Prometheus, not now (decided).** Their purpose is to keep the tools of measurement (Prometheus, Argo CD, Chaos Mesh, k6) off the nodes of the shop, and none of them is in kind yet; the shop deployed by hand, the state the cluster rests in, has no toleration for a tainted pool; and a fourth worker costs ~0.5 GiB more that this block didn't need. The cluster is recreated with four workers (`sistema`, `carga` and two of `app`) in the block of Prometheus and Grafana, and the overlays get then, in one place common to the six, the toleration and the affinity of `app`.
+**Node pools: with Prometheus, not now (decided).** Their purpose is to keep the tools of measurement (Prometheus, Argo CD, Chaos Mesh, k6) off the nodes of the shop, and none of them is in kind yet; the shop deployed by hand, the state the cluster rests in, has no toleration for a tainted pool; and a fourth worker costs ~0.5 GiB more that this block didn't need. The cluster is recreated with four workers (`sistema`, `carga` and two of `app`) in the block of Prometheus and Grafana, and the overlays get then, in one place common to the six, the toleration and the affinity of `app`. Done in that block: the base, for the six ([observability note](observability.md#the-node-pools)).
 
 ## How it is measured
 
@@ -92,7 +92,7 @@ Each overlay went in the same way: the namespace alone, a bare pod and the overl
 **Pending, on what doesn't exist yet:**
 
 - **The requests, limits and quota of the campaign,** from what each service uses at the rate calibrated in AKS.
-- **The pools in kind** and the toleration and affinity of the overlays, in the block of Prometheus and Grafana.
+- ~~The pools in kind~~ and the toleration and affinity of the overlays: done in the block of Prometheus and Grafana ([observability note](observability.md#the-node-pools)).
 - **The component of images for AKS** (Task 10): the check of the images changes with it, from `boutique/<service>:local` to ACR by digest.
 - **Argo CD** (Task 13): an `ApplicationSet` over these overlays, and whether it brings back a field that only `kubectl replace` wrote (fault 31).
 - **Kubevious** validates only the base, which its directory builds; whether it should also see the overlays, and their Istio objects, is for the CI of Task 6.

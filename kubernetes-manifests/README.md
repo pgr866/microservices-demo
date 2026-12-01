@@ -2,6 +2,8 @@
 
 Plain YAML for the 10 services and `redis-cart`, to deploy the shop by hand with `kubectl` on the kind cluster ([`kind/`](../kind/README.md)), before using Kustomize. Each file holds the Deployment, Service and ServiceAccount of one service; `cartservice.yaml` also holds `redis-cart`. The scenarios of the experiment come from [`kustomize/`](../kustomize/README.md) (Task 8), whose base generates these same objects without their requests and limits, which belong to the security component there with the same values: a change here goes there too. `kubectl diff -k kustomize/base -n boutique` can't tell the two apart: the shop by hand is written by `kubectl replace`, and `kubectl apply` only removes the fields it put there itself (fault 31 of the [fault catalog](../docs/fault-catalog.md)).
 
+Every pod goes to the `app` node pool ([`kind/README.md`](../kind/README.md#node-pools)): each Deployment tolerates the taint of its nodes and selects them by their label. Without the `nodeSelector`, a pod may still land on the node of the tools; without the toleration, it stays `Pending` (fault 32 of the [fault catalog](../docs/fault-catalog.md)).
+
 The images are the ones built from `src/` and loaded into the nodes by [`kind/load-images.sh`](../kind/load-images.sh), named `boutique/<service>:local`, with `imagePullPolicy: Never`: Kubernetes never looks for them in a registry, and if a node lacks one, the pod fails with `ErrImageNeverPull`. Only `redis-cart` comes from Docker Hub, pinned by digest like in `compose.yaml`.
 
 ## Deploy
