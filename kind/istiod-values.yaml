@@ -61,7 +61,9 @@ global:
     # sidecar and for its init container: the Kyverno policy of B and D refuses
     # an image by tag, and it checks the pod after the sidecar is added. A
     # value with a "/" is taken as the whole image, in place of hub and tag.
-    # In AKS, the same digest copied to ACR (Task 10).
+    # In AKS, the same digest copied to ACR (Task 10). It changes by hand with
+    # the version of the charts (README.md): the proxy goes with its istiod, and
+    # Renovate doesn't read this file.
     image: docker.io/istio/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0
 
     # What each sidecar reserves and may use, the same in the four scenarios.

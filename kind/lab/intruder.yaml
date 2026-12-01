@@ -1,8 +1,10 @@
 # A pod no one authorized, in the namespace of the shop (kubectl apply -n boutique): the image of
 # redis-cart, for its redis-cli and the nslookup and nc of its busybox. It asks the DNS and tries
-# to read the carts in redis-cart, which has no password: only the NetworkPolicies of
-# netpol-deny-all.yaml and netpol-shop.yaml stop it (H2 and E3). Its label matches none of their
-# rules. See ../README.md#lab-pods.
+# to read the carts in redis-cart, which has no password: the NetworkPolicies of
+# netpol-deny-all.yaml and netpol-shop.yaml stop it (H2 and E3), since its label matches none of
+# their rules. In a namespace with the mesh it gets a proxy, and a certificate of the ServiceAccount
+# default: mTLS STRICT lets it in, and the AuthorizationPolicies of authz-shop.yaml stop it too.
+# intruder-plain.yaml is the same pod without the proxy. See ../README.md#lab-pods.
 apiVersion: v1
 kind: Pod
 metadata:
