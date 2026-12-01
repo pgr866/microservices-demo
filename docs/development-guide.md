@@ -36,11 +36,14 @@ See [`e2e/README.md`](/e2e/README.md): the shop with the production images, chec
 
 ## Deploy to Kubernetes
 
+On the kind cluster of [`kind/`](/kind/README.md), with the images built and loaded by `kind/load-images.sh`:
+
 ```sh
-kubectl apply -k kustomize/
+kubectl create namespace boutique
+kubectl apply -k kustomize/ -n boutique
 ```
 
-The manifests still use the images published by the upstream project. To clean up, run `kubectl delete -k kustomize/`.
+To clean up, run `kubectl delete namespace boutique`. See [`kustomize/README.md`](/kustomize/README.md) for what the base holds and how to see what it generates before applying it.
 
 ## Adding a new microservice
 

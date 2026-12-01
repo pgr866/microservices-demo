@@ -1,0 +1,14 @@
+# Fault 27: a label added also to the selectors. Applied over a shop already
+# running from kustomize/base, the API server refuses every Deployment (the
+# selector of a Deployment can't change) but takes every Service, whose new
+# selector matches none of the running pods: the shop goes down until the base is
+# applied again, and frontend takes a few seconds more to reach its services.
+# See ../../../README.md#what-kustomize-doesnt-say.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../../../../kustomize/base
+labels:
+- pairs:
+    scenario: lab
+  includeSelectors: true

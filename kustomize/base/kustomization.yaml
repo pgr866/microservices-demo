@@ -21,8 +21,33 @@ resources:
 - currencyservice.yaml
 - emailservice.yaml
 - frontend.yaml
-- loadgenerator.yaml
 - paymentservice.yaml
 - productcatalogservice.yaml
 - recommendationservice.yaml
 - shippingservice.yaml
+# The image of each service, for the four scenarios: the only place where it is set, so that
+# they can't run different versions. In kind, the images built by kind/load-images.sh. In AKS
+# (Task 10), the deployment adds on top of each scenario a component that points the same names
+# at ACR by digest; the overlays of the scenarios never set images. redis-cart's image, from
+# Docker Hub, is pinned by digest in cartservice.yaml, like in compose.yaml.
+images:
+- name: boutique/adservice
+  newTag: local
+- name: boutique/cartservice
+  newTag: local
+- name: boutique/checkoutservice
+  newTag: local
+- name: boutique/currencyservice
+  newTag: local
+- name: boutique/emailservice
+  newTag: local
+- name: boutique/frontend
+  newTag: local
+- name: boutique/paymentservice
+  newTag: local
+- name: boutique/productcatalogservice
+  newTag: local
+- name: boutique/recommendationservice
+  newTag: local
+- name: boutique/shippingservice
+  newTag: local

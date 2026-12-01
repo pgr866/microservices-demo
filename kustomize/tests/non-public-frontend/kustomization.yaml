@@ -1,0 +1,7 @@
+# The base without frontend-external: fails to render if the base no longer has that Service.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../../base
+components:
+- ../../components/non-public-frontend

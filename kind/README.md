@@ -509,9 +509,10 @@ for d in $(kubectl get deploy -n boutique -o name); do kubectl rollout restart $
 ```sh
 helm uninstall istiod istio-cni istio-base -n istio-system --wait && kubectl delete namespace istio-system
 kubectl get crd -o name | grep 'istio.io' | xargs kubectl delete
+kubectl delete configmap -A -l istio.io/config=true
 ```
 
-Helm keeps the 15 CRDs of `base` on uninstall, hence the last line. On its way out, `istio-cni` takes its plugin out of the CNI config of each node and its binary out of `/opt/cni/bin`: the config of Cilium was left with the same content as before Istio (rewritten, with its keys in another order), and the pods created afterwards started and passed the e2e Job.
+Helm keeps the 15 CRDs of `base` on uninstall, hence the second line. The third: `istiod` writes the root certificate of the mesh into a ConfigMap of every namespace (`istio-ca-root-cert`, and `istio-ca-crl`), and nothing deletes them when it goes. On its way out, `istio-cni` takes its plugin out of the CNI config of each node and its binary out of `/opt/cni/bin`: the config of Cilium was left with the same content as before Istio (rewritten, with its keys in another order), and the pods created afterwards started and passed the e2e Job.
 
 **The test pods.** The watch, load and e2e pods get a proxy too, as k6 will in the campaign, and their own NetworkPolicies let them out to `istiod` (port 15012), where the proxy gets its certificate and config. Without that rule the proxy never gets ready, and, as a native sidecar, it holds the app: the e2e Job stayed `Init:1/2`, k6 never started, and the proxy logged `dial tcp <istiod>:15012: i/o timeout` (fault 13 of the [fault catalog](../docs/fault-catalog.md)). The CPU and memory of each proxy are those of its `istio-proxy` container in cAdvisor ([load the shop](#load-the-shop)).
 
@@ -716,6 +717,34 @@ kubectl auth can-i create deployments -n boutique --as=system:serviceaccount:ist
 ```sh
 kubectl get --raw /metrics | grep -E '^apiserver_admission_webhook_admission_duration_seconds_(sum|count)' | grep 'operation="CREATE"' | grep 'rejected="false"'
 ```
+
+## The base with Kustomize
+
+[`kustomize/base`](../kustomize/README.md) generates the same shop as `kubernetes-manifests/`, object by object. To run it next to the shop deployed by hand, in a namespace of its own:
+
+```sh
+kubectl create namespace boutique-base
+kubectl apply -k kustomize/base -n boutique-base
+kubectl diff -k kustomize/base -n boutique-base         # prints nothing: the namespace holds what the base generates
+kubectl apply -k e2e -n boutique-base                   # then as in e2e/README.md; the watch and load pods too
+kubectl delete namespace boutique-base
+```
+
+`kubectl diff -k kustomize/base -n boutique` prints nothing as well, against the shop deployed from `kubernetes-manifests/`.
+
+### What Kustomize doesn't say
+
+Each kustomization of [`lab/kustomize/`](lab/kustomize) takes the base and gets one thing wrong, the way it happens by hand. With the base deployed in `boutique-base`:
+
+```sh
+kubectl kustomize kind/lab/kustomize/image-typo | grep 'image: boutique/frontend'    # still the tag of the base
+kubectl diff -k kind/lab/kustomize/image-typo -n boutique-base                       # nothing
+kubectl diff -k kind/lab/kustomize/patch-target-typo -n boutique-base                # nothing
+kubectl diff -k kind/lab/kustomize/patch-container-typo -n boutique-base             # The Deployment "frontend" is invalid: spec.template.spec.containers[0].image: Required value
+kubectl apply --dry-run=server -k kind/lab/kustomize/selector-label -n boutique-base  # each Deployment: spec.selector ... field is immutable; each Service: configured
+```
+
+An `images` entry or a patch `target` that matches nothing changes nothing, and neither `kubectl kustomize` nor the API server complains: the only sign is a `kubectl diff` with nothing where a change was expected. A patch with the name of a container misspelled adds a container, and the API server refuses it, at `kubectl diff` already. A label added to the selectors is refused for each Deployment, while each Service takes it, and `kubectl apply` goes on with the next object: without the dry run, the Services are left pointing at labels no pod has. What each one costs the user, with the watch pod and 20 page loads a second, is in the [fault catalog](../docs/fault-catalog.md) (faults 25 to 27). `kubectl apply -k kustomize/base -n boutique-base` puts the base back.
 
 ## Cilium settings
 

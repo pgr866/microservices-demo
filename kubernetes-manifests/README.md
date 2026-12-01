@@ -1,6 +1,6 @@
 # Kubernetes manifests
 
-Plain YAML for the 10 services and `redis-cart`, to deploy the shop by hand with `kubectl` on the kind cluster ([`kind/`](../kind/README.md)), before using Kustomize. Each file holds the Deployment, Service and ServiceAccount of one service; `cartservice.yaml` also holds `redis-cart`. The scenarios of the experiment will come from [`kustomize/`](../kustomize/README.md) (Task 8).
+Plain YAML for the 10 services and `redis-cart`, to deploy the shop by hand with `kubectl` on the kind cluster ([`kind/`](../kind/README.md)), before using Kustomize. Each file holds the Deployment, Service and ServiceAccount of one service; `cartservice.yaml` also holds `redis-cart`. The scenarios of the experiment come from [`kustomize/`](../kustomize/README.md) (Task 8), whose base generates these same objects: a change here goes there too, and `kubectl diff -k kustomize/base -n boutique` prints nothing while the two match.
 
 The images are the ones built from `src/` and loaded into the nodes by [`kind/load-images.sh`](../kind/load-images.sh), named `boutique/<service>:local`, with `imagePullPolicy: Never`: Kubernetes never looks for them in a registry, and if a node lacks one, the pod fails with `ErrImageNeverPull`. Only `redis-cart` comes from Docker Hub, pinned by digest like in `compose.yaml`.
 

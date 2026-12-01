@@ -59,20 +59,15 @@ Each service has a devcontainer in [`.devcontainer/<service>`](/.devcontainer) t
 
 ### Kubernetes
 
-[`kind/`](/kind/README.md) creates a local multi-node cluster with Cilium, set up like the AKS one (`./kind/up.sh`). On a cluster:
+[`kind/`](/kind/README.md) creates a local multi-node cluster with Cilium, set up like the AKS one (`./kind/up.sh`), and `./kind/load-images.sh` builds the images of the 10 services and loads them into its nodes. Then:
 
 ```sh
-kubectl apply -k kustomize/
-kubectl get pods
-kubectl get service frontend-external
+kubectl create namespace boutique
+kubectl apply -k kustomize/ -n boutique
+kubectl get pods -n boutique
 ```
 
-Note: the manifests still use the images published by the upstream project; images built from this fork will come with the CD pipeline.
-
-## Additional deployment options
-
-- **Istio**: [See these instructions](/kustomize/components/service-mesh-istio/README.md) to deploy Online Boutique alongside an Istio-backed service mesh.
-- **Variations**: The [`/kustomize` directory](/kustomize) contains instructions for customizing the deployment of Online Boutique with other variations.
+[`kustomize/`](/kustomize/README.md) holds what the four scenarios of the experiment have in common; [`kubernetes-manifests/`](/kubernetes-manifests/README.md), the same shop as plain YAML, to deploy by hand. In AKS, the images will come from ACR, pushed by the CD pipeline.
 
 ## Documentation
 

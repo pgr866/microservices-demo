@@ -44,7 +44,10 @@ spec:
                 - ALL
             privileged: false
             readOnlyRootFilesystem: true
-          image: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/frontend:v0.10.7
+          # Tag or digest set for the four scenarios in kustomization.yaml (images). In kind, loaded
+          # into the nodes by kind/load-images.sh, never pulled.
+          image: boutique/frontend
+          imagePullPolicy: Never
           ports:
           - containerPort: 8082
           readinessProbe:
@@ -66,6 +69,11 @@ spec:
           env:
           - name: PORT
             value: "8082"
+          # The deadline of each page, propagated to every call it makes: the same in the four
+          # scenarios (AGENTS.md, section 1). 5s is also the default of the code; written here so
+          # that it can't change without a change in git.
+          - name: REQUEST_TIMEOUT
+            value: "5s"
           - name: PRODUCT_CATALOG_SERVICE_ADDR
             value: "productcatalogservice:3550"
           - name: CURRENCY_SERVICE_ADDR
@@ -80,13 +88,9 @@ spec:
             value: "checkoutservice:5050"
           - name: AD_SERVICE_ADDR
             value: "adservice:9555"
-          - name: SHOPPING_ASSISTANT_SERVICE_ADDR
-            value: "shoppingassistantservice:80"
           # # ENV_PLATFORM: local (default), gcp, aws, azure, onprem or alibaba
           # - name: ENV_PLATFORM
           #   value: "aws"
-          - name: ENABLE_PROFILER
-            value: "0"
           # - name: CYMBAL_BRANDING
           #   value: "true"
           # - name: FRONTEND_MESSAGE

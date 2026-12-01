@@ -28,7 +28,6 @@ spec:
         app: adservice
     spec:
       serviceAccountName: adservice
-      terminationGracePeriodSeconds: 5
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000
@@ -43,7 +42,10 @@ spec:
               - ALL
           privileged: false
           readOnlyRootFilesystem: true
-        image: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/adservice:v0.10.7
+        # Tag or digest set for the four scenarios in kustomization.yaml (images). In kind, loaded
+        # into the nodes by kind/load-images.sh, never pulled.
+        image: boutique/adservice
+        imagePullPolicy: Never
         ports:
         - containerPort: 9555
         env:
@@ -56,14 +58,18 @@ spec:
           limits:
             cpu: 300m
             memory: 300Mi
+        # The first check after a start takes just over 1 s under load, with the JVM held back by
+        # the CPU limit. With the default timeout of 1 s it failed every time (fault 2).
         readinessProbe:
           initialDelaySeconds: 20
           periodSeconds: 15
+          timeoutSeconds: 3
           grpc:
             port: 9555
         livenessProbe:
           initialDelaySeconds: 20
           periodSeconds: 15
+          timeoutSeconds: 3
           grpc:
             port: 9555
 ---

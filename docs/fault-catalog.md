@@ -1,8 +1,8 @@
 # Fault catalog
 
-Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
+Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Task 8. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24 and 27, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -30,6 +30,9 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 22 | [The proxy cut off from `istiod`](#22-the-proxy-cut-off-from-istiod) | Mesh with security | Done; the rule for Prometheus, in Task 14 |
 | 23 | [A DestinationRule that turns mTLS off](#23-a-destinationrule-that-turns-mtls-off) | Mesh with security | Done |
 | 24 | [An AuthorizationPolicy that blocks by mistake](#24-an-authorizationpolicy-that-blocks-by-mistake) | Mesh with security | Done |
+| 25 | [An image entry that matches nothing](#25-an-image-entry-that-matches-nothing) | Kustomize | Done |
+| 26 | [A patch that misses its target](#26-a-patch-that-misses-its-target) | Kustomize | Done |
+| 27 | [A label added to the selectors](#27-a-label-added-to-the-selectors) | Kustomize | Done |
 
 ## 1. CrashLoopBackOff
 
@@ -249,6 +252,27 @@ docker exec <node> dmesg | grep -i oom             # the kernel's side
 **The data.** Redis came back with the last snapshot in its `emptyDir`, which survives a restart of the container (not a new pod). In the first try it was 5 minutes old (`RDB age 323 seconds`, 20 003 carts of ~200 000): every cart changed since was lost, and a user would see an old cart, not an error. The process writing a newer snapshot died with Redis, since the kernel kills the whole container, and left a 10 MB `temp-*.rdb` on the volume.
 
 **While Redis hung** (that first try, where large Lua scripts also blocked it): `frontend` gave up on `cartservice` at its 5 s deadline (504); `cartservice` answered `Unavailable` at once once its Redis client gave up the connection (503, `No connection is active/available`); and one 429, when `cartservice` reset calls with `ENHANCE_YOUR_CALM` as `frontend` cancelled many at the same moment, most likely Kestrel's guard against floods of cancelled streams. `frontend` translates that `ResourceExhausted` into "too many requests", for something the user didn't do.
+
+**Redis frozen on purpose, with and without the mesh** (Task 8, to decide on the limit of gRPC streams). `redis-server` stopped for 60 s with a signal from its node ([freeze a pod](../kind/README.md#freeze-a-pod)), at 50 page loads a second. The kernel still takes its connections, so its probes pass and the pod stays ready, as in a Redis that hangs. The same three phases with and without the mesh:
+
+- 504 for the first ~22 s: each page waited out `frontend`'s 5 s deadline, while `cartservice`'s Redis client waited its own 5 s.
+- 503 at once from then on (`Can't access cart storage`, 2532 pages in both), once that client gave the connection up.
+- 200 in the same second Redis resumed.
+
+Without the mesh, 14 s in, `cartservice` also refused 100 calls with `ENHANCE_YOUR_CALM` within 0.7 s (429 for the user), and then closed `frontend`'s connection: 100 more pages with 503 (`connection reset by peer`). That is Kestrel's guard against floods of cancelled calls. Kestrel allows 100 calls open on a connection; when `frontend` gives up on a call at its deadline, its client counts it as finished and opens another on the same connection, while the handler behind the cancelled one is still waiting for Redis. Past 100 handlers still running, Kestrel refuses the new calls, and after enough refusals it drops the connection.
+
+With the mesh, none of that: no 429 and no reset. `frontend` talks to its own proxy, which sets no low limit, and the proxy of `cartservice`, the one that talks to Kestrel, opened two more connections (from 1 to 3) instead of overfilling one; Kestrel reset no call. Those counters of the proxy aren't kept by default: for this test, an annotation `proxy.istio.io/config` on the two Deployments added `.*upstream_cx_total`, `.*_reset`, `.*goaway.*` and `.*http2\..*` to its `proxyStatsMatcher`, and the proxy then lists them (`kubectl exec <pod> -c istio-proxy -- pilot-agent request GET stats`).
+
+One more difference with the mesh: 48 of the ~670 pages that ran out of time came back as 503 instead of 504. `frontend`'s proxy enforces the same deadline, which travels with each call, and when it gives up first it answers that the service is unavailable. Counting failures, 503 and 504 go together.
+
+```sh
+kubectl apply -k kind/load -n boutique                       # 50 page loads a second
+docker exec <node> kill -STOP <pid>                          # redis-server, from its node
+docker exec <node> kill -CONT <pid>                          # 60 s later
+kubectl logs deploy/frontend -n boutique --since=3m | grep '"request error"' | grep -oE 'code = [A-Za-z]+' | sort | uniq -c
+```
+
+**Decided:** no limit of gRPC streams is touched. The mesh is in the four scenarios and keeps both the queue of calls on `frontend`'s single connection and Kestrel's guard out of the way; only variant A0 runs without it, in the performance test, with no failures and a handful of calls open at a time.
 
 **Fix:** a memory limit of Redis's own, below the container's, and no snapshots (Task 8):
 
@@ -794,3 +818,41 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 **Signals:** `RBAC: access denied` in the logs of the caller; `rbac.denied` in the stats of the proxy that is called (`pilot-agent request GET stats | grep rbac`), and `istio_requests_total` with `response_code="403"`. A TCP service, like `redis-cart`, has no 403: the connection is closed as soon as it opens (`Server closed the connection`), and `tcp.rbac.denied` counts it.
 
 **Fix (decided):** the callers by the short name of their ServiceAccount (`serviceAccounts: [frontend]`), which the proxy reads in the namespace of the policy: the same file works in the namespace of each overlay, and kustomize never has to rewrite an identity. An e2e Job after every change to the policies, and a look at the `rbac.denied` of each proxy.
+
+## 25. An image entry that matches nothing
+
+**Provoked:** [`image-typo`](../kind/lab/kustomize/image-typo/kustomization.yaml), an `images` entry over the base meant to give `frontend` another tag, written with the name of the service (`frontend`) where Kustomize wants the name of the image (`boutique/frontend`).
+
+- **Kustomize generated it without an error or a warning,** and `frontend` kept the image of the base. On upstream's base, before this branch, the same entry left Google's image, public: any node would have pulled it and run the shop on Google's code.
+- **The API server took it** (`configured`, in a server dry run): any well-formed image name is valid.
+- **The user saw nothing.** The scenario runs a version that isn't the one intended, and no log says so.
+
+**Signals:** none at run time. Before applying, `kubectl kustomize <dir> | grep image:` shows the image actually set, and `kubectl diff -k <dir> -n <namespace>` shows nothing where the image should have changed.
+
+**Fix (decided):** the image of each service written in one place, the `images` block of the base, and in AKS one component (Task 8), so that each name is typed once. CI checks the images of each overlay it renders: in AKS, each from ACR and by digest (Task 6). In B and D, Kyverno's policy of images by digest also refuses what an entry missed in AKS (the `boutique/*` exception is only kind's).
+
+## 26. A patch that misses its target
+
+**Provoked:** two patches over the base, meant to add `REQUEST_TIMEOUT` to `frontend`.
+
+- **The name of the container misspelled** ([`patch-container-typo`](../kind/lab/kustomize/patch-container-typo/kustomization.yaml)): `frontend` where the container is `server`. Kustomize merges the containers of a pod by name, so it added a second container, first in the list, with only the variable, without a word. The API server refused the Deployment: `spec.template.spec.containers[0].image: Required value`, already at `kubectl diff -k` and in a server dry run. Nothing reached `frontend`.
+- **A target that matches nothing** ([`patch-target-typo`](../kind/lab/kustomize/patch-target-typo/kustomization.yaml)): `target: {kind: Deployment, name: frontent}`. Kustomize applied it to no object and said nothing; the API server had nothing to refuse, and `kubectl diff -k` showed nothing. The same patch with the name inside it, and no `target`, fails the render: `no resource matches strategic merge patch "Deployment.v1.apps/frontent.[noNs]"`.
+
+**What the user saw:** nothing, in both: the change simply isn't there.
+
+**Signals:** the first one, the error of the API server before anything is applied. The second one, none: only the render (`kubectl kustomize <dir> | grep REQUEST_TIMEOUT`) or a diff with nothing where a change was expected.
+
+**Fix (decided):** each patch names its object inside the patch, which fails the render if it doesn't exist; a patch for every Deployment uses a `target` by kind alone. CI counts in the render of each overlay that each component reaches all its objects, for instance the 11 Deployments with the seccomp profile in B and D (Task 6).
+
+## 27. A label added to the selectors
+
+**Provoked:** [`selector-label`](../kind/lab/kustomize/selector-label/kustomization.yaml), the base with a label `scenario: lab` on every object, selectors included (`labels` with `includeSelectors: true`, what the old `commonLabels` did), applied over the base already running in a namespace of its own, at 20 page loads a second.
+
+- **The API server refused the 11 Deployments:** `spec.selector: Invalid value: ... field is immutable`. The selector is how a Deployment knows its pods, so it can't change.
+- **`kubectl apply` went on with the other objects:** the 10 ServiceAccounts and the 12 Services took the change, and a Service's selector can change. No running pod had the new label, so every Service was left with no pod behind it.
+- **The user saw 504 (gateway timeout)** 2 s after the apply, as `frontend` waited out its 5 s deadline on services that no longer answered, and then no answer at all, once `frontend`'s own Service was empty too (a timeout, then `connection refused`).
+- **Back once the base was applied again,** and 200 7.2 s later (504 meanwhile: `frontend` getting its connections back): 23 s of failure with the fix 18 s after the mistake. In a first try, on a copy of the shop deployed by hand, 50 s with the fix 34 s after, of which 18 s reconnecting.
+
+**Signals:** in the output of `kubectl apply`, an `Invalid` per Deployment among the `configured` lines; a Service whose selector has the new label (`kubectl get svc frontend -o jsonpath='{.spec.selector}'`) and no endpoints (`kubectl get endpointslices -l kubernetes.io/service-name=frontend`). `kubectl apply --dry-run=server -k` shows both sides before anything changes: the Deployments refused, the Services `configured`.
+
+**Fix (decided):** no label of the overlays goes into a selector: the namespace already tells the scenarios apart, and a label that only marks objects goes with `includeSelectors: false`, as in [`kind/watch`](../kind/watch/kustomization.yaml). A server dry run before applying an overlay. Changing the selector of a running Deployment for real takes a new Deployment, or deleting it first, with its outage.

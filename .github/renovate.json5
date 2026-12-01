@@ -19,10 +19,6 @@
     managerFilePatterns: [
       '/\\.yaml$/',
     ],
-    ignorePaths: [
-      // Upstream manifests that still use Google's images.
-      'kustomize/base/**',
-    ],
   },
   packageRules: [
     {
@@ -38,8 +34,8 @@
       enabled: false,
     },
     {
-      // Built locally by kind/load-images.sh for kubernetes-manifests/: in no
-      // registry, and the same name on Docker Hub isn't ours.
+      // Built locally by kind/load-images.sh for kubernetes-manifests/ and
+      // kustomize/base: in no registry, and the same name on Docker Hub isn't ours.
       matchPackageNames: ['boutique/*'],
       enabled: false,
     },
