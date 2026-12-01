@@ -1,140 +1,34 @@
-# Use Online Boutique with Kustomize
+# Kustomize
 
-This page contains instructions on deploying variations of the [Online Boutique](https://github.com/GoogleCloudPlatform/microservices-demo) sample application using [Kustomize](https://kustomize.io/). Each variations is designed as a [**Kustomize component**](https://github.com/kubernetes-sigs/kustomize/blob/master/examples/components.md), so multiple variations can be composed together in the deployment.
+[Kustomize](https://kustomize.io/) builds the manifests of each scenario of the experiment from a common base, without templates: every layer is plain YAML, and a `kustomization.yaml` says which files to take and what to change in them. It is built into `kubectl` (`kubectl kustomize`, and `-k` in `apply`, `diff` and `delete`).
 
-## What is Kustomize?
+## Layout
 
-Kustomize is a Kubernetes configuration management tool that allows users to customize their manifest configurations without duplication. Its commands are built into `kubectl` as `apply -k`. More information on Kustomize can be found on the [official Kustomize website](https://kustomize.io/).
+| Path | What it holds |
+|---|---|
+| [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount. It renders exactly the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). |
+| [`components/non-public-frontend`](components/non-public-frontend/README.md) | Deletes `frontend-external`, the public entry outside the Gateway. |
+| [`tests/`](tests/README.md) | Combinations of the base and the components that CI renders. |
+| [`kustomization.yaml`](kustomization.yaml) | The base on its own, for CI. |
 
-## Prerequisites
+Still to come (Task 8): the components of the two factors (`security` and `resilience`) and what the mesh adds in the four scenarios, and one overlay per scenario, a layer that takes the base and those components and sets its namespace (`boutique-a` to `boutique-d`). Upstream's components for Google Cloud, its NetworkPolicies and Istio resources, and its load generator are gone: the factors replace the last ones, from [`kind/lab/`](../kind/lab).
 
-Optionally, [install the `kustomize` binary](https://kubectl.docs.kubernetes.io/installation/) to avoid manually editing a `kustomization.yaml` file. Online Boutique's instructions will often use `kustomize edit` (like `kustomize edit add component components/some-component`), but you can skip these commands and instead add components manually to the [`/kustomize/kustomization.yaml` file](/kustomize/kustomization.yaml).
+## See it before applying it
 
-You need to have a Kubernetes cluster where you will deploy the Online Boutique's Kubernetes manifests. To set up a GKE (Google Kubernetes Engine) cluster, you can follow the instruction in the [root `/README.md`](/).
-
-## Deploy Online Boutique with Kustomize
-
-1. From the root folder of this repository, navigate to the `kustomize/` directory.
-
-    ```bash
-    cd kustomize/
-    ```
-
-1. See what the default Kustomize configuration defined by `kustomize/kustomization.yaml` will generate (without actually deploying them yet).
-
-    ```bash
-    kubectl kustomize .
-    ```
-
-1. Apply the default Kustomize configuration (`kustomize/kustomization.yaml`).
-
-    ```bash
-    kubectl apply -k .
-    ```
-
-1. Wait for all Pods to show `STATUS` of `Running`.
-
-    ```bash
-    kubectl get pods
-    ```
-
-    The output should be similar to the following:
-
-    ```terminal
-    NAME                                     READY   STATUS    RESTARTS   AGE
-    adservice-76bdd69666-ckc5j               1/1     Running   0          2m58s
-    cartservice-66d497c6b7-dp5jr             1/1     Running   0          2m59s
-    checkoutservice-666c784bd6-4jd22         1/1     Running   0          3m1s
-    currencyservice-5d5d496984-4jmd7         1/1     Running   0          2m59s
-    emailservice-667457d9d6-75jcq            1/1     Running   0          3m2s
-    frontend-6b8d69b9fb-wjqdg                1/1     Running   0          3m1s
-    loadgenerator-665b5cd444-gwqdq           1/1     Running   0          3m
-    paymentservice-68596d6dd6-bf6bv          1/1     Running   0          3m
-    productcatalogservice-557d474574-888kr   1/1     Running   0          3m
-    recommendationservice-69c56b74d4-7z8r5   1/1     Running   0          3m1s
-    shippingservice-6ccc89f8fd-v686r         1/1     Running   0          2m58s
-    ```
-
-    _Note: It may take 2-3 minutes before the changes are reflected on the deployment._
-
-1. Access the web frontend in a browser using the frontend's `EXTERNAL_IP`.
-
-    ```bash
-    kubectl get service frontend-external | awk '{print $4}'
-    ```
-
-    Note: you may see `<pending>` while GCP provisions the load balancer. If this happens, wait a few minutes and re-run the command.
-
-## Deploy Online Boutique variations with Kustomize
-
-Here is the list of the variations available as Kustomize components that you could leverage:
-
-- [**Change to the Cymbal Shops Branding**](components/cymbal-branding)
-  - Changes all Online Boutique-related branding to Google Cloud's fictitious company — Cymbal Shops. The code adds/enables an environment variable `CYMBAL_BRANDING` in the `frontend` service.
-- [**Integrate with Google Cloud Operations**](components/google-cloud-operations) (obsolete in this fork: the services no longer include Cloud Profiler or OpenTelemetry)
-  - Enables Monitoring (Stats), Tracing, and Profiler for various services within Online Boutique. The code adds the appropriare environment variables (`ENABLE_STATS`, `ENABLE_TRACING`, `DISABLE_PROFILER`) for each YAML config file.
-- [**Integrate with Memorystore (Redis)**](components/memorystore)
-  - The default Online Boutique deployment uses the in-cluster `redis` database for storing the contents of its shopping cart. The Memorystore deployment variation overrides the default database with its own Memorystore (Redis) database. These changes directly affect `cartservice`.
-- [**Integrate with Spanner**](components/spanner)
-  - The default Online Boutique deployment uses the in-cluster `redis` database for storing the contents of its shopping cart. The Spanner deployment variation overrides the default database with its own Spanner database. These changes directly affect `cartservice`.
-- [**Integrate with AlloyDB**](components/alloydb)
-  - The default Online Boutique deployment uses the in-cluster `redis` database for storing the contents of its shopping cart. The AlloyDB deployment variation overrides the default database with its own AlloyDB database.
-These changes directly affect `cartservice`.
-- [**Secure with Network Policies**](components/network-policies)
-  - Deploy fine granular `NetworkPolicies` for Online Boutique.
-- [**Update the registry name of the container images**](components/container-images-registry)
-- [**Update the image tag of the container images**](components/container-images-tag)
-- [**Add an image tag suffix to the container images**](components/container-images-tag-suffix)
-- [**Do not expose the `frontend` publicly**](components/non-public-frontend)
-- [**Set the `frontend` to manage only one single shared session**](components/single-shared-session)
-- [**Configure `Istio` service mesh resources**](components/service-mesh-istio)
-
-### Select variations
-
-To customize Online Boutique with its variations, you need to update the default `kustomize/kustomization.yaml` file. You could do that manually, use `sed`, or use the `kustomize edit` command like illustrated below.
-
-#### Use `kustomize edit` to select variations
-
-Here is an example with the [**Cymbal Shops Branding**](components/cymbal-branding) variation, from the `kustomize/` folder, run the command below:
-
-```bash
-kustomize edit add component components/cymbal-branding
+```sh
+kubectl kustomize kustomize/base                          # what it generates; the cluster isn't involved
+kubectl diff -k kustomize/base -n boutique                # what would change in a namespace, field by field
+kubectl apply --dry-run=server -k kustomize/base -n boutique   # what the API server would refuse
+kubectl apply -k kustomize/base -n boutique
 ```
 
-You could now combine it with other variations, like for example with the [**Google Cloud Operations**](components/google-cloud-operations) variation:
+The base sets no namespace, so `-n` chooses where it goes; each overlay will set its own. `kubectl diff` asks the API server what `apply` would do, so it also shows what admission would refuse, and prints nothing when the namespace already holds exactly what the base generates. Against the shop deployed by hand from `kubernetes-manifests/`, it shows nothing.
 
-```bash
-kustomize edit add component components/google-cloud-operations
-```
+## Images
 
-### Deploy selected variations
+The image of each of the 10 services is set in one place, the `images` block of [`base/kustomization.yaml`](base/kustomization.yaml), so that the four scenarios can't run different versions; the manifests of the base only name each image (`boutique/<service>`). In kind it is the image built by [`kind/load-images.sh`](../kind/load-images.sh), tag `local`, never pulled. In AKS (Task 10), the deployment adds on top of each scenario a component that points the same names at ACR by digest and lets the nodes pull them; the CD pipeline only updates that component, and the overlays never set images. `redis-cart`'s image comes from Docker Hub, pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) as in `compose.yaml` and `kubernetes-manifests/`, so that Renovate updates the three together.
 
-Like explained earlier, you can locally render these manifests by running `kubectl kustomize .` as well as deploying them by running `kubectl apply -k .`.
+## CI
 
-So for example, the associated `kustomization.yaml` could look like:
-
-```yaml
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-- base
-components:
-- components/cymbal-branding
-- components/google-cloud-operations
-```
-
-### Use remote Kustomize targets
-
-Kustomize allows you to reference public remote resources so the `kustomization.yaml` could look like:
-
-```yaml
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-- github.com/GoogleCloudPlatform/microservices-demo/kustomize/base
-components:
-- github.com/GoogleCloudPlatform/microservices-demo/kustomize/components/cymbal-branding
-- github.com/GoogleCloudPlatform/microservices-demo/kustomize/components/google-cloud-operations
-```
-
-Learn more about [Kustomize remote targets](https://github.com/kubernetes-sigs/kustomize/blob/master/examples/remoteBuild.md).
+- [kustomize-build-ci](../.github/workflows/kustomize-build-ci.yaml) renders `kustomize/` and each directory of `tests/`.
+- [kubevious-manifests-ci](../.github/workflows/kubevious-manifests-ci.yaml) validates what `kustomize/` renders.

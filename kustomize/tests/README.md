@@ -1,2 +1,1 @@
-This directory contains a list of scenarios (different combinations of Kustomize Components) used for testing.
-See [/.github/workflows/kustomize-build-ci.yaml](../../.github/workflows/kustomize-build-ci.yaml).
+Combinations of the base and the components that [kustomize-build-ci](../../.github/workflows/kustomize-build-ci.yaml) renders on each pull request, so that a component that no longer fits the base fails there and not at `kubectl apply`.

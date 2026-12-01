@@ -12,23 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# The base on its own, rendered by kustomize-build-ci and validated by kubevious-manifests-ci
+# (Kubevious builds a directory with a kustomization.yaml and skips its files). The four
+# scenarios of the experiment are overlays on the base (Task 8).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
 - base
-components:
-# - components/cymbal-branding
-# - components/google-cloud-operations
-# - components/memorystore
-# - components/network-policies
-# - components/non-public-frontend
-# - components/service-accounts
-# - components/alloydb
-# - components/single-shared-session
-# - components/spanner
-# - components/service-mesh-istio
-# - components/without-loadgenerator
-# These must be run last and in this order
-# - components/container-images-tag
-# - components/container-images-tag-suffix
-# - components/container-images-registry
