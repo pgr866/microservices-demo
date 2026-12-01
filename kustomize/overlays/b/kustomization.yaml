@@ -1,0 +1,11 @@
+# Scenario B: the security factor, over what the four scenarios share. In the namespace
+# boutique-b, which the overlay creates. See ../../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: boutique-b
+resources:
+- ../../base
+- namespace.yaml
+components:
+- ../../components/mesh
+- ../../components/security

@@ -1,0 +1,25 @@
+# The security factor (scenarios B and D). See ../../README.md.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+# The labels of the namespace. Pod Security Admission checks each new pod against its restricted
+# level, with the rules of Kubernetes 1.36 (the version of kind and AKS: "latest" could change the
+# rules between the two sessions of the campaign), in its three modes: enforce rejects the pod,
+# warn tells the client, audit writes it in the audit log. security=on is what the webhook of
+# Kyverno selects (kind/kyverno-values.yaml): A and C don't even call it. A patch for whatever
+# Namespace the overlay creates (its name here is ignored); CI checks that it reached one.
+- target:
+    kind: Namespace
+  patch: |-
+    apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: any
+      labels:
+        security: "on"
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+        pod-security.kubernetes.io/warn: restricted
+        pod-security.kubernetes.io/warn-version: v1.36
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/audit-version: v1.36

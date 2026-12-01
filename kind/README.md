@@ -151,7 +151,7 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`quota-shop.yaml`](lab/quota-shop.yaml) | The `LimitRange` of `quota.yaml` and a `ResourceQuota` sized for the shop with two replicas, one pod more per Deployment and the test pods, each with its Istio proxy (`-n boutique`) |
 | [`kyverno-policies.yaml`](lab/kyverno-policies.yaml) | Three Kyverno policies for the namespaces labeled `security=on`: requests and limits, images by digest, no ServiceAccount token ([Kyverno](#kyverno)) |
 | [`circuit-breaker.yaml`](lab/circuit-breaker.yaml) | The circuit breaker of the mesh for `productcatalogservice`: ejects a replica that fails five requests in a row ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
-| [`timeout-catalog.yaml`](lab/timeout-catalog.yaml) | A deadline of 1 s for each call to `productcatalogservice`, set by the proxy of the client ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
+| [`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml) | A deadline of 1 s for each call to `productcatalogservice`, set by the proxy of the client ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
 | [`mtls-strict.yaml`](lab/mtls-strict.yaml) | mTLS `STRICT` for the namespace: the proxies refuse plain text ([mTLS](#mtls), `-n boutique`) |
 | [`authz-shop.yaml`](lab/authz-shop.yaml) | Who may call each service, by ServiceAccount, checked by the proxy of the pod that is called; nothing else gets in ([who may call each service](#who-may-call-each-service), `-n boutique`) |
 
@@ -574,11 +574,11 @@ The replica stays ready, its probes pass, and it applies at once, to the open co
 Two files for `productcatalogservice`, the service of E2 and E2b, with two replicas ([the resilience factor](#the-resilience-factor-by-hand)):
 
 - [`lab/circuit-breaker.yaml`](lab/circuit-breaker.yaml), part of the resilience factor (C and D): a `DestinationRule` that makes each client's proxy eject a replica after five failures in a row, for 30 s the first time (60 s the second, and so on), never more than half of them, and keep at most 100 requests open to the service. Without it is C′.
-- [`lab/timeout-catalog.yaml`](lab/timeout-catalog.yaml), the same in the four scenarios: a `VirtualService` that gives each call to the catalog 1 s. With the 1 s to open a connection of [`istiod-values.yaml`](istiod-values.yaml), the proxy gives up on a replica that drops its packets before `frontend`'s deadline of 5 s, and counts it as a failure; if `frontend` gives up first, the proxy only sees the request cancelled.
+- [`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml), the same in the four scenarios: a `VirtualService` that gives each call to the catalog 1 s. With the 1 s to open a connection of [`istiod-values.yaml`](istiod-values.yaml), the proxy gives up on a replica that drops its packets before `frontend`'s deadline of 5 s, and counts it as a failure; if `frontend` gives up first, the proxy only sees the request cancelled.
 
 ```sh
-kubectl apply -n boutique -f kind/lab/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
-kubectl delete -n boutique -f kind/lab/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
+kubectl apply -n boutique -f kustomize/components/mesh/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
+kubectl delete -n boutique -f kustomize/components/mesh/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
 ```
 
 The proxy of each client decides on its own: `frontend`'s and `recommendationservice`'s, which also calls the catalog, each eject the replica after their own failures. An ejection shows in the proxy of the client, while Kubernetes still has the replica ready and in the Service:

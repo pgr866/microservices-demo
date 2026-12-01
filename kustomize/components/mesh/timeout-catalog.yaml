@@ -1,0 +1,30 @@
+# A deadline of 1 s for each call to productcatalogservice, set by the proxy of the client, the
+# same in the four scenarios (not part of a factor). frontend cuts each page at 5 s
+# (REQUEST_TIMEOUT), and the deadline reaches each call: with a replica that drops its packets,
+# both would give up at the same moment, and the proxy only counts the failure if it does so
+# first. With 1 s it always does, so the circuit breaker of C and D
+# (../resilience/circuit-breaker.yaml) can eject that replica. A call to the catalog took ~1 ms,
+# and 38 ms the slowest one in a thousand, at 20 page loads a second. No retries: the mesh has none
+# (kind/istiod-values.yaml), and a VirtualService with retries of its own would bring them back
+# for its routes. See kind/README.md#the-circuit-breaker.
+#
+# The host is the short name of the Service, which Istio reads in the namespace of the
+# VirtualService: the same file serves every scenario. Kustomize sets the namespace of the object,
+# never a name written inside it, so a full name (productcatalogservice.boutique.svc.cluster.local)
+# would point the rule of every scenario at the catalog of that one namespace (fault 28).
+#
+# By hand, in the namespace of the shop:
+#
+#   kubectl apply -n boutique -f kustomize/components/mesh/timeout-catalog.yaml
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: productcatalogservice
+spec:
+  hosts:
+    - productcatalogservice
+  http:
+    - route:
+        - destination:
+            host: productcatalogservice
+      timeout: 1s

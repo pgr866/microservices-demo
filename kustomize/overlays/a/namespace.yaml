@@ -1,0 +1,12 @@
+# The namespace of scenario A, part of the overlay: kubectl apply -k creates it first, with the
+# labels its components give it, and kubectl delete -k deletes it, and with it everything inside,
+# the test pods applied apart too. See ../../README.md#a-new-scenario.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: boutique-a
+  labels:
+    # The label Kubernetes gives every namespace, with its name, written here too: no other object
+    # of the overlay has it, so -l kubernetes.io/metadata.name applies the namespace alone, with
+    # its labels, before a dry run of the rest (a dry run stores nothing, not even the namespace).
+    kubernetes.io/metadata.name: boutique-a

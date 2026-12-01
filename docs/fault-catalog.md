@@ -735,7 +735,7 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 
 ## 20. The proxy only counts what it gives up on
 
-**Provoked:** the same two replicas, one of them dropping its callers' packets in silence instead of refusing them, under four settings: without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kind/lab/circuit-breaker.yaml)), each without and with a deadline of the proxy below `frontend`'s: 1 s to open a connection, for the whole mesh ([`istiod-values.yaml`](../kind/istiod-values.yaml)), and 1 s per call to the catalog ([`timeout-catalog.yaml`](../kind/lab/timeout-catalog.yaml)).
+**Provoked:** the same two replicas, one of them dropping its callers' packets in silence instead of refusing them, under four settings: without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kind/lab/circuit-breaker.yaml)), each without and with a deadline of the proxy below `frontend`'s: 1 s to open a connection, for the whole mesh ([`istiod-values.yaml`](../kind/istiod-values.yaml)), and 1 s per call to the catalog ([`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml)).
 
 | | Failed pages during the fault | After it ended | The user | The proxy of `frontend` |
 |---|---|---|---|---|
