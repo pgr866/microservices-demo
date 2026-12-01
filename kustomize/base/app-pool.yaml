@@ -1,0 +1,20 @@
+# The app pool (kind/cluster.yaml; Task 7 in AKS), for every Deployment of the shop in the six
+# overlays: the toleration lets the pod onto the nodes of the pool, whose taint keeps every other
+# pod off, and the nodeSelector sends it there; it takes both. The same lines as each file of
+# kubernetes-manifests/, so that the base still renders the shop by hand. A patch for every
+# Deployment, by kind alone: the eleven need it (its name here is ignored). CI checks that it
+# reached them all.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: any
+spec:
+  template:
+    spec:
+      nodeSelector:
+        pool: app
+      tolerations:
+      - key: pool
+        operator: Equal
+        value: app
+        effect: NoSchedule

@@ -28,6 +28,15 @@ spec:
         app: currencyservice
     spec:
       serviceAccountName: currencyservice
+      # The app pool (kind/cluster.yaml; Task 7 in AKS): the toleration lets the pod onto its nodes,
+      # whose taint keeps every other pod off, and the nodeSelector sends it there. It takes both.
+      nodeSelector:
+        pool: app
+      tolerations:
+      - key: pool
+        operator: Equal
+        value: app
+        effect: NoSchedule
       securityContext:
         fsGroup: 1000
         runAsGroup: 1000

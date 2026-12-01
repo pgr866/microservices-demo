@@ -12,6 +12,16 @@ spec:
         app: e2e
     spec:
       restartPolicy: Never
+      # The carga pool (kind/cluster.yaml; Task 7 in AKS), the node of k6: apart from the shop it
+      # measures and from the tools that read the metrics. The toleration lets it onto the node,
+      # whose taint keeps every other pod off, and the nodeSelector sends it there; it takes both.
+      nodeSelector:
+        pool: carga
+      tolerations:
+        - key: pool
+          operator: Equal
+          value: carga
+          effect: NoSchedule
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true

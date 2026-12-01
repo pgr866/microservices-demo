@@ -1,5 +1,14 @@
-# Local cluster: 1 control plane and 3 workers, each a Docker container.
-# Same Kubernetes minor as the AKS cluster (see README.md).
+# Local cluster: 1 control plane and 4 workers, each a Docker container, in the three node pools of
+# the AKS cluster (Task 7): one worker for sistema, one for carga and two for app. Same Kubernetes
+# minor as the AKS cluster (see README.md).
+#
+# A pool is a label on each of its nodes, pool=<name>, and for carga and app also a taint with the
+# same key and value: a pod lands there only if it tolerates the taint, and goes there only if it
+# also requires the label (README.md#node-pools). sistema has no taint, so whatever tolerates
+# neither (Prometheus, Grafana, istiod, Kyverno, Argo CD...) lands there.
+#
+# The taints are set when each node joins, before any pod can be placed on it: added afterwards
+# with kubectl, the pods placed in between would stay.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: boutique
@@ -12,9 +21,46 @@ networking:
 nodes:
   - role: control-plane
     image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+  # boutique-worker: the tools that measure and drive the experiment.
   - role: worker
     image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    labels:
+      pool: sistema
+  # boutique-worker2: k6, the load and the user who watches.
   - role: worker
     image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    labels:
+      pool: carga
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          taints:
+            - key: pool
+              value: carga
+              effect: NoSchedule
+  # boutique-worker3 and boutique-worker4: the shop, the system under test.
   - role: worker
     image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    labels:
+      pool: app
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          taints:
+            - key: pool
+              value: app
+              effect: NoSchedule
+  - role: worker
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    labels:
+      pool: app
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          taints:
+            - key: pool
+              value: app
+              effect: NoSchedule
