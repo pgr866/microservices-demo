@@ -68,9 +68,16 @@ spec:
               value: ${WARMUP}
             - name: DURATION
               value: ${DURATION}
-            # Empty unless set: the ceiling of virtual users of lib/run.js.
+            # Empty unless set: the ceiling of virtual users of lib/run.js, and the steps of the
+            # calibration (calibrate.js).
             - name: MAX_VUS
               value: "${MAX_VUS}"
+            - name: RATES
+              value: "${RATES}"
+            - name: STEP
+              value: "${STEP}"
+            - name: STOP
+              value: "${STOP}"
             # k6 pushes its metrics to Prometheus every 5 s, each sample with the time it was taken,
             # and the labels of lib/run.js: the namespace of the scenario, the run and the role.
             - name: K6_PROMETHEUS_RW_SERVER_URL
@@ -117,6 +124,8 @@ spec:
                       path: k6/load.js
                     - key: witness.js
                       path: k6/witness.js
+                    - key: calibrate.js
+                      path: k6/calibrate.js
                     - key: run.js
                       path: k6/lib/run.js
                     - key: mix.js

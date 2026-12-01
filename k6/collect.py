@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Split the logs of a run of k6 into its summaries and the witness's page loads.
 
-run.sh keeps the log of each pod of a run in results/<run>/<role>.log: k6's own messages, the line
-of JSON of each page load of the witness (witness.js), and at the end the summary of the run
-(lib/run.js), a few lines for a person and one of JSON after the word SUMMARY. This writes, next to
-each log:
+run.sh keeps the log of each pod of a run in results/<run>/<role>.log, and how its container ended
+in <role>.state (OOMKilled, exit code 137: killed for lack of memory). The log holds k6's own
+messages, the line of JSON of each page load of the witness (witness.js), and at the end the
+summary of the run (lib/run.js), a few lines for a person and one of JSON after the word SUMMARY.
+This writes, next to each log:
 
     <role>-summary.json     the summary of k6: every metric and submetric of the run, exact
     <role>-requests.csv     the witness only: one row per page load (when asked, how long, answer)
@@ -18,6 +19,7 @@ import csv
 import datetime
 import json
 import pathlib
+import re
 import sys
 
 
@@ -28,7 +30,7 @@ def split(log):
             summary = json.loads(line[len("SUMMARY "):])
         elif line.startswith('{"t":'):
             requests.append(json.loads(line))
-        elif "{scenario:" in line:
+        elif "{scenario:" in line or re.match(r"s\d\d |saturation: ", line):
             people.append(line)
         elif line.strip():
             messages.append(line)
@@ -51,6 +53,13 @@ def main():
         role = log.stem
         summary, requests, people, messages = split(log)
         print(f"== {role}")
+        state = log.with_suffix(".state")
+        if state.exists() and state.read_text().strip():
+            end = json.loads(state.read_text())
+            if end.get("exitCode") == 99:
+                print("   k6 stopped at a threshold (exit code 99): the calibration's end past saturation")
+            elif end.get("exitCode") != 0:
+                print(f"   k6 ended with {end.get('reason')} (exit code {end.get('exitCode')})")
         if summary is None:
             print("   no summary: k6 didn't reach the end of the run")
         else:

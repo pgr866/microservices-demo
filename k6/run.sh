@@ -8,8 +8,8 @@
 # Roles: load, witness, calibration, fixed-vus (a lab: the load with fixed users, fault 35).
 # From the environment: RATE (page loads a second of the load, 20), WITNESS_RATE (purchases a
 # second of the witness, 2), WARMUP (1m), DURATION (5m), OUT (results). Only for the lab of fault
-# 36, MAX_VUS (the ceiling of VUs) and CPU (of k6). From the root of the repo, with kubectl on the
-# cluster.
+# 36, MAX_VUS (the ceiling of VUs) and CPU (of k6). For the calibration, RATES, STEP and STOP
+# (calibrate.js). From the root of the repo, with kubectl on the cluster.
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
@@ -21,7 +21,7 @@ shift 2
 if [[ $# -gt 0 ]]; then ROLES=("$@"); else ROLES=(load witness); fi
 
 LOAD_RATE=${RATE:-20} WITNESS_RATE=${WITNESS_RATE:-2} K6_CPU=${CPU:-}
-export WARMUP=${WARMUP:-1m} DURATION=${DURATION:-5m} MAX_VUS=${MAX_VUS:-}
+export WARMUP=${WARMUP:-1m} DURATION=${DURATION:-5m} MAX_VUS=${MAX_VUS:-} RATES=${RATES:-} STEP=${STEP:-} STOP=${STOP:-}
 OUT=${OUT:-results}/$RUN
 DIR=$(cd "$(dirname "$0")" && pwd)
 
@@ -60,9 +60,13 @@ for r in "${ROLES[@]}"; do
   role "$r"
   SENT="$SENT\"$ROLE\": $RATE, "
   kubectl delete job -n k6 "$ROLE-$RUN" --ignore-not-found --wait >/dev/null
-  envsubst '$ROLE $RUN $TARGET $SCRIPT $RATE $WARMUP $DURATION $MAX_VUS $CPU $MEMORY' <"$DIR/job.yaml" |
+  envsubst '$ROLE $RUN $TARGET $SCRIPT $RATE $WARMUP $DURATION $MAX_VUS $RATES $STEP $STOP $CPU $MEMORY' <"$DIR/job.yaml" |
     kubectl create -n k6 -f - >/dev/null
-  echo "$ROLE: $SCRIPT at $RATE a second against $TARGET, $WARMUP + $DURATION"
+  if [[ $ROLE == calibration ]]; then
+    echo "$ROLE: $SCRIPT against $TARGET, steps of ${STEP:-2m} at ${RATES:-20,40...300} a second"
+  else
+    echo "$ROLE: $SCRIPT at $RATE a second against $TARGET, $WARMUP + $DURATION"
+  fi
 done
 cat >"$OUT/run.json" <<EOF
 {"run": "$RUN", "namespace": "$TARGET", "rates": {${SENT%, }}, "warmup": "$WARMUP", "duration": "$DURATION", "start": "$START"}
@@ -70,7 +74,12 @@ EOF
 
 # Every Job ends Complete or, if k6 exits with an error (a threshold that aborts the run), Failed:
 # either way its log is what the run measured.
-deadline=$(($(date +%s) + $(seconds "$WARMUP") + $(seconds "$DURATION") + 300))
+length=$(($(seconds "$WARMUP") + $(seconds "$DURATION")))
+if [[ " ${ROLES[*]} " == *" calibration "* ]]; then # every step, at most (calibrate.js)
+  steps=$(tr ',' '\n' <<<"${RATES:-20,40,60,80,100,120,140,160,180,200,220,240,260,280,300}" | wc -l)
+  length=$((steps * $(seconds "${STEP:-2m}")))
+fi
+deadline=$(($(date +%s) + length + 300))
 for r in "${ROLES[@]}"; do
   until kubectl get job -n k6 "$r-$RUN" -o jsonpath='{.status.conditions[*].type}' | grep -qE 'Complete|Failed'; do
     if (($(date +%s) > deadline)); then
@@ -80,6 +89,9 @@ for r in "${ROLES[@]}"; do
     sleep 5
   done
   kubectl logs -n k6 "job/$r-$RUN" -c k6 >"$OUT/$r.log"
+  # How the container of k6 ended: a k6 killed for lack of memory leaves no word in its log.
+  kubectl get pod -n k6 -l "job-name=$r-$RUN" \
+    -o jsonpath='{.items[0].status.containerStatuses[?(@.name=="k6")].state.terminated}' >"$OUT/$r.state"
 done
 sed -i "s/}\$/, \"end\": \"$(date -u +%FT%T.%3NZ)\"}/" "$OUT/run.json"
 

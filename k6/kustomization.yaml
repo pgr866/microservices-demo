@@ -18,6 +18,7 @@ configMapGenerator:
     files:
       - load.js
       - witness.js
+      - calibrate.js
       - lib/run.js
       - lib/mix.js
       - lab/fixed-vus.js
