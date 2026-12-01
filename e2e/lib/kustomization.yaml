@@ -1,0 +1,13 @@
+# shop.js as a ConfigMap of its own, for the k6 Jobs of the campaign (k6/kustomization.yaml), which
+# import it instead of copying its functions: a kustomization only takes files from its own folder.
+# The e2e Job keeps shop.js in its own ConfigMap (../kustomization.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: shop-lib
+    files:
+      - shop.js
+# A fixed name: the Jobs of k6 are created apart (k6/run.sh), and kustomize only rewrites the
+# references to a generated name inside its own build.
+generatorOptions:
+  disableNameSuffixHash: true

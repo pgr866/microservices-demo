@@ -20,7 +20,8 @@ const journeys = new Counter('journeys');
 
 export const options = {
   ...baseOptions('witness'),
-  scenarios: constantRate('witness', 2),
+  // Five requests a purchase: four pages, and the cart page after adding to it (a redirect).
+  scenarios: constantRate('witness', 2, 5),
   thresholds: submetrics([
     'http_req_duration{scenario:witness}',
     'http_req_failed{scenario:witness}',

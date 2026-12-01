@@ -8,7 +8,8 @@ const STATUSES = [0, 400, 403, 404, 422, 429, 500, 502, 503, 504];
 
 export const options = {
   ...baseOptions('load'),
-  scenarios: constantRate('load', 20),
+  // 1.2 requests a page load: adding to the cart and changing the currency (20 %) redirect.
+  scenarios: constantRate('load', 20, 1.2),
   // A returning user keeps the cookies of their session (and so their cart and currency) from one
   // page to the next.
   noCookiesReset: true,

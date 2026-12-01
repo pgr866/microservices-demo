@@ -22,32 +22,30 @@ export const params = (name) => ({ tags: { name }, timeout: TIMEOUT });
 // An answer the user can use: 2xx, or a redirect (3xx), which k6 follows. 0 is no answer at all.
 export const ok = (res) => res.status >= 200 && res.status < 400;
 
-const seconds = (text) => {
-  const units = { ms: 0.001, s: 1, m: 60, h: 3600 };
-  return [...String(text).matchAll(/(\d+(?:\.\d+)?)(ms|s|m|h)/g)].reduce(
-    (sum, [, n, unit]) => sum + Number(n) * units[unit],
-    0,
-  );
-};
+// frontend answers every page within its REQUEST_TIMEOUT, 5 s, whatever the services behind it do.
+const DEADLINE = 5;
 
 // Virtual users (VUs) for an arrival-rate executor. Each VU runs one iteration at a time, so k6
-// needs rate x latency of them (Little's law): ~2 at 50 iterations a second and 40 ms. If the shop
-// hangs until its deadline, rate x 10 s: k6 starts that many on demand, up to maxVUs, and past it
-// drops iterations instead of sending them (dropped_iterations). MAX_VUS lowers the ceiling, to
-// see what happens then (fault 36).
-export function vus(rate) {
-  return {
-    preAllocatedVUs: Math.max(5, Math.ceil(rate / 2)),
-    maxVUs: Number(__ENV.MAX_VUS || Math.max(20, Math.ceil(rate * (seconds(TIMEOUT) + 2)))),
-  };
+// needs rate x latency of them (Little's law): ~2 at 50 page loads a second and 40 ms. When the shop
+// hangs, rate x the time it hangs: 250 at 50 a second if every page waits for frontend's deadline.
+// A VU that isn't there when an iteration is due drops the iteration instead of sending it late
+// (dropped_iterations). k6 can create VUs on demand, but creating one takes a moment, and in a
+// sudden stall the iterations of that moment are dropped: 13 in a freeze of 10 s with 10 VUs ready
+// (fault 36). So every VU an iteration of `requests` requests needs if each one waits for the
+// deadline is created up front, and no more: ~0.7 MiB each, 223 MiB for 300 (fault 36). MAX_VUS
+// lowers the number, only to see what happens then.
+export function vus(rate, requests) {
+  const n = Number(__ENV.MAX_VUS || Math.ceil(rate * (DEADLINE * requests + 1)));
+  return { preAllocatedVUs: n, maxVUs: n };
 }
 
 // A run at a constant arrival rate: RATE iterations a second whatever the shop's latency, first
 // for WARMUP, then for DURATION. The two are k6 scenarios of their own, so the summary and the
-// series of the measurement leave the warm-up out ({scenario:<measure>}).
-export function constantRate(measure, defaultRate) {
+// series of the measurement leave the warm-up out ({scenario:<measure>}). `requests`: the HTTP
+// requests of an iteration, on average.
+export function constantRate(measure, defaultRate, requests) {
   const rate = Number(__ENV.RATE || defaultRate);
-  const shape = { executor: 'constant-arrival-rate', rate, timeUnit: '1s', ...vus(rate) };
+  const shape = { executor: 'constant-arrival-rate', rate, timeUnit: '1s', ...vus(rate, requests) };
   return {
     warmup: { ...shape, duration: WARMUP },
     [measure]: { ...shape, duration: DURATION, startTime: WARMUP },

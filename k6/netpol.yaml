@@ -1,0 +1,65 @@
+# What the pods of k6 may reach, and what may reach them; nothing else. Every pod of the namespace,
+# with or without a label: the namespace only holds k6.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: k6
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  # Prometheus reads the metrics of the Istio proxy of each pod (observability/monitors.yaml): the
+  # requests as k6 saw them, from the proxy's side. Without the rule its target stays down and its
+  # queries come back empty, with no error (fault 33).
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - port: 15090
+          protocol: TCP
+  egress:
+    # The frontend of the shop by hand and of each scenario, on the port of its pod (8082), not of
+    # its Service (80): the proxy of k6 connects to the pod (fault 13). The NetworkPolicies of B and
+    # D let anyone reach frontend.
+    - to:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - boutique
+                  - boutique-a
+                  - boutique-a0
+                  - boutique-b
+                  - boutique-c
+                  - boutique-c-prime
+                  - boutique-d
+          podSelector:
+            matchLabels:
+              app: frontend
+      ports:
+        - port: 8082
+          protocol: TCP
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # The Istio proxy gets its certificate and its config from istiod; without this rule it never
+    # gets ready, and as a native sidecar it holds k6 back (fault 22).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              app: istiod
+      ports:
+        - port: 15012
+          protocol: TCP
