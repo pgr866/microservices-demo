@@ -1,0 +1,86 @@
+# What Prometheus reads beyond the defaults of the chart (cAdvisor in each kubelet,
+# kube-state-metrics, the API server and node-exporter, kind/prometheus-values.yaml). Each
+# ServiceMonitor or PodMonitor tells the operator which pods to scrape, on which port and path; the
+# operator turns it into the config of Prometheus, which finds the pods through the API and scrapes
+# each one every 15 s. A monitor that matches no pod gives no target and no error: a metric that
+# never arrives is an empty query, not a failure (fault 33). See README.md.
+
+# The agent of Cilium on each node (kind/cilium-values.yaml, port 9962): the packets it dropped,
+# by reason ("Policy denied" for a NetworkPolicy) and direction, and those it let through. Only
+# those two of its ~1,400 series per node are kept. Its own metrics carry no node, so the node of
+# the pod is added as a label.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: cilium-agent
+spec:
+  namespaceSelector:
+    matchNames:
+      - kube-system
+  selector:
+    matchLabels:
+      k8s-app: cilium
+  podMetricsEndpoints:
+    - port: prometheus
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: cilium_(drop|forward)_count_total
+          action: keep
+---
+# istiod, the control plane of the mesh (port 15014): the config it pushes to each proxy and how
+# long that takes, the certificates it signs and the sidecars it injects.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: istiod
+spec:
+  namespaceSelector:
+    matchNames:
+      - istio-system
+  selector:
+    matchLabels:
+      app: istiod
+  endpoints:
+    - port: http-monitoring
+---
+# The Istio proxy of every pod of the mesh, in any namespace (port 15090): istio_requests_total and
+# istio_request_duration_milliseconds, each request with its caller, the service called, the
+# answer and the reporter (source, the proxy of the caller; destination, that of the pod called),
+# and the envoy_cluster_* counters that kind/istiod-values.yaml keeps, the ejections of the circuit
+# breaker among them. Every injected pod has the label security.istio.io/tlsMode. In B and D the
+# NetworkPolicies let Prometheus in on that port only (allow-prometheus,
+# kustomize/components/security/netpol-shop.yaml; fault 33).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: istio-proxies
+spec:
+  namespaceSelector:
+    any: true
+  selector:
+    matchExpressions:
+      - key: security.istio.io/tlsMode
+        operator: Exists
+  podMetricsEndpoints:
+    - port: http-envoy-prom
+      path: /stats/prometheus
+---
+# Kyverno's admission controller (port 8000): how long each of its policies takes on each request,
+# the time it adds to the creation of a pod in B and D (H4b), seen from Kyverno.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kyverno
+spec:
+  namespaceSelector:
+    matchNames:
+      - kyverno
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: admission-controller
+      app.kubernetes.io/instance: kyverno
+  endpoints:
+    - port: metrics-port

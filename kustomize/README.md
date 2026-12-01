@@ -6,7 +6,7 @@
 
 | Path | What it holds |
 |---|---|
-| [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount. It renders the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md) without their requests and limits, which belong to the security factor. |
+| [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount, every pod in the `app` node pool ([`base/app-pool.yaml`](base/app-pool.yaml)). It renders the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md) without their requests and limits, which belong to the security factor. |
 | [`components/mesh`](components/mesh/kustomization.yaml) | What the mesh adds in the four scenarios: the Istio proxy in every pod of the namespace, and a deadline of 1 s per call to the catalog. |
 | [`components/security`](components/security/kustomization.yaml) | The security factor (B and D): the labels of Pod Security Admission and Kyverno on the namespace, the requests and limits of each service, seccomp and no token, the NetworkPolicies, a `LimitRange` and a quota, mTLS `STRICT` and who may call each service. |
 | [`components/resilience`](components/resilience/kustomization.yaml) | The resilience factor (C and D): two replicas of the ten services that keep no state, spread over the nodes, with a pause before stopping and a startup probe; a PDB for each; the circuit breaker of the catalog. |
@@ -35,7 +35,7 @@ A **component** is a reusable set of changes, objects to add and patches to appl
 The rules of the overlays (faults 25 to 31):
 
 - No label in a selector: the namespace already tells the scenarios apart.
-- Each patch names its object inside the patch, which fails the render if it doesn't exist. A patch for every Deployment uses a `target` by kind alone, and only if every Deployment needs it; one for all but one says the exception in the target, as `labelSelector: app!=redis-cart` for the two replicas.
+- Each patch names its object inside the patch, which fails the render if it doesn't exist. A patch for every Deployment uses a `target` by kind alone, and only if every Deployment needs it (the pod side of security, the `app` pool of the base); one for all but one says the exception in the target, as `labelSelector: app!=redis-cart` for the two replicas.
 - No name of a namespace inside an object.
 - A server dry run before each apply, and only `kubectl apply -k` writes a scenario: `kubectl apply` only removes the fields it put there itself, and a field written by `replace`, `edit` or `set` stays when git no longer has it, with no diff to show it (fault 31). To bring a scenario back to git, delete it and apply it again.
 - CI checks what each overlay renders, not only that it builds.
@@ -67,11 +67,15 @@ The base sets no namespace, so `-n` chooses where it goes; each overlay sets its
 
 Kustomize says nothing about a change that matches nothing, or more than meant: an `images` entry with a name no container has, a patch whose `target` picks no object, or one that picks one too many, as `redis-cart` in a patch of replicas by kind (fault 30). A patch that names its object inside it fails the render when that object doesn't exist. And `kubectl apply` is not a transaction: a label added to the selectors gets every Deployment refused and every Service changed, and the shop goes down (faults 25 to 27; [`docs/notas/kustomize.md`](../docs/notas/kustomize.md), [`docs/notas/scenarios.md`](../docs/notas/scenarios.md); the labs, in [`kind/lab/kustomize/`](../kind/README.md#what-kustomize-doesnt-say)).
 
+## Node pools
+
+The shop runs on the `app` node pool, in kind ([`kind/cluster.yaml`](../kind/cluster.yaml)) and in AKS (Task 7): its nodes carry the label `pool=app` and the taint `pool=app:NoSchedule`, which keeps every other pod off. [`base/app-pool.yaml`](base/app-pool.yaml) gives every Deployment of the base the toleration of that taint, with its value, and a `nodeSelector` on the label: the toleration only lets a pod in, and alone left 2 of 11 pods on the node of the tools (fault 32 of the [fault catalog](../docs/fault-catalog.md)). The same lines are in each file of `kubernetes-manifests/`. The six overlays inherit them; with two replicas, the spread of the resilience factor counts only the two nodes of `app`, one replica on each.
+
 ## Images
 
 The image of each of the 10 services is set in one place, the `images` block of [`base/kustomization.yaml`](base/kustomization.yaml), so that the scenarios can't run different versions; the manifests of the base only name each image (`boutique/<service>`). In kind it is the image built by [`kind/load-images.sh`](../kind/load-images.sh), tag `local`, never pulled. In AKS (Task 10), the deployment adds on top of each scenario a component that points the same names at ACR by digest and lets the nodes pull them; the CD pipeline only updates that component, and the overlays never set images. `redis-cart`'s image comes from Docker Hub, pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) as in `compose.yaml` and `kubernetes-manifests/`, so that Renovate updates the three together.
 
 ## CI
 
-- [kustomize-build-ci](../.github/workflows/kustomize-build-ci.yaml) renders `kustomize/` and each directory of `tests/`, and runs [`tests/check_render.py`](tests/check_render.py) on the overlays: each component reaches every object it should and no other, every image is the expected one, no rule names a namespace inside it, and each factor adds exactly the same in both pairs of scenarios that differ by it. It prints what each factor adds.
+- [kustomize-build-ci](../.github/workflows/kustomize-build-ci.yaml) renders `kustomize/` and each directory of `tests/`, and runs [`tests/check_render.py`](tests/check_render.py) on the overlays: each component reaches every object it should and no other, every image is the expected one, no rule names a namespace inside it, every pod of the shop goes to the `app` pool, and each factor adds exactly the same in both pairs of scenarios that differ by it. It prints what each factor adds, and checks that the base renders the shop by hand of `kubernetes-manifests/` without its requests and limits.
 - [kubevious-manifests-ci](../.github/workflows/kubevious-manifests-ci.yaml) validates what `kustomize/kustomization.yaml` renders, the base: Kubevious builds the directory with a `kustomization.yaml` and skips the rest of it.

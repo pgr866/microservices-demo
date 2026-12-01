@@ -41,13 +41,22 @@ kubectl --context "$CONTEXT" wait --for=condition=Ready nodes --all --timeout=2m
 
 # CoreDNS is placed while the nodes get ready, and both replicas can land on the
 # first one that does: its anti-affinity is only a preference, checked when a pod
-# is placed. Placed again with every node ready, they go to different nodes, as
-# in AKS, and the DNS no longer depends on a single node.
+# is placed. Only the control plane and sistema take it (it tolerates neither
+# carga nor app). If both replicas share a node, one of them is deleted: its
+# replacement is placed while the other one is still there, and the preference
+# sends it to the other node. A restart of the Deployment wouldn't do: the old
+# pods, still terminating, would push both new ones off their node, together.
+# On two nodes, the DNS no longer depends on a single one (fault 12).
 kubectl --context "$CONTEXT" rollout status deployment/coredns -n kube-system --timeout=2m
-nodes=$(kubectl --context "$CONTEXT" get pods -n kube-system -l k8s-app=kube-dns \
-  -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u | wc -l)
-if [ "$nodes" -lt 2 ]; then
-  kubectl --context "$CONTEXT" rollout restart deployment/coredns -n kube-system
+# One line per pod that isn't terminating: its name and its node.
+coredns() {
+  kubectl --context "$CONTEXT" get pods -n kube-system -l k8s-app=kube-dns \
+    -o jsonpath='{range .items[*]}{.metadata.deletionTimestamp} {.metadata.name} {.spec.nodeName}{"\n"}{end}' |
+    awk 'NF == 2'
+}
+for _ in 1 2 3; do
+  [ "$(coredns | awk '{print $2}' | sort -u | wc -l)" -lt 2 ] || break
+  kubectl --context "$CONTEXT" delete pod -n kube-system --wait=false "$(coredns | awk 'NR == 1 {print $1}')"
   kubectl --context "$CONTEXT" rollout status deployment/coredns -n kube-system --timeout=2m
-fi
+done
 kubectl --context "$CONTEXT" get pods -n kube-system -l k8s-app=kube-dns -o wide

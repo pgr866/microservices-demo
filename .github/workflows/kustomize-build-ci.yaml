@@ -19,10 +19,14 @@ on:
       - main
     paths:
       - 'kustomize/**'
+      # check_render.py compares the base with the shop by hand.
+      - 'kubernetes-manifests/**'
       - '.github/workflows/kustomize-build-ci.yaml'
   pull_request:
     paths:
       - 'kustomize/**'
+      # check_render.py compares the base with the shop by hand.
+      - 'kubernetes-manifests/**'
       - '.github/workflows/kustomize-build-ci.yaml'
 jobs:
   kustomize-build-ci:

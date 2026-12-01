@@ -1,6 +1,6 @@
 # Local cluster (kind)
 
-A [kind](https://kind.sigs.k8s.io) cluster with 1 control plane and 3 workers (each one a Docker container), with [Cilium](https://cilium.io) as CNI and in place of kube-proxy, set up like the AKS cluster (Azure CNI Powered by Cilium): NetworkPolicies behave the same here and in Azure.
+A [kind](https://kind.sigs.k8s.io) cluster with 1 control plane and 4 workers (each one a Docker container), in the three node pools of the AKS cluster ([node pools](#node-pools)), with [Cilium](https://cilium.io) as CNI and in place of kube-proxy, set up like the AKS cluster (Azure CNI Powered by Cilium): NetworkPolicies behave the same here and in Azure.
 
 ## Versions
 
@@ -38,7 +38,17 @@ kubectl get nodes                  # context kind-boutique
 kind delete cluster --name boutique
 ```
 
-`up.sh` creates the cluster if it doesn't exist and installs or updates Cilium, so it can run again after changing `cilium-values.yaml`. Until Cilium is up, the nodes stay `NotReady` and CoreDNS `Pending`: there is no CNI to give pods an IP. Then the two replicas of CoreDNS can land on the first node that gets ready, so if they share a node, `up.sh` restarts CoreDNS once every node is ready, and they go to different ones (fault 12 of the [fault catalog](../docs/fault-catalog.md)).
+`up.sh` creates the cluster if it doesn't exist and installs or updates Cilium, so it can run again after changing `cilium-values.yaml`. Until Cilium is up, the nodes stay `NotReady` and CoreDNS `Pending`: there is no CNI to give pods an IP. On a new cluster each node downloads the images of Cilium on its own, five times over: on a slow connection, several minutes. Then the two replicas of CoreDNS can land on the first node that gets ready. CoreDNS only goes to the control plane and `sistema` (it tolerates neither `carga` nor `app`), so if both replicas share a node, `up.sh` deletes one of them, and its replacement goes to the other node (faults 12 and 32 of the [fault catalog](../docs/fault-catalog.md)). A restart of the Deployment wouldn't do: the old replicas, still terminating, push both new ones off their node.
+
+**At rest,** between blocks, the cluster holds: the shop deployed by hand in `boutique` from [`kubernetes-manifests/`](../kubernetes-manifests/README.md), one replica per service, on the two nodes of `app`, with no labels on its namespace and no NetworkPolicy, `LimitRange` or quota; Prometheus and Grafana in `monitoring`, on `sistema`, with [`observability/`](../observability/README.md) applied ([Prometheus and Grafana](#prometheus-and-grafana)); and nothing else: no namespace of a scenario, no lab pods, neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`. From a new cluster:
+
+```sh
+./kind/up.sh && ./kind/load-images.sh
+kubectl create namespace boutique && kubectl apply -n boutique -f kubernetes-manifests/
+helm install kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.3.0 -n monitoring --create-namespace -f kind/prometheus-values.yaml --wait
+kubectl apply -k observability
+kubectl apply -k e2e -n boutique                      # then as in e2e/README.md
+```
 
 After a reboot, the nodes start again with Docker, and the pods restart within a minute. If Docker only starts on demand (`docker.socket` enabled, `docker.service` not), `kubectl` alone gets `connection refused`, since it doesn't use Docker: run any Docker command first (`docker ps`), or start Docker at boot with `sudo systemctl enable docker.service`.
 
@@ -65,7 +75,7 @@ Each image is tagged `boutique/<service>:local`. The nodes are containers with t
 
 ## Watch the shop
 
-[`watch/`](watch/watch.js) is a single user, a k6 pod in the namespace of the shop, who loads a product page ten times a second and prints a line each time the answer changes. It shows how long the shop was down, as a user saw it, while a pod is deleted, rolled out or scaled:
+[`watch/`](watch/watch.js) is a single user, a k6 pod in the namespace of the shop, on the `carga` node, who loads a product page ten times a second and prints a line each time the answer changes. It shows how long the shop was down, as a user saw it, while a pod is deleted, rolled out or scaled:
 
 ```sh
 kubectl apply -k kind/watch -n boutique
@@ -92,7 +102,7 @@ Each line with a status is the time (UTC, like the logs of the services) of the 
 
 ## Load the shop
 
-[`load/`](load/load.js) is k6 at a constant arrival rate: `RATE` page loads a second (50 in [`pod.yaml`](load/pod.yaml)), half of them the home page and half a product page, however long the shop takes to answer. It prints nothing: the watch pod shows what a user sees meanwhile.
+[`load/`](load/load.js) is k6 at a constant arrival rate, on the `carga` node: `RATE` page loads a second (50 in [`pod.yaml`](load/pod.yaml)), half of them the home page and half a product page, however long the shop takes to answer. It prints nothing: the watch pod shows what a user sees meanwhile.
 
 ```sh
 kubectl apply -k kind/load -n boutique
@@ -105,7 +115,7 @@ At 50 page loads a second, `frontend` can't keep up within the CPU limit of the 
 kubectl kustomize kind/load | sed 's/value: "50"/value: "20"/' | kubectl apply -n boutique -f -
 ```
 
-The CPU each container uses, and the periods its limit throttled, are in the cAdvisor metrics of the kubelet of its node (`kubectl get pods -o wide`), counted since the container started: two readings a minute apart give the rate. cAdvisor refreshes them every 10-15 s, so the time between two readings is that of their samples, the last field of each line (in ms), not that of the two commands: with the time of the commands, `frontend` seemed to use 243m with a limit of 200m. The CPU limit works in periods of 100 ms: a container with a limit of 200m may use 20 ms of CPU in each, across all its threads, and once it has, it waits for the next period.
+With Prometheus installed ([Prometheus and Grafana](#prometheus-and-grafana)), the dashboard of each scenario shows them. By hand, the CPU each container uses, and the periods its limit throttled, are in the cAdvisor metrics of the kubelet of its node (`kubectl get pods -o wide`), counted since the container started: two readings a minute apart give the rate. cAdvisor refreshes them every 10-15 s, so the time between two readings is that of their samples, the last field of each line (in ms), not that of the two commands: with the time of the commands, `frontend` seemed to use 243m with a limit of 200m. The CPU limit works in periods of 100 ms: a container with a limit of 200m may use 20 ms of CPU in each, across all its threads, and once it has, it waits for the next period.
 
 ```sh
 kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
@@ -165,21 +175,23 @@ The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f ku
 
 The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
 
+The labs of Task 4 were written for three workers without pools. With the pools, `boutique-worker2` is the node of k6, and a pod that names it, or that counts on three workers for the shop, lands elsewhere than in its note: the measurements of each note are those of the cluster of its day. To repeat one, give the lab pods the toleration and the `nodeSelector` of `app` and name `boutique-worker3` or `boutique-worker4`.
+
 The stress pods run [stress-ng](https://github.com/ColinIanKing/stress-ng) from its author's image, which has no version tags, only one per commit: the one of release V0.22.02, pinned by digest.
 
 The fake carts stay in Redis after the pod is gone. To remove them without restarting Redis: `kubectl exec -n boutique deploy/redis-cart -- redis-cli EVAL "for _, k in ipairs(redis.call('KEYS', 'cart:lab-*')) do redis.call('DEL', k) end" 0`.
 
 The nodes share the CPU of the machine, so the noisy neighbor can take all of it, the desktop's included. What protects the pods of its node are the weights of their cgroups: when CPU is short, the kernel shares it among the pods of a node in proportion to their CPU requests, and a pod that requests none gets what the others leave.
 
-**Memory pressure in kind.** Each node reports the whole machine as its own (8 CPU and 13.6 GiB here, four times over), and kind sets no memory threshold for the kubelet to evict pods, only disk ones at 0 %. As the kubelet sees it, a node never runs low: the machine would run out first. To see an eviction, raise the threshold of one node for a while, to a bit less than it has free (`node.memory.availableBytes` in `kubectl get --raw /api/v1/nodes/boutique-worker2/proxy/stats/summary`), and put it back afterwards:
+**Memory pressure in kind.** Each node reports the whole machine as its own (8 CPU and 13.6 GiB here, five times over), and kind sets no memory threshold for the kubelet to evict pods, only disk ones at 0 %. As the kubelet sees it, a node never runs low: the machine would run out first. To see an eviction, raise the threshold of one node of the shop for a while, to a bit less than it has free (`node.memory.availableBytes` in `kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/stats/summary`), and put it back afterwards:
 
 ```sh
-docker exec boutique-worker2 cp /var/lib/kubelet/config.yaml /var/lib/kubelet/config.yaml.orig
-docker exec boutique-worker2 sed -i 's/^evictionHard:/evictionHard:\n  memory.available: 12400Mi/; s/^evictionPressureTransitionPeriod: 0s/evictionPressureTransitionPeriod: 30s/' /var/lib/kubelet/config.yaml
-docker exec boutique-worker2 systemctl restart kubelet
+docker exec boutique-worker3 cp /var/lib/kubelet/config.yaml /var/lib/kubelet/config.yaml.orig
+docker exec boutique-worker3 sed -i 's/^evictionHard:/evictionHard:\n  memory.available: 12400Mi/; s/^evictionPressureTransitionPeriod: 0s/evictionPressureTransitionPeriod: 30s/' /var/lib/kubelet/config.yaml
+docker exec boutique-worker3 systemctl restart kubelet
 
-docker exec boutique-worker2 mv /var/lib/kubelet/config.yaml.orig /var/lib/kubelet/config.yaml
-docker exec boutique-worker2 systemctl restart kubelet
+docker exec boutique-worker3 mv /var/lib/kubelet/config.yaml.orig /var/lib/kubelet/config.yaml
+docker exec boutique-worker3 systemctl restart kubelet
 ```
 
 Restarting the kubelet doesn't stop the pods. Do it while the node has more free than the threshold: on start, the kubelet admits again the pods already running, and under memory pressure it rejects the BestEffort ones. The second change makes the node leave `MemoryPressure` 30 s after the pressure ends, instead of 5 min.
@@ -255,33 +267,39 @@ Each plugin scores each node from 0 to 100, times its weight: 3 for taints (only
 
 ## Node pools
 
-The AKS cluster will have three node pools (Task 7): `sistema`, `carga` and `app`. For the scheduler, a pool is a label and a taint on each of its nodes. kind has no pools: the hand experiments need its three workers for the shop. To try them on the three workers for a while, and to remove them:
+The AKS cluster will have three node pools (Task 7), and kind has them too ([`cluster.yaml`](cluster.yaml)), each worker labeled with its pool, and tainted on the two pools of the experiment as it joins:
+
+| Node | Pool | Taint | What runs there |
+|---|---|---|---|
+| `boutique-worker` | `sistema` | none | What tolerates neither of the others: Prometheus, Grafana, istiod, Kyverno, the operator of Cilium, one replica of CoreDNS |
+| `boutique-worker2` | `carga` | `pool=carga:NoSchedule` | k6: the watch, load and e2e pods |
+| `boutique-worker3`, `boutique-worker4` | `app` | `pool=app:NoSchedule` | The shop, by hand and in every scenario |
 
 ```sh
-kubectl label node boutique-worker pool=sistema
-kubectl label node boutique-worker2 pool=carga && kubectl taint node boutique-worker2 pool=carga:NoSchedule
-kubectl label node boutique-worker3 pool=app && kubectl taint node boutique-worker3 pool=app:NoSchedule
-
-kubectl taint node boutique-worker2 pool- && kubectl taint node boutique-worker3 pool-
-kubectl label node boutique-worker boutique-worker2 boutique-worker3 pool-
+kubectl get nodes -L pool
+kubectl get pods -A -o wide --field-selector spec.nodeName=boutique-worker3
 ```
 
-A `NoSchedule` taint keeps new pods that don't tolerate it off the node, and leaves the ones already there; a `NoExecute` taint also evicts them, at once or after the `tolerationSeconds` of their toleration ([`lab/noexecute.yaml`](lab/noexecute.yaml)). A toleration only lets a pod in: to send it to a pool it takes node affinity as well ([`lab/pools.yaml`](lab/pools.yaml)). `sistema` has no taint, so whatever tolerates neither of the others lands there.
+A `NoSchedule` taint keeps new pods that don't tolerate it off the node, and leaves the ones already there; a `NoExecute` taint also evicts them, at once or after the `tolerationSeconds` of their toleration ([`lab/noexecute.yaml`](lab/noexecute.yaml)). A toleration only lets a pod in: to send it to a pool it takes a `nodeSelector` (or node affinity) as well ([`lab/pools.yaml`](lab/pools.yaml)). Each file of [`kubernetes-manifests/`](../kubernetes-manifests/README.md) and the base of the overlays carry both for `app`; the watch, load and e2e pods, for `carga`. With the toleration alone, 2 of the 11 pods of the shop went to `sistema`, and nothing said so (fault 32 of the [fault catalog](../docs/fault-catalog.md)).
+
+The DaemonSets that must run on every node tolerate every `NoSchedule` taint: Cilium, `istio-cni` and node-exporter. A DaemonSet that doesn't counts as desired only the nodes it can run on, and reports itself complete (`kubectl get ds`: 1 desired, 1 ready, with five nodes).
+
+In kind the pools separate where each pod goes, not the CPU: the five nodes are containers of the same machine and share its 8 CPU. The isolation of the measurement, a VM per pool, only comes in AKS.
 
 ## Drain a node
 
 `kubectl drain` cordons a node, so that no new pod goes there (`SchedulingDisabled` in `kubectl get nodes`), and then evicts its pods through the API, which keeps the `PodDisruptionBudget`s: an eviction that would leave a service below its budget is refused, and `drain` tries again every 5 s. It takes every pod of the node, and by default refuses three kinds: DaemonSet pods, which belong to the node (`--ignore-daemonsets`); pods with an `emptyDir`, whose data goes with them (`--delete-emptydir-data`, for `redis-cart`); and pods with no controller, which no one would create again (`--force`, for the watch and load pods). `--dry-run=server` shows what it would do.
 
 ```sh
-kubectl drain boutique-worker2 --ignore-daemonsets --timeout=60s
-kubectl uncordon boutique-worker2
+kubectl drain boutique-worker3 --ignore-daemonsets --timeout=60s
+kubectl uncordon boutique-worker3
 ```
 
-The node stays cordoned after the drain, also after one that failed, until `uncordon`; the pods already moved don't come back. In kind they move to another node of the same machine, so a drain frees no CPU.
+The node stays cordoned after the drain, also after one that failed, until `uncordon`; the pods already moved don't come back. With the pools, the pods of the shop can only move to the other node of `app`. In kind they move to another node of the same machine, so a drain frees no CPU.
 
 ## Freeze a node
 
-`docker pause boutique-worker2` freezes every process of the node, its kubelet and its pods, while the kernel still answers on the network: a node that hangs. `docker unpause boutique-worker2` brings it back, and its kubelet then removes the pods that were evicted meanwhile. What happens in between is in the [fault catalog](../docs/fault-catalog.md).
+`docker pause boutique-worker3` freezes every process of the node, its kubelet and its pods, while the kernel still answers on the network: a node that hangs. `docker unpause boutique-worker3` brings it back, and its kubelet then removes the pods that were evicted meanwhile. What happens in between is in the [fault catalog](../docs/fault-catalog.md).
 
 ## Freeze a pod
 
@@ -340,7 +358,7 @@ kubectl describe netpol <name> -n boutique                 # the rules as Kubern
 xx drop (Policy denied) ... identity 21203->63564: 10.244.2.60:36752 -> 10.244.3.215:8082 tcp ACK
 ```
 
-`cilium-dbg monitor` stops with Ctrl+C (or `timeout 10` in front of `kubectl`). The metric `cilium_drop_count_total` counts the drops of the node by direction and reason, with no pod or namespace. `cilium-dbg endpoint list` shows, for each pod of the node, its labels and whether a policy closes its way in (`POLICY (ingress) ENFORCEMENT`) and out.
+`cilium-dbg monitor` stops with Ctrl+C (or `timeout 10` in front of `kubectl`). The metric `cilium_drop_count_total` counts the drops of the node by direction and reason, with no pod or namespace; Prometheus reads it from each agent ([Prometheus and Grafana](#prometheus-and-grafana)). `cilium-dbg endpoint list` shows, for each pod of the node, its labels and whether a policy closes its way in (`POLICY (ingress) ENFORCEMENT`) and out.
 
 Cilium knows a pod by its labels. After `kubectl label pod`, the pod took ~30 s to get its new identity, and a policy that selects the new label only applied then: wait until `cilium-dbg endpoint list` shows the label before measuring. A new policy over labels already there applies at once.
 
@@ -769,7 +787,7 @@ kubectl delete -k kustomize/overlays/b                                 # the nam
 
 A bare pod in a new namespace of B or D, before its `LimitRange` exists, is refused by Kyverno (it sets no requests or limits) once the proxy is in and Pod Security has let it through; afterwards, it gets the defaults of the `LimitRange` and is admitted. Applying again while the namespace is being deleted is refused for every object (`being terminated`): `kubectl wait --for=delete namespace/boutique-b` first. A label set by hand on the namespace goes away with the next apply of its overlay.
 
-With two scenarios and the shop by hand running, each worker held 1.6-2.3 GiB and the control plane ~2 GiB, and the host 3.6-3.8 GiB free of its 13.6 GiB: the four at once don't fit. Two at a time, or the ones not measured scaled to 0, as the campaign will do. The cluster keeps its three workers without pools until the block of Prometheus and Grafana, which recreates it with four (`sistema`, `carga` and two of `app`), and the overlays then get the toleration and the affinity of `app` ([`docs/notas/scenarios.md`](../docs/notas/scenarios.md)).
+Every scenario lands on the two nodes of `app`, from the base ([node pools](#node-pools)). With two scenarios under load, the shop by hand, Istio, Kyverno, Prometheus and Grafana, the host had ~3 GiB free of its 13.6 GiB: the four at once don't fit. Two at a time, or the ones not measured scaled to 0, as the campaign will do ([`docs/notas/observability.md`](../docs/notas/observability.md)).
 
 ### Validate a scenario
 
@@ -848,6 +866,39 @@ kubectl get deploy frontend -n boutique -o jsonpath='{.metadata.managedFields[*]
 
 So a scenario is only ever written by `kubectl apply -k` of its overlay, and brought back to git by deleting it and applying it again (fault 31).
 
+## Prometheus and Grafana
+
+[kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack): Prometheus and its operator, kube-state-metrics, node-exporter and Grafana, in the namespace `monitoring`, on the `sistema` node (node-exporter, a DaemonSet, on every node). [`prometheus-values.yaml`](prometheus-values.yaml) has the reasons of each value; [`observability/`](../observability/README.md), what Prometheus reads beyond the chart, the queries of the experiment and the dashboards. Part of the cluster at rest ([use](#use)): it doesn't change the shop, and the next blocks need it.
+
+| | Version | Why |
+|---|---|---|
+| kube-prometheus-stack | 94.3.0 (Helm chart) | The latest on 2026-12-01. Its kube-state-metrics, 2.20.0, is the release built for Kubernetes 1.36 (client-go 1.36 in its compatibility matrix); its operator, 0.95.2, uses client-go 1.37 and needs Kubernetes 1.25 or later. Prometheus 3.16.0, Grafana 13.3.2, node-exporter 1.13.1 |
+
+```sh
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm install kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.3.0 -n monitoring --create-namespace -f kind/prometheus-values.yaml --wait
+kubectl apply -k observability
+
+kubectl delete -k observability
+helm uninstall kube-prometheus-stack -n monitoring --wait && kubectl delete namespace monitoring
+kubectl get crd -o name | grep 'monitoring.coreos.com' | xargs kubectl delete
+```
+
+The chart keeps the CRDs of its operator (`ServiceMonitor`, `PodMonitor`, `PrometheusRule`...) on uninstall, hence the last line. `observability/` goes after the chart, which brings those CRDs.
+
+To look at them, from the host:
+
+```sh
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090 &       # http://localhost:9090
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &       # http://localhost:3000, as a viewer, no password
+```
+
+`http://localhost:9090/targets` lists every target with its last scrape: each must be up ([`observability/README.md`](../observability/README.md#check-the-targets)). Grafana opens as a viewer with no password, through the port-forward only; editing takes the admin, whose password the chart keeps in the Secret `kube-prometheus-stack-grafana`. The dashboards are read-only: a change goes in their JSON, in git, and Grafana takes it within a minute of `kubectl apply -k observability`, also on the first apply, with Grafana already running.
+
+**What it reads, and what it costs.** Seven sources, without instrumenting the code: cAdvisor and the probes in each kubelet, kube-state-metrics, the API server, the agent of Cilium (9962, [`cilium-values.yaml`](cilium-values.yaml)), `istiod`, the proxy of every pod of the mesh (15090) and Kyverno. The chart's defaults were trimmed to the series the experiment reads, from ~54,000 to ~11,000 with the shop alone. With two scenarios under load, Prometheus read ~46,600 series in ~560 MiB, and Grafana took ~330 MiB ([`docs/notas/observability.md`](../docs/notas/observability.md)).
+
+**The proxies of B and D.** Their NetworkPolicies let Prometheus in on 15090 only (`allow-prometheus`), and the watch, load and e2e pods carry the same rule: without it, every target of the namespace stays down and its queries come back empty, with no error (fault 33 of the [fault catalog](../docs/fault-catalog.md)).
+
 ## Cilium settings
 
 The reasons are in [`cilium-values.yaml`](cilium-values.yaml). In short:
@@ -856,5 +907,6 @@ The reasons are in [`cilium-values.yaml`](cilium-values.yaml). In short:
 - **Native routing**, no tunnel, as in AKS. Each node routes the pod range of the others (`docker exec boutique-worker ip route`).
 - **Ready for the Istio sidecars:** socket load balancing only for host-network processes (`socketLB.hostNamespaceOnly`) and a CNI config that `istio-cni` can chain onto (`cni.exclusive: false`). Without the first, the sidecar would only see pod IPs, and the mesh's load balancing and circuit breaker would do nothing, without any error.
 - **No Hubble and no L7 policies:** in AKS both come with ACNS, which isn't used. L7 is Istio's job.
+- **The agent's metrics on 9962**, for Prometheus: the packets dropped by reason and direction, per node.
 
 What differs from AKS: IPAM (here Kubernetes hands each node a range from `podSubnet`; AKS uses Azure CNI Overlay) and the node size. To compare in the first Azure session: `kubectl -n kube-system get configmap cilium-config -o yaml` on both clusters.

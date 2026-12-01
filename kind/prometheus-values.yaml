@@ -1,0 +1,192 @@
+# kube-prometheus-stack (Prometheus, its operator, kube-state-metrics, node-exporter and Grafana)
+# on kind, as it will go to AKS (Task 13, from the app-of-apps of Argo CD). Chart version in
+# README.md#prometheus-and-grafana. What Prometheus reads besides the defaults of the chart (Cilium,
+# istiod, the proxies, Kyverno), the recording rules and the dashboards are objects of their own,
+# in observability/.
+#
+# Nothing here tolerates the taints of the carga and app pools, so every pod lands on sistema
+# (kind/cluster.yaml), except node-exporter, a DaemonSet that tolerates any NoSchedule taint by
+# default: one per node, also on the nodes of the shop.
+
+# Off, because nothing in the experiment reads it:
+# - Alertmanager: no alerts until the SLOs (a stretch goal);
+# - the chart's rules: ~150 alerting and recording rules for its own dashboards, evaluated every
+#   15 s for nothing; the experiment's are in observability/rules.yaml;
+# - the scrapes of etcd, the scheduler and the controller manager: in kind they listen only on the
+#   control plane's localhost (the targets would be down), and AKS manages them out of reach;
+#   the same here and there, so nothing measured depends on them;
+# - kube-proxy, which Cilium replaces; CoreDNS, which no hypothesis needs; Windows nodes.
+alertmanager:
+  enabled: false
+defaultRules:
+  create: false
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+coreDns:
+  enabled: false
+windowsMonitoring:
+  enabled: false
+
+# The API server gave ~25,000 series, half of all, for the latency of every kind of request; the
+# experiment reads only how long it takes to create a pod and each step of its admission (H4b).
+# Only those are kept, which replaces the chart's own list of buckets to drop.
+kubeApiServer:
+  serviceMonitor:
+    metricRelabelings:
+      - sourceLabels: [__name__, resource]
+        regex: "apiserver_request_duration_seconds_(bucket|sum|count);pods|apiserver_admission_.+;.*|pod_security_evaluations_total;.*"
+        action: keep
+
+# The kubelet of each node serves three sets of metrics: cAdvisor (the CPU, memory and throttling
+# of each container), its probes (each check, passed or failed), and its own (~10,000 series: its
+# calls to the container runtime and the API server), which nothing here reads.
+kubelet:
+  serviceMonitor:
+    kubelet: false
+
+prometheus:
+  prometheusSpec:
+    # A scrape every 15 s, the pace at which the kubelet refreshes cAdvisor (10-15 s): faster
+    # would read the same values twice. A rate needs two samples in its window, so every query
+    # here uses windows of 1 min or more (fault 34). The recording rules run at the same pace.
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+
+    # A campaign session lasts a day, and its results are exported before the cluster is
+    # destroyed (observability/export.py): a week covers a session and the pilot in kind. The
+    # size cap keeps a cluster left running for weeks from filling the disk of the host.
+    retention: 7d
+    retentionSize: 2GB
+
+    # The ServiceMonitors, PodMonitors and rules of any namespace, not only those with the label
+    # of this Helm release: observability/ is applied apart.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+    # Measured in kind (docs/notas/observability.md): see the note for the series and memory with
+    # the shop alone and with two scenarios under load. Past the limit the kernel kills
+    # Prometheus, and its data (an emptyDir) go with the pod.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1536Mi
+
+prometheusOperator:
+  # Its own metrics: nothing reads them.
+  serviceMonitor:
+    selfMonitor: false
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+kube-state-metrics:
+  # The time a pod was created and the time it became ready, kube_pod_created and
+  # kube_pod_status_ready_time, come from its pod collector, on by default: the first of the two
+  # recovery times (MTTR) is built on them (observability/rules.yaml).
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+prometheus-node-exporter:
+  # The CPU and memory of each node, and how long its processes waited for CPU (pressure). In kind
+  # every node is a container of the same machine, so each of them reports the whole host, the
+  # same numbers five times: what it tells is whether the machine itself was saturated during a
+  # measurement. In AKS, each VM. Only those of its ~1,000 series per node.
+  prometheus:
+    monitor:
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: node_cpu_seconds_total|node_memory_(MemTotal|MemAvailable)_bytes|node_pressure_(cpu|memory)_waiting_seconds_total|node_load1
+          action: keep
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
+
+grafana:
+  # Its own metrics: nothing reads them (~3,000 series).
+  serviceMonitor:
+    enabled: false
+
+  # The dashboards of the experiment only, from git: the ConfigMap that kubectl apply -k
+  # observability generates from observability/dashboards, mounted as files and read again every
+  # 30 s. The chart's ~30 dashboards rely on its rules, which are off. Read-only, so that git stays
+  # the source: a dashboard changed in the browser can't be saved. Without the sidecars that watch
+  # ConfigMaps for dashboards and datasources (~80 MiB each), which the chart uses by default.
+  # Optional: Grafana starts without it, before observability/ is applied.
+  defaultDashboardsEnabled: false
+  sidecar:
+    dashboards:
+      enabled: false
+    datasources:
+      enabled: false
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: boutique
+          type: file
+          allowUiUpdates: false
+          updateIntervalSeconds: 30
+          options:
+            path: /var/lib/grafana/dashboards/boutique
+  extraConfigmapMounts:
+    - name: boutique-dashboards
+      configMap: boutique-dashboards
+      mountPath: /var/lib/grafana/dashboards/boutique
+      readOnly: true
+      optional: true
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          uid: prometheus
+          type: prometheus
+          url: http://kube-prometheus-stack-prometheus.monitoring:9090
+          isDefault: true
+          jsonData:
+            # The pace of the scrapes, so that Grafana never asks for a rate over fewer than two
+            # samples (fault 34).
+            timeInterval: 15s
+
+  grafana.ini:
+    # Reached only through kubectl port-forward, which already takes the credentials of the
+    # cluster: anyone who gets there may look, without a password of its own. Editing still
+    # takes the admin, whose password the chart keeps in a Secret.
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
+    # No alerts from Grafana either, as with Alertmanager; none of the plugins it installs on
+    # start, nor its checks for updates.
+    unified_alerting:
+      enabled: false
+    plugins:
+      preinstall_disabled: true
+    analytics:
+      check_for_updates: false
+      check_for_plugin_updates: false
+      reporting_enabled: false
+  resources:
+    requests:
+      cpu: 20m
+      memory: 256Mi
+    limits:
+      memory: 512Mi

@@ -1,6 +1,6 @@
 # Notes
 
-One short note per block of Task 4 and of Task 8: what the topic is, how it fails and how it is measured. The faults provoked in each block are in the [fault catalog](../fault-catalog.md).
+One short note per block of Tasks 4, 8 and 14: what the topic is, how it fails and how it is measured. The faults provoked in each block are in the [fault catalog](../fault-catalog.md).
 
 | Note | Block |
 |---|---|
@@ -14,3 +14,4 @@ One short note per block of Task 4 and of Task 8: what the topic is, how it fail
 | [mesh-security.md](mesh-security.md) | The mesh with the security factor: the proxy under the admission, the NetworkPolicies of the mesh, mTLS `STRICT`, `AuthorizationPolicy`, lateral movement layer by layer, and what it costs |
 | [kustomize.md](kustomize.md) | Kustomize: the base of the four scenarios, seeing what it generates before applying it, what it gets wrong without a word, and the limit of gRPC streams with the mesh |
 | [scenarios.md](scenarios.md) | The four scenarios with Kustomize: components and overlays, what the namespace changes, what each factor adds, where it fails without a word, and the validation in kind |
+| [observability.md](observability.md) | The node pools, Prometheus and Grafana: series, scrapes and rates, where each metric comes from without instrumenting the code, the queries of each hypothesis, the custom metrics, the dashboards as code and the export, and where a query lies without an error |

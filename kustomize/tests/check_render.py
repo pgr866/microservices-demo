@@ -4,10 +4,11 @@
 Kustomize says nothing about a change that reaches fewer objects than meant, or more (faults 25 to
 30 of docs/fault-catalog.md), so for each scenario this checks that each component reached every
 object it should and no other, that every image is the expected one, and that no name inside an
-object points at another namespace. Then it compares the scenarios two by two: each factor must
-add exactly the same in both pairs that differ by it (A to B as C to D, A to C as B to D), A0 must
-be A without the mesh and C' must be C without the circuit breaker. It prints what each factor
-adds.
+object points at another namespace, and that every pod of the shop goes to the app pool. Then it
+compares the scenarios two by two: each factor must add exactly the same in both pairs that differ
+by it (A to B as C to D, A to C as B to D), A0 must be A without the mesh and C' must be C without
+the circuit breaker. It prints what each factor adds. Last, the base must render the shop by hand
+of kubernetes-manifests/ without its requests and limits.
 
 Run from the root of the repo: python3 kustomize/tests/check_render.py
 It needs kubectl, and no cluster: kubectl kustomize renders each overlay, and kubectl label
@@ -19,7 +20,9 @@ import pathlib
 import subprocess
 import sys
 
-OVERLAYS = pathlib.Path(__file__).resolve().parent.parent / "overlays"
+KUSTOMIZE = pathlib.Path(__file__).resolve().parent.parent
+OVERLAYS = KUSTOMIZE / "overlays"
+MANIFESTS = KUSTOMIZE.parent / "kubernetes-manifests"
 
 # The factors of each overlay. A new overlay must be added here, or the check fails.
 SCENARIOS = {
@@ -37,6 +40,13 @@ SERVICES = [
 ]
 DEPLOYMENTS = SERVICES + ["redis-cart"]
 REDIS_IMAGE = "redis:8.10.2-alpine@sha256:"
+# The app pool of kind/cluster.yaml (Task 7 in AKS): the taint keeps off every pod that doesn't
+# tolerate it, and the label is where the nodeSelector sends the shop. A toleration with "Exists"
+# would let the shop onto the carga pool too.
+APP_POOL = {
+    "nodeSelector": {"pool": "app"},
+    "tolerations": [{"key": "pool", "operator": "Equal", "value": "app", "effect": "NoSchedule"}],
+}
 PSA = {
     f"pod-security.kubernetes.io/{mode}{suffix}": value
     for mode in ("enforce", "warn", "audit")
@@ -51,13 +61,16 @@ def check(ok, scenario, message):
         errors.append(f"{scenario}: {message}")
 
 
-def render(name):
-    """The objects an overlay renders, as dicts, keyed by kind and name."""
-    built = subprocess.run(["kubectl", "kustomize", str(OVERLAYS / name)],
-                           capture_output=True, text=True)
+def render(path):
+    """The objects a kustomization renders, as dicts, keyed by kind and name."""
+    built = subprocess.run(["kubectl", "kustomize", str(path)], capture_output=True, text=True)
     if built.returncode:
-        sys.exit(f"{name}: kubectl kustomize failed\n{built.stderr}")
-    yaml = built.stdout
+        sys.exit(f"{path}: kubectl kustomize failed\n{built.stderr}")
+    return to_objects(built.stdout)
+
+
+def to_objects(yaml):
+    """YAML objects as dicts, keyed by kind and name."""
     env = dict(os.environ, KUBECONFIG=os.devnull)
     out = subprocess.run(["kubectl", "label", "--local", "-f", "-", "render-check-", "-o", "json"],
                          input=yaml, check=True, capture_output=True, text=True, env=env).stdout
@@ -101,6 +114,9 @@ def check_scenario(name, objects, factors):
         names = [c["name"] for c in containers(dep) + pod(dep).get("initContainers", [])]
         check(names == (["redis"] if dep_name == "redis-cart" else ["server"]), name,
               f"{dep_name}: containers {names} (fault 26)")
+        for field, value in APP_POOL.items():
+            check(pod(dep).get(field) == value, name,
+                  f"{dep_name}: {field} {pod(dep).get(field)}, not the app pool (fault 32)")
         for c in containers(dep) + pod(dep).get("initContainers", []):
             image = c.get("image", "<none>")
             if dep_name == "redis-cart":
@@ -151,7 +167,8 @@ def check_scenario(name, objects, factors):
                           for r in ("cpu", "memory")), name,
                       f"{dep_name}/{c['name']} without requests and limits (fault 29)")
         netpols = policies["NetworkPolicy"]
-        check({"deny-all", "allow-dns", "allow-istiod"} | set(DEPLOYMENTS) == set(netpols), name,
+        check({"deny-all", "allow-dns", "allow-istiod", "allow-prometheus"} | set(DEPLOYMENTS)
+              == set(netpols), name,
               f"NetworkPolicies {sorted(netpols)}")
         check(list(policies["LimitRange"]) == ["shop"], name, "LimitRange")
         check(list(policies["ResourceQuota"]) == ["shop"], name, "ResourceQuota")
@@ -286,7 +303,7 @@ def main():
         sys.exit(f"overlays and SCENARIOS of {__file__} differ: {sorted(unknown)}")
     rendered = {}
     for name in names:
-        rendered[name] = render(name)
+        rendered[name] = render(OVERLAYS / name)
         check_scenario(name, rendered[name], SCENARIOS[name])
         print(f"{name}: {len(rendered[name])} objects")
     norm = {name: normalize(objs, name) for name, objs in rendered.items()}
@@ -305,6 +322,19 @@ def main():
             check(diff == diffs[0], factor,
                   f"{x.upper()} to {y.upper()} adds something else than "
                   f"{pair_list[0][0].upper()} to {pair_list[0][1].upper()}:\n{summary(diff)}")
+    # The base is the shop by hand without the requests and limits of its containers: a change in
+    # one of them goes to the other too.
+    base = render(KUSTOMIZE / "base")
+    manifests = to_objects("".join(f"---\n{f.read_text()}" for f in sorted(MANIFESTS.glob("*.yaml"))))
+    for dep in of_kind(manifests, "Deployment").values():
+        for c in containers(dep):
+            c.pop("resources", None)
+    for key in sorted(base.keys() | manifests.keys()):
+        check(base.get(key) == manifests.get(key), "base",
+              f"{key} differs from kubernetes-manifests/ beyond its requests and limits")
+    print(f"\nbase: {len(base)} objects, the same as kubernetes-manifests/ without requests and "
+          "limits")
+
     if errors:
         print("\nFAILED:\n" + "\n".join(errors))
         sys.exit(1)

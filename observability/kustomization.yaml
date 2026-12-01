@@ -1,0 +1,21 @@
+# What the experiment reads, computes and shows, on top of kube-prometheus-stack
+# (kind/prometheus-values.yaml): the targets the chart doesn't scrape, the recording rules and the
+# dashboards. In the namespace of Prometheus, after the chart (which brings the CRDs of the
+# monitors and rules): kubectl apply -k observability. See README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - monitors.yaml
+  - rules.yaml
+# The dashboards, one JSON file each, in one ConfigMap that Grafana mounts as files and reads again
+# every 30 s (kind/prometheus-values.yaml). With a fixed name, which Grafana's mount refers to: a
+# change to a file updates the ConfigMap in place, and the dashboard follows within a minute.
+configMapGenerator:
+  - name: boutique-dashboards
+    files:
+      - dashboards/mttr.json
+      - dashboards/witness.json
+      - dashboards/scenario.json
+generatorOptions:
+  disableNameSuffixHash: true

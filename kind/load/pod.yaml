@@ -4,6 +4,16 @@ metadata:
   name: load
 spec:
   restartPolicy: Never
+  # The carga pool (kind/cluster.yaml; Task 7 in AKS), the node of k6: apart from the shop it
+  # measures and from the tools that read the metrics. The toleration lets it onto the node,
+  # whose taint keeps every other pod off, and the nodeSelector sends it there; it takes both.
+  nodeSelector:
+    pool: carga
+  tolerations:
+    - key: pool
+      operator: Equal
+      value: carga
+      effect: NoSchedule
   automountServiceAccountToken: false
   securityContext:
     runAsNonRoot: true
@@ -66,6 +76,20 @@ spec:
   policyTypes:
     - Ingress
     - Egress
+  # Prometheus reads the metrics of its Istio proxy (observability/monitors.yaml), the requests as
+  # this pod saw them; nothing else may come in. Without it, its target stays down and its
+  # queries come back empty, with no error (fault 33).
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - port: 15090
+          protocol: TCP
   egress:
     - to:
         - podSelector:

@@ -5,6 +5,9 @@ Each decision that shapes the experiment or the platform gets a short record her
 | ADR | Decision |
 |---|---|
 | [0001](0001-kubernetes-and-cilium-versions.md) | Kubernetes and Cilium versions follow AKS |
+| [0002](0002-metric-time-to-ready.md) | Custom metric: time from a pod's creation to ready (H4a, H4b) |
+| [0003](0003-metric-throttled-periods.md) | Custom metric: share of periods throttled by the CPU limit (H1, H3) |
+| [0004](0004-metric-circuit-breaker-ejections.md) | Custom metric: replicas ejected by the circuit breaker (H4c) |
 
 ## Template
 

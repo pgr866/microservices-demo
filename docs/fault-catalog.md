@@ -2,7 +2,7 @@
 
 Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Task 8. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29 and 31, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33 and 34, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -27,7 +27,7 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 19 | [Retries that hide a failing replica](#19-retries-that-hide-a-failing-replica) | Mesh | Done |
 | 20 | [The proxy only counts what it gives up on](#20-the-proxy-only-counts-what-it-gives-up-on) | Mesh | Done; at the rate of the campaign, in the pilot |
 | 21 | [The sidecar refused by the admission](#21-the-sidecar-refused-by-the-admission) | Mesh with security | Done |
-| 22 | [The proxy cut off from `istiod`](#22-the-proxy-cut-off-from-istiod) | Mesh with security | Done; the rule for Prometheus, in Task 14 |
+| 22 | [The proxy cut off from `istiod`](#22-the-proxy-cut-off-from-istiod) | Mesh with security | Done; the rule for Prometheus, fault 33 |
 | 23 | [A DestinationRule that turns mTLS off](#23-a-destinationrule-that-turns-mtls-off) | Mesh with security | Done |
 | 24 | [An AuthorizationPolicy that blocks by mistake](#24-an-authorizationpolicy-that-blocks-by-mistake) | Mesh with security | Done |
 | 25 | [An image entry that matches nothing](#25-an-image-entry-that-matches-nothing) | Kustomize | Done |
@@ -37,6 +37,9 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 29 | [A service left out of the requests and limits](#29-a-service-left-out-of-the-requests-and-limits) | Scenarios | Done |
 | 30 | [Two replicas of the carts' database](#30-two-replicas-of-the-carts-database) | Scenarios | Done |
 | 31 | [A field that leaves git and stays in the cluster](#31-a-field-that-leaves-git-and-stays-in-the-cluster) | Scenarios | Done; with Argo CD, in Task 13 |
+| 32 | [A pod that tolerates a pool but isn't sent there](#32-a-pod-that-tolerates-a-pool-but-isnt-sent-there) | Observability | Done; the DaemonSets of Chaos Mesh and of the pre-pull, in their blocks |
+| 33 | [A target Prometheus can't read](#33-a-target-prometheus-cant-read) | Observability | Done; k6 in its own namespace, in Task 12 |
+| 34 | [A query that comes back empty or too low](#34-a-query-that-comes-back-empty-or-too-low) | Observability | Done |
 
 ## 1. CrashLoopBackOff
 
@@ -792,7 +795,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** a pod stuck at `Init:1/2` with its proxy not ready; in the proxy's log, `dial tcp <istiod>:15012: i/o timeout`; in the agent of Cilium, `drop (Policy denied) ... -> <istiod>:15012 tcp SYN` ([`kind/README.md`](../kind/README.md#what-a-networkpolicy-drops)); in the proxy of a client, endpoints that no longer exist (`pilot-agent request GET clusters`, against `kubectl get pods -o wide`).
 
-**Fix (decided):** one more NetworkPolicy in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml), `allow-istiod`: every pod of the namespace out to the pods of `istiod` on 15012, harmless without the mesh. Nothing else of the mesh needed a rule: proxy to proxy goes to the ports of the apps, which the shop's rules already allow, and the kubelet's probes, rewritten to the proxy's agent, come from the node. Prometheus will need its own rule into port 15090 of each proxy (Task 14).
+**Fix (decided):** one more NetworkPolicy in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml), `allow-istiod`: every pod of the namespace out to the pods of `istiod` on 15012, harmless without the mesh. Nothing else of the mesh needed a rule: proxy to proxy goes to the ports of the apps, which the shop's rules already allow, and the kubelet's probes, rewritten to the proxy's agent, come from the node. Prometheus needs its own rule into port 15090 of each proxy: `allow-prometheus`, fault 33.
 
 ## 23. A DestinationRule that turns mTLS off
 
@@ -911,3 +914,46 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 **Signals:** the warning of `kubectl apply`; `kubectl-replace` among the managers of the object (`kubectl get deploy <name> -o jsonpath='{.metadata.managedFields[*].manager}'`); the field in the live object and not in the render.
 
 **Fix (decided):** the namespaces of the scenarios are only written by `kubectl apply -k` of their overlay (and by Argo CD, Task 13), never by `replace`, `edit` or `set`; to bring one back to git, `kubectl delete -k` and apply again, which also starts Redis empty. `kubectl replace -f kubernetes-manifests/` stays for the shop by hand only. Whether Argo CD sees such a field, in Task 13.
+
+## 32. A pod that tolerates a pool but isn't sent there
+
+**Provoked:** the cluster in its three pools, as AKS will have them (Task 7): one worker labeled `pool=sistema` with no taint, one `pool=carga` and two `pool=app`, each tainted with its pool (`NoSchedule`). The shop by hand with the toleration of `app` and without the `nodeSelector` that sends it there; then node-exporter, the DaemonSet that measures each node, without its tolerations.
+
+- **Without either, the shop went to `sistema`.** The manifests as they were in git, with no toleration: the 11 pods on the one worker without a taint, next to Prometheus and Grafana. Nothing refused them.
+- **With the toleration alone, 2 of the 11 went to `sistema`:** `frontend` and `shippingservice`; the other 9 to the two `app` nodes. The toleration only lets a pod onto the tainted nodes; the untainted one is still a candidate, and the scheduler scored it higher for those two.
+- **No one noticed.** The 11 Deployments `1/1`, the e2e Job 78 of 78 checks, and no event about the placement: only `kubectl get pods -o wide` showed it. In AKS those two pods would share a VM with Prometheus, and the measurement of the shop would include the tools that measure it.
+- **The DaemonSet without tolerations said 1 of 1.** A DaemonSet counts as desired only the nodes it can run on: node-exporter went to `sistema` alone (the control plane has its own taint), `kubectl get ds` gave 1 desired, 1 ready, and Prometheus 1 target up and 0 down, while the two nodes of the shop and the one of k6 went unmeasured. With the chart's default (any `NoSchedule` taint tolerated), 5 of 5.
+
+**Signals:** `kubectl get pods -o wide` against the label of each node (`kubectl get nodes -L pool`); a DaemonSet's desired count against the number of nodes; `count(up{job="node-exporter"})` against `count(kube_node_info)`.
+
+**Fix (decided):** every pod of the shop takes both, the toleration of `app` with its value and a `nodeSelector` on `pool: app` (a toleration with `operator: Exists` would let it onto `carga` too): in each file of `kubernetes-manifests/`, and in the base of the six overlays as one patch for every Deployment, which [`check_render.py`](../kustomize/tests/check_render.py) checks in each overlay, along with the base rendering the shop by hand. The k6 pods (watch, load, e2e) take those of `carga`. A DaemonSet that must run on every node tolerates every `NoSchedule` taint, as node-exporter, Cilium and `istio-cni` do; Chaos Mesh's daemon and the DaemonSet of the pre-pull are checked in their blocks.
+
+**With the pools, CoreDNS has two candidate nodes:** the control plane and `sistema`. `kubectl rollout restart` put both new replicas on `sistema`: the old ones, still terminating on the control plane, counted for the anti-affinity, a preference only. [`up.sh`](../kind/up.sh) now deletes one of two replicas that share a node: its replacement is placed while the other one is there, and goes to the other node.
+
+## 33. A target Prometheus can't read
+
+**Provoked:** scenario B, with the security factor, deployed before the NetworkPolicies of its component let Prometheus in; then scenario C, without that factor, with the watch and load pods, whose own NetworkPolicy closes every way in.
+
+- **Prometheus kept every proxy of B down.** The 13 targets (the 11 pods of the shop, the watch and the load), each with `context deadline exceeded`: the deny-all of B drops the scrape without an answer, and Prometheus gives up after 10 s.
+- **A query of B came back empty, with no error.** The calls of B per service: `success`, 0 series. A dashboard shows "No data", the same as for a scenario that isn't deployed.
+- **The only other trace was in Cilium:** ~6 dropped packets a second on the two nodes of the shop, with no pod or namespace.
+- **In C the shop was read, and its user wasn't.** The watch and load pods bring a NetworkPolicy for the deny-all of B and D, with no rule in: in C, where nothing else closes them, it closed their proxies to Prometheus. The failures of the user who watches came back empty while the watch logged 503s.
+- **After the rule, 13 of 13 up** within a scrape, and the calls of B per service appeared (frontend ~18 a second at that moment, the catalog ~87).
+
+**Signals:** `up == 0` per target, and its error in the targets page (`context deadline exceeded` is a drop; `connection refused`, a port with nothing behind); dropped packets in Cilium on the nodes of the targets. No alert: there is no Alertmanager.
+
+**Fix (decided):** `allow-prometheus` in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml), for every pod of B and D: in from the pods of Prometheus in `monitoring`, on 15090 only, the port the proxy serves itself, outside mTLS and the `AuthorizationPolicy`. The same rule in the NetworkPolicy of the watch, load and e2e pods. The export lists every query with the number of series it gave, so a query with 0 where a scenario ran shows. k6, in its own namespace in the campaign (Task 12), needs the same.
+
+## 34. A query that comes back empty or too low
+
+**Provoked:** with a scenario running and its load, the queries of the experiment written the common way, against what the watch pod saw in the same minutes: a pod-kill of the catalog in B and in A (one replica) and in C (two), a replica of the catalog refusing its callers in C, and the intruder against `redis-cart` in B.
+
+- **A window too short is empty.** The calls per second to `frontend` over 15 s: `success`, no series; over 30 s or 1 min, ~28 a second. With a scrape every 15 s, a window of 15 s holds one sample, and a rate needs two.
+- **A failure that is over within a scrape counts 0.** After the pod-kill in B, the calls of `frontend` to the catalog without a replica (128 with no healthy replica, 3 cut, 2 timed out) gave `increase()` 0 over the minute; the watch had seen 4.4 s of 503. Each answer code is a series of its own, born with the failure: its first sample already holds every failed call, and `rate()` and `increase()` only count what a series grows between two samples. The same with the intruder: 23 packets dropped on its node, in a series of Cilium born with them, and no rate at all.
+- **A sum before the rate invents a peak.** With one of the two replicas of the catalog of C killed, `rate(sum(...))` of its calls reached ~1,090 a second against ~135 real: the counter of the dead replica leaves the sum, which drops, and Prometheus takes the drop for a restart of the counter and adds everything that is left. `sum(rate(...))`, the rate of each series first, stayed at ~135.
+- **A state sampled every 15 s misses a short outage.** The ready replicas of the catalog of A never showed 0 in its 6 minutes, though it had none for ~3 s.
+- **A container without a CPU limit has no throttling:** the apps of A and C have no series, and a comparison of throttling with B would drop them without a word.
+
+**Signals:** none from Prometheus, which answers `success`. A number that doesn't match the user's (the watch, k6); a dashboard with "No data" where something ran; a series count of 0 in the manifest of the export.
+
+**Fix (decided):** every rate over 1 min, four scrapes (and Grafana told the scrape interval, so that its own windows never go below it); always the rate of each series first, then the sum; the failures and the dropped packets counted as the value now minus the value a minute ago, a missing series counting as 0: 133 for the catalog after the pod-kill of B, and 25 failures of the user in A, the same 25 the watch logged; the throttling of a container without a limit as 0; the recovery from the pod's own timestamps, not from its state every 15 s ([ADR 0002](adr/0002-metric-time-to-ready.md)); every rule kept per scenario, buckets summed per scenario and service before a percentile, so that two scenarios never blend in one number. All of it written once, in [`observability/rules.yaml`](../observability/rules.yaml), which the dashboards and the export read.

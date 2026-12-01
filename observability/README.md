@@ -1,0 +1,88 @@
+# Observability
+
+What the experiment measures, and how it gets it out of the cluster before it is destroyed (Task 14): Prometheus and Grafana from [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack), installed with the values of [`kind/prometheus-values.yaml`](../kind/prometheus-values.yaml), and this directory on top of it. Nothing is instrumented in the code of the services: every metric comes from Kubernetes, the agent of Cilium or the Istio proxies, the same in the four scenarios. The model, the measurements and what they mean are in the [note](../docs/notas/observability.md); the install, in [`kind/README.md`](../kind/README.md#prometheus-and-grafana).
+
+| File | What it holds |
+|---|---|
+| [`monitors.yaml`](monitors.yaml) | What Prometheus reads beyond the defaults of the chart: the agent of Cilium, istiod, the proxy of every pod of the mesh, and Kyverno |
+| [`rules.yaml`](rules.yaml) | The queries of each hypothesis, as recording rules; the three custom metrics among them |
+| [`dashboards/`](dashboards) | The dashboards of Grafana, as JSON: recovery (MTTR), the user who watches, and one per scenario |
+| [`export.py`](export.py) | Exports every recording rule over a time range to CSV, before the cluster is destroyed |
+| [`kustomization.yaml`](kustomization.yaml) | All of it, in the namespace `monitoring`, with the dashboards in one ConfigMap |
+
+```sh
+kubectl apply -k observability          # after the chart, which brings the CRDs of the monitors and rules
+kubectl delete -k observability
+```
+
+## Where each metric comes from
+
+| What | Source | Scraped from |
+|---|---|---|
+| CPU, memory and throttling of each container | cAdvisor, in the kubelet of each node | The chart (`/metrics/cadvisor`) |
+| State of each pod, when it was created and when it became ready | kube-state-metrics, from the API | The chart |
+| Time to create a pod, and each step of its admission | The API server | The chart, trimmed to those series |
+| Checks of each probe | The kubelet (`/metrics/probes`) | The chart |
+| Packets dropped by a NetworkPolicy, per node | The agent of Cilium, port 9962 ([`kind/cilium-values.yaml`](../kind/cilium-values.yaml)) | `cilium-agent` |
+| Requests, failures and latency of each call; ejections of the circuit breaker | The Istio proxy of each pod, port 15090 | `istio-proxies` |
+| Config pushed to the proxies, sidecars injected | istiod, port 15014 | `istiod` |
+| Decisions of Kyverno per namespace | Kyverno's admission controller, port 8000 | `kyverno` |
+| CPU, memory and CPU pressure of each node | node-exporter (in kind, the whole host, once per node) | The chart |
+| The latency of each request of the user | k6 (Task 12) | Pending |
+
+In B and D, the NetworkPolicies let Prometheus into each pod on 15090 only (`allow-prometheus` in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml)); the watch, load and e2e pods bring the same rule in their own policy.
+
+## The queries
+
+Every query of the experiment is a recording rule in [`rules.yaml`](rules.yaml), evaluated every 15 s, with the label `namespace` for the scenario: the dashboards and the export read the same series, and a query is written once. The three custom metrics have an ADR each.
+
+| Rule | What it measures | Hypothesis |
+|---|---|---|
+| `namespace_service:istio_requests:rate1m` | Calls per second to each service | H1 |
+| `namespace_service:istio_requests_failed:increase1m`, `…:ratio_increase1m` | Failed calls of the last minute, and their share | H4 |
+| `namespace_service:istio_request_duration_milliseconds:p95_rate1m`, `…:p50_rate1m` | Slowest calls (p95) and median, from the proxy's buckets | H1 |
+| `namespace:witness_requests:rate1m`, `…_failed:increase1m`, `…_duration_milliseconds:p95_rate1m` | The user who watches: pace, failures and slowest pages | H4 |
+| `namespace_pod_container:cpu_usage_seconds:rate1m`, `…:memory_working_set_bytes` | CPU and memory of each container | H1, H3 |
+| `namespace_pod_container:cpu_throttled_periods:ratio_rate1m` | Share of periods throttled by the CPU limit ([ADR 0003](../docs/adr/0003-metric-throttled-periods.md)) | H1, H3 |
+| `namespace_deployment_pod:time_to_ready:seconds` | Seconds from a pod's creation to ready ([ADR 0002](../docs/adr/0002-metric-time-to-ready.md)) | H4a, H4b |
+| `apiserver:pod_create_duration_seconds:mean_rate1m`, `name:apiserver_admission_webhook_duration_seconds:mean_rate1m` | Time to create a pod in the API server, and per webhook | H4b |
+| `namespace_service:outlier_ejections_active:max`, `…_enforced:increase1m` | Replicas ejected by the circuit breaker ([ADR 0004](../docs/adr/0004-metric-circuit-breaker-ejections.md)) | H4c |
+| `node_direction:cilium_drops_policy_denied:increase1m` | Packets dropped by a NetworkPolicy, per node | H2 |
+
+What makes a query lie without an error, and how these avoid it (faults 33 and 34 of the [fault catalog](../docs/fault-catalog.md)):
+
+- **A metric that never arrives** gives an empty result, not an error: a target Prometheus can't reach, a monitor that matches no pod, a name misspelled. Check that each source has its targets up (below), and that the export lists no query with 0 series where the scenario had some.
+- **A window shorter than two scrapes** is empty: every rate here uses 1 min, four scrapes.
+- **A series born during a failure** carries every failure in its first sample, and `rate()` or `increase()` only see what it grows afterwards: the failures and the drops are counted as the value now minus the value a minute ago, a missing series counting as 0.
+- **A container without a limit** has no throttling series: the rule gives it 0, so that A and C don't drop out of a comparison.
+- **A percentile or a ratio over several scenarios** blends them: every rule keeps `namespace`, and sums the buckets per scenario and service before the quantile.
+
+## Check the targets
+
+```sh
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090 &
+curl -s localhost:9090/api/v1/targets | python3 -c 'import json,sys,collections; c=collections.Counter((t["scrapePool"], t["health"]) for t in json.load(sys.stdin)["data"]["activeTargets"]); [print(*k, n) for k, n in sorted(c.items())]'
+```
+
+`up` is 1 for each target read in its last scrape and 0 for one that failed, with the error in the targets page (`http://localhost:9090/targets`): `context deadline exceeded` is a NetworkPolicy that drops the scrape. A target that doesn't exist, a pod a DaemonSet never got to (fault 32), has no `up` at all.
+
+## Dashboards
+
+Grafana mounts the ConfigMap `boutique-dashboards` that `kubectl apply -k` generates from [`dashboards/`](dashboards) and reads the files again every 30 s. They are read-only in the browser: a change goes in the JSON, in git.
+
+```sh
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &   # http://localhost:3000, as a viewer with no password
+```
+
+- **Recovery (MTTR):** the seconds until each new pod is ready, the ready replicas of each Deployment, the failures of the user who watches and of each service, and the time to admit a pod.
+- **Witness user:** the pace, failures and slowest pages of the watch pod (in the campaign, the k6 witness of Task 12).
+- **Scenario:** per scenario, or several to compare: the services, the CPU, throttling and memory of each container, the circuit breaker, and the packets dropped per node.
+
+## Export before destroying
+
+```sh
+python3 observability/export.py --since 2h --out results/<session>
+python3 observability/export.py --start 2026-12-01T13:00:00Z --end 2026-12-01T15:00:00Z --namespace boutique-c --out <dir>
+```
+
+One CSV per rule (`time`, `unix`, one column per label, `value`), every 15 s, and a `manifest.json` with the range and how many series each query gave. Prometheus keeps 7 days in an `emptyDir` of its pod: a restart of the pod, an eviction or a `terraform destroy` take them with it, so the export runs after each session, before anything else.
