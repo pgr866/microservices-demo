@@ -90,7 +90,7 @@ Four lessons come out of it:
 
 **Pending, on what doesn't exist yet:**
 
-- **The mesh block:** Kyverno sees the pod after Istio has added its sidecar, so the proxy needs an image by digest and its own requests and limits within the `LimitRange` (Istio's default CPU limit for it is 2, over the maximum of 1: to check). Also that the sidecar gets its certificate without the ServiceAccount token of the pod (it mounts its own), and that the quota counts the proxies (AGENTS.md, section 1).
+- **The mesh block:** done in the [mesh with security note](mesh-security.md): the proxy's image by digest and its limits within the `LimitRange`, its own token, and the quota with the proxies.
 - **Week 8:** `verifyImages`, on the same namespaces and with the same failure policy, and its time in the admission.
 - **Task 12:** the noisy neighbor of E3 has to fit both the `LimitRange` and the Kyverno rule: it asks for CPU, and its limit comes from the `LimitRange`.
-- **Task 8:** the quota sized again with the proxies of the mesh and the requests of the campaign; `quota-shop.yaml` keeps the rule (two replicas and one more pod per Deployment).
+- **Task 8:** the quota sized again with the requests of the campaign; `quota-shop.yaml` keeps the rule (two replicas, one more pod per Deployment, and a proxy in each pod since the [mesh with security](mesh-security.md) block).
