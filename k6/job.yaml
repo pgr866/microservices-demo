@@ -42,13 +42,15 @@ spec:
         - name: k6
           image: grafana/k6:2.3.0@sha256:9c2dee7f8ed74d317e4027c06a10f169b625638189de8d4555d0b3486a5aeb34
           # No progress bar. The lines of the witness (console.log) as they are, on stdout, and the
-          # summary after them; k6's own messages on stderr, in the same log of the pod.
+          # summary after them; k6's own messages on stderr, in the same log of the pod. Its metrics,
+          # also to Prometheus, as they happen (remote write, below).
           args:
             - run
             - --quiet
             - --no-color
             - --log-format=raw
             - --console-output=/dev/stdout
+            - --out=experimental-prometheus-rw
             - ${SCRIPT}
           workingDir: /scripts/k6
           env:
@@ -69,6 +71,20 @@ spec:
             # Empty unless set: the ceiling of virtual users of lib/run.js.
             - name: MAX_VUS
               value: "${MAX_VUS}"
+            # k6 pushes its metrics to Prometheus every 5 s, each sample with the time it was taken,
+            # and the labels of lib/run.js: the namespace of the scenario, the run and the role.
+            - name: K6_PROMETHEUS_RW_SERVER_URL
+              value: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/write
+            - name: K6_PROMETHEUS_RW_PUSH_INTERVAL
+              value: 5s
+            # The latency as a native histogram, with buckets ~9 % apart from each other, which
+            # Prometheus can add across pods and runs and compute a percentile over any window: not
+            # the percentiles k6 computes itself, since the run started (fault 37).
+            - name: K6_FEATURES
+              value: native-histograms
+            # When the run ends, its series end too, instead of keeping their last value for 5 min.
+            - name: K6_PROMETHEUS_RW_STALE_MARKERS
+              value: "true"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

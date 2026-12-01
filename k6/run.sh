@@ -55,17 +55,17 @@ kubectl apply -k "$DIR" >/dev/null
 mkdir -p "$OUT"
 
 START=$(date -u +%FT%T.%3NZ)
-RATES=""
+SENT=""
 for r in "${ROLES[@]}"; do
   role "$r"
-  RATES="$RATES\"$ROLE\": $RATE, "
+  SENT="$SENT\"$ROLE\": $RATE, "
   kubectl delete job -n k6 "$ROLE-$RUN" --ignore-not-found --wait >/dev/null
   envsubst '$ROLE $RUN $TARGET $SCRIPT $RATE $WARMUP $DURATION $MAX_VUS $CPU $MEMORY' <"$DIR/job.yaml" |
     kubectl create -n k6 -f - >/dev/null
   echo "$ROLE: $SCRIPT at $RATE a second against $TARGET, $WARMUP + $DURATION"
 done
 cat >"$OUT/run.json" <<EOF
-{"run": "$RUN", "namespace": "$TARGET", "rates": {${RATES%, }}, "warmup": "$WARMUP", "duration": "$DURATION", "start": "$START"}
+{"run": "$RUN", "namespace": "$TARGET", "rates": {${SENT%, }}, "warmup": "$WARMUP", "duration": "$DURATION", "start": "$START"}
 EOF
 
 # Every Job ends Complete or, if k6 exits with an error (a threshold that aborts the run), Failed:

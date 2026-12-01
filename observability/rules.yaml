@@ -87,16 +87,17 @@ spec:
               "service", "$1", "destination_service_name", "(.+)")
             ))
 
-    # The user who watches (usuario testigo): the requests of the watch pod (kind/watch/), as its
-    # own proxy saw them. In the campaign, the k6 witness of Task 12, whose workload name goes in
-    # place of "watch"; k6 itself will also give the exact latency of each request.
+    # The user who watches (usuario testigo, k6/witness.js) as its own Istio proxy saw its requests:
+    # the pod of the witness in the namespace k6, whose canonical service is "witness" (the label
+    # app of its pod). The same requests as k6 itself counted (boutique.k6, below), from the other
+    # side of the proxy: the two have to agree.
     - name: boutique.witness
       rules:
         - record: namespace:witness_requests:rate1m
           expr: |
             sum by (namespace) (
               label_replace(
-                rate(istio_requests_total{reporter="source", source_workload="watch"}[1m]),
+                rate(istio_requests_total{reporter="source", source_canonical_service="witness"}[1m]),
               "namespace", "$1", "destination_service_namespace", "(.+)")
             )
         # Every answer other than 2xx and 3xx, counted as in boutique.mesh (fault 34).
@@ -105,9 +106,9 @@ spec:
             sum by (namespace) (
               label_replace(
                 clamp_min(
-                  istio_requests_total{reporter="source", source_workload="watch", response_code!~"2..|3.."}
-                  - (istio_requests_total{reporter="source", source_workload="watch", response_code!~"2..|3.."} offset 1m
-                     or istio_requests_total{reporter="source", source_workload="watch", response_code!~"2..|3.."} * 0),
+                  istio_requests_total{reporter="source", source_canonical_service="witness", response_code!~"2..|3.."}
+                  - (istio_requests_total{reporter="source", source_canonical_service="witness", response_code!~"2..|3.."} offset 1m
+                     or istio_requests_total{reporter="source", source_canonical_service="witness", response_code!~"2..|3.."} * 0),
                 0),
               "namespace", "$1", "destination_service_namespace", "(.+)")
             )
@@ -115,9 +116,73 @@ spec:
           expr: |
             histogram_quantile(0.95, sum by (namespace, le) (
               label_replace(
-                rate(istio_request_duration_milliseconds_bucket{reporter="source", source_workload="watch"}[1m]),
+                rate(istio_request_duration_milliseconds_bucket{reporter="source", source_canonical_service="witness"}[1m]),
               "namespace", "$1", "destination_service_namespace", "(.+)")
             ))
+
+    # What k6 itself measured (k6/): the load, the witness and the calibration, each a k6 process of
+    # its own that pushes its metrics to Prometheus every 5 s (remote write, k6/job.yaml), each
+    # sample with the time k6 took it. Their labels are k6's tags (k6/lib/run.js): namespace (the
+    # scenario under test, not the namespace k6 runs in), run, and role. Warm-up included: the
+    # exact numbers of the measurement alone are in the summary of each run (k6/collect.py).
+    #
+    # When a run ends, k6 marks its series as ended (stale markers): queried after it, they are
+    # empty, not their last value.
+    - name: boutique.k6
+      rules:
+        - record: namespace_role:k6_requests:rate1m
+          expr: |
+            sum by (namespace, run, role) (rate(k6_http_reqs_total[1m]))
+        # Every answer other than 2xx and 3xx, and no answer at all (0), as k6 tags them
+        # (expected_response), counted as in boutique.mesh (fault 34). Not k6_http_req_failed_rate:
+        # k6 keeps that rate per answer code, so each of its series is always 0 or always 1, and an
+        # average of them is the share of codes that fail, not of requests (fault 37).
+        - record: namespace_role:k6_requests_failed:increase1m
+          expr: |
+            sum by (namespace, run, role) (
+              clamp_min(
+                k6_http_reqs_total{expected_response="false"}
+                - (k6_http_reqs_total{expected_response="false"} offset 1m
+                   or k6_http_reqs_total{expected_response="false"} * 0),
+              0)
+            )
+            or namespace_role:k6_requests:rate1m * 0
+        # Percentiles of the native histogram of k6 (K6_FEATURES=native-histograms): buckets ~9 %
+        # apart, so a p95 of 31 ms is known to about 1 ms, where the proxy's buckets only say
+        # "between 25 and 50". Over the last minute, adding the buckets of the series of a run
+        # first. In ms, as the proxy's.
+        - record: namespace_role:k6_request_duration_milliseconds:p95_rate1m
+          expr: |
+            1000 * histogram_quantile(0.95, sum by (namespace, run, role) (rate(k6_http_req_duration_seconds[1m])))
+        - record: namespace_role:k6_request_duration_milliseconds:p50_rate1m
+          expr: |
+            1000 * histogram_quantile(0.5, sum by (namespace, run, role) (rate(k6_http_req_duration_seconds[1m])))
+        # The iterations k6 started a second (page loads of the load, purchases of the witness),
+        # and those it dropped for lack of a VU: an iteration dropped was never sent, and the shop
+        # got less than the rate asked (fault 36). k6 only creates the series of dropped iterations
+        # with the first one: 0 until then.
+        - record: namespace_role:k6_iterations:rate1m
+          expr: |
+            sum by (namespace, run, role) (rate(k6_iterations_total[1m]))
+        - record: namespace_role:k6_dropped_iterations:increase1m
+          expr: |
+            sum by (namespace, run, role) (
+              clamp_min(
+                k6_dropped_iterations_total
+                - (k6_dropped_iterations_total offset 1m or k6_dropped_iterations_total * 0),
+              0)
+            )
+            or namespace_role:k6_iterations:rate1m * 0
+        # Purchases of the witness that failed, at any step.
+        - record: namespace_role:k6_journeys_failed:increase1m
+          expr: |
+            sum by (namespace, run, role) (
+              clamp_min(
+                k6_journeys_total{outcome="failed"}
+                - (k6_journeys_total{outcome="failed"} offset 1m or k6_journeys_total{outcome="failed"} * 0),
+              0)
+            )
+            or sum by (namespace, run, role) (rate(k6_journeys_total[1m])) * 0
 
     # CPU, throttling and memory of each container, from cAdvisor in the kubelet of each node (H1,
     # H3). The proxy is the container istio-proxy, apart from the app (server).
