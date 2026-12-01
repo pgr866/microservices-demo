@@ -1,0 +1,188 @@
+# Who may call each service of the shop, by identity, checked by the Istio proxy of the pod that
+# is called (kubectl apply -n boutique): part of the security factor (scenarios B and D), with
+# mtls-strict.yaml. The same graph as netpol-shop.yaml, taken from the *_ADDR variables of
+# kubernetes-manifests/. See ../README.md#the-mesh-with-the-security-factor.
+#
+# A NetworkPolicy knows a pod by its labels and its IP; this, by the ServiceAccount in the
+# certificate of the caller, which istiod only signs for a pod that runs as it. A caller with no
+# certificate (no proxy) has no identity, and is refused.
+#
+# serviceAccounts: [cartservice] means the ServiceAccount cartservice of the namespace of the
+# policy (the proxy matches spiffe://<trust domain>/ns/<that namespace>/sa/cartservice), so the
+# same files work in the namespace of each scenario, as kustomize sets it. "<namespace>/<name>"
+# names one of another namespace. A full principal (cluster.local/ns/boutique/sa/cartservice) would
+# tie each file to one namespace: in another one it refuses the shop's own calls (fault 24).
+#
+# The refusal depends on the protocol: an HTTP or gRPC call gets a 403 (PermissionDenied for
+# gRPC, "RBAC: access denied"); a TCP connection, as to redis-cart, is closed as soon as it opens.
+# The kubelet's probes go to the proxy's agent, not through these rules.
+
+# Deny by default: a policy with no rules, for every pod of the namespace, lets nothing in. Each
+# ALLOW policy below then opens one service to its callers. Policies only add what is allowed:
+# none can take back what another one allows.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-nothing
+spec: {}
+---
+# frontend is the door of the shop, as in its NetworkPolicy: any caller with an identity of the
+# mesh, from any namespace. That is how the users come in: the Gateway, k6 (in its own namespace
+# in the campaign), the e2e Job and the watch and load pods. With mTLS STRICT, each of them
+# needs the proxy anyway; listing them by namespace would add nothing, since the Gateway lets
+# the whole internet in.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: frontend
+spec:
+  selector:
+    matchLabels:
+      app: frontend
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["*"]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: checkoutservice
+spec:
+  selector:
+    matchLabels:
+      app: checkoutservice
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            serviceAccounts: [frontend]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: recommendationservice
+spec:
+  selector:
+    matchLabels:
+      app: recommendationservice
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            serviceAccounts: [frontend]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: cartservice
+spec:
+  selector:
+    matchLabels:
+      app: cartservice
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            serviceAccounts: [frontend, checkoutservice]
+---
+# redis-cart has no password and speaks TCP, not HTTP: only the identity of the caller and the
+# port can be checked, and only cartservice may connect.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: redis-cart
+spec:
+  selector:
+    matchLabels:
+      app: redis-cart
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            serviceAccounts: [cartservice]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: productcatalogservice
+spec:
+  selector:
+    matchLabels:
+      app: productcatalogservice
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            serviceAccounts: [frontend, checkoutservice, recommendationservice]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: currencyservice
+spec:
+  selector:
+    matchLabels:
+      app: currencyservice
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            serviceAccounts: [frontend, checkoutservice]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: shippingservice
+spec:
+  selector:
+    matchLabels:
+      app: shippingservice
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            serviceAccounts: [frontend, checkoutservice]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: adservice
+spec:
+  selector:
+    matchLabels:
+      app: adservice
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            serviceAccounts: [frontend]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: paymentservice
+spec:
+  selector:
+    matchLabels:
+      app: paymentservice
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            serviceAccounts: [checkoutservice]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: emailservice
+spec:
+  selector:
+    matchLabels:
+      app: emailservice
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            serviceAccounts: [checkoutservice]
