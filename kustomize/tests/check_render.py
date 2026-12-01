@@ -255,8 +255,9 @@ def summary(diff):
     for key in diff["added"]:
         added.setdefault(key.split("/")[0], []).append(key.split("/", 1)[1])
     if added:
-        lines.append("  + " + ", ".join(f"{kind} x{len(names)}" if len(names) > 1 else
-                                         f"{kind} {names[0]}" for kind, names in sorted(added.items())))
+        kinds = [f"{kind} x{len(names)}" if len(names) > 1 else f"{kind} {names[0]}"
+                 for kind, names in sorted(added.items())]
+        lines.append("  + " + ", ".join(kinds))
     if diff["removed"]:
         lines.append("  - " + ", ".join(diff["removed"]))
     fields = {}

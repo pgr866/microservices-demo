@@ -2,7 +2,7 @@
 
 Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Task 8. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24 and 27, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29 and 31, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -33,6 +33,10 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 25 | [An image entry that matches nothing](#25-an-image-entry-that-matches-nothing) | Kustomize | Done |
 | 26 | [A patch that misses its target](#26-a-patch-that-misses-its-target) | Kustomize | Done |
 | 27 | [A label added to the selectors](#27-a-label-added-to-the-selectors) | Kustomize | Done |
+| 28 | [A name inside an object that the namespace doesn't reach](#28-a-name-inside-an-object-that-the-namespace-doesnt-reach) | Scenarios | Done |
+| 29 | [A service left out of the requests and limits](#29-a-service-left-out-of-the-requests-and-limits) | Scenarios | Done |
+| 30 | [Two replicas of the carts' database](#30-two-replicas-of-the-carts-database) | Scenarios | Done |
+| 31 | [A field that leaves git and stays in the cluster](#31-a-field-that-leaves-git-and-stays-in-the-cluster) | Scenarios | Done; with Argo CD, in Task 13 |
 
 ## 1. CrashLoopBackOff
 
@@ -829,7 +833,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** none at run time. Before applying, `kubectl kustomize <dir> | grep image:` shows the image actually set, and `kubectl diff -k <dir> -n <namespace>` shows nothing where the image should have changed.
 
-**Fix (decided):** the image of each service written in one place, the `images` block of the base, and in AKS one component (Task 8), so that each name is typed once. CI checks the images of each overlay it renders: in AKS, each from ACR and by digest (Task 6). In B and D, Kyverno's policy of images by digest also refuses what an entry missed in AKS (the `boutique/*` exception is only kind's).
+**Fix (decided):** the image of each service written in one place, the `images` block of the base, and in AKS one component (Task 8), so that each name is typed once. CI checks the images of each overlay it renders ([`check_render.py`](../kustomize/tests/check_render.py)): in kind, `boutique/<service>:local`; in AKS, each from ACR and by digest (Task 10). In B and D, Kyverno's policy of images by digest also refuses what an entry missed in AKS (the `boutique/*` exception is only kind's).
 
 ## 26. A patch that misses its target
 
@@ -842,7 +846,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the first one, the error of the API server before anything is applied. The second one, none: only the render (`kubectl kustomize <dir> | grep REQUEST_TIMEOUT`) or a diff with nothing where a change was expected.
 
-**Fix (decided):** each patch names its object inside the patch, which fails the render if it doesn't exist; a patch for every Deployment uses a `target` by kind alone. CI counts in the render of each overlay that each component reaches all its objects, for instance the 11 Deployments with the seccomp profile in B and D (Task 6).
+**Fix (decided):** each patch names its object inside the patch, which fails the render if it doesn't exist; a patch for every Deployment uses a `target` by kind alone. CI counts in the render of each overlay that each component reaches all its objects, for instance the 11 Deployments with the seccomp profile in B and D, and that a Deployment has no container it shouldn't ([`check_render.py`](../kustomize/tests/check_render.py)).
 
 ## 27. A label added to the selectors
 
@@ -856,3 +860,54 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 **Signals:** in the output of `kubectl apply`, an `Invalid` per Deployment among the `configured` lines; a Service whose selector has the new label (`kubectl get svc frontend -o jsonpath='{.spec.selector}'`) and no endpoints (`kubectl get endpointslices -l kubernetes.io/service-name=frontend`). `kubectl apply --dry-run=server -k` shows both sides before anything changes: the Deployments refused, the Services `configured`.
 
 **Fix (decided):** no label of the overlays goes into a selector: the namespace already tells the scenarios apart, and a label that only marks objects goes with `includeSelectors: false`, as in [`kind/watch`](../kind/watch/kustomization.yaml). A server dry run before applying an overlay. Changing the selector of a running Deployment for real takes a new Deployment, or deleting it first, with its outage.
+
+## 28. A name inside an object that the namespace doesn't reach
+
+**Provoked:** [`host-full-name`](../kind/lab/kustomize/host-full-name/kustomization.yaml), scenario A with the deadline of the catalog ([`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml)) written with the full name of the Service of the shop deployed by hand, `productcatalogservice.boutique.svc.cluster.local`, as the proxy's stats print it in that namespace.
+
+- **No one complained.** Kustomize moved the VirtualService to `boutique-a` and left the name inside it as it was; the API server took it (`configured`, in a server dry run), and `istiod` pushed it to the proxies with only lines of info in its log.
+- **The catalog of the scenario was left without its deadline.** In the proxy of `frontend`, the route to the catalog of `boutique-a` had none (`0s`), and the route to the catalog of `boutique` got the 1 s: the rule of the scenario now acts on another namespace, on whatever pods with a proxy call it.
+- **The user saw each failure cost 5 s instead of 1.** With the one replica of the catalog dropping its packets for 20 s: each page waited out `frontend`'s deadline and failed, 504 (gateway timeout) or 503 (service unavailable) by turns: five pages of the watch in the 25 s until it was served again. With the right rule, a 503 after 1 s each: 24 pages in 26 s. The difference matters where there are two replicas: the proxy only counts as a failure what it gives up on, so without the deadline the circuit breaker of C and D can't eject a replica that drops (fault 20: 466 failed pages instead of 30).
+
+**Signals:** none at run time. The route of the catalog in the proxy's `config_dump` (`timeout`), and the hosts in the render (`kubectl kustomize <overlay> | grep host:`).
+
+**Fix (decided):** short names in every rule, which Istio reads in the namespace of the rule (`productcatalogservice`, as `serviceAccounts: [frontend]` in fault 24): the same file is right in every scenario. CI fails if a rule of Istio in an overlay has a namespace, `.svc` or `/ns/` inside ([`check_render.py`](../kustomize/tests/check_render.py)).
+
+## 29. A service left out of the requests and limits
+
+**Provoked:** [`resources-forgotten`](../kind/lab/kustomize/resources-forgotten/kustomization.yaml), scenario B with the requests and limits of `adservice` missing from the security component ([`resources.yaml`](../kustomize/components/security/resources.yaml)), as when its patch is left out.
+
+- **The render was valid; Kyverno refused the Deployment,** already at `kubectl diff` and in the server dry run: `every container must set CPU and memory requests and limits`. Kyverno checks the template of the Deployment, and the `LimitRange` doesn't fill a template, only the pods created from it.
+- **Over B running, nothing changed:** the old Deployment of `adservice` stayed, with its values. **Created from scratch,** as the campaign does, `kubectl apply -k` applied everything else and `adservice` never existed: its Service had no pod behind it.
+- **The user saw 200 every time,** pages with no ads. `frontend` logged 1440 warnings in 3 min (`failed to get ads ... no healthy upstream`), and the e2e Job failed one check of 27, `product shows an ad for its category`.
+- **Had it got in,** with Kyverno's label taken off the namespace for a moment, the `LimitRange` would have given it its defaults: 100m and 64 MiB reserved, 200m and 128 MiB at most. `adservice` was ready in 33 s (31 with its own values), used 68 MiB at 20 page loads a second and 79 MiB at 50, and its limit held it back in 6-8 % of the periods, without losing an ad. Enough at these rates, with little room.
+- **In A and C, nothing would notice:** their containers have no requests or limits anyway.
+
+**Signals:** the refusal of Kyverno in the output of `kubectl diff`, of a server dry run or of `kubectl apply`; a Service with no endpoints; the warnings of `frontend`; the check of the ads in the e2e Job.
+
+**Fix (decided):** each Deployment carries its own values, in one patch per Deployment that names it. CI fails if a container of B or D lacks a request or a limit ([`check_render.py`](../kustomize/tests/check_render.py)), and a server dry run goes before each apply. The defaults of the `LimitRange` are only for the bare pods of the tests (the intruder, the noisy neighbor).
+
+## 30. Two replicas of the carts' database
+
+**Provoked:** [`replicas-everywhere`](../kind/lab/kustomize/replicas-everywhere/kustomization.yaml), scenario C with its two replicas given to every Deployment by kind alone, the rule for what goes to all of them, which reaches `redis-cart` too; created from scratch, as the campaign does.
+
+- **Kustomize, the API server and the probes took it.** In the server dry run, the only real change was `redis-cart` from 1 replica to 2, `configured` (each PDB also showed `configured`, unchanged: `kubectl diff` showed nothing on them). Both Redis were ready.
+- **Each replica of Redis was an empty Redis of its own.** The proxy of each replica of `cartservice` sends its commands to one of them, chosen when it connects.
+- **The user's cart failed, sometimes.** In 3 of 5 runs of the e2e Job, two checks of the cart failed: `cart adds up the same product` and `the order empties the cart`, the add on one Redis and the read on the other. In the other two, both replicas of `cartservice` had chosen the same Redis, and every check passed. The watch saw 200: a product page doesn't show what is in the cart.
+
+**Signals:** none from Kubernetes. Two pods of `redis-cart`; the carts in only one of them (`redis-cli DBSIZE`); the e2e Job, only some of the time.
+
+**Fix (decided):** the patch of the two replicas, the spread and the pause picks the ten services that keep no state by leaving out `redis-cart` in its target (`labelSelector: app!=redis-cart`). The rule of the overlays, revised: a target by kind alone only for what every Deployment needs, as the pod side of security; what goes to all but one says its exception in the target. CI checks both sides: the ten with two replicas, `redis-cart` with one ([`check_render.py`](../kustomize/tests/check_render.py)).
+
+## 31. A field that leaves git and stays in the cluster
+
+**Provoked:** the requests and limits left the base for the security component. Against the shop deployed by hand, `kubectl diff -k kustomize/base -n boutique` still printed nothing, although the base no longer has them. To see why, in scenario C, `frontend` written with requests and limits first by `kubectl apply` and then by `kubectl replace`, and each time the overlay of C applied again.
+
+- **Written by `apply`:** `kubectl diff -k` of C showed the requests and limits going away, and the apply removed them.
+- **Written by `replace`:** `kubectl diff -k` showed nothing, and the apply left them, with only a warning: `missing the kubectl.kubernetes.io/last-applied-configuration annotation`.
+- **Why:** `kubectl apply` keeps what it applied in an annotation of the object, and removes only a field that was there and is no longer in the file. A field that `replace`, `create`, `edit`, `set` or `patch` wrote is not its own, and stays. The shop by hand was last written by `kubectl replace` (its `managedFields`), the way the labs put it back to git.
+- **What the user would see:** nothing. The scenario would run with a limit that isn't in git: C with the `frontend` of B, throttled at 50 page loads a second (fault 7), and the comparison of the factors would no longer compare what git says.
+
+**Signals:** the warning of `kubectl apply`; `kubectl-replace` among the managers of the object (`kubectl get deploy <name> -o jsonpath='{.metadata.managedFields[*].manager}'`); the field in the live object and not in the render.
+
+**Fix (decided):** the namespaces of the scenarios are only written by `kubectl apply -k` of their overlay (and by Argo CD, Task 13), never by `replace`, `edit` or `set`; to bring one back to git, `kubectl delete -k` and apply again, which also starts Redis empty. `kubectl replace -f kubernetes-manifests/` stays for the shop by hand only. Whether Argo CD sees such a field, in Task 13.
