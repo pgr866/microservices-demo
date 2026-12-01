@@ -2,7 +2,7 @@
 
 Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 20, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 10 | [Placement rule that can't be met](#10-placement-rule-that-cant-be-met) | Scheduling | Done |
 | 11 | [A node that hangs](#11-a-node-that-hangs) | Scheduling | Done |
 | 12 | [DNS failure](#12-dns-failure) | Network | Done |
-| 13 | [NetworkPolicy that blocks by mistake](#13-networkpolicy-that-blocks-by-mistake) | Network, mesh | Done; the shop's policies with the mesh, in the security block of the mesh |
+| 13 | [NetworkPolicy that blocks by mistake](#13-networkpolicy-that-blocks-by-mistake) | Network, mesh | Done; the shop's policies with the mesh, fault 22 |
 | 14 | [Unbalanced gRPC replicas without the mesh](#14-unbalanced-grpc-replicas-without-the-mesh) | Resilience, mesh | Done; the mesh balances each request |
 | 15 | [Gray failure: a `Ready` replica that doesn't serve](#15-gray-failure-a-ready-replica-that-doesnt-serve) | Resilience, mesh | Done; Chaos Mesh's partition, in the pilot |
 | 16 | [A Role that is too wide](#16-a-role-that-is-too-wide) | Security | Done |
@@ -26,6 +26,10 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 18 | [The policy engine is down](#18-the-policy-engine-is-down) | Security | Done; `verifyImages`, in week 8 |
 | 19 | [Retries that hide a failing replica](#19-retries-that-hide-a-failing-replica) | Mesh | Done |
 | 20 | [The proxy only counts what it gives up on](#20-the-proxy-only-counts-what-it-gives-up-on) | Mesh | Done; at the rate of the campaign, in the pilot |
+| 21 | [The sidecar refused by the admission](#21-the-sidecar-refused-by-the-admission) | Mesh with security | Done |
+| 22 | [The proxy cut off from `istiod`](#22-the-proxy-cut-off-from-istiod) | Mesh with security | Done; the rule for Prometheus, in Task 14 |
+| 23 | [A DestinationRule that turns mTLS off](#23-a-destinationrule-that-turns-mtls-off) | Mesh with security | Done |
+| 24 | [An AuthorizationPolicy that blocks by mistake](#24-an-authorizationpolicy-that-blocks-by-mistake) | Mesh with security | Done |
 
 ## 1. CrashLoopBackOff
 
@@ -179,6 +183,8 @@ The pause belongs to the resilience factor (C and D); a forced kill skips it, wh
 
 - **The two recovery times meet.** Without the mesh, the user waited the reconnect backoff after the pod was ready (fault 4); with it, `frontend` talks to its own proxy, which sends each request to a ready pod as soon as there is one. What the mesh adds instead is the start of the proxy, before the app: ~2 s more until the new pod is ready, the same in the four scenarios.
 - **The proxy stops after the app.** On a delete, the proxy started draining at once (its own `preStop`), the app kept serving through its 5 s pause and stopped, and the kubelet stopped the proxy 50 ms after the app had exited (native sidecar). With two replicas, the proxy of `frontend` stopped sending requests to the pod as soon as it left the API, so no request was lost.
+
+**With the mesh and the security factor** (security block of the mesh): the same pod-kill, five times with one replica in A (the mesh alone) and in B (the mesh, Pod Security Admission, Kyverno, the quota, the NetworkPolicies, `STRICT` and the `AuthorizationPolicy`), three times with two replicas in D. The new pod was ready 3.2-4.7 s after the kill in the three; the user saw 503 for 3.5-4.3 s in A and 3.0-4.5 s in B, and nothing in D, where the load lost one page in 2 of 3 kills (a call in flight to the dead pod, cut at the deadline of 1 s). The injection of the proxy added ~20 ms to the creation of the pod in every scenario, and security ~20 ms more in B ([mesh with security note](notas/mesh-security.md)).
 
 ## 4. gRPC reconnect backoff
 
@@ -543,7 +549,7 @@ Two limits for the resilience block (fault 15):
 
 **Fix:** `kubectl apply` of the right rules, and an e2e Job after every change to the policies, followed by a restart of a pod, which brings out a forgotten DNS rule. The deny-all and its rules go in the same apply.
 
-**The traffic of the mesh** (mesh block): the e2e Job, with its own NetworkPolicy (out only to `frontend` and the DNS), in a namespace with the Istio sidecar. The proxy of the Job asks `istiod` for its certificate and config on port 15012, and the policy dropped it (`drop (Policy denied) ... -> <istiod>:15012 tcp SYN`). The proxy never got ready, and as a native sidecar it holds the app until it is: the Job stayed `Init:1/2`, k6 never started, and the only trace was in the proxy's log (`dial tcp <istiod>:15012: i/o timeout`). Nothing fails: it would have waited 10 min for the proxy's startup probe, and then started over. **Fix:** an egress rule to the pods of `istiod` on 15012 in the policies of the e2e, watch and load pods, harmless without the mesh; with it, the Job passed and completed, its proxy included. The shop's own policies with the mesh come in the security block of the mesh.
+**The traffic of the mesh** (mesh block): the e2e Job, with its own NetworkPolicy (out only to `frontend` and the DNS), in a namespace with the Istio sidecar. The proxy of the Job asks `istiod` for its certificate and config on port 15012, and the policy dropped it (`drop (Policy denied) ... -> <istiod>:15012 tcp SYN`). The proxy never got ready, and as a native sidecar it holds the app until it is: the Job stayed `Init:1/2`, k6 never started, and the only trace was in the proxy's log (`dial tcp <istiod>:15012: i/o timeout`). Nothing fails: it would have waited 10 min for the proxy's startup probe, and then started over. **Fix:** an egress rule to the pods of `istiod` on 15012 in the policies of the e2e, watch and load pods, harmless without the mesh; with it, the Job passed and completed, its proxy included. The shop's own policies with the mesh need the same rule: fault 22.
 
 ## 14. Unbalanced gRPC replicas without the mesh
 
@@ -635,6 +641,8 @@ kubectl apply -n boutique -f kind/lab/role-too-broad.yaml
 
 **Fix:** remove the Role, and take the token out of the pods that don't call the API: then a Role added later by mistake has no token to use. The ten services and `redis-cart` get `automountServiceAccountToken: false` in the security factor ([`security.yaml`](../kind/lab/security.yaml)), and a Kyverno policy refuses a pod in B and D that mounts one ([`kyverno-policies.yaml`](../kind/lab/kyverno-policies.yaml)).
 
+**The token of the Istio proxy** (security block of the mesh). With `automountServiceAccountToken: false`, the proxy still gets its certificate: Istio adds to each pod a token of its own, for the same ServiceAccount but for another audience (`istio-ca`, `istiod`'s), valid for 12 h and mounted only in the container of the proxy, not in the app's. Sent to the API server, the one of the catalog got 401 (not authenticated: the token is not meant for it), where a token of the same ServiceAccount for the API server gets 403 (authenticated, not allowed). Whatever Role the ServiceAccount had, that token opens nothing in the API. What it does open is a certificate of the mesh for that identity, from `istiod`: whoever reads it from the proxy's container can pass for the service inside the mesh, as the impostor of the [mesh with security note](notas/mesh-security.md) does by creating a pod with that ServiceAccount.
+
 ## 17. Pod Security Admission rejects the pods of a Deployment
 
 **Provoked:** the `restricted` level enforced, version `v1.36`, on the namespace of the shop while it runs with the manifests, whose pods lack only the seccomp profile; then a pod-kill of `productcatalogservice`.
@@ -719,3 +727,70 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 **Signals:** `upstream_rq_timeout` and `upstream_cx_connect_timeout` in the proxy of the client; in `frontend`'s logs, `upstream request timeout` (the proxy gave up) against `context deadline exceeded` (`frontend` did).
 
 **Fix (decided):** 1 s to open a connection in the whole mesh (`connectTimeout`, 10 s by default; a connection inside the cluster opens in about a millisecond), and 1 s for each call to `productcatalogservice` in a `VirtualService`, the same in the four scenarios: a successful call took ~1 ms, 22 ms the slowest in a hundred and 38 ms the slowest in a thousand, at 20 page loads a second. To check at the rate of the campaign in the pilot, where the latencies will be higher. Whether Chaos Mesh's partition drops or refuses is still to see in the pilot; with these deadlines, the circuit breaker ejects the replica either way.
+
+## 21. The sidecar refused by the admission
+
+**Provoked:** the security factor of B on the shop, as in the security block (Pod Security Admission at `restricted`, the three Kyverno policies, the `LimitRange` and a quota sized without proxies, [`security.yaml`](../kind/lab/security.yaml) on the eleven Deployments), then the label of the Istio sidecar on the namespace and a restart of every Deployment, with the proxy as the chart of `istiod` leaves it: its image by tag, a limit of 2 CPU and 1 GiB. Then a pod-kill of `productcatalogservice`. Each time, only what the last refusal said was fixed, in the values of `istiod`.
+
+| The proxy | The check that refused the pod | Its message, in the `FailedCreate` events of the ReplicaSet |
+|---|---|---|
+| As in the chart | The `LimitRange`, at most 1 CPU per container | `maximum cpu usage per Container is 1, but limit is 2` |
+| A CPU limit of 1 | Kyverno, images by digest | `Policy require-image-digest failed: images must be pinned by digest: docker.io/istio/proxyv2:1.32.0, docker.io/istio/proxyv2:1.32.0` |
+| And its image by digest | The quota, after three pods got in | `exceeded quota: shop, requested: limits.memory=1152Mi, used: limits.memory=6170Mi, limited: limits.memory=7Gi` |
+| And a memory limit of 256 MiB | The quota | `exceeded quota: shop, requested: limits.cpu=1200m, used: limits.cpu=8775m, limited: limits.cpu=9` |
+
+- **One refusal at a time, in a fixed order.** The API server checks the maximums of the `LimitRange` first, then Pod Security Admission, then the webhooks (Kyverno), and the quota last ([security note](notas/security.md)): the first one that says no is the only one heard, and each fix brought out the next. Pod Security Admission never refused: with `istio-cni`, the proxy runs as user 1337 with no capabilities (fault 17).
+- **Twice in each pod.** The proxy and the init container that checks its redirection (`istio-validation`) run the same image and get the same resources: both broke each rule.
+- **The Deployment passed, its pods didn't.** Kyverno checks the template of a Deployment when it is applied, and the template has no proxy: Istio adds it to each pod as it is created. The restart was accepted, and every new pod refused, as in fault 17.
+- **The user saw nothing, until the pod-kill.** The new ReplicaSets couldn't create their first pod, so the old pods, without the proxy, kept serving. After the kill, the catalog's replacement went through the same admission: 503 for 15 min 24 s, until its pod got in. The Deployments only showed `ProgressDeadlineExceeded` after 10 min.
+- **Half a mesh.** With the quota short, three services got in with their proxy and eight kept their old pods without it, for minutes.
+- **The ReplicaSet tries less and less often.** After each fix, the next try came minutes later. Touching the ReplicaSet (`kubectl annotate rs <name> -n boutique retry=$(date +%s) --overwrite`) made it try at once.
+- **A value `istiod` refused in silence.** `helm upgrade --set global.proxy.resources.limits.cpu=1` gives a number, and `istiod` only takes strings there: it logged `failed to create new values config: could not parse configuration values: json: cannot unmarshal number into Go value of type string`, and kept injecting the previous limit of 2. With `--set-string`, the next pod had the new one within seconds.
+
+**Signals:** `kubectl get deploy -n boutique` with `UP-TO-DATE 0`; `kubectl get events -n boutique --field-selector reason=FailedCreate`; `ReplicaFailure=True` in the Deployment. A bare pod shows the first refusal at once, as a 403 to `kubectl`: `kubectl apply -n boutique --dry-run=server -f kind/lab/intruder.yaml` goes through the whole admission, the injection of the proxy included. Whether `istiod` took a change of its values: `kubectl logs -n istio-system deploy/istiod | grep 'update error'`.
+
+**Fix (decided):** in [`istiod-values.yaml`](../kind/istiod-values.yaml), the same in the four scenarios: the image of the proxy and of its init container by digest (the multi-arch index of `1.32.0`), and limits of 1 CPU and 256 MiB, as strings. The quota of [`quota-shop.yaml`](../kind/lab/quota-shop.yaml) sized again with a proxy in each pod. The CPU limit was chosen from the throttling of `frontend`'s proxy, the busiest, at 20 page loads a second ([mesh with security note](notas/mesh-security.md)).
+
+## 22. The proxy cut off from `istiod`
+
+**Provoked:** the shop in B with the mesh, then the NetworkPolicies of the network block as they were ([`netpol-deny-all.yaml`](../kind/lab/netpol-deny-all.yaml) and [`netpol-shop.yaml`](../kind/lab/netpol-shop.yaml) without a rule to `istiod`), then a pod-kill of `productcatalogservice`.
+
+- **At first, nothing.** The deny-all cut the stream of every proxy to `istiod` (`xdsproxy upstream terminated ... ->10.96.71.65:15012: read: connection timed out` in the log of `frontend`'s proxy), and the proxies kept their certificate and their last config: the shop served on.
+- **The new pod never started.** Its proxy couldn't get a certificate (`failed to warm certificate: ... dial tcp 10.96.71.65:15012: i/o timeout`) and, as a native sidecar, held the app: `Init:1/2`, as the e2e Job in fault 13.
+- **The other proxies didn't learn that the pod was gone.** `frontend`'s still had the IP of the dead pod as the one healthy endpoint of the catalog, and sent every call there: each failed after the 1 s of `connectTimeout` (`Unavailable ... upstream connect error or disconnect/reset before headers. reset reason: connection timeout`). The user saw 503.
+- **With the rule back,** `frontend`'s proxy was connected to `istiod` again 1 s later, the new pod was ready at 3 s and the user was served at 3.4 s: 64.8 s of 503 in all.
+
+Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is gone, a new rule. The certificates, valid for 24 h, would not be renewed either.
+
+**Signals:** a pod stuck at `Init:1/2` with its proxy not ready; in the proxy's log, `dial tcp <istiod>:15012: i/o timeout`; in the agent of Cilium, `drop (Policy denied) ... -> <istiod>:15012 tcp SYN` ([`kind/README.md`](../kind/README.md#what-a-networkpolicy-drops)); in the proxy of a client, endpoints that no longer exist (`pilot-agent request GET clusters`, against `kubectl get pods -o wide`).
+
+**Fix (decided):** one more NetworkPolicy in [`netpol-shop.yaml`](../kind/lab/netpol-shop.yaml), `allow-istiod`: every pod of the namespace out to the pods of `istiod` on 15012, harmless without the mesh. Nothing else of the mesh needed a rule: proxy to proxy goes to the ports of the apps, which the shop's rules already allow, and the kubelet's probes, rewritten to the proxy's agent, come from the node. Prometheus will need its own rule into port 15090 of each proxy (Task 14).
+
+## 23. A DestinationRule that turns mTLS off
+
+**Provoked:** scenario D for `productcatalogservice` (two replicas, the circuit breaker of [`circuit-breaker.yaml`](../kind/lab/circuit-breaker.yaml), mTLS `STRICT`), then the same `DestinationRule` with `tls: {mode: DISABLE}` in its traffic policy, as someone would copy it from an example; then the same without `STRICT`, as in A and C.
+
+| | The user saw | `frontend`'s errors | Between the proxies |
+|---|---|---|---|
+| With `STRICT` (B and D) | 503 from 3 s after the change, 48.5 s, until it was undone; 888 failed pages in 30 s | `Unavailable ... reset reason: connection termination` | The catalog's proxy closed every connection: plain text, and its namespace demands mTLS |
+| Without `STRICT` (A and C) | Nothing | None | 2220 calls of `frontend` in plain text in 20 s, `connection_security_policy="none"` in the catalog's proxy |
+
+- **The client's proxy decides whether to encrypt.** With no `tls` in a `DestinationRule`, it uses mTLS whenever the other end has a proxy (auto mTLS); a `tls` setting replaces that choice for every call to the service.
+- **With `STRICT` it breaks at once; without it, nobody notices.** The same file that stops the shop in B and D turns the encryption off in A and C, with no error anywhere.
+- **The circuit breaker made it no better.** It ejected one replica of two, the most it may, and the other one failed the same way.
+
+**Signals:** `reset reason: connection termination` in `frontend`'s errors; `upstream_cx_destroy_remote_with_active_rq` going up in its proxy; the `DestinationRule` itself (`kubectl get destinationrule -n boutique -o yaml | grep -A1 'tls:'`); without `STRICT`, only the label `connection_security_policy` of `istio_requests_total` in the proxy that is called ([`kind/README.md`](../kind/README.md#the-mesh-with-the-security-factor)).
+
+**Fix (decided):** no `DestinationRule` sets `tls` in any scenario, as no `VirtualService` sets `retries` (fault 19): mTLS is the mesh's choice, and `STRICT` the factor's.
+
+## 24. An AuthorizationPolicy that blocks by mistake
+
+**Provoked:** under the whole security factor with the mesh ([`authz-shop.yaml`](../kind/lab/authz-shop.yaml)), the policy of `productcatalogservice` written with the full identities of its callers in the namespace of another scenario, as it would be copied from one overlay to the next: `cluster.local/ns/boutique-d/sa/frontend`, and the same for `checkoutservice` and `recommendationservice`.
+
+- **The user saw 403 (forbidden),** 1 s after the change, on every page, for 31.3 s, until the right policy was back: served at once. A 403 says the user may not see the page, not that the shop is broken.
+- **`frontend` logged it as a warning, not as an error.** Its message: `could not retrieve product: rpc error: code = PermissionDenied desc = RBAC: access denied`. A 4xx is a fault of the client to `frontend`, so a count of the pages that failed with an error, or of 5xx, saw nothing.
+- **The proxy of the catalog counted each refusal:** `rbac.denied` of its inbound port, 392 in 25 s on one replica.
+
+**Signals:** `RBAC: access denied` in the logs of the caller; `rbac.denied` in the stats of the proxy that is called (`pilot-agent request GET stats | grep rbac`), and `istio_requests_total` with `response_code="403"`. A TCP service, like `redis-cart`, has no 403: the connection is closed as soon as it opens (`Server closed the connection`), and `tcp.rbac.denied` counts it.
+
+**Fix (decided):** the callers by the short name of their ServiceAccount (`serviceAccounts: [frontend]`), which the proxy reads in the namespace of the policy: the same file works in the namespace of each overlay, and kustomize never has to rewrite an identity. An e2e Job after every change to the policies, and a look at the `rbac.denied` of each proxy.

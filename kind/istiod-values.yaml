@@ -57,13 +57,39 @@ meshConfig:
 
 global:
   proxy:
-    # What each sidecar reserves, the same in the four scenarios. Measured with
-    # the shop in kind: 30-48 MiB each, idle or at 20 page loads a second, and
-    # ~4m of CPU idle, up to 219m in frontend's at 20 a second. The default
-    # requests (100m, 128Mi) would reserve 2.1 CPU for the 21 proxies of
-    # scenario D, nearly as much as the apps. The limits stay at the chart's
-    # (2 CPU, 1Gi) until the LimitRange of B and D (security block of the mesh).
+    # The proxy's image, by digest (the multi-arch index of the tag), for the
+    # sidecar and for its init container: the Kyverno policy of B and D refuses
+    # an image by tag, and it checks the pod after the sidecar is added. A
+    # value with a "/" is taken as the whole image, in place of hub and tag.
+    # In AKS, the same digest copied to ACR (Task 10). It changes by hand with
+    # the version of the charts (README.md): the proxy goes with its istiod, and
+    # Renovate doesn't read this file.
+    image: docker.io/istio/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0
+
+    # What each sidecar reserves and may use, the same in the four scenarios.
+    # Requests: measured with the shop in kind, 30-48 MiB each, idle or at 20
+    # page loads a second, and ~4m of CPU idle, up to ~220m in frontend's at 20
+    # a second. The default requests (100m, 128Mi) would reserve 2.1 CPU for
+    # the 21 proxies of scenario D, nearly as much as the apps.
+    # Limits: the chart's (2 CPU, 1Gi) break the LimitRange of B and D (at most
+    # 1 CPU per container). At 20 page loads a second, frontend's proxy, the
+    # busiest, was throttled in 0 of 647 periods with 1 CPU, 2 of 657 with
+    # 500m and 172 of 530 with 250m (its slowest pages from ~37 to ~75 ms):
+    # 1 CPU leaves room for the higher rate of the campaign. The CPU limit also
+    # sets the proxy's worker threads (1 here, 2 with the chart's limit).
+    # Memory: 256Mi, five times what a proxy used.
+    # Strings, not numbers: istiod refuses a number here, only in its log
+    # ("cannot unmarshal number into Go value of type string"), and keeps
+    # injecting the previous values.
     resources:
       requests:
         cpu: 20m
         memory: 64Mi
+      limits:
+        cpu: "1"
+        memory: 256Mi
+
+  # The init container of each pod (istio-validation, with istio-cni) runs the
+  # same image and gets the same resources as the proxy.
+  proxy_init:
+    image: docker.io/istio/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0

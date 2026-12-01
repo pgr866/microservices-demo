@@ -114,7 +114,7 @@ kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
 
 ## Lab pods
 
-[`lab/`](lab/) holds the pods, patches and policies of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md), [network](../docs/notas/network.md), [resilience](../docs/notas/resilience.md), [security](../docs/notas/security.md) and [mesh](../docs/notas/mesh.md) blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
+[`lab/`](lab/) holds the pods, patches and policies of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md), [network](../docs/notas/network.md), [resilience](../docs/notas/resilience.md), [security](../docs/notas/security.md), [mesh](../docs/notas/mesh.md) and [mesh with security](../docs/notas/mesh-security.md) blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
 
 ```sh
 kubectl create namespace lab
@@ -138,18 +138,22 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`startup-cartservice.yaml`](lab/startup-cartservice.yaml), [`startup-adservice.yaml`](lab/startup-adservice.yaml), [`startup-frontend.yaml`](lab/startup-frontend.yaml), [`startup-currencyservice.yaml`](lab/startup-currencyservice.yaml) | Patches: a startup probe that checks every second, instead of the initial delays of the other two probes ([probes on a restart](#probes-on-a-restart)) |
 | [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
 | [`headless.yaml`](lab/headless.yaml) | A headless Service for `productcatalogservice`: the DNS gives the IP of each pod instead of a fixed one (`-n boutique`) |
-| [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`, or `-n lab` to try from another namespace) |
+| [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`, or `-n lab` to try from another namespace); with the mesh, it gets a proxy |
+| [`intruder-plain.yaml`](lab/intruder-plain.yaml) | The same intruder without the Istio proxy: no certificate of the mesh, plain text ([three intruders](#three-intruders), `-n boutique`) |
+| [`impostor.yaml`](lab/impostor.yaml) | An intruder with the label and the ServiceAccount of `cartservice`, never ready ([three intruders](#three-intruders), `-n boutique`) |
 | [`netpol-deny-all.yaml`](lab/netpol-deny-all.yaml) | A NetworkPolicy that closes every pod of the namespace, in and out, DNS included (`-n boutique`) |
-| [`netpol-shop.yaml`](lab/netpol-shop.yaml) | The NetworkPolicies the shop needs under it: DNS for every pod, and who may call each service, on which port (`-n boutique`) |
+| [`netpol-shop.yaml`](lab/netpol-shop.yaml) | The NetworkPolicies the shop needs under it: DNS and `istiod` for every pod, and who may call each service, on which port (`-n boutique`) |
 | [`netpol-gray.yaml`](lab/netpol-gray.yaml) | A gray failure by hand: no one may reach the pods labeled `fault=gray`, which stay `Ready`. Only without other policies (`-n boutique`) |
 | [`cnp-gray.yaml`](lab/cnp-gray.yaml) | The same as a `CiliumNetworkPolicy` that denies, for when NetworkPolicies already let the pod in (`-n boutique`) |
 | [`api-client.yaml`](lab/api-client.yaml) | A pod with the ServiceAccount of `productcatalogservice` and its token, and curl to call the API server with it ([RBAC](#rbac-and-the-token-of-a-pod), `-n boutique`) |
 | [`role-too-broad.yaml`](lab/role-too-broad.yaml) | A Role that reads Secrets and execs into pods, bound to that ServiceAccount, and a fake Secret for it to read (`-n boutique`) |
 | [`security.yaml`](lab/security.yaml) | A patch for any of the eleven Deployments: the pod side of the security factor ([the security factor](#the-security-factor-by-hand)) |
-| [`quota-shop.yaml`](lab/quota-shop.yaml) | The `LimitRange` of `quota.yaml` and a `ResourceQuota` sized for the shop with two replicas, one pod more per Deployment and the test pods (`-n boutique`) |
+| [`quota-shop.yaml`](lab/quota-shop.yaml) | The `LimitRange` of `quota.yaml` and a `ResourceQuota` sized for the shop with two replicas, one pod more per Deployment and the test pods, each with its Istio proxy (`-n boutique`) |
 | [`kyverno-policies.yaml`](lab/kyverno-policies.yaml) | Three Kyverno policies for the namespaces labeled `security=on`: requests and limits, images by digest, no ServiceAccount token ([Kyverno](#kyverno)) |
 | [`circuit-breaker.yaml`](lab/circuit-breaker.yaml) | The circuit breaker of the mesh for `productcatalogservice`: ejects a replica that fails five requests in a row ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
 | [`timeout-catalog.yaml`](lab/timeout-catalog.yaml) | A deadline of 1 s for each call to `productcatalogservice`, set by the proxy of the client ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
+| [`mtls-strict.yaml`](lab/mtls-strict.yaml) | mTLS `STRICT` for the namespace: the proxies refuse plain text ([mTLS](#mtls), `-n boutique`) |
+| [`authz-shop.yaml`](lab/authz-shop.yaml) | Who may call each service, by ServiceAccount, checked by the proxy of the pod that is called; nothing else gets in ([who may call each service](#who-may-call-each-service), `-n boutique`) |
 
 The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend`, the DNS and, for their Istio proxy, `istiod`. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
@@ -433,7 +437,7 @@ kubectl get events -n boutique --field-selector reason=PolicyViolation
 
 ## The security factor by hand
 
-What the security component will add to scenarios B and D (Task 8), over the manifests, without the parts of the mesh (mTLS `STRICT` and `AuthorizationPolicy`) and `verifyImages`: the labels of the namespace (Pod Security Admission at `restricted`, and `security=on` for Kyverno), the patch of [`lab/security.yaml`](lab/security.yaml) on the eleven Deployments (seccomp profile, no ServiceAccount token), the NetworkPolicies, the `LimitRange` and `ResourceQuota` of [`lab/quota-shop.yaml`](lab/quota-shop.yaml), and the Kyverno policies, which need Kyverno installed ([Kyverno](#kyverno)). The requests and limits are already in the manifests.
+What the security component will add to scenarios B and D (Task 8), over the manifests, without the parts of the mesh (mTLS `STRICT` and `AuthorizationPolicy`, in [the mesh with the security factor](#the-mesh-with-the-security-factor)) and `verifyImages`: the labels of the namespace (Pod Security Admission at `restricted`, and `security=on` for Kyverno), the patch of [`lab/security.yaml`](lab/security.yaml) on the eleven Deployments (seccomp profile, no ServiceAccount token), the NetworkPolicies, the `LimitRange` and `ResourceQuota` of [`lab/quota-shop.yaml`](lab/quota-shop.yaml), and the Kyverno policies, which need Kyverno installed ([Kyverno](#kyverno)). The requests and limits are already in the manifests.
 
 ```sh
 kubectl apply -f kind/lab/kyverno-policies.yaml
@@ -589,6 +593,129 @@ outbound|3550||productcatalogservice.boutique.svc.cluster.local::10.244.2.177:35
 ```
 
 The counters are kept since the proxy started: two readings, before and after, give what a test did. The proxy applies a new `DestinationRule` or `VirtualService` a few seconds after `kubectl apply`, with no restart; `config_dump` shows it in the cluster (`outlier_detection`, `circuit_breakers`, `connect_timeout`) and the route (`timeout`) of the service.
+
+## The mesh with the security factor
+
+What the security component will add to scenarios B and D (Task 8) with the mesh: [the security factor by hand](#the-security-factor-by-hand), whose NetworkPolicies now also let every pod reach `istiod` ([`lab/netpol-shop.yaml`](lab/netpol-shop.yaml)) and whose quota counts a proxy in each pod ([`lab/quota-shop.yaml`](lab/quota-shop.yaml)), plus mTLS `STRICT` ([`lab/mtls-strict.yaml`](lab/mtls-strict.yaml)) and who may call each service by identity ([`lab/authz-shop.yaml`](lab/authz-shop.yaml)). With Istio and Kyverno installed ([Istio](#istio), [Kyverno](#kyverno)):
+
+```sh
+kubectl apply -f kind/lab/kyverno-policies.yaml
+kubectl label ns boutique istio-injection=enabled security=on \
+  pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36 \
+  pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/warn-version=v1.36 \
+  pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/audit-version=v1.36
+kubectl apply -n boutique -f kind/lab/quota-shop.yaml -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml
+for d in adservice cartservice checkoutservice currencyservice emailservice frontend paymentservice productcatalogservice recommendationservice shippingservice redis-cart; do
+  kubectl patch deployment $d -n boutique --patch-file kind/lab/security.yaml
+done
+kubectl apply -n boutique -f kind/lab/mtls-strict.yaml -f kind/lab/authz-shop.yaml     # once every pod shows 2/2
+```
+
+The patch restarts every Deployment, and the new pods come with their proxy. Until then, a pod without one can't call a pod under `STRICT`, hence the last line. The watch, load and e2e pods follow their namespace: delete and apply them again after the label. Back to git, labels first, as in [the security factor by hand](#the-security-factor-by-hand):
+
+```sh
+kubectl label ns boutique istio-injection- security- pod-security.kubernetes.io/enforce- pod-security.kubernetes.io/enforce-version- \
+  pod-security.kubernetes.io/warn- pod-security.kubernetes.io/warn-version- \
+  pod-security.kubernetes.io/audit- pod-security.kubernetes.io/audit-version-
+kubectl replace -n boutique -f kubernetes-manifests/
+kubectl delete -n boutique -f kind/lab/quota-shop.yaml -f kind/lab/mtls-strict.yaml -f kind/lab/authz-shop.yaml
+kubectl delete netpol --all -n boutique
+kubectl delete -f kind/lab/kyverno-policies.yaml
+```
+
+What the faults of this part did to the user is in the [fault catalog](../docs/fault-catalog.md) (21 to 24), and the measurements in the [note](../docs/notas/mesh-security.md).
+
+### The proxy under the admission
+
+The `LimitRange`, Pod Security Admission, Kyverno and the quota see each pod after Istio has added the proxy and its init container, `istio-validation`, which run the same image and get the same resources. [`istiod-values.yaml`](istiod-values.yaml) gives both an image by digest and limits within the `LimitRange` (1 CPU and 256 MiB), in the four scenarios. A bare pod goes through the whole admission, the injection included, and a dry run shows the first check that refuses it, as a 403:
+
+```sh
+kubectl apply -n boutique --dry-run=server -f kind/lab/intruder.yaml
+kubectl apply -n lab --dry-run=server -f kind/lab/intruder.yaml -o yaml     # in a namespace with the label and nothing else: the pod as injected
+```
+
+A Deployment passes Kyverno even when its proxy wouldn't: the template has no proxy, only its pods (fault 21). `istiod` takes its values only as strings where Kubernetes takes quantities: `--set global.proxy.resources.limits.cpu=1` is refused, only in its log, and the previous values stay; use `--set-string`, or quotes in the file. The CPU limit of the proxy also sets its worker threads (1 with a limit of 1, 2 with the chart's 2):
+
+```sh
+kubectl logs -n istio-system deploy/istiod | grep 'update error'
+kubectl exec -n boutique <pod> -c istio-proxy -- pilot-agent request GET server_info | grep '"concurrency"'
+```
+
+After a refusal, a ReplicaSet tries again less and less often, minutes apart. Touching it makes it try at once: `kubectl annotate rs <name> -n boutique retry=$(date +%s) --overwrite`.
+
+**The proxy's token.** With `automountServiceAccountToken: false`, the proxy still gets its certificate: Istio mounts in its container, and only there, a token of the pod's ServiceAccount for `istiod` (audience `istio-ca`, 12 h), which the API server doesn't accept (fault 16):
+
+```sh
+T=$(kubectl exec -n boutique <pod> -c istio-proxy -- cat /var/run/secrets/tokens/istio-token)
+curl -sk -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $T" \
+  "$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')/api/v1/namespaces/boutique/secrets"   # 401
+kubectl exec -n boutique <pod> -c istio-proxy -- pilot-agent request GET certs | grep -E 'uri|expiration_time'     # spiffe://cluster.local/ns/boutique/sa/<service>, 24 h
+```
+
+### mTLS
+
+Between two pods with the proxy, the traffic is mutual TLS in every scenario: each proxy accepts both TLS and plain text on the ports of its app (`PERMISSIVE`, the default), and a client's proxy uses TLS when the other end has a proxy. [`lab/mtls-strict.yaml`](lab/mtls-strict.yaml), a `PeerAuthentication` named `default` in the namespace, takes the plain text away for that namespace only. The proxy that is called says how each request or connection came, in `istio_requests_total` (HTTP and gRPC) and `istio_tcp_connections_opened_total` (TCP), with `reporter="destination"`: `connection_security_policy` is `mutual_tls` or `none`, and `source_principal` the identity of the caller.
+
+```sh
+kubectl exec -n boutique <redis-cart pod> -c istio-proxy -- pilot-agent request GET stats/prometheus |
+  grep '^istio_tcp_connections_opened_total' | grep 'reporter="destination"'
+```
+
+```text
+istio_tcp_connections_opened_total{reporter="destination",source_workload="cartservice",source_principal="spiffe://cluster.local/ns/boutique/sa/cartservice",...,connection_security_policy="mutual_tls"} 2
+istio_tcp_connections_opened_total{reporter="destination",source_workload="unknown",source_principal="unknown",...,connection_security_policy="none"} 1
+```
+
+That is the check here: neither the nodes of kind nor the agent of Cilium have a packet capture tool, and `cilium-dbg monitor` doesn't show the payload. A `DestinationRule` that sets `tls` replaces the proxy's choice for its service: with `mode: DISABLE`, `STRICT` refuses every call, and without `STRICT` they go in plain text (fault 23). None sets it.
+
+### Who may call each service
+
+[`lab/authz-shop.yaml`](lab/authz-shop.yaml) has a policy with no rules for the whole namespace, which lets nothing in, and an `ALLOW` policy per service with its callers, the graph of [`lab/netpol-shop.yaml`](lab/netpol-shop.yaml). The proxy of the pod that is called checks the identity in the certificate of the caller, its ServiceAccount, which `istiod` signs only for a pod that runs as it. `serviceAccounts: [frontend]` is the ServiceAccount `frontend` of the namespace of the policy: the proxy matches `spiffe://.+/ns/<namespace>/(.+/|)sa/frontend(/.+)?` (in `config_dump`), so the same file works in every namespace, where a full principal (`cluster.local/ns/boutique/sa/frontend`) would not (fault 24). `frontend` lets in any identity of the mesh, as its NetworkPolicy lets in anyone. Each proxy counts its decisions:
+
+```sh
+kubectl exec -n boutique <pod> -c istio-proxy -- pilot-agent request GET stats | grep -E 'rbac\.(allowed|denied)' | grep -v ': 0$'
+```
+
+A refused HTTP or gRPC call gets a 403, which `frontend` turns into a 403 for the user and logs as a warning (`PermissionDenied desc = RBAC: access denied`); a TCP connection, as to `redis-cart`, is closed as soon as it opens (`Error: Server closed the connection` in `redis-cli`).
+
+### Three intruders
+
+| File | Pod | What stops it from `redis-cart` |
+|---|---|---|
+| [`lab/intruder.yaml`](lab/intruder.yaml) | With the proxy, as any new pod of the namespace, and the ServiceAccount `default` | The NetworkPolicies, or the `AuthorizationPolicy` |
+| [`lab/intruder-plain.yaml`](lab/intruder-plain.yaml) | Without the proxy (label `sidecar.istio.io/inject: "false"`): no certificate, plain text | The NetworkPolicies, `STRICT`, or the `AuthorizationPolicy` |
+| [`lab/impostor.yaml`](lab/impostor.yaml) | With the label and the ServiceAccount of `cartservice`, never ready | None |
+
+```sh
+kubectl apply -n boutique -f kind/lab/intruder.yaml -f kind/lab/intruder-plain.yaml
+kubectl exec -n boutique intruder -c tools -- timeout 5 redis-cli -h redis-cart PING
+kubectl exec -n boutique intruder-plain -c tools -- timeout 5 redis-cli -h redis-cart PING
+```
+
+Each layer refuses in its own way, which tells which one acted:
+
+| Layer | The intruder with the proxy | The intruder without it |
+|---|---|---|
+| NetworkPolicy | `Connection reset by peer` after 1 s: its own proxy gave up connecting (`connectTimeout`) | No answer, until `timeout` gives up |
+| `STRICT` | Gets in: it has a certificate | `Connection reset by peer` at once |
+| `AuthorizationPolicy` | `Server closed the connection` at once | The same: plain text has no identity |
+
+The impostor gets in through all three: its label is the one the NetworkPolicy of `redis-cart` lets in, and `istiod` signs it a certificate of `cartservice`. The boundary is who may create a pod in the namespace with that ServiceAccount, which takes no other permission:
+
+```sh
+kubectl auth can-i create pods -n boutique --as=system:serviceaccount:boutique:cartservice      # no; and the pods have no token
+kubectl auth can-i create deployments -n boutique --as=system:serviceaccount:istio-system:istiod  # yes: istiod deploys Gateways
+```
+
+### What it costs
+
+**At run time** (H1), `STRICT` and the `AuthorizationPolicy` go in and out with `kubectl apply` and `kubectl delete` of their two files, with no restart: the same pods, on the same nodes, serve both conditions, and alternating them (A, B, A, B) leaves out the drift of the machine. Each round, the `latency` lines of the watch ([watch the shop](#watch-the-shop)) and the CPU and memory of every container from cAdvisor ([load the shop](#load-the-shop)), the proxies apart from the apps. Without the CPU limits of the apps, which Kyverno and the `LimitRange` would ask for: they would mix the throttling of `frontend` (fault 7) into the comparison. Take the `security=on` label and the `LimitRange` out first.
+
+**At admission** (H4b), the API server's histograms, two readings around each pod-kill, as in the [security note](../docs/notas/security.md): the whole creation (`apiserver_request_duration_seconds`, `POST` to `pods`), and each webhook (`apiserver_admission_webhook_admission_duration_seconds`), which with the mesh adds the injection of the proxy, `namespace.sidecar-injector.istio.io`, in the four scenarios:
+
+```sh
+kubectl get --raw /metrics | grep -E '^apiserver_admission_webhook_admission_duration_seconds_(sum|count)' | grep 'operation="CREATE"' | grep 'rejected="false"'
+```
 
 ## Cilium settings
 

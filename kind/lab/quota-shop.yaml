@@ -27,8 +27,12 @@ spec:
 # each Deployment, so that a rollout or the replacement of a dead pod never waits for the quota
 # (11 pods, 1.27 CPU and 1.09 GiB requested, 2.33 CPU and 1.98 GiB of limits; fault 6), plus the
 # test pods that run in the namespace (watch, load, e2e and the intruder: 4 pods, 0.45 CPU and
-# 320 MiB requested, 1.95 CPU and 1 GiB of limits). Rounded up. Task 8 sizes it again with the
-# proxies of the mesh and the requests of the campaign.
+# 320 MiB requested, 1.95 CPU and 1 GiB of limits), plus the Istio proxy of each of those 36 pods
+# (20m and 64Mi requested, 1 CPU and 256Mi of limits each, ../istiod-values.yaml: 0.72 CPU and
+# 2.25 GiB requested, 36 CPU and 9 GiB of limits). The quota counts the proxy like any other
+# container: without it, the pods of the shop stopped getting in after the third (fault 21).
+# Rounded up. The proxies make most of the CPU limits, far above the CPU of the nodes: what each
+# pod reserves is in the requests. Task 8 sizes it again with the requests of the campaign.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
@@ -36,7 +40,7 @@ metadata:
 spec:
   hard:
     pods: "40"
-    requests.cpu: 4500m
-    requests.memory: 3584Mi
-    limits.cpu: "9"
-    limits.memory: 7Gi
+    requests.cpu: "5"
+    requests.memory: 6Gi
+    limits.cpu: "45"
+    limits.memory: 16Gi

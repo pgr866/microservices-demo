@@ -11,3 +11,4 @@ One short note per block of Task 4: what the topic is, how it fails and how it i
 | [resilience.md](resilience.md) | Replicas without the mesh, gray failures, the resilience factor by hand, the kill of E2 and the probes on a restart |
 | [security.md](security.md) | RBAC and the token of a pod, Pod Security Admission, Kyverno, the security factor by hand and what it adds to the recovery |
 | [mesh.md](mesh.md) | Istio in sidecar mode on Cilium, retries, the circuit breaker against a gray failure, the earlier faults with the sidecar, and what the mesh costs |
+| [mesh-security.md](mesh-security.md) | The mesh with the security factor: the proxy under the admission, the NetworkPolicies of the mesh, mTLS `STRICT`, `AuthorizationPolicy`, lateral movement layer by layer, and what it costs |
