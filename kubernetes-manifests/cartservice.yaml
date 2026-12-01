@@ -121,6 +121,10 @@ spec:
           privileged: false
           readOnlyRootFilesystem: true
         image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+        # No snapshots, and a memory cap of Redis's own below the limit of the container: when it
+        # fills, it evicts the least recently used carts (all expire in 48 h) instead of being
+        # OOMKilled and coming back with an old snapshot (fault 5).
+        args: ["redis-server", "--save", "", "--maxmemory", "200mb", "--maxmemory-policy", "volatile-lru"]
         ports:
         - containerPort: 6379
         readinessProbe:

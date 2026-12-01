@@ -68,6 +68,11 @@ spec:
           env:
           - name: PORT
             value: "8082"
+          # The deadline of each page, propagated to every call it makes: the same in the four
+          # scenarios (AGENTS.md, section 1). 5s is also the default of the code; written here so
+          # that it can't change without a change in git.
+          - name: REQUEST_TIMEOUT
+            value: "5s"
           - name: PRODUCT_CATALOG_SERVICE_ADDR
             value: "productcatalogservice:3550"
           - name: CURRENCY_SERVICE_ADDR
