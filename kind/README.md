@@ -509,9 +509,10 @@ for d in $(kubectl get deploy -n boutique -o name); do kubectl rollout restart $
 ```sh
 helm uninstall istiod istio-cni istio-base -n istio-system --wait && kubectl delete namespace istio-system
 kubectl get crd -o name | grep 'istio.io' | xargs kubectl delete
+kubectl delete configmap -A -l istio.io/config=true
 ```
 
-Helm keeps the 15 CRDs of `base` on uninstall, hence the last line. On its way out, `istio-cni` takes its plugin out of the CNI config of each node and its binary out of `/opt/cni/bin`: the config of Cilium was left with the same content as before Istio (rewritten, with its keys in another order), and the pods created afterwards started and passed the e2e Job.
+Helm keeps the 15 CRDs of `base` on uninstall, hence the second line. The third: `istiod` writes the root certificate of the mesh into a ConfigMap of every namespace (`istio-ca-root-cert`, and `istio-ca-crl`), and nothing deletes them when it goes. On its way out, `istio-cni` takes its plugin out of the CNI config of each node and its binary out of `/opt/cni/bin`: the config of Cilium was left with the same content as before Istio (rewritten, with its keys in another order), and the pods created afterwards started and passed the e2e Job.
 
 **The test pods.** The watch, load and e2e pods get a proxy too, as k6 will in the campaign, and their own NetworkPolicies let them out to `istiod` (port 15012), where the proxy gets its certificate and config. Without that rule the proxy never gets ready, and, as a native sidecar, it holds the app: the e2e Job stayed `Init:1/2`, k6 never started, and the proxy logged `dial tcp <istiod>:15012: i/o timeout` (fault 13 of the [fault catalog](../docs/fault-catalog.md)). The CPU and memory of each proxy are those of its `istio-proxy` container in cAdvisor ([load the shop](#load-the-shop)).
 
