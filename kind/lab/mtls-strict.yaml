@@ -1,0 +1,18 @@
+# mTLS STRICT for the namespace it goes to (kubectl apply -n boutique): part of the security factor
+# (scenarios B and D). See ../README.md#the-mesh-with-the-security-factor.
+#
+# Between two pods with the Istio proxy, the traffic is already mutual TLS in the four scenarios:
+# by default each proxy accepts both TLS and plain text on the ports of its app (PERMISSIVE), and
+# a client's proxy uses TLS whenever the other end has a proxy too. STRICT takes away the plain
+# text: a client without a proxy, and so without a certificate of the mesh, is refused, whatever
+# the NetworkPolicies let through. Named default and with no selector, it covers every pod of
+# its namespace, and only that one: a PeerAuthentication in istio-system would cover the whole
+# mesh, A and C included. The kubelet's probes go to the proxy's agent, not to the app, and keep
+# working.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+spec:
+  mtls:
+    mode: STRICT
