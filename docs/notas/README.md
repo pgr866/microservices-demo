@@ -10,3 +10,4 @@ One short note per block of Task 4: what the topic is, how it fails and how it i
 | [network.md](network.md) | Services and how Cilium resolves them without kube-proxy, DNS with CoreDNS, and NetworkPolicies |
 | [resilience.md](resilience.md) | Replicas without the mesh, gray failures, the resilience factor by hand, the kill of E2 and the probes on a restart |
 | [security.md](security.md) | RBAC and the token of a pod, Pod Security Admission, Kyverno, the security factor by hand and what it adds to the recovery |
+| [mesh.md](mesh.md) | Istio in sidecar mode on Cilium, retries, the circuit breaker against a gray failure, the earlier faults with the sidecar, and what the mesh costs |

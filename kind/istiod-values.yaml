@@ -1,0 +1,69 @@
+# istiod (the control plane of the Istio mesh) on kind, as it will go to AKS.
+# Chart version in README.md.
+
+pilot:
+  # The sidecars' traffic redirection is set up by the istio-cni node agent
+  # (istio-cni-values.yaml), not by an init container in each pod: that one
+  # needs NET_ADMIN and NET_RAW and runs as root, which Pod Security Admission
+  # rejects at restricted (scenarios B and D).
+  cni:
+    enabled: true
+
+  # One replica on a fixed number of nodes: the autoscaler would add load and
+  # change the cluster during a measurement.
+  autoscaleEnabled: false
+  replicaCount: 1
+
+  env:
+    # Native sidecars: the proxy is an init container that keeps running
+    # (restartPolicy: Always), so it starts before the app and stops after it.
+    # The default since Istio 1.27; set here so a compatibility profile
+    # can't turn it off without anyone noticing.
+    ENABLE_NATIVE_SIDECARS: "true"
+
+meshConfig:
+  # No retries anywhere in the mesh, the same in the four scenarios: they would
+  # hide the faults the experiment injects. By default the client's proxy
+  # retries a call twice on a failed connection or an Unavailable answer, and
+  # the server's proxy retries twice towards its own app when the app resets
+  # the connection before taking the request. Here, for every service, and
+  # for the clients outside the shop (k6, the e2e Job, the Gateway): a
+  # VirtualService with retries of its own would bring them back for its routes.
+  defaultHttpRetryPolicy:
+    attempts: 0
+  defaultInboundHttpRetryPolicy: {}
+
+  # A connection that isn't open after 1 s fails (10 s by default). Inside the
+  # cluster a connection opens in about a millisecond, so after 1 s the other
+  # end is unreachable, as a replica that drops its packets: the proxy then
+  # counts the failure, and the circuit breaker of C and D can eject that
+  # replica, before frontend's own deadline (REQUEST_TIMEOUT, 5 s) cuts the
+  # request and the proxy only sees it cancelled. The same in the four scenarios.
+  connectTimeout: 1s
+
+  defaultConfig:
+    # Envoy keeps only a few of its own counters by default, none of them per
+    # upstream service. These show what the mesh did to each request: retries,
+    # failed or timed out connections, requests cut by its deadlines or by the
+    # connection pool, and the replicas the circuit breaker ejected. Scraped by
+    # Prometheus from each proxy (port 15090) as envoy_cluster_*.
+    proxyStatsMatcher:
+      inclusionRegexps:
+        - ".*\\.outlier_detection\\..*"
+        - ".*\\.upstream_rq_retry.*"
+        - ".*\\.upstream_cx_connect_(fail|timeout)"
+        - ".*\\.upstream_rq_(timeout|per_try_timeout|pending_overflow)"
+        - ".*\\.upstream_cx_(overflow|destroy_remote_with_active_rq)"
+
+global:
+  proxy:
+    # What each sidecar reserves, the same in the four scenarios. Measured with
+    # the shop in kind: 30-48 MiB each, idle or at 20 page loads a second, and
+    # ~4m of CPU idle, up to 219m in frontend's at 20 a second. The default
+    # requests (100m, 128Mi) would reserve 2.1 CPU for the 21 proxies of
+    # scenario D, nearly as much as the apps. The limits stay at the chart's
+    # (2 CPU, 1Gi) until the LimitRange of B and D (security block of the mesh).
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi

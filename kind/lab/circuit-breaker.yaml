@@ -1,0 +1,32 @@
+# The circuit breaker of the mesh for productcatalogservice, the service of E2 and E2b: part of the
+# resilience factor (scenarios C and D). Each client's proxy ejects a replica that fails several
+# requests in a row, for a while, and caps the requests it keeps open to the service. Without it
+# (C', and A and B), half the requests keep going to a replica that is ready but doesn't serve.
+# See ../README.md#the-circuit-breaker.
+#
+#   kubectl apply -n boutique -f kind/lab/circuit-breaker.yaml
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: productcatalogservice
+spec:
+  host: productcatalogservice
+  trafficPolicy:
+    outlierDetection:
+      # Five failures in a row eject a replica: a connection refused, reset or timed out, or an
+      # answer that maps to 5xx. At 20 page loads a second the bad replica of two gets ~57
+      # requests a second, so five take under 0.1 s; fewer would eject a replica for a blip.
+      consecutive5xxErrors: 5
+      # How often the proxy checks whether an ejection is over.
+      interval: 1s
+      # The first ejection lasts 30 s, the next 60 s, and so on: each time it comes back, a
+      # replica that is still bad costs five more failed requests.
+      baseEjectionTime: 30s
+      # Never more than half the replicas out: with two, the other one always serves.
+      maxEjectionPercent: 50
+    connectionPool:
+      # A cap that only acts when the service hangs: at 20 page loads a second the proxy of
+      # frontend has one or two requests open to the catalog. Past 100, it answers 503 at once
+      # instead of piling up requests that wait for the deadline.
+      http:
+        http2MaxRequests: 100

@@ -114,7 +114,7 @@ kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
 
 ## Lab pods
 
-[`lab/`](lab/) holds the pods, patches and policies of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md), [network](../docs/notas/network.md), [resilience](../docs/notas/resilience.md) and [security](../docs/notas/security.md) blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
+[`lab/`](lab/) holds the pods, patches and policies of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md), [network](../docs/notas/network.md), [resilience](../docs/notas/resilience.md), [security](../docs/notas/security.md) and [mesh](../docs/notas/mesh.md) blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
 
 ```sh
 kubectl create namespace lab
@@ -148,8 +148,10 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`security.yaml`](lab/security.yaml) | A patch for any of the eleven Deployments: the pod side of the security factor ([the security factor](#the-security-factor-by-hand)) |
 | [`quota-shop.yaml`](lab/quota-shop.yaml) | The `LimitRange` of `quota.yaml` and a `ResourceQuota` sized for the shop with two replicas, one pod more per Deployment and the test pods (`-n boutique`) |
 | [`kyverno-policies.yaml`](lab/kyverno-policies.yaml) | Three Kyverno policies for the namespaces labeled `security=on`: requests and limits, images by digest, no ServiceAccount token ([Kyverno](#kyverno)) |
+| [`circuit-breaker.yaml`](lab/circuit-breaker.yaml) | The circuit breaker of the mesh for `productcatalogservice`: ejects a replica that fails five requests in a row ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
+| [`timeout-catalog.yaml`](lab/timeout-catalog.yaml) | A deadline of 1 s for each call to `productcatalogservice`, set by the proxy of the client ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
 
-The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend` and the DNS. `kubectl delete netpol --all -n boutique` removes them all, those three included.
+The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend`, the DNS and, for their Istio proxy, `istiod`. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
 The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
 
@@ -457,6 +459,136 @@ kubectl delete -f kind/lab/kyverno-policies.yaml
 ```
 
 Each new pod then goes through three checks of the API server, in this order: the `LimitRange` fills in the requests and limits a container lacks, Pod Security Admission and the Kyverno policies check the pod (so a pod that sets no resources passes Kyverno's rule with the defaults), and the `ResourceQuota` charges it to the namespace. The intruder of E3 gets the defaults and is admitted, and only the NetworkPolicies keep it out of `redis-cart`. With the resilience factor on top ([the resilience factor](#the-resilience-factor-by-hand)), scenario D, the quota holds the 21 pods and still has room for one more per Deployment.
+
+## Istio
+
+[Istio](https://istio.io) in sidecar mode: each new pod of a namespace labeled `istio-injection=enabled` gets one more container, the proxy (Envoy), and all the traffic of the pod goes in and out through it. `istiod` is the control plane: it gives each proxy its config and its certificate. The proxy is added only when a pod is created, so labeling a namespace with the shop running takes a restart of every Deployment.
+
+| | Version | Why |
+|---|---|---|
+| Istio | 1.32.0 (Helm charts `base`, `cni` and `istiod`) | Supported on Kubernetes 1.33 to 1.37, until ~June 2027, past the campaign. Installed with Helm, the same charts and values that will go to AKS, not the AKS add-on |
+
+```sh
+helm repo add istio https://blob.istio.io/istio-release/charts
+helm install istio-base istio/base --version 1.32.0 -n istio-system --create-namespace --wait
+helm install istio-cni istio/cni --version 1.32.0 -n istio-system --wait
+helm install istiod istio/istiod --version 1.32.0 -n istio-system -f kind/istiod-values.yaml --wait
+kubectl label ns boutique istio-injection=enabled
+for d in $(kubectl get deploy -n boutique -o name); do kubectl rollout restart $d -n boutique; done
+```
+
+The charts moved: the repo of older docs, `https://istio-release.storage.googleapis.com/charts`, stops at 1.30.8. [`istiod-values.yaml`](istiod-values.yaml) has the reasons of each value. Each pod of the shop then shows `2/2` in `kubectl get pods`, and its spec two init containers: `istio-validation`, which checks that the redirection is in place and exits, and `istio-proxy`, which keeps running (`restartPolicy: Always`): a native sidecar, which the kubelet starts before the app, holding the app until the proxy is ready, and stops after it. The kubelet's HTTP and gRPC probes are rewritten to the proxy's agent (`port: 15020`, `/app-health/<container>/...`), which checks the app from inside the pod.
+
+**istio-cni.** The proxy needs the traffic of the pod redirected to it, a few iptables rules in the network namespace of the pod. Without `istio-cni`, an init container of each pod, `istio-init`, writes them, and for that it adds `NET_ADMIN` and `NET_RAW` and runs as root: Pod Security Admission at `restricted` rejects it. With it, a DaemonSet writes them as each pod is created, chained after Cilium in the CNI config of each node (`/etc/cni/net.d/05-cilium.conflist`, which `cni.exclusive: false` lets it edit), and the pod's own containers run as user 1337 with every capability dropped. To see the difference without installing twice, install `istiod` first with `--set pilot.cni.enabled=false` and dry-run a pod that meets `restricted` in a namespace with both labels:
+
+```sh
+kubectl create namespace lab
+kubectl label ns lab istio-injection=enabled pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36
+kubectl kustomize kind/watch | kubectl apply -n lab --dry-run=server -f -
+```
+
+```text
+pods "watch" is forbidden: violates PodSecurity "restricted:v1.36": unrestricted capabilities (container "istio-init" must not include "NET_ADMIN", "NET_RAW" in securityContext.capabilities.add), runAsNonRoot != true (...), runAsUser=0 (...)
+```
+
+The same dry run passes once `istio-cni` is installed and `istiod` upgraded without the `--set`.
+
+**Without the sidecars.** Without the label, the pods created from then on have no proxy, and `istiod` stays: that is how the shop goes from scenario A to its variant A0 (the shop without the mesh, for E1) and back, with a restart of every Deployment each way. The watch and load pods follow their namespace too: delete and apply them again after the change.
+
+```sh
+kubectl label ns boutique istio-injection-
+for d in $(kubectl get deploy -n boutique -o name); do kubectl rollout restart $d -n boutique; done
+```
+
+**Uninstall,** once the sidecars are gone:
+
+```sh
+helm uninstall istiod istio-cni istio-base -n istio-system --wait && kubectl delete namespace istio-system
+kubectl get crd -o name | grep 'istio.io' | xargs kubectl delete
+```
+
+Helm keeps the 15 CRDs of `base` on uninstall, hence the last line. On its way out, `istio-cni` takes its plugin out of the CNI config of each node and its binary out of `/opt/cni/bin`: the config of Cilium was left with the same content as before Istio (rewritten, with its keys in another order), and the pods created afterwards started and passed the e2e Job.
+
+**The test pods.** The watch, load and e2e pods get a proxy too, as k6 will in the campaign, and their own NetworkPolicies let them out to `istiod` (port 15012), where the proxy gets its certificate and config. Without that rule the proxy never gets ready, and, as a native sidecar, it holds the app: the e2e Job stayed `Init:1/2`, k6 never started, and the proxy logged `dial tcp <istiod>:15012: i/o timeout` (fault 13 of the [fault catalog](../docs/fault-catalog.md)). The CPU and memory of each proxy are those of its `istio-proxy` container in cAdvisor ([load the shop](#load-the-shop)).
+
+### What the proxy sees and does
+
+The mesh only works if the proxy sees the ClusterIP of a Service, not the IP of a pod that Cilium already chose: then it knows the service, and balances and cuts each request itself. Cilium resolves Services at the socket only for host-network processes (`socketLB.hostNamespaceOnly`, [Cilium settings](#cilium-settings)), so inside a pod the app's connection still goes to the ClusterIP, and the proxy's go to the pods ([a pod's connections](#a-pods-connections), with `-p` for the process):
+
+```sh
+docker exec <node> nsenter -t <pid> -n ss -Htnp state established '( dport = :3550 )'
+```
+
+```text
+10.244.1.170:34148  10.96.248.143:3550  users:(("frontend",...))    # the app, to the ClusterIP of the catalog; the proxy takes it
+10.244.1.170:44252  10.244.2.38:3550    users:(("envoy",...))       # the proxy, to each replica
+10.244.1.170:40996  10.244.1.171:3550   users:(("envoy",...))
+```
+
+With socket load balancing in the pod, the app would show a pod IP, and the proxy would pass its traffic through to that pod with no balancing and no circuit breaker, without any error. The proxy's admin API (`pilot-agent request`, in the `istio-proxy` container) shows its view of each service: `clusters` gives each endpoint with its requests, errors and health (`failed_outlier_check` when ejected), and `stats` the counters of each service, which [`istiod-values.yaml`](istiod-values.yaml) keeps (Istio drops most of them by default), and `config_dump` the whole config:
+
+```sh
+kubectl exec -n boutique <frontend pod> -c istio-proxy -- pilot-agent request GET clusters | grep 'outbound|3550||productcatalogservice' | grep -E 'rq_total|rq_error|health_flags'
+kubectl exec -n boutique <frontend pod> -c istio-proxy -- pilot-agent request GET stats | grep 'outbound|3550||productcatalogservice'
+```
+
+Envoy balances each request, not each connection: with two replicas of `productcatalogservice`, the proxy of `frontend` sent 3464 and 3449 requests to each in a minute, where without the mesh one replica got all of them (fault 14 of the [fault catalog](../docs/fault-catalog.md)).
+
+**No retries.** By default the proxy of the client retries a call twice on a failed connection, a refused stream or an `Unavailable` answer (to another replica if there is one), and the proxy of the server retries twice towards its own app if the app resets the connection before it takes the request. [`istiod-values.yaml`](istiod-values.yaml) turns both off for the whole mesh. It takes no restart: istiod pushes the new routes to every proxy. Each route of the config dump then has no `retry_policy`:
+
+```sh
+kubectl exec -n boutique <frontend pod> -c istio-proxy -- pilot-agent request GET config_dump | grep -c '"retry_policy"'   # 0
+```
+
+### The sidecar on start and stop
+
+A new pod runs `istio-validation`, then the proxy, which asks `istiod` for its certificate and config, and only once the proxy is ready the app: the times are in its status.
+
+```sh
+kubectl get pod <pod> -n boutique -o jsonpath='{.metadata.creationTimestamp} {.status.initContainerStatuses[?(@.name=="istio-proxy")].state.running.startedAt} {.status.containerStatuses[?(@.name=="server")].state.running.startedAt} {.status.conditions[?(@.type=="Ready")].lastTransitionTime}'
+```
+
+For `productcatalogservice` it was 1-2 s from the pod to the proxy and 1-2 s more to the app, ready ~3 s after the pod was created, against ~1 s without the mesh. On a stop, the injector's `preStop` of the proxy starts draining it at once (`Agent draining proxy` in its log), the app keeps serving through its own `preStop` pause, and the kubelet stops the proxy only once the app has exited: 50 ms after it, in the logs of both containers (`kubectl logs -f <pod> -c istio-proxy --timestamps`, and `-c server`, from before the delete).
+
+The kubelet's probes go to the proxy's agent, which checks the app from inside the pod. A frozen app still fails them: not ready after ~30 s, restarted by its liveness probe ([freeze a pod](#freeze-a-pod)). What changes is what `frontend` does meanwhile: its proxy chooses a replica for each request among the ready ones, so a pod that is no longer ready gets no more requests, also over the connections already open.
+
+### A replica that refuses or drops, with the sidecar
+
+The iptables rule of [refuse a replica's callers](#refuse-a-replicas-callers) doesn't work as it is in a pod with a sidecar: the pod's own iptables send what comes into port 3550 to the proxy (port 15006) before the rule sees it, and the probes come to the proxy's agent (port 15020), not to 3550. Matching the port the connection was opened to, and only what comes from outside the pod (`eth0`; the proxy reaches its app over `lo`):
+
+```sh
+docker exec <node> nsenter -t <pid> -n iptables -I INPUT -i eth0 -p tcp -m conntrack --ctorigdstport 3550 -j REJECT --reject-with tcp-reset   # refuses
+docker exec <node> nsenter -t <pid> -n iptables -I INPUT -i eth0 -p tcp -m conntrack --ctorigdstport 3550 -j DROP                            # drops in silence
+docker exec <node> nsenter -t <pid> -n iptables -D INPUT ...                                                                                  # the same rule, to remove it
+```
+
+The replica stays ready, its probes pass, and it applies at once, to the open connections too. What each one does to the user, with and without retries and circuit breaker, is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
+
+### The circuit breaker
+
+Two files for `productcatalogservice`, the service of E2 and E2b, with two replicas ([the resilience factor](#the-resilience-factor-by-hand)):
+
+- [`lab/circuit-breaker.yaml`](lab/circuit-breaker.yaml), part of the resilience factor (C and D): a `DestinationRule` that makes each client's proxy eject a replica after five failures in a row, for 30 s the first time (60 s the second, and so on), never more than half of them, and keep at most 100 requests open to the service. Without it is C′.
+- [`lab/timeout-catalog.yaml`](lab/timeout-catalog.yaml), the same in the four scenarios: a `VirtualService` that gives each call to the catalog 1 s. With the 1 s to open a connection of [`istiod-values.yaml`](istiod-values.yaml), the proxy gives up on a replica that drops its packets before `frontend`'s deadline of 5 s, and counts it as a failure; if `frontend` gives up first, the proxy only sees the request cancelled.
+
+```sh
+kubectl apply -n boutique -f kind/lab/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
+kubectl delete -n boutique -f kind/lab/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
+```
+
+The proxy of each client decides on its own: `frontend`'s and `recommendationservice`'s, which also calls the catalog, each eject the replica after their own failures. An ejection shows in the proxy of the client, while Kubernetes still has the replica ready and in the Service:
+
+```sh
+kubectl exec -n boutique <frontend pod> -c istio-proxy -- pilot-agent request GET clusters | grep 'outbound|3550||productcatalogservice' | grep health_flags
+kubectl exec -n boutique <frontend pod> -c istio-proxy -- pilot-agent request GET stats | grep 'outbound|3550||productcatalogservice' | grep -E 'ejections_(active|enforced_total)|rq_timeout|connect_(fail|timeout)|pending_overflow'
+```
+
+```text
+outbound|3550||productcatalogservice.boutique.svc.cluster.local::10.244.1.231:3550::health_flags::healthy
+outbound|3550||productcatalogservice.boutique.svc.cluster.local::10.244.2.177:3550::health_flags::/failed_outlier_check
+```
+
+The counters are kept since the proxy started: two readings, before and after, give what a test did. The proxy applies a new `DestinationRule` or `VirtualService` a few seconds after `kubectl apply`, with no restart; `config_dump` shows it in the cluster (`outlier_detection`, `circuit_breakers`, `connect_timeout`) and the route (`timeout`) of the service.
 
 ## Cilium settings
 
