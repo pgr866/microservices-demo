@@ -167,7 +167,8 @@ def check_scenario(name, objects, factors):
                           for r in ("cpu", "memory")), name,
                       f"{dep_name}/{c['name']} without requests and limits (fault 29)")
         netpols = policies["NetworkPolicy"]
-        check({"deny-all", "allow-dns", "allow-istiod"} | set(DEPLOYMENTS) == set(netpols), name,
+        check({"deny-all", "allow-dns", "allow-istiod", "allow-prometheus"} | set(DEPLOYMENTS)
+              == set(netpols), name,
               f"NetworkPolicies {sorted(netpols)}")
         check(list(policies["LimitRange"]) == ["shop"], name, "LimitRange")
         check(list(policies["ResourceQuota"]) == ["shop"], name, "ResourceQuota")

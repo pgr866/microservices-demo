@@ -38,6 +38,14 @@ l7Proxy: false
 envoy:
   enabled: false
 
+# The agent's own metrics, on port 9962 of each node, for Prometheus (observability/monitors.yaml):
+# cilium_drop_count_total counts the packets dropped on the node, by reason ("Policy denied" for a
+# NetworkPolicy) and direction, with no pod or namespace. Not Hubble's, which add the pods and come
+# with ACNS in AKS. Whether the agent of the managed Cilium of AKS can be scraped the same way is
+# checked in the first Azure session (Task 7).
+prometheus:
+  enabled: true
+
 # The default 2 replicas only add load to a local cluster.
 operator:
   replicas: 1
