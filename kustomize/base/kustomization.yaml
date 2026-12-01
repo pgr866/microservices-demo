@@ -12,6 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# What the four scenarios share: the 10 services and redis-cart, each with its Deployment, Service
+# and ServiceAccount, as in kubernetes-manifests/ but without requests and limits. Those go in the
+# security component, with the values each service had here: in A and C the containers of the shop
+# have none, so that a noisy neighbor can take their CPU (the Istio proxy brings its own, the same
+# in the four). See ../README.md.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

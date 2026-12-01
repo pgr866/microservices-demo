@@ -1,0 +1,25 @@
+# What the mesh adds to the four scenarios, A, B, C and D alike, so that its cost is the same in
+# all of them and doesn't mix with the effect of a factor: the Istio proxy in every pod, and a
+# deadline of 1 s for each call to the catalog. What holds for the whole mesh (no retries, 1 s to
+# open a connection, the image and resources of the proxy, the counters it keeps) is set once, in
+# the values of istiod (kind/istiod-values.yaml), not here. Only variant A0, the shop without the
+# mesh, goes without it. See ../../README.md.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+- timeout-catalog.yaml
+patches:
+# Istio adds its proxy to every new pod of the namespace, those of the shop and the test pods
+# (watch, load, e2e) alike: they all reach frontend through the mesh. Only when a pod is created:
+# the label has to be on the namespace before the pods, which kubectl apply -k does, since
+# Kustomize puts the Namespace first. A patch for whatever Namespace the overlay creates (its
+# name here is ignored); CI checks that it reached one.
+- target:
+    kind: Namespace
+  patch: |-
+    apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: any
+      labels:
+        istio-injection: enabled

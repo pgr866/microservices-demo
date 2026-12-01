@@ -1,7 +1,8 @@
 # A patch for the Deployment of currencyservice (probe review, Task 9): a startup probe that checks
 # every second, up to 60 s. Its readiness probe has no initial delay, but Node.js takes ~2 s to
-# listen, so the first check fails and the next one comes 10 s later. The other two only start
-# once the startup probe has passed. See ../README.md#lab-pods.
+# listen, so the first check fails and the next one comes 10 s later. The other two only start once
+# the startup probe has passed. The component of the scenarios has the same patch for the ten
+# services (../../kustomize/components/resilience/startup.yaml). See ../README.md#lab-pods.
 #
 #   kubectl patch deployment currencyservice -n boutique --patch-file kind/lab/startup-currencyservice.yaml
 spec:

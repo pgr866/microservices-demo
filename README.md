@@ -63,11 +63,11 @@ Each service has a devcontainer in [`.devcontainer/<service>`](/.devcontainer) t
 
 ```sh
 kubectl create namespace boutique
-kubectl apply -k kustomize/ -n boutique
+kubectl apply -f kubernetes-manifests/ -n boutique
 kubectl get pods -n boutique
 ```
 
-[`kustomize/`](/kustomize/README.md) holds what the four scenarios of the experiment have in common; [`kubernetes-manifests/`](/kubernetes-manifests/README.md), the same shop as plain YAML, to deploy by hand. In AKS, the images will come from ACR, pushed by the CD pipeline.
+[`kubernetes-manifests/`](/kubernetes-manifests/README.md) is the shop as plain YAML, to deploy by hand. [`kustomize/`](/kustomize/README.md) builds the four scenarios of the experiment from a common base, each in a namespace of its own: scenario A, with the Istio mesh installed as in [`kind/README.md`](/kind/README.md#the-scenarios), is `kubectl apply -k kustomize/overlays/a`. In AKS, the images will come from ACR, pushed by the CD pipeline.
 
 ## Documentation
 

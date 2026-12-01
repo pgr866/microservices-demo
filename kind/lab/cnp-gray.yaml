@@ -1,9 +1,9 @@
-# The gray failure of netpol-gray.yaml where NetworkPolicies already allow the pod in (scenarios
-# B and D, or netpol-shop.yaml): a CiliumNetworkPolicy can deny, and a deny wins over any allow.
-# It denies whatever comes from the pods of the namespace into the pods labeled fault=gray; the
-# kubelet's probes come from the node, not from a pod, and still pass. Cilium only: not part of
-# the Kubernetes API, so the AKS cluster has to accept it too (Azure CNI Powered by Cilium).
-# See ../README.md#lab-pods.
+# The gray failure of netpol-gray.yaml where NetworkPolicies already allow the pod in (scenarios B
+# and D, or ../../kustomize/components/security/netpol-shop.yaml): a CiliumNetworkPolicy can deny,
+# and a deny wins over any allow. It denies whatever comes from the pods of the namespace into the
+# pods labeled fault=gray; the kubelet's probes come from the node, not from a pod, and still pass.
+# Cilium only: not part of the Kubernetes API, so the AKS cluster has to accept it too (Azure CNI
+# Powered by Cilium). See ../README.md#lab-pods.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

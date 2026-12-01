@@ -31,7 +31,7 @@ The sixth block of Task 4: who may call the API server and with what (RBAC and t
 | No ServiceAccount token (`automountServiceAccountToken: false`, same patch) | A pod taken over using its token against the API server |
 | Kyverno: requests and limits, images by digest, no token | A Deployment that leaves its resources to the defaults; an image that changes under the same tag; a pod that mounts a token |
 | NetworkPolicies ([network](network.md)) | A pod reaching a service no rule lets it call, Redis included |
-| `LimitRange` and `ResourceQuota` ([`quota-shop.yaml`](../../kind/lab/quota-shop.yaml)) | A container with no limits; a namespace taking the whole cluster |
+| `LimitRange` and `ResourceQuota` ([`quota-shop.yaml`](../../kustomize/components/security/quota-shop.yaml)) | A container with no limits; a namespace taking the whole cluster |
 
 ## How it fails
 
@@ -77,7 +77,7 @@ Four lessons come out of it:
 
 - **The admission adds ~10-15 ms** (medians of the creation: 17 to 28 ms from A to B, 10 to 25 ms from C to D), mostly the quota, which writes its new usage before the pod is stored. It doesn't show in the time until the pod is ready, which varied more between nodes, nor in what the user saw: with one replica, whether the old pod stopped before or after the new one was ready decided whether there was a 503 at all; with two, the survivor served.
 - **So in AKS, H4b is measured with the metrics of the API server,** not only with the two recovery times: the conditions of a pod have one-second steps, and kube-state-metrics only has those. The creation time of pods and the time of each webhook are candidates for the custom metrics of Task 14, if the managed API server of AKS lets Prometheus read them (to check in Azure session 1). `verifyImages` (week 8) will add a lookup of the signature in the registry, likely the largest step: to be measured the same way.
-- **The other effects of security on the recovery are not latency, and they are sizing.** A quota with no room for one more pod per Deployment made the new pod wait 6.3 s instead of 1.2 (fault 6); a template that breaks the level of Pod Security Admission never recovers (fault 17); Kyverno down holds every new pod of B and D (fault 18). None of them belongs to what H4b measures, so the campaign has to rule them out: the quota with room ([`quota-shop.yaml`](../../kind/lab/quota-shop.yaml) has it for D), every overlay checked with a dry run, and Kyverno with more than one replica.
+- **The other effects of security on the recovery are not latency, and they are sizing.** A quota with no room for one more pod per Deployment made the new pod wait 6.3 s instead of 1.2 (fault 6); a template that breaks the level of Pod Security Admission never recovers (fault 17); Kyverno down holds every new pod of B and D (fault 18). None of them belongs to what H4b measures, so the campaign has to rule them out: the quota with room ([`quota-shop.yaml`](../../kustomize/components/security/quota-shop.yaml) has it for D), every overlay checked with a dry run, and Kyverno with more than one replica.
 
 **Decided:**
 

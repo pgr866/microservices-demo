@@ -1,6 +1,8 @@
 # The Deployment side of the security factor (scenarios B and D), by hand: a patch for any of the
-# eleven Deployments of the shop, redis-cart included, since it only touches the pod.
-# See ../README.md#the-security-factor-by-hand.
+# eleven Deployments of the shop, redis-cart included, since it only touches the pod. The
+# component of the scenarios applies the same patch
+# (../../kustomize/components/security/pod-security.yaml). See
+# ../README.md#the-security-factor-by-hand.
 #
 #   kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/security.yaml
 spec:

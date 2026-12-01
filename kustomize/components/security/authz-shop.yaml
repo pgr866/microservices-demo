@@ -1,7 +1,7 @@
 # Who may call each service of the shop, by identity, checked by the Istio proxy of the pod that
 # is called (kubectl apply -n boutique): part of the security factor (scenarios B and D), with
 # mtls-strict.yaml. The same graph as netpol-shop.yaml, taken from the *_ADDR variables of
-# kubernetes-manifests/. See ../README.md#the-mesh-with-the-security-factor.
+# kubernetes-manifests/. See kind/README.md#the-mesh-with-the-security-factor.
 #
 # A NetworkPolicy knows a pod by its labels and its IP; this, by the ServiceAccount in the
 # certificate of the caller, which istiod only signs for a pod that runs as it. A caller with no

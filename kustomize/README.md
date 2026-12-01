@@ -6,31 +6,72 @@
 
 | Path | What it holds |
 |---|---|
-| [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount. It renders exactly the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). |
+| [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount. It renders the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md) without their requests and limits, which belong to the security factor. |
+| [`components/mesh`](components/mesh/kustomization.yaml) | What the mesh adds in the four scenarios: the Istio proxy in every pod of the namespace, and a deadline of 1 s per call to the catalog. |
+| [`components/security`](components/security/kustomization.yaml) | The security factor (B and D): the labels of Pod Security Admission and Kyverno on the namespace, the requests and limits of each service, seccomp and no token, the NetworkPolicies, a `LimitRange` and a quota, mTLS `STRICT` and who may call each service. |
+| [`components/resilience`](components/resilience/kustomization.yaml) | The resilience factor (C and D): two replicas of the ten services that keep no state, spread over the nodes, with a pause before stopping and a startup probe; a PDB for each; the circuit breaker of the catalog. |
 | [`components/non-public-frontend`](components/non-public-frontend/README.md) | Deletes `frontend-external`, the public entry outside the Gateway. |
-| [`tests/`](tests/README.md) | Combinations of the base and the components that CI renders. |
+| [`overlays/`](overlays) | One per scenario, each in a namespace it creates: `a`, `b`, `c` and `d`, and the variants `a0` (A without the mesh, for the performance test) and `c-prime` (C without the circuit breaker, for the gray failure). |
+| [`tests/`](tests/README.md) | Combinations of the base and the components that CI renders, and the check of what each overlay renders. |
 | [`kustomization.yaml`](kustomization.yaml) | The base on its own, for CI. |
 
-Still to come (Task 8): the components of the two factors (`security` and `resilience`) and what the mesh adds in the four scenarios, and one overlay per scenario, a layer that takes the base and those components and sets its namespace (`boutique-a` to `boutique-d`). Upstream's components for Google Cloud, its NetworkPolicies and Istio resources, and its load generator are gone: the factors replace the last ones, from [`kind/lab/`](../kind/lab).
+| Overlay | Namespace | Components |
+|---|---|---|
+| [`a`](overlays/a/kustomization.yaml) | `boutique-a` | mesh |
+| [`b`](overlays/b/kustomization.yaml) | `boutique-b` | mesh, security |
+| [`c`](overlays/c/kustomization.yaml) | `boutique-c` | mesh, resilience |
+| [`d`](overlays/d/kustomization.yaml) | `boutique-d` | mesh, security, resilience |
+| [`a0`](overlays/a0/kustomization.yaml) | `boutique-a0` | none |
+| [`c-prime`](overlays/c-prime/kustomization.yaml) | `boutique-c-prime` | mesh, resilience, without the circuit breaker |
+
+What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`kind/istiod-values.yaml`](../kind/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`kind/lab/kyverno-policies.yaml`](../kind/lab/kyverno-policies.yaml)).
+
+## How the pieces compose
+
+A **component** is a reusable set of changes, objects to add and patches to apply, that an overlay takes; it can't be built on its own. An **overlay** takes the base, creates its namespace and lists its components. Kustomize gathers the `resources` first (the base and the namespace), then applies each component in the order listed, each one to everything gathered so far, and last the overlay's own fields: its patches and its namespace. A component only sees what came before it: a patch that deletes the circuit breaker fails in a component listed before `resilience`, and works in the overlay of C′. The two factors touch different fields, so their order doesn't change the render.
+
+`namespace:` sets the namespace of every object, and renames a Namespace object to it, but never changes a name written inside a field: the host of a VirtualService, the caller of an `AuthorizationPolicy`, the namespace a NetworkPolicy selects. So no file of the components writes the name of a namespace: Istio reads short names (`productcatalogservice`, `serviceAccounts: [frontend]`) in the namespace of the rule, and a full name would point every scenario at one namespace (faults 24 and 28 of the [fault catalog](../docs/fault-catalog.md)).
+
+The rules of the overlays (faults 25 to 31):
+
+- No label in a selector: the namespace already tells the scenarios apart.
+- Each patch names its object inside the patch, which fails the render if it doesn't exist. A patch for every Deployment uses a `target` by kind alone, and only if every Deployment needs it; one for all but one says the exception in the target, as `labelSelector: app!=redis-cart` for the two replicas.
+- No name of a namespace inside an object.
+- A server dry run before each apply, and only `kubectl apply -k` writes a scenario: `kubectl apply` only removes the fields it put there itself, and a field written by `replace`, `edit` or `set` stays when git no longer has it, with no diff to show it (fault 31). To bring a scenario back to git, delete it and apply it again.
+- CI checks what each overlay renders, not only that it builds.
+
+## A new scenario
+
+Each overlay creates its namespace, with the labels its components give it. A server dry run stores nothing, not even the namespace, so the first time every object fails with `namespaces "boutique-b" not found`; and a namespace without its labels would leave Kyverno out of the dry run. The namespace goes first, alone (it is the only object with the label `kubernetes.io/metadata.name`):
+
+```sh
+kubectl apply -k kustomize/overlays/b -l kubernetes.io/metadata.name   # the namespace, with its labels
+kubectl apply -n boutique-b --dry-run=server -f kind/lab/intruder.yaml  # a bare pod through the whole admission
+kubectl apply --dry-run=server -k kustomize/overlays/b                  # what the API server would refuse
+kubectl apply -k kustomize/overlays/b
+kubectl delete -k kustomize/overlays/b                                  # the namespace and everything in it
+```
+
+`kubectl delete -k` takes the whole namespace, the test pods applied apart too (~16 s); applying again before it is gone is refused (`being terminated`): `kubectl wait --for=delete namespace/boutique-b` first. A label set by hand on the namespace is undone by the next apply. Istio and Kyverno have to be installed first, with Kyverno's policies ([`kind/README.md`](../kind/README.md#the-scenarios)); A0 needs neither.
 
 ## See it before applying it
 
 ```sh
-kubectl kustomize kustomize/base                          # what it generates; the cluster isn't involved
-kubectl diff -k kustomize/base -n boutique                # what would change in a namespace, field by field
-kubectl apply --dry-run=server -k kustomize/base -n boutique   # what the API server would refuse
-kubectl apply -k kustomize/base -n boutique
+kubectl kustomize kustomize/overlays/d                          # what it generates; the cluster isn't involved
+python3 kustomize/tests/check_render.py                         # what each overlay holds, and what each factor adds
+kubectl diff -k kustomize/overlays/d                            # what would change in its namespace, field by field
+kubectl apply --dry-run=server -k kustomize/overlays/d          # what the API server would refuse
 ```
 
-The base sets no namespace, so `-n` chooses where it goes; each overlay will set its own. `kubectl diff` asks the API server what `apply` would do, so it also shows what admission would refuse, and prints nothing when the namespace already holds exactly what the base generates. Against the shop deployed by hand from `kubernetes-manifests/`, it shows nothing.
+The base sets no namespace, so `-n` chooses where it goes; each overlay sets its own. `kubectl diff` asks the API server what `apply` would do, so it also shows what admission would refuse, and prints nothing when the namespace already holds exactly what the overlay generates. Against the shop deployed by hand from `kubernetes-manifests/` it prints nothing either, but not because they are the same: the base no longer has requests and limits, and the shop by hand, last written by `kubectl replace`, keeps them (fault 31).
 
-Kustomize says nothing about a change that matches nothing: an `images` entry with a name no container has, or a patch whose `target` picks no object, generate the base unchanged, and the API server has nothing to refuse. A patch that names its object inside it fails the render when that object doesn't exist. And `kubectl apply` is not a transaction: a label added to the selectors gets every Deployment refused and every Service changed, and the shop goes down. Hence the rules for the overlays: no label in a selector, each patch naming its object (or, for every Deployment, a `target` by kind alone), a diff and a server dry run before applying, and CI checking that the render holds each change ([`docs/notas/kustomize.md`](../docs/notas/kustomize.md), faults 25 to 27 of the [fault catalog](../docs/fault-catalog.md); the labs, in [`kind/lab/kustomize/`](../kind/README.md#what-kustomize-doesnt-say)).
+Kustomize says nothing about a change that matches nothing, or more than meant: an `images` entry with a name no container has, a patch whose `target` picks no object, or one that picks one too many, as `redis-cart` in a patch of replicas by kind (fault 30). A patch that names its object inside it fails the render when that object doesn't exist. And `kubectl apply` is not a transaction: a label added to the selectors gets every Deployment refused and every Service changed, and the shop goes down (faults 25 to 27; [`docs/notas/kustomize.md`](../docs/notas/kustomize.md), [`docs/notas/scenarios.md`](../docs/notas/scenarios.md); the labs, in [`kind/lab/kustomize/`](../kind/README.md#what-kustomize-doesnt-say)).
 
 ## Images
 
-The image of each of the 10 services is set in one place, the `images` block of [`base/kustomization.yaml`](base/kustomization.yaml), so that the four scenarios can't run different versions; the manifests of the base only name each image (`boutique/<service>`). In kind it is the image built by [`kind/load-images.sh`](../kind/load-images.sh), tag `local`, never pulled. In AKS (Task 10), the deployment adds on top of each scenario a component that points the same names at ACR by digest and lets the nodes pull them; the CD pipeline only updates that component, and the overlays never set images. `redis-cart`'s image comes from Docker Hub, pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) as in `compose.yaml` and `kubernetes-manifests/`, so that Renovate updates the three together.
+The image of each of the 10 services is set in one place, the `images` block of [`base/kustomization.yaml`](base/kustomization.yaml), so that the scenarios can't run different versions; the manifests of the base only name each image (`boutique/<service>`). In kind it is the image built by [`kind/load-images.sh`](../kind/load-images.sh), tag `local`, never pulled. In AKS (Task 10), the deployment adds on top of each scenario a component that points the same names at ACR by digest and lets the nodes pull them; the CD pipeline only updates that component, and the overlays never set images. `redis-cart`'s image comes from Docker Hub, pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) as in `compose.yaml` and `kubernetes-manifests/`, so that Renovate updates the three together.
 
 ## CI
 
-- [kustomize-build-ci](../.github/workflows/kustomize-build-ci.yaml) renders `kustomize/` and each directory of `tests/`.
-- [kubevious-manifests-ci](../.github/workflows/kubevious-manifests-ci.yaml) validates what `kustomize/` renders.
+- [kustomize-build-ci](../.github/workflows/kustomize-build-ci.yaml) renders `kustomize/` and each directory of `tests/`, and runs [`tests/check_render.py`](tests/check_render.py) on the overlays: each component reaches every object it should and no other, every image is the expected one, no rule names a namespace inside it, and each factor adds exactly the same in both pairs of scenarios that differ by it. It prints what each factor adds.
+- [kubevious-manifests-ci](../.github/workflows/kubevious-manifests-ci.yaml) validates what `kustomize/kustomization.yaml` renders, the base: Kubevious builds the directory with a `kustomization.yaml` and skips the rest of it.

@@ -1,10 +1,10 @@
-# What the shop needs under netpol-deny-all.yaml (kubectl apply -n boutique): DNS for every pod,
+# What the shop needs under netpol-deny-all.yaml (security factor, B and D): DNS for every pod,
 # and for each service, who may call it, on which port. Taken from the *_ADDR variables of
 # kubernetes-manifests/: frontend calls seven services, checkoutservice six, recommendationservice
 # the catalog, and cartservice redis-cart. Each call needs two rules, the way out of the caller
 # and the way into the callee, since deny-all closes both. The ports are those of the pods
 # (targetPort), not those of the Services: Cilium translates the ClusterIP before it checks a
-# policy. See ../README.md#lab-pods.
+# policy. See kind/README.md#lab-pods.
 
 # DNS: every pod may ask CoreDNS, and nothing else in kube-system.
 apiVersion: networking.k8s.io/v1

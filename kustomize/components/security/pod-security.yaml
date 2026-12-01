@@ -1,0 +1,20 @@
+# The pod side of the security factor (scenarios B and D), for every Deployment of the shop,
+# redis-cart included: it only touches the pod. Applied with a target by kind alone, so the name
+# here is ignored; CI checks that it reached the eleven. kind/lab/security.yaml is the same patch
+# for kubectl patch, by hand.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: any
+spec:
+  template:
+    spec:
+      # No token of the ServiceAccount in the pod: no service calls the API server, and a token in
+      # a pod that is taken over is a key to whatever RBAC gives it (fault 16). The Istio proxy
+      # gets its certificate with a token of its own, only in its container (fault 16).
+      automountServiceAccountToken: false
+      # The one rule of Pod Security Admission's restricted level that the base doesn't meet: the
+      # container runtime's default seccomp profile, which blocks the system calls no app needs.
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault

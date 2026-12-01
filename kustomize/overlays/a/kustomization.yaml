@@ -1,0 +1,10 @@
+# Scenario A: neither factor, only what the four scenarios share, the base and the mesh. In the
+# namespace boutique-a, which the overlay creates. See ../../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: boutique-a
+resources:
+- ../../base
+- namespace.yaml
+components:
+- ../../components/mesh

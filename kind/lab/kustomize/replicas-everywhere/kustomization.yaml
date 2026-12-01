@@ -1,0 +1,18 @@
+# Fault 30: scenario C with its two replicas given to every Deployment by kind alone, the rule for
+# what must reach every Deployment, which reaches redis-cart too. Kustomize, the API server and the
+# probes all take it: each replica of Redis is an empty Redis of its own, and each cart lands in
+# one of them. See ../../../README.md#two-redis.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../../../../kustomize/overlays/c
+patches:
+- target:
+    kind: Deployment
+  patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: any
+    spec:
+      replicas: 2

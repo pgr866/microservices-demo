@@ -1,0 +1,11 @@
+# Scenario C: the resilience factor, over what the four scenarios share. In the namespace
+# boutique-c, which the overlay creates. See ../../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: boutique-c
+resources:
+- ../../base
+- namespace.yaml
+components:
+- ../../components/mesh
+- ../../components/resilience

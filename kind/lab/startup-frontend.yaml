@@ -1,7 +1,8 @@
 # A patch for the Deployment of frontend (probe review, Task 9): a startup probe that checks every
 # second, up to 60 s, instead of the initialDelaySeconds of its readiness and liveness probes,
 # which hold off the first check whether the app is up or not. The other two only start once it
-# has passed. See ../README.md#lab-pods.
+# has passed. The component of the scenarios has the same patch for the ten services
+# (../../kustomize/components/resilience/startup.yaml). See ../README.md#lab-pods.
 #
 #   kubectl patch deployment frontend -n boutique --patch-file kind/lab/startup-frontend.yaml
 spec:

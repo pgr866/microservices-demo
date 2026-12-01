@@ -1,0 +1,21 @@
+# Fault 28: scenario A with the deadline of the catalog written with the full name of the Service,
+# as the proxy's stats print it in the namespace of the shop deployed by hand
+# (productcatalogservice.boutique.svc.cluster.local). Kustomize moves the VirtualService to
+# boutique-a and leaves the name inside it alone: the rule now covers the catalog of boutique, and
+# the catalog of the scenario is left without its deadline. Neither Kustomize nor Istio complain.
+# See ../../../README.md#what-the-namespace-doesnt-reach.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../../../../kustomize/overlays/a
+patches:
+- target:
+    kind: VirtualService
+    name: productcatalogservice
+  patch: |-
+    - op: replace
+      path: /spec/hosts/0
+      value: productcatalogservice.boutique.svc.cluster.local
+    - op: replace
+      path: /spec/http/0/route/0/destination/host
+      value: productcatalogservice.boutique.svc.cluster.local

@@ -1,0 +1,22 @@
+# Variant C′ (c-prime): scenario C without the circuit breaker, only for the gray failure (E2b):
+# against C, the only difference is the ejection of a replica that is ready but fails, which A and
+# B against C and D can't tell apart from the second replica. In the namespace boutique-c-prime,
+# which the overlay creates. See ../../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: boutique-c-prime
+resources:
+- ../../base
+- namespace.yaml
+components:
+- ../../components/mesh
+- ../../components/resilience
+patches:
+# The circuit breaker of the resilience component, deleted by name: if it is renamed or gone, the
+# render fails instead of leaving it in place.
+- patch: |-
+    apiVersion: networking.istio.io/v1
+    kind: DestinationRule
+    metadata:
+      name: productcatalogservice
+    $patch: delete

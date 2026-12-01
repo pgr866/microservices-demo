@@ -2,7 +2,8 @@
 # ten services of the shop, which keep no state (redis-cart, which does, stays at one replica).
 # Two replicas spread over the nodes (as spread.yaml), and a 5 s pause before the container gets
 # SIGTERM, so that it keeps serving while it is taken out of the Service. Its other half is
-# pdb-shop.yaml. See ../README.md#the-resilience-factor-by-hand.
+# ../../kustomize/components/resilience/pdb-shop.yaml. The component of the scenarios applies the
+# same patch (stateless.yaml there). See ../README.md#the-resilience-factor-by-hand.
 #
 #   kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/resilience.yaml
 spec:

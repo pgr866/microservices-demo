@@ -1,0 +1,51 @@
+# The security factor (scenarios B and D), everything that sets B apart from A and D apart from C:
+#
+# - the labels of the namespace: Pod Security Admission at restricted, and Kyverno's selector;
+# - the requests and limits of each container (resources.yaml), and the pod side of Pod Security
+#   (pod-security.yaml);
+# - a LimitRange and a ResourceQuota (quota-shop.yaml);
+# - the NetworkPolicies, all closed and then who may call whom (netpol-deny-all.yaml and
+#   netpol-shop.yaml);
+# - the mesh by identity: mTLS STRICT (mtls-strict.yaml) and who may call each service
+#   (authz-shop.yaml).
+#
+# Kyverno's policies are cluster-wide and installed once (kind/lab/kyverno-policies.yaml), not here:
+# they act on the namespaces labeled security=on. Nothing here writes the name of a namespace:
+# Kustomize sets the namespace of each object, never a name inside it (fault 28). See
+# ../../README.md.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+- quota-shop.yaml
+- netpol-deny-all.yaml
+- netpol-shop.yaml
+- mtls-strict.yaml
+- authz-shop.yaml
+patches:
+# Pod Security Admission checks each new pod against its restricted level, with the rules of
+# Kubernetes 1.36 (the version of kind and AKS: "latest" could change the rules between the two
+# sessions of the campaign), in its three modes: enforce rejects the pod, warn tells the client,
+# audit writes it in the audit log. security=on is what the webhook of Kyverno selects
+# (kind/kyverno-values.yaml): A and C don't even call it. A patch for whatever Namespace the
+# overlay creates (its name here is ignored); CI checks that it reached one.
+- target:
+    kind: Namespace
+  patch: |-
+    apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: any
+      labels:
+        security: "on"
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+        pod-security.kubernetes.io/warn: restricted
+        pod-security.kubernetes.io/warn-version: v1.36
+        pod-security.kubernetes.io/audit: restricted
+        pod-security.kubernetes.io/audit-version: v1.36
+# Every Deployment, by kind alone: the eleven need it.
+- path: pod-security.yaml
+  target:
+    kind: Deployment
+# One patch per Deployment, each naming its own.
+- path: resources.yaml

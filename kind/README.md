@@ -114,7 +114,7 @@ kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/metrics/cadvisor |
 
 ## Lab pods
 
-[`lab/`](lab/) holds the pods, patches and policies of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md), [network](../docs/notas/network.md), [resilience](../docs/notas/resilience.md), [security](../docs/notas/security.md), [mesh](../docs/notas/mesh.md) and [mesh with security](../docs/notas/mesh-security.md) blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
+[`lab/`](lab/) holds the pods, patches and policies of the hand experiments of the [resources](../docs/notas/resources.md), [scheduling](../docs/notas/scheduling.md), [network](../docs/notas/network.md), [resilience](../docs/notas/resilience.md), [security](../docs/notas/security.md), [mesh](../docs/notas/mesh.md), [mesh with security](../docs/notas/mesh-security.md) and [scenarios](../docs/notas/scenarios.md) blocks, which run in a namespace of their own unless the table says `-n boutique`. The faults they provoke are in the [fault catalog](../docs/fault-catalog.md).
 
 ```sh
 kubectl create namespace lab
@@ -134,28 +134,34 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
 | [`spread.yaml`](lab/spread.yaml) | A patch for any Deployment: its pods spread over the workers, at most one more on any of them |
 | [`resilience.yaml`](lab/resilience.yaml) | A patch for any of the ten services: two replicas spread over the workers and a 5 s `preStop` pause ([the resilience factor](#the-resilience-factor-by-hand)) |
-| [`pdb-shop.yaml`](lab/pdb-shop.yaml) | A `PodDisruptionBudget` for each of the ten services, only with two replicas (`-n boutique`) |
 | [`startup-cartservice.yaml`](lab/startup-cartservice.yaml), [`startup-adservice.yaml`](lab/startup-adservice.yaml), [`startup-frontend.yaml`](lab/startup-frontend.yaml), [`startup-currencyservice.yaml`](lab/startup-currencyservice.yaml) | Patches: a startup probe that checks every second, instead of the initial delays of the other two probes ([probes on a restart](#probes-on-a-restart)) |
 | [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
 | [`headless.yaml`](lab/headless.yaml) | A headless Service for `productcatalogservice`: the DNS gives the IP of each pod instead of a fixed one (`-n boutique`) |
 | [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`, or `-n lab` to try from another namespace); with the mesh, it gets a proxy |
 | [`intruder-plain.yaml`](lab/intruder-plain.yaml) | The same intruder without the Istio proxy: no certificate of the mesh, plain text ([three intruders](#three-intruders), `-n boutique`) |
 | [`impostor.yaml`](lab/impostor.yaml) | An intruder with the label and the ServiceAccount of `cartservice`, never ready ([three intruders](#three-intruders), `-n boutique`) |
-| [`netpol-deny-all.yaml`](lab/netpol-deny-all.yaml) | A NetworkPolicy that closes every pod of the namespace, in and out, DNS included (`-n boutique`) |
-| [`netpol-shop.yaml`](lab/netpol-shop.yaml) | The NetworkPolicies the shop needs under it: DNS and `istiod` for every pod, and who may call each service, on which port (`-n boutique`) |
 | [`netpol-gray.yaml`](lab/netpol-gray.yaml) | A gray failure by hand: no one may reach the pods labeled `fault=gray`, which stay `Ready`. Only without other policies (`-n boutique`) |
 | [`cnp-gray.yaml`](lab/cnp-gray.yaml) | The same as a `CiliumNetworkPolicy` that denies, for when NetworkPolicies already let the pod in (`-n boutique`) |
 | [`api-client.yaml`](lab/api-client.yaml) | A pod with the ServiceAccount of `productcatalogservice` and its token, and curl to call the API server with it ([RBAC](#rbac-and-the-token-of-a-pod), `-n boutique`) |
 | [`role-too-broad.yaml`](lab/role-too-broad.yaml) | A Role that reads Secrets and execs into pods, bound to that ServiceAccount, and a fake Secret for it to read (`-n boutique`) |
 | [`security.yaml`](lab/security.yaml) | A patch for any of the eleven Deployments: the pod side of the security factor ([the security factor](#the-security-factor-by-hand)) |
-| [`quota-shop.yaml`](lab/quota-shop.yaml) | The `LimitRange` of `quota.yaml` and a `ResourceQuota` sized for the shop with two replicas, one pod more per Deployment and the test pods, each with its Istio proxy (`-n boutique`) |
 | [`kyverno-policies.yaml`](lab/kyverno-policies.yaml) | Three Kyverno policies for the namespaces labeled `security=on`: requests and limits, images by digest, no ServiceAccount token ([Kyverno](#kyverno)) |
-| [`circuit-breaker.yaml`](lab/circuit-breaker.yaml) | The circuit breaker of the mesh for `productcatalogservice`: ejects a replica that fails five requests in a row ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
-| [`timeout-catalog.yaml`](lab/timeout-catalog.yaml) | A deadline of 1 s for each call to `productcatalogservice`, set by the proxy of the client ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
-| [`mtls-strict.yaml`](lab/mtls-strict.yaml) | mTLS `STRICT` for the namespace: the proxies refuse plain text ([mTLS](#mtls), `-n boutique`) |
-| [`authz-shop.yaml`](lab/authz-shop.yaml) | Who may call each service, by ServiceAccount, checked by the proxy of the pod that is called; nothing else gets in ([who may call each service](#who-may-call-each-service), `-n boutique`) |
+| [`over-limits.yaml`](lab/over-limits.yaml) | Two pods that meet Pod Security and Kyverno: one over the CPU a container may have in the `LimitRange` of the security factor, one within it but over what the quota has left ([the scenarios](#the-scenarios), server dry run) |
 
-The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend`, the DNS and, for their Istio proxy, `istiod`. `kubectl delete netpol --all -n boutique` removes them all, those three included.
+The hand experiments also apply, with `-n boutique`, the files that the components of the scenarios ([`kustomize/components`](../kustomize/README.md)) hold as whole objects: they moved there from `lab/` in Task 8, and that is their only copy. The patches of the factors stay here, in the shape `kubectl patch` takes; the components have the same patches in the shape Kustomize takes.
+
+| File | What it does |
+|---|---|
+| [`pdb-shop.yaml`](../kustomize/components/resilience/pdb-shop.yaml) | A `PodDisruptionBudget` for each of the ten services, only with two replicas (`-n boutique`) |
+| [`netpol-deny-all.yaml`](../kustomize/components/security/netpol-deny-all.yaml) | A NetworkPolicy that closes every pod of the namespace, in and out, DNS included (`-n boutique`) |
+| [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml) | The NetworkPolicies the shop needs under it: DNS and `istiod` for every pod, and who may call each service, on which port (`-n boutique`) |
+| [`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml) | The `LimitRange` of `quota.yaml` and a `ResourceQuota` sized for the shop with two replicas, one pod more per Deployment and the test pods, each with its Istio proxy (`-n boutique`) |
+| [`circuit-breaker.yaml`](../kustomize/components/resilience/circuit-breaker.yaml) | The circuit breaker of the mesh for `productcatalogservice`: ejects a replica that fails five requests in a row ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
+| [`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml) | A deadline of 1 s for each call to `productcatalogservice`, set by the proxy of the client ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
+| [`mtls-strict.yaml`](../kustomize/components/security/mtls-strict.yaml) | mTLS `STRICT` for the namespace: the proxies refuse plain text ([mTLS](#mtls), `-n boutique`) |
+| [`authz-shop.yaml`](../kustomize/components/security/authz-shop.yaml) | Who may call each service, by ServiceAccount, checked by the proxy of the pod that is called; nothing else gets in ([who may call each service](#who-may-call-each-service), `-n boutique`) |
+
+The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kustomize/components/security/netpol-deny-all.yaml -f kustomize/components/security/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend`, the DNS and, for their Istio proxy, `istiod`. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
 The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
 
@@ -180,16 +186,16 @@ Restarting the kubelet doesn't stop the pods. Do it while the node has more free
 
 ## The resilience factor by hand
 
-What the resilience component will add to scenarios C and D (Task 8), as two files over the manifests: [`lab/resilience.yaml`](lab/resilience.yaml), a patch for any of the ten services (two replicas spread over the workers, and the 5 s `preStop` pause), and [`lab/pdb-shop.yaml`](lab/pdb-shop.yaml), a PDB for each. `redis-cart` stays at one replica.
+What the resilience component will add to scenarios C and D (Task 8), as two files over the manifests: [`lab/resilience.yaml`](lab/resilience.yaml), a patch for any of the ten services (two replicas spread over the workers, and the 5 s `preStop` pause), and [`pdb-shop.yaml`](../kustomize/components/resilience/pdb-shop.yaml), a PDB for each. `redis-cart` stays at one replica.
 
 ```sh
 for d in adservice cartservice checkoutservice currencyservice emailservice frontend paymentservice productcatalogservice recommendationservice shippingservice; do
   kubectl patch deployment $d -n boutique --patch-file kind/lab/resilience.yaml
 done
-kubectl apply -n boutique -f kind/lab/pdb-shop.yaml
+kubectl apply -n boutique -f kustomize/components/resilience/pdb-shop.yaml
 
 kubectl replace -n boutique -f kubernetes-manifests/      # back to git
-kubectl delete -n boutique -f kind/lab/pdb-shop.yaml
+kubectl delete -n boutique -f kustomize/components/resilience/pdb-shop.yaml
 ```
 
 The ten rollouts run at once, and without the pause the old pods close too early (fault 3): the user sees a few 503 meanwhile. Each worker then holds one replica of most services, ~21 pods of the shop in all.
@@ -437,14 +443,14 @@ kubectl get events -n boutique --field-selector reason=PolicyViolation
 
 ## The security factor by hand
 
-What the security component will add to scenarios B and D (Task 8), over the manifests, without the parts of the mesh (mTLS `STRICT` and `AuthorizationPolicy`, in [the mesh with the security factor](#the-mesh-with-the-security-factor)) and `verifyImages`: the labels of the namespace (Pod Security Admission at `restricted`, and `security=on` for Kyverno), the patch of [`lab/security.yaml`](lab/security.yaml) on the eleven Deployments (seccomp profile, no ServiceAccount token), the NetworkPolicies, the `LimitRange` and `ResourceQuota` of [`lab/quota-shop.yaml`](lab/quota-shop.yaml), and the Kyverno policies, which need Kyverno installed ([Kyverno](#kyverno)). The requests and limits are already in the manifests.
+What the security component will add to scenarios B and D (Task 8), over the manifests, without the parts of the mesh (mTLS `STRICT` and `AuthorizationPolicy`, in [the mesh with the security factor](#the-mesh-with-the-security-factor)) and `verifyImages`: the labels of the namespace (Pod Security Admission at `restricted`, and `security=on` for Kyverno), the patch of [`lab/security.yaml`](lab/security.yaml) on the eleven Deployments (seccomp profile, no ServiceAccount token), the NetworkPolicies, the `LimitRange` and `ResourceQuota` of [`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml), and the Kyverno policies, which need Kyverno installed ([Kyverno](#kyverno)). The requests and limits are already in the manifests.
 
 ```sh
 kubectl apply -f kind/lab/kyverno-policies.yaml
 kubectl label ns boutique security=on pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36 \
   pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/warn-version=v1.36 \
   pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/audit-version=v1.36
-kubectl apply -n boutique -f kind/lab/quota-shop.yaml -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml
+kubectl apply -n boutique -f kustomize/components/security/quota-shop.yaml -f kustomize/components/security/netpol-deny-all.yaml -f kustomize/components/security/netpol-shop.yaml
 for d in adservice cartservice checkoutservice currencyservice emailservice frontend paymentservice productcatalogservice recommendationservice shippingservice redis-cart; do
   kubectl patch deployment $d -n boutique --patch-file kind/lab/security.yaml
 done
@@ -457,7 +463,7 @@ kubectl label ns boutique security- pod-security.kubernetes.io/enforce- pod-secu
   pod-security.kubernetes.io/warn- pod-security.kubernetes.io/warn-version- \
   pod-security.kubernetes.io/audit- pod-security.kubernetes.io/audit-version-
 kubectl replace -n boutique -f kubernetes-manifests/
-kubectl delete -n boutique -f kind/lab/quota-shop.yaml
+kubectl delete -n boutique -f kustomize/components/security/quota-shop.yaml
 kubectl delete netpol --all -n boutique
 kubectl delete -f kind/lab/kyverno-policies.yaml
 ```
@@ -573,12 +579,12 @@ The replica stays ready, its probes pass, and it applies at once, to the open co
 
 Two files for `productcatalogservice`, the service of E2 and E2b, with two replicas ([the resilience factor](#the-resilience-factor-by-hand)):
 
-- [`lab/circuit-breaker.yaml`](lab/circuit-breaker.yaml), part of the resilience factor (C and D): a `DestinationRule` that makes each client's proxy eject a replica after five failures in a row, for 30 s the first time (60 s the second, and so on), never more than half of them, and keep at most 100 requests open to the service. Without it is C′.
-- [`lab/timeout-catalog.yaml`](lab/timeout-catalog.yaml), the same in the four scenarios: a `VirtualService` that gives each call to the catalog 1 s. With the 1 s to open a connection of [`istiod-values.yaml`](istiod-values.yaml), the proxy gives up on a replica that drops its packets before `frontend`'s deadline of 5 s, and counts it as a failure; if `frontend` gives up first, the proxy only sees the request cancelled.
+- [`circuit-breaker.yaml`](../kustomize/components/resilience/circuit-breaker.yaml), part of the resilience factor (C and D): a `DestinationRule` that makes each client's proxy eject a replica after five failures in a row, for 30 s the first time (60 s the second, and so on), never more than half of them, and keep at most 100 requests open to the service. Without it is C′.
+- [`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml), the same in the four scenarios: a `VirtualService` that gives each call to the catalog 1 s. With the 1 s to open a connection of [`istiod-values.yaml`](istiod-values.yaml), the proxy gives up on a replica that drops its packets before `frontend`'s deadline of 5 s, and counts it as a failure; if `frontend` gives up first, the proxy only sees the request cancelled.
 
 ```sh
-kubectl apply -n boutique -f kind/lab/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
-kubectl delete -n boutique -f kind/lab/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
+kubectl apply -n boutique -f kustomize/components/mesh/timeout-catalog.yaml -f kustomize/components/resilience/circuit-breaker.yaml
+kubectl delete -n boutique -f kustomize/components/mesh/timeout-catalog.yaml -f kustomize/components/resilience/circuit-breaker.yaml
 ```
 
 The proxy of each client decides on its own: `frontend`'s and `recommendationservice`'s, which also calls the catalog, each eject the replica after their own failures. An ejection shows in the proxy of the client, while Kubernetes still has the replica ready and in the Service:
@@ -597,7 +603,7 @@ The counters are kept since the proxy started: two readings, before and after, g
 
 ## The mesh with the security factor
 
-What the security component will add to scenarios B and D (Task 8) with the mesh: [the security factor by hand](#the-security-factor-by-hand), whose NetworkPolicies now also let every pod reach `istiod` ([`lab/netpol-shop.yaml`](lab/netpol-shop.yaml)) and whose quota counts a proxy in each pod ([`lab/quota-shop.yaml`](lab/quota-shop.yaml)), plus mTLS `STRICT` ([`lab/mtls-strict.yaml`](lab/mtls-strict.yaml)) and who may call each service by identity ([`lab/authz-shop.yaml`](lab/authz-shop.yaml)). With Istio and Kyverno installed ([Istio](#istio), [Kyverno](#kyverno)):
+What the security component will add to scenarios B and D (Task 8) with the mesh: [the security factor by hand](#the-security-factor-by-hand), whose NetworkPolicies now also let every pod reach `istiod` ([`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml)) and whose quota counts a proxy in each pod ([`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml)), plus mTLS `STRICT` ([`mtls-strict.yaml`](../kustomize/components/security/mtls-strict.yaml)) and who may call each service by identity ([`authz-shop.yaml`](../kustomize/components/security/authz-shop.yaml)). With Istio and Kyverno installed ([Istio](#istio), [Kyverno](#kyverno)):
 
 ```sh
 kubectl apply -f kind/lab/kyverno-policies.yaml
@@ -605,11 +611,11 @@ kubectl label ns boutique istio-injection=enabled security=on \
   pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36 \
   pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/warn-version=v1.36 \
   pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/audit-version=v1.36
-kubectl apply -n boutique -f kind/lab/quota-shop.yaml -f kind/lab/netpol-deny-all.yaml -f kind/lab/netpol-shop.yaml
+kubectl apply -n boutique -f kustomize/components/security/quota-shop.yaml -f kustomize/components/security/netpol-deny-all.yaml -f kustomize/components/security/netpol-shop.yaml
 for d in adservice cartservice checkoutservice currencyservice emailservice frontend paymentservice productcatalogservice recommendationservice shippingservice redis-cart; do
   kubectl patch deployment $d -n boutique --patch-file kind/lab/security.yaml
 done
-kubectl apply -n boutique -f kind/lab/mtls-strict.yaml -f kind/lab/authz-shop.yaml     # once every pod shows 2/2
+kubectl apply -n boutique -f kustomize/components/security/mtls-strict.yaml -f kustomize/components/security/authz-shop.yaml     # once every pod shows 2/2
 ```
 
 The patch restarts every Deployment, and the new pods come with their proxy. Until then, a pod without one can't call a pod under `STRICT`, hence the last line. The watch, load and e2e pods follow their namespace: delete and apply them again after the label. Back to git, labels first, as in [the security factor by hand](#the-security-factor-by-hand):
@@ -619,7 +625,7 @@ kubectl label ns boutique istio-injection- security- pod-security.kubernetes.io/
   pod-security.kubernetes.io/warn- pod-security.kubernetes.io/warn-version- \
   pod-security.kubernetes.io/audit- pod-security.kubernetes.io/audit-version-
 kubectl replace -n boutique -f kubernetes-manifests/
-kubectl delete -n boutique -f kind/lab/quota-shop.yaml -f kind/lab/mtls-strict.yaml -f kind/lab/authz-shop.yaml
+kubectl delete -n boutique -f kustomize/components/security/quota-shop.yaml -f kustomize/components/security/mtls-strict.yaml -f kustomize/components/security/authz-shop.yaml
 kubectl delete netpol --all -n boutique
 kubectl delete -f kind/lab/kyverno-policies.yaml
 ```
@@ -655,7 +661,7 @@ kubectl exec -n boutique <pod> -c istio-proxy -- pilot-agent request GET certs |
 
 ### mTLS
 
-Between two pods with the proxy, the traffic is mutual TLS in every scenario: each proxy accepts both TLS and plain text on the ports of its app (`PERMISSIVE`, the default), and a client's proxy uses TLS when the other end has a proxy. [`lab/mtls-strict.yaml`](lab/mtls-strict.yaml), a `PeerAuthentication` named `default` in the namespace, takes the plain text away for that namespace only. The proxy that is called says how each request or connection came, in `istio_requests_total` (HTTP and gRPC) and `istio_tcp_connections_opened_total` (TCP), with `reporter="destination"`: `connection_security_policy` is `mutual_tls` or `none`, and `source_principal` the identity of the caller.
+Between two pods with the proxy, the traffic is mutual TLS in every scenario: each proxy accepts both TLS and plain text on the ports of its app (`PERMISSIVE`, the default), and a client's proxy uses TLS when the other end has a proxy. [`mtls-strict.yaml`](../kustomize/components/security/mtls-strict.yaml), a `PeerAuthentication` named `default` in the namespace, takes the plain text away for that namespace only. The proxy that is called says how each request or connection came, in `istio_requests_total` (HTTP and gRPC) and `istio_tcp_connections_opened_total` (TCP), with `reporter="destination"`: `connection_security_policy` is `mutual_tls` or `none`, and `source_principal` the identity of the caller.
 
 ```sh
 kubectl exec -n boutique <redis-cart pod> -c istio-proxy -- pilot-agent request GET stats/prometheus |
@@ -671,7 +677,7 @@ That is the check here: neither the nodes of kind nor the agent of Cilium have a
 
 ### Who may call each service
 
-[`lab/authz-shop.yaml`](lab/authz-shop.yaml) has a policy with no rules for the whole namespace, which lets nothing in, and an `ALLOW` policy per service with its callers, the graph of [`lab/netpol-shop.yaml`](lab/netpol-shop.yaml). The proxy of the pod that is called checks the identity in the certificate of the caller, its ServiceAccount, which `istiod` signs only for a pod that runs as it. `serviceAccounts: [frontend]` is the ServiceAccount `frontend` of the namespace of the policy: the proxy matches `spiffe://.+/ns/<namespace>/(.+/|)sa/frontend(/.+)?` (in `config_dump`), so the same file works in every namespace, where a full principal (`cluster.local/ns/boutique/sa/frontend`) would not (fault 24). `frontend` lets in any identity of the mesh, as its NetworkPolicy lets in anyone. Each proxy counts its decisions:
+[`authz-shop.yaml`](../kustomize/components/security/authz-shop.yaml) has a policy with no rules for the whole namespace, which lets nothing in, and an `ALLOW` policy per service with its callers, the graph of [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml). The proxy of the pod that is called checks the identity in the certificate of the caller, its ServiceAccount, which `istiod` signs only for a pod that runs as it. `serviceAccounts: [frontend]` is the ServiceAccount `frontend` of the namespace of the policy: the proxy matches `spiffe://.+/ns/<namespace>/(.+/|)sa/frontend(/.+)?` (in `config_dump`), so the same file works in every namespace, where a full principal (`cluster.local/ns/boutique/sa/frontend`) would not (fault 24). `frontend` lets in any identity of the mesh, as its NetworkPolicy lets in anyone. Each proxy counts its decisions:
 
 ```sh
 kubectl exec -n boutique <pod> -c istio-proxy -- pilot-agent request GET stats | grep -E 'rbac\.(allowed|denied)' | grep -v ': 0$'
@@ -720,7 +726,7 @@ kubectl get --raw /metrics | grep -E '^apiserver_admission_webhook_admission_dur
 
 ## The base with Kustomize
 
-[`kustomize/base`](../kustomize/README.md) generates the same shop as `kubernetes-manifests/`, object by object. To run it next to the shop deployed by hand, in a namespace of its own:
+[`kustomize/base`](../kustomize/README.md) generates the same shop as `kubernetes-manifests/`, object by object, without the requests and limits of its containers, which belong to the security factor ([the scenarios](#the-scenarios)). To run it next to the shop deployed by hand, in a namespace of its own:
 
 ```sh
 kubectl create namespace boutique-base
@@ -730,7 +736,7 @@ kubectl apply -k e2e -n boutique-base                   # then as in e2e/README.
 kubectl delete namespace boutique-base
 ```
 
-`kubectl diff -k kustomize/base -n boutique` prints nothing as well, against the shop deployed from `kubernetes-manifests/`.
+`kubectl diff -k kustomize/base -n boutique`, against the shop deployed from `kubernetes-manifests/`, prints nothing as well, but not because they are the same: `kubectl apply` only removes the fields it put there itself, and the shop by hand was last written by `kubectl replace`, so the requests and limits that the base no longer has would stay (fault 31 of the [fault catalog](../docs/fault-catalog.md)).
 
 ### What Kustomize doesn't say
 
@@ -745,6 +751,102 @@ kubectl apply --dry-run=server -k kind/lab/kustomize/selector-label -n boutique-
 ```
 
 An `images` entry or a patch `target` that matches nothing changes nothing, and neither `kubectl kustomize` nor the API server complains: the only sign is a `kubectl diff` with nothing where a change was expected. A patch with the name of a container misspelled adds a container, and the API server refuses it, at `kubectl diff` already. A label added to the selectors is refused for each Deployment, while each Service takes it, and `kubectl apply` goes on with the next object: without the dry run, the Services are left pointing at labels no pod has. What each one costs the user, with the watch pod and 20 page loads a second, is in the [fault catalog](../docs/fault-catalog.md) (faults 25 to 27). `kubectl apply -k kustomize/base -n boutique-base` puts the base back.
+
+## The scenarios
+
+The overlays of [`kustomize/overlays`](../kustomize/README.md) (A to D, and the variants A0 and C′), each in the namespace it creates, `boutique-<overlay>`. Every scenario but A0 needs Istio ([Istio](#istio)); B and D also need Kyverno with its policies ([Kyverno](#kyverno)): installed once, they act on the namespaces of the scenarios by their labels, which the overlays set. A new scenario goes in this order, since a server dry run stores nothing, not even the namespace ([`kustomize/README.md`](../kustomize/README.md#a-new-scenario)):
+
+```sh
+kubectl apply -k kustomize/overlays/b -l kubernetes.io/metadata.name   # the namespace alone, with its labels
+kubectl apply -n boutique-b --dry-run=server -f kind/lab/intruder.yaml  # a bare pod through the injection and the whole admission
+kubectl apply --dry-run=server -k kustomize/overlays/b
+kubectl apply -k kustomize/overlays/b
+kubectl wait --for=condition=available deploy --all -n boutique-b --timeout=300s
+kubectl apply -k e2e -n boutique-b                                     # then as in e2e/README.md; the watch and load pods too
+
+kubectl delete -k kustomize/overlays/b                                 # the namespace and everything in it, the test pods too
+```
+
+A bare pod in a new namespace of B or D, before its `LimitRange` exists, is refused by Kyverno (it sets no requests or limits) once the proxy is in and Pod Security has let it through; afterwards, it gets the defaults of the `LimitRange` and is admitted. Applying again while the namespace is being deleted is refused for every object (`being terminated`): `kubectl wait --for=delete namespace/boutique-b` first. A label set by hand on the namespace goes away with the next apply of its overlay.
+
+With two scenarios and the shop by hand running, each worker held 1.6-2.3 GiB and the control plane ~2 GiB, and the host 3.6-3.8 GiB free of its 13.6 GiB: the four at once don't fit. Two at a time, or the ones not measured scaled to 0, as the campaign will do. The cluster keeps its three workers without pools until the block of Prometheus and Grafana, which recreates it with four (`sistema`, `carga` and two of `app`), and the overlays then get the toleration and the affinity of `app` ([`docs/notas/scenarios.md`](../docs/notas/scenarios.md)).
+
+### Validate a scenario
+
+What the validation of Task 4 checked in each scenario, with Istio and Kyverno installed. Lateral movement, from a pod no rule allows, with and without the proxy, and from one that passes for `cartservice` ([three intruders](#three-intruders)): in B and D only the impostor reads the carts; in A and C, all three.
+
+```sh
+kubectl apply -n boutique-b -f kind/lab/intruder.yaml -f kind/lab/intruder-plain.yaml -f kind/lab/impostor.yaml
+kubectl exec -n boutique-b intruder -c tools -- timeout 5 redis-cli -h redis-cart PING          # Connection reset by peer, after 1 s
+kubectl exec -n boutique-b intruder-plain -c tools -- timeout 5 redis-cli -h redis-cart PING    # no answer, until timeout gives up
+kubectl exec -n boutique-b impostor -c tools -- timeout 5 redis-cli -h redis-cart PING          # PONG
+kubectl delete -n boutique-b -f kind/lab/intruder.yaml -f kind/lab/intruder-plain.yaml -f kind/lab/impostor.yaml
+```
+
+The `LimitRange` and the quota of B and D, with the two pods of [`lab/over-limits.yaml`](lab/over-limits.yaml), which meet Pod Security and Kyverno, in a server dry run:
+
+```sh
+kubectl apply -n boutique-b --dry-run=server -f kind/lab/over-limits.yaml
+```
+
+```text
+pods "too-big" is forbidden: maximum cpu usage per Container is 1, but limit is 2
+pods "over-quota" is forbidden: exceeded quota: shop, requested: requests.cpu=4020m, used: requests.cpu=1780m, limited: requests.cpu=5
+```
+
+A kill of the catalog, as E2 will do it, with the watch pod and the load running ([the resilience factor](#the-resilience-factor-by-hand)): `kubectl delete pod <pod> -n boutique-b --grace-period=0 --force`. The pages that failed meanwhile are the error lines of `frontend`; with a selector, `kubectl logs` keeps only the last 10 lines of each pod unless told otherwise:
+
+```sh
+kubectl logs -n boutique-b -l app=frontend -c server --since=1m --tail=-1 | grep -c '"severity":"error"'
+```
+
+### What the namespace doesn't reach
+
+[`lab/kustomize/host-full-name`](lab/kustomize/host-full-name/kustomization.yaml) is scenario A with the deadline of the catalog written with the full name of the Service of `boutique`. Kustomize moves the rule to `boutique-a` and leaves the name; the proxy of `frontend` then has no deadline for the catalog of its scenario (`0s`) and 1 s for that of `boutique`. The timeout of each route, from the proxy's config:
+
+```sh
+kubectl apply -k kind/lab/kustomize/host-full-name
+kubectl exec -n boutique-a <frontend pod> -c istio-proxy -- pilot-agent request GET config_dump |
+  python3 -c 'import json,sys; [print(vh["name"], r.get("route",{}).get("timeout")) for c in json.load(sys.stdin)["configs"] if c["@type"].endswith("RoutesConfigDump") for rc in c.get("dynamic_route_configs",[]) for vh in rc["route_config"].get("virtual_hosts",[]) if "productcatalogservice" in vh["name"] for r in vh["routes"]]'
+kubectl apply -k kustomize/overlays/a                                  # back to git
+```
+
+What it costs the user, with a replica that drops its packets ([a replica that refuses or drops](#a-replica-that-refuses-or-drops-with-the-sidecar)), is in the [fault catalog](../docs/fault-catalog.md) (fault 28).
+
+### A service forgotten
+
+[`lab/kustomize/resources-forgotten`](lab/kustomize/resources-forgotten/kustomization.yaml) is scenario B with `adservice` left out of the requests and limits of the security component. Kyverno refuses its Deployment at `kubectl diff -k` already: it checks the template, which the `LimitRange` doesn't fill. To see what the defaults of the `LimitRange` would give it, the label of Kyverno comes off the namespace for a moment, and only the objects of `adservice` are applied (the whole overlay would put the label back first):
+
+```sh
+kubectl diff -k kind/lab/kustomize/resources-forgotten                 # denied the request: Policy require-requests-limits failed
+kubectl label ns boutique-b security-
+kubectl apply -k kind/lab/kustomize/resources-forgotten -l app=adservice
+kubectl label ns boutique-b security=on
+kubectl apply -k kustomize/overlays/b                                  # back to git
+```
+
+### Two Redis
+
+[`lab/kustomize/replicas-everywhere`](lab/kustomize/replicas-everywhere/kustomization.yaml) is scenario C with two replicas for every Deployment, `redis-cart` included. Nothing refuses it; it shows in the carts, and only when the two replicas of `cartservice` connect to different Redis. Created from scratch, as the campaign does each run:
+
+```sh
+kubectl delete -k kustomize/overlays/c && kubectl wait --for=delete namespace/boutique-c
+kubectl apply -k kind/lab/kustomize/replicas-everywhere -l kubernetes.io/metadata.name
+kubectl apply -k kind/lab/kustomize/replicas-everywhere
+kubectl apply -k e2e -n boutique-c                                     # the checks of the cart fail, some of the time
+for r in $(kubectl get pod -n boutique-c -l app=redis-cart -o name); do kubectl exec -n boutique-c $r -c redis -- redis-cli DBSIZE; done
+kubectl rollout restart deploy/cartservice -n boutique-c               # each replica connects again, to either Redis
+```
+
+### A field that leaves git
+
+`kubectl apply` keeps what it applied in an annotation of each object (`kubectl.kubernetes.io/last-applied-configuration`), and only removes a field that was in it and no longer is in the file. A field written by `replace`, `create`, `edit`, `set` or `patch` stays when git drops it, and `kubectl diff` doesn't show it: only a warning of `apply` (`missing the kubectl.kubernetes.io/last-applied-configuration annotation`) gives it away. Who wrote each field of an object:
+
+```sh
+kubectl get deploy frontend -n boutique -o jsonpath='{.metadata.managedFields[*].manager}'    # kubectl-replace kubectl-client-side-apply ...
+```
+
+So a scenario is only ever written by `kubectl apply -k` of its overlay, and brought back to git by deleting it and applying it again (fault 31).
 
 ## Cilium settings
 

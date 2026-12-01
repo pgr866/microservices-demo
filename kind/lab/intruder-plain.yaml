@@ -1,8 +1,8 @@
 # The intruder of intruder.yaml without the Istio proxy (kubectl apply -n boutique), in a namespace
 # where the mesh adds one to every new pod: a client with no certificate of the mesh, which speaks
-# plain text. In A and C it reads the carts like any other pod; mTLS STRICT (mtls-strict.yaml)
-# refuses it in B and D even where the NetworkPolicies let it through. See
-# ../README.md#the-mesh-with-the-security-factor.
+# plain text. In A and C it reads the carts like any other pod; mTLS STRICT
+# (../../kustomize/components/security/mtls-strict.yaml) refuses it in B and D even where the
+# NetworkPolicies let it through. See ../README.md#the-mesh-with-the-security-factor.
 apiVersion: v1
 kind: Pod
 metadata:

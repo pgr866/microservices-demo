@@ -1,0 +1,12 @@
+# Scenario D: both factors, over what the four scenarios share. In the namespace boutique-d, which
+# the overlay creates. See ../../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: boutique-d
+resources:
+- ../../base
+- namespace.yaml
+components:
+- ../../components/mesh
+- ../../components/security
+- ../../components/resilience

@@ -1,0 +1,122 @@
+# Two pods for the LimitRange and the ResourceQuota of the security factor (B and D), to try with a
+# server dry run (kubectl apply -n boutique-b --dry-run=server -f kind/lab/over-limits.yaml). Both
+# meet Pod Security's restricted level and Kyverno's policies (image by digest, no token, requests
+# and limits), so that only the LimitRange or the quota stops them
+# (../../kustomize/components/security/quota-shop.yaml). In A and C, with neither, both get in.
+# See ../README.md#validate-a-scenario.
+#
+# too-big: a container that may use 2 CPU, over the 1 CPU a container may have in the LimitRange.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: too-big
+  labels:
+    app: too-big
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: tools
+      image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      command: [sleep, "86400"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        requests:
+          cpu: "2"
+          memory: 32Mi
+        limits:
+          cpu: "2"
+          memory: 32Mi
+---
+# over-quota: four containers of 1 CPU each, each within the LimitRange, 4 CPU in all, more than
+# what the quota of 5 CPU requested in the namespace has left once the shop runs (~1.6 CPU in B,
+# ~3 in D, proxies included).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: over-quota
+  labels:
+    app: over-quota
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: tools-1
+      image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      command: [sleep, "86400"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        requests:
+          cpu: "1"
+          memory: 32Mi
+        limits:
+          cpu: "1"
+          memory: 32Mi
+    - name: tools-2
+      image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      command: [sleep, "86400"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        requests:
+          cpu: "1"
+          memory: 32Mi
+        limits:
+          cpu: "1"
+          memory: 32Mi
+    - name: tools-3
+      image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      command: [sleep, "86400"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        requests:
+          cpu: "1"
+          memory: 32Mi
+        limits:
+          cpu: "1"
+          memory: 32Mi
+    - name: tools-4
+      image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      command: [sleep, "86400"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        requests:
+          cpu: "1"
+          memory: 32Mi
+        limits:
+          cpu: "1"
+          memory: 32Mi
