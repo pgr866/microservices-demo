@@ -39,3 +39,7 @@ test-report.json
 
 # DOCKER_GID for the devcontainers, written by their initializeCommand.
 .env
+
+# Results of k6 and of observability/export.py, written by k6/run.sh: those of the campaign are
+# kept as artifacts of the experiment pipeline (Task 12), not in git.
+/results/

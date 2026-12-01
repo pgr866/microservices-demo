@@ -1,0 +1,19 @@
+# The namespace of k6, apart from the four scenarios: the same load, witness and resources whatever
+# the scenario under test, and nothing of it inside a namespace with the LimitRange and quota of B
+# and D, which would change k6's resources there.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: k6
+  labels:
+    # In the mesh, as the four scenarios: each pod of k6 gets an Istio proxy, which speaks mTLS to
+    # frontend. Under mTLS STRICT (B and D), frontend refuses plain text, so k6 without a proxy would
+    # get no answer there and an answer everywhere else. The same proxy for A0, which has none.
+    istio-injection: enabled
+    # The pods of k6 meet the restricted level of Pod Security, as those of the scenarios with the
+    # security factor: the namespace refuses any that doesn't. The version of the cluster, as in
+    # kustomize/components/security, so that no new rule turns up between two sessions.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.36

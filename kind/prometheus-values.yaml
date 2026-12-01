@@ -58,6 +58,11 @@ prometheus:
     scrapeInterval: 15s
     evaluationInterval: 15s
 
+    # k6 sends its own metrics here (k6/job.yaml): a run is a process that ends, and nothing would
+    # be left to scrape after it. The remote write API takes any series from anyone who reaches
+    # port 9090; in kind and AKS that is the cluster, and only k6 writes.
+    enableRemoteWriteReceiver: true
+
     # A campaign session lasts a day, and its results are exported before the cluster is
     # destroyed (observability/export.py): a week covers a session and the pilot in kind. The
     # size cap keeps a cluster left running for weeks from filling the disk of the host.

@@ -1,0 +1,27 @@
+# k6 in the cluster: its namespace, its NetworkPolicy and its scripts. Each run is a Job of its own
+# (job.yaml), which run.sh creates in this namespace against the frontend of one scenario. See
+# README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: k6
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: k6
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - netpol.yaml
+  # shop.js, the pages and forms of the shop, from the end-to-end tests (ConfigMap shop-lib).
+  - ../e2e/lib
+configMapGenerator:
+  - name: k6-scripts
+    files:
+      - load.js
+      - witness.js
+      - calibrate.js
+      - lib/run.js
+      - lib/mix.js
+      - lab/fixed-vus.js
+# A fixed name, as for shop-lib: the Jobs refer to it from outside this build.
+generatorOptions:
+  disableNameSuffixHash: true

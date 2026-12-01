@@ -1,6 +1,6 @@
 # Observability
 
-What the experiment measures, and how it gets it out of the cluster before it is destroyed (Task 14): Prometheus and Grafana from [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack), installed with the values of [`kind/prometheus-values.yaml`](../kind/prometheus-values.yaml), and this directory on top of it. Nothing is instrumented in the code of the services: every metric comes from Kubernetes, the agent of Cilium or the Istio proxies, the same in the four scenarios. The model, the measurements and what they mean are in the [note](../docs/notas/observability.md); the install, in [`kind/README.md`](../kind/README.md#prometheus-and-grafana).
+What the experiment measures, and how it gets it out of the cluster before it is destroyed (Task 14): Prometheus and Grafana from [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack), installed with the values of [`kind/prometheus-values.yaml`](../kind/prometheus-values.yaml), and this directory on top of it. Nothing is instrumented in the code of the services: every metric comes from Kubernetes, the agent of Cilium, the Istio proxies or k6 ([`k6/`](../k6/README.md)), the same in the four scenarios. The model, the measurements and what they mean are in the [note](../docs/notas/observability.md); the install, in [`kind/README.md`](../kind/README.md#prometheus-and-grafana).
 
 | File | What it holds |
 |---|---|
@@ -28,9 +28,9 @@ kubectl delete -k observability
 | Config pushed to the proxies, sidecars injected | istiod, port 15014 | `istiod` |
 | Decisions of Kyverno per namespace | Kyverno's admission controller, port 8000 | `kyverno` |
 | CPU, memory and CPU pressure of each node | node-exporter (in kind, the whole host, once per node) | The chart |
-| The latency of each request of the user | k6 (Task 12) | Pending |
+| What k6 measured: requests, failures and latency of the load and of the witness, iterations started and dropped | k6, which pushes them every 5 s (remote write, [`k6/job.yaml`](../k6/job.yaml)); the latency as a native histogram | Not scraped: Prometheus receives them (`enableRemoteWriteReceiver`) |
 
-In B and D, the NetworkPolicies let Prometheus into each pod on 15090 only (`allow-prometheus` in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml)); the watch, load and e2e pods bring the same rule in their own policy.
+In B and D, the NetworkPolicies let Prometheus into each pod on 15090 only (`allow-prometheus` in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml)); the watch, load and e2e pods bring the same rule in their own policy, and so does the namespace `k6` ([`k6/netpol.yaml`](../k6/netpol.yaml)), which also lets k6 out to Prometheus on 9090, to push its metrics.
 
 ## The queries
 
@@ -41,7 +41,9 @@ Every query of the experiment is a recording rule in [`rules.yaml`](rules.yaml),
 | `namespace_service:istio_requests:rate1m` | Calls per second to each service | H1 |
 | `namespace_service:istio_requests_failed:increase1m`, `…:ratio_increase1m` | Failed calls of the last minute, and their share | H4 |
 | `namespace_service:istio_request_duration_milliseconds:p95_rate1m`, `…:p50_rate1m` | Slowest calls (p95) and median, from the proxy's buckets | H1 |
-| `namespace:witness_requests:rate1m`, `…_failed:increase1m`, `…_duration_milliseconds:p95_rate1m` | The user who watches: pace, failures and slowest pages | H4 |
+| `namespace:witness_requests:rate1m`, `…_failed:increase1m`, `…_duration_milliseconds:p95_rate1m` | The user who watches ([`k6/witness.js`](../k6/witness.js)), as its own Istio proxy saw it: pace, failures and slowest pages | H4 |
+| `namespace_role:k6_requests:rate1m`, `…_failed:increase1m`, `…_duration_milliseconds:p95_rate1m`, `…:p50_rate1m` | What k6 measured, per scenario, run and role (load, witness, calibration): pace, failures and latency, from its native histogram | H1, H3, H4 |
+| `namespace_role:k6_iterations:rate1m`, `namespace_role:k6_dropped_iterations:increase1m`, `namespace_role:k6_journeys_failed:increase1m` | The iterations k6 started and dropped (whether it sent the rate asked), and the purchases of the witness that failed | Validity of a run, H4 |
 | `namespace_pod_container:cpu_usage_seconds:rate1m`, `…:memory_working_set_bytes` | CPU and memory of each container | H1, H3 |
 | `namespace_pod_container:cpu_throttled_periods:ratio_rate1m` | Share of periods throttled by the CPU limit ([ADR 0003](../docs/adr/0003-metric-throttled-periods.md)) | H1, H3 |
 | `namespace_deployment_pod:time_to_ready:seconds` | Seconds from a pod's creation to ready ([ADR 0002](../docs/adr/0002-metric-time-to-ready.md)) | H4a, H4b |
@@ -56,6 +58,7 @@ What makes a query lie without an error, and how these avoid it (faults 33 and 3
 - **A series born during a failure** carries every failure in its first sample, and `rate()` or `increase()` only see what it grows afterwards: the failures and the drops are counted as the value now minus the value a minute ago, a missing series counting as 0.
 - **A container without a limit** has no throttling series: the rule gives it 0, so that A and C don't drop out of a comparison.
 - **A percentile or a ratio over several scenarios** blends them: every rule keeps `namespace`, and sums the buckets per scenario and service before the quantile.
+- **A percentile that k6 computed itself** can't be added or averaged: one per answer code, each over the whole run (fault 37). k6 sends a native histogram instead, and the rules compute the percentile from its buckets; the exact numbers of a run are in its summary ([`k6/collect.py`](../k6/collect.py)).
 
 ## Check the targets
 
@@ -75,7 +78,7 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &  
 ```
 
 - **Recovery (MTTR):** the seconds until each new pod is ready, the ready replicas of each Deployment, the failures of the user who watches and of each service, and the time to admit a pod.
-- **Witness user:** the pace, failures and slowest pages of the watch pod (in the campaign, the k6 witness of Task 12).
+- **Witness user:** the pace, failures and slowest pages of the witness of k6, as k6 measured them and as its own proxy saw them; and whether the load generator sent what it was asked (iterations dropped, its CPU and throttling).
 - **Scenario:** per scenario, or several to compare: the services, the CPU, throttling and memory of each container, the circuit breaker, and the packets dropped per node.
 
 ## Export before destroying
@@ -85,4 +88,4 @@ python3 observability/export.py --since 2h --out results/<session>
 python3 observability/export.py --start 2026-12-01T13:00:00Z --end 2026-12-01T15:00:00Z --namespace boutique-c --out <dir>
 ```
 
-One CSV per rule (`time`, `unix`, one column per label, `value`), every 15 s, and a `manifest.json` with the range and how many series each query gave. Prometheus keeps 7 days in an `emptyDir` of its pod: a restart of the pod, an eviction or a `terraform destroy` take them with it, so the export runs after each session, before anything else.
+One CSV per rule (`time`, `unix`, one column per label, `value`), every 15 s, and a `manifest.json` with the range and how many series each query gave; the rules of k6 among them. Prometheus keeps 7 days in an `emptyDir` of its pod: a restart of the pod, an eviction or a `terraform destroy` take them with it, so the export runs after each session, before anything else. The exact numbers of each run of k6, its summary and the witness's page loads, are not in Prometheus: `k6/run.sh` writes them to `results/<run>/` ([`k6/README.md`](../k6/README.md#run)).

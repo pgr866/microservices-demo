@@ -1,0 +1,139 @@
+# One k6 process of one run, as a Job in the namespace k6: run.sh fills the ${...} with envsubst and
+# creates it, once per role (load, witness...). A Job and not a bare pod: its pod is created again
+# if its node goes before it starts, and the Job keeps the outcome after the pod is gone. Not
+# retried: a run that failed is a result.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ${ROLE}-${RUN}
+  labels:
+    app.kubernetes.io/part-of: k6
+    k6-run: ${RUN}
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        # The canonical service of the pod in Istio's metrics (source_canonical_service): the
+        # recording rules of the witness select it by this name (observability/rules.yaml).
+        app: ${ROLE}
+        k6-run: ${RUN}
+    spec:
+      restartPolicy: Never
+      # The carga pool (kind/cluster.yaml; Task 7 in AKS), apart from the shop it measures and from
+      # the tools that read the metrics. The toleration lets it onto the node, whose taint keeps
+      # every other pod off, and the nodeSelector sends it there: it takes both (fault 32).
+      nodeSelector:
+        pool: carga
+      tolerations:
+        - key: pool
+          operator: Equal
+          value: carga
+          effect: NoSchedule
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 12345
+        runAsGroup: 12345
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: k6
+          image: grafana/k6:2.3.0@sha256:9c2dee7f8ed74d317e4027c06a10f169b625638189de8d4555d0b3486a5aeb34
+          # No progress bar. The lines of the witness (console.log) as they are, on stdout, and the
+          # summary after them; k6's own messages on stderr, in the same log of the pod. Its metrics,
+          # also to Prometheus, as they happen (remote write, below).
+          args:
+            - run
+            - --quiet
+            - --no-color
+            - --log-format=raw
+            - --console-output=/dev/stdout
+            - --out=experimental-prometheus-rw
+            - ${SCRIPT}
+          workingDir: /scripts/k6
+          env:
+            # The Service of frontend of the scenario under test, by its full name, from the
+            # namespace of k6; never the public entry, which would add the Gateway, DNS and TLS.
+            - name: BASE_URL
+              value: http://frontend.${TARGET}.svc.cluster.local
+            - name: NAMESPACE
+              value: ${TARGET}
+            - name: RUN
+              value: ${RUN}
+            - name: RATE
+              value: "${RATE}"
+            - name: WARMUP
+              value: ${WARMUP}
+            - name: DURATION
+              value: ${DURATION}
+            # Empty unless set: the ceiling of virtual users of lib/run.js, and the steps of the
+            # calibration (calibrate.js).
+            - name: MAX_VUS
+              value: "${MAX_VUS}"
+            - name: RATES
+              value: "${RATES}"
+            - name: STEP
+              value: "${STEP}"
+            - name: STOP
+              value: "${STOP}"
+            # k6 pushes its metrics to Prometheus every 5 s, each sample with the time it was taken,
+            # and the labels of lib/run.js: the namespace of the scenario, the run and the role.
+            - name: K6_PROMETHEUS_RW_SERVER_URL
+              value: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/write
+            - name: K6_PROMETHEUS_RW_PUSH_INTERVAL
+              value: 5s
+            # The latency as a native histogram, with buckets ~9 % apart from each other, which
+            # Prometheus can add across pods and runs and compute a percentile over any window: not
+            # the percentiles k6 computes itself, since the run started (fault 37).
+            - name: K6_FEATURES
+              value: native-histograms
+            # When the run ends, its series end too, instead of keeping their last value for 5 min.
+            - name: K6_PROMETHEUS_RW_STALE_MARKERS
+              value: "true"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          # Fixed, and the same whatever the scenario (run.sh sets them per role): requests equal to
+          # limits, so that k6 always has its CPU and isn't the first thing to slow down.
+          resources:
+            requests:
+              cpu: ${CPU}
+              memory: ${MEMORY}
+            limits:
+              cpu: ${CPU}
+              memory: ${MEMORY}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        # The scripts in the layout of the repo, so that their imports work as they do there:
+        # k6/lib/mix.js imports ../../e2e/lib/shop.js. ConfigMap keys have no folders.
+        - name: scripts
+          projected:
+            sources:
+              - configMap:
+                  name: k6-scripts
+                  items:
+                    - key: load.js
+                      path: k6/load.js
+                    - key: witness.js
+                      path: k6/witness.js
+                    - key: calibrate.js
+                      path: k6/calibrate.js
+                    - key: run.js
+                      path: k6/lib/run.js
+                    - key: mix.js
+                      path: k6/lib/mix.js
+                    - key: fixed-vus.js
+                      path: k6/lab/fixed-vus.js
+              - configMap:
+                  name: shop-lib
+                  items:
+                    - key: shop.js
+                      path: e2e/lib/shop.js

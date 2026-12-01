@@ -1,7 +1,7 @@
 {
   "uid": "boutique-witness",
   "title": "Witness user",
-  "description": "The user who watches (usuario testigo): the watch pod of kind/watch, as its own Istio proxy saw its requests. In the campaign, the k6 witness of Task 12; k6 itself will give the exact latency. Without the mesh (A0) there is nothing here.",
+  "description": "The user who watches (usuario testigo, k6/witness.js): a new user buys a product, at its own pace, while the load runs. What k6 measured, what its own Istio proxy saw of the same requests, and whether the load generator sent what it was asked. The exact numbers of each run are in its summary (k6/collect.py), and the time until the user is served again after a fault, in k6/mttr.py. Queries: observability/rules.yaml.",
   "tags": [
     "boutique"
   ],
@@ -50,16 +50,226 @@
   },
   "panels": [
     {
+      "type": "row",
+      "title": "What the witness measured (k6)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
       "type": "timeseries",
-      "title": "Requests per second",
-      "description": "The pace of the witness: 10 a second.",
+      "title": "Page loads per second",
+      "description": "The pace of the witness: 2 purchases a second, 5 requests each (4 pages and the redirect after adding to the cart); fewer while it fails, since a purchase stops at the first page that fails.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 1,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "namespace_role:k6_requests:rate1m{role=\"witness\", namespace=~\"$namespace\"}",
+          "legendFormat": "{{namespace}} {{run}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Failed page loads and purchases, last minute",
+      "description": "Every answer other than 2xx or 3xx (503: no replica could answer; 504: the deadline of 5 s ran out; 0: no answer at all), and the purchases that stopped at a failed page.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "namespace_role:k6_requests_failed:increase1m{role=\"witness\", namespace=~\"$namespace\"}",
+          "legendFormat": "{{namespace}} {{run}} pages",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "namespace_role:k6_journeys_failed:increase1m{role=\"witness\", namespace=~\"$namespace\"}",
+          "legendFormat": "{{namespace}} {{run}} purchases",
+          "refId": "B",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Slowest pages (p95) and median over the last minute, from k6",
+      "description": "From k6's native histogram, buckets ~9 % apart: within a few percent of the exact value of the summary, where the proxy's buckets (below) only say between 25 and 50 ms.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "namespace_role:k6_request_duration_milliseconds:p95_rate1m{role=\"witness\", namespace=~\"$namespace\"}",
+          "legendFormat": "{{namespace}} {{run}} p95",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "namespace_role:k6_request_duration_milliseconds:p50_rate1m{role=\"witness\", namespace=~\"$namespace\"}",
+          "legendFormat": "{{namespace}} {{run}} p50",
+          "refId": "B",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "The same requests, as the witness's Istio proxy saw them",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Requests per second (proxy)",
+      "description": "The requests of the witness that its own Istio proxy sent to frontend: the same as k6 counted above.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
         "w": 12,
         "h": 8
       },
@@ -106,7 +316,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Failed requests, last minute",
+      "title": "Failed requests, last minute (proxy)",
       "description": "503: no replica could answer; 504: the deadline of 5 s ran out; 0: no answer at all.",
       "datasource": {
         "type": "prometheus",
@@ -114,7 +324,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 0,
+        "y": 19,
         "w": 12,
         "h": 8
       },
@@ -162,7 +372,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Slowest pages (p95) over the last minute",
+      "title": "Slowest pages (p95) over the last minute (proxy)",
       "description": "95 % of its pages took less than this. From the buckets of the proxy's histogram (25, 50, 100 ms...), interpolated in between: near a bucket edge it is approximate.",
       "datasource": {
         "type": "prometheus",
@@ -170,7 +380,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 8,
+        "y": 27,
         "w": 24,
         "h": 9
       },
@@ -189,6 +399,148 @@
       "fieldConfig": {
         "defaults": {
           "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "The load generator: did k6 send what it was asked?",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Iterations started and dropped per second",
+      "description": "Page loads of the load, purchases of the witness. A dropped iteration was never sent, for lack of a virtual user: the shop got less than the rate asked and looked better for it (fault 36). Dropped: per second over the last minute.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "namespace_role:k6_iterations:rate1m{namespace=~\"$namespace\"}",
+          "legendFormat": "{{namespace}} {{run}} {{role}} started",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "namespace_role:k6_dropped_iterations:increase1m{namespace=~\"$namespace\"} / 60",
+          "legendFormat": "{{namespace}} {{run}} {{role}} dropped",
+          "refId": "B",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "CPU of k6 and the share of periods its limit throttled it",
+      "description": "k6 and its proxy, in the namespace k6. A throttled k6 sends late and measures its own wait as the shop's latency, without a warning (fault 36).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 38,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "namespace_pod_container:cpu_usage_seconds:rate1m{namespace=\"k6\"}",
+          "legendFormat": "{{pod}} {{container}} CPU",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "namespace_pod_container:cpu_throttled_periods:ratio_rate1m{namespace=\"k6\"}",
+          "legendFormat": "{{pod}} {{container}} throttled",
+          "refId": "B",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 1,

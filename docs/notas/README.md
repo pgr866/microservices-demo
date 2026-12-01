@@ -1,6 +1,6 @@
 # Notes
 
-One short note per block of Tasks 4, 8 and 14: what the topic is, how it fails and how it is measured. The faults provoked in each block are in the [fault catalog](../fault-catalog.md).
+One short note per block of Tasks 4, 8, 12 and 14: what the topic is, how it fails and how it is measured. The faults provoked in each block are in the [fault catalog](../fault-catalog.md).
 
 | Note | Block |
 |---|---|
@@ -15,3 +15,4 @@ One short note per block of Tasks 4, 8 and 14: what the topic is, how it fails a
 | [kustomize.md](kustomize.md) | Kustomize: the base of the four scenarios, seeing what it generates before applying it, what it gets wrong without a word, and the limit of gRPC streams with the mesh |
 | [scenarios.md](scenarios.md) | The four scenarios with Kustomize: components and overlays, what the namespace changes, what each factor adds, where it fails without a word, and the validation in kind |
 | [observability.md](observability.md) | The node pools, Prometheus and Grafana: series, scrapes and rates, where each metric comes from without instrumenting the code, the queries of each hypothesis, the custom metrics, the dashboards as code and the export, and where a query lies without an error |
+| [load.md](load.md) | The load of the experiment with k6: open and closed models, coordinated omission, the user who watches, k6 inside the cluster and as a bottleneck, its metrics in Prometheus, the two recovery times, saturation and the calibration of the rate |

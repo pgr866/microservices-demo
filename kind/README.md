@@ -40,13 +40,14 @@ kind delete cluster --name boutique
 
 `up.sh` creates the cluster if it doesn't exist and installs or updates Cilium, so it can run again after changing `cilium-values.yaml`. Until Cilium is up, the nodes stay `NotReady` and CoreDNS `Pending`: there is no CNI to give pods an IP. On a new cluster each node downloads the images of Cilium on its own, five times over: on a slow connection, several minutes. Then the two replicas of CoreDNS can land on the first node that gets ready. CoreDNS only goes to the control plane and `sistema` (it tolerates neither `carga` nor `app`), so if both replicas share a node, `up.sh` deletes one of them, and its replacement goes to the other node (faults 12 and 32 of the [fault catalog](../docs/fault-catalog.md)). A restart of the Deployment wouldn't do: the old replicas, still terminating, push both new ones off their node.
 
-**At rest,** between blocks, the cluster holds: the shop deployed by hand in `boutique` from [`kubernetes-manifests/`](../kubernetes-manifests/README.md), one replica per service, on the two nodes of `app`, with no labels on its namespace and no NetworkPolicy, `LimitRange` or quota; Prometheus and Grafana in `monitoring`, on `sistema`, with [`observability/`](../observability/README.md) applied ([Prometheus and Grafana](#prometheus-and-grafana)); and nothing else: no namespace of a scenario, no lab pods, neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`. From a new cluster:
+**At rest,** between blocks, the cluster holds: the shop deployed by hand in `boutique` from [`kubernetes-manifests/`](../kubernetes-manifests/README.md), one replica per service, on the two nodes of `app`, with no labels on its namespace and no NetworkPolicy, `LimitRange` or quota; Prometheus and Grafana in `monitoring`, on `sistema`, with [`observability/`](../observability/README.md) applied and k6's metrics accepted ([Prometheus and Grafana](#prometheus-and-grafana)); the namespace `k6` with its NetworkPolicy and scripts, and no Job ([`k6/`](../k6/README.md)): like `monitoring`, a tool of the cluster that doesn't touch the shop, which each run uses; and nothing else: no namespace of a scenario, no lab pods, no Jobs of k6, neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`. From a new cluster:
 
 ```sh
 ./kind/up.sh && ./kind/load-images.sh
 kubectl create namespace boutique && kubectl apply -n boutique -f kubernetes-manifests/
 helm install kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.3.0 -n monitoring --create-namespace -f kind/prometheus-values.yaml --wait
 kubectl apply -k observability
+kubectl apply -k k6
 kubectl apply -k e2e -n boutique                      # then as in e2e/README.md
 ```
 
@@ -75,7 +76,7 @@ Each image is tagged `boutique/<service>:local`. The nodes are containers with t
 
 ## Watch the shop
 
-[`watch/`](watch/watch.js) is a single user, a k6 pod in the namespace of the shop, on the `carga` node, who loads a product page ten times a second and prints a line each time the answer changes. It shows how long the shop was down, as a user saw it, while a pod is deleted, rolled out or scaled:
+[`watch/`](watch/watch.js) is a single user, a k6 pod in the namespace of the shop, on the `carga` node, who loads a product page ten times a second and prints a line each time the answer changes. A tool for the hand experiments, with which faults 1 to 34 were measured; the user who watches in the campaign is [`k6/witness.js`](../k6/README.md), apart. It shows how long the shop was down, as a user saw it, while a pod is deleted, rolled out or scaled:
 
 ```sh
 kubectl apply -k kind/watch -n boutique
@@ -102,7 +103,7 @@ Each line with a status is the time (UTC, like the logs of the services) of the 
 
 ## Load the shop
 
-[`load/`](load/load.js) is k6 at a constant arrival rate, on the `carga` node: `RATE` page loads a second (50 in [`pod.yaml`](load/pod.yaml)), half of them the home page and half a product page, however long the shop takes to answer. It prints nothing: the watch pod shows what a user sees meanwhile.
+[`load/`](load/load.js) is k6 at a constant arrival rate, on the `carga` node: `RATE` page loads a second (50 in [`pod.yaml`](load/pod.yaml)), half of them the home page and half a product page, however long the shop takes to answer. It prints nothing: the watch pod shows what a user sees meanwhile. Like the watch, a tool for the hand experiments, a pod in the namespace of the shop that runs until deleted; the load of the campaign, with its mix of pages, its warm-up and duration and its metrics in Prometheus, is [`k6/`](../k6/README.md).
 
 ```sh
 kubectl apply -k kind/load -n boutique
@@ -272,7 +273,7 @@ The AKS cluster will have three node pools (Task 7), and kind has them too ([`cl
 | Node | Pool | Taint | What runs there |
 |---|---|---|---|
 | `boutique-worker` | `sistema` | none | What tolerates neither of the others: Prometheus, Grafana, istiod, Kyverno, the operator of Cilium, one replica of CoreDNS |
-| `boutique-worker2` | `carga` | `pool=carga:NoSchedule` | k6: the watch, load and e2e pods |
+| `boutique-worker2` | `carga` | `pool=carga:NoSchedule` | k6: the watch, load and e2e pods, and the Jobs of [`k6/`](../k6/README.md) |
 | `boutique-worker3`, `boutique-worker4` | `app` | `pool=app:NoSchedule` | The shop, by hand and in every scenario |
 
 ```sh
@@ -538,7 +539,7 @@ kubectl delete configmap -A -l istio.io/config=true
 
 Helm keeps the 15 CRDs of `base` on uninstall, hence the second line. The third: `istiod` writes the root certificate of the mesh into a ConfigMap of every namespace (`istio-ca-root-cert`, and `istio-ca-crl`), and nothing deletes them when it goes. On its way out, `istio-cni` takes its plugin out of the CNI config of each node and its binary out of `/opt/cni/bin`: the config of Cilium was left with the same content as before Istio (rewritten, with its keys in another order), and the pods created afterwards started and passed the e2e Job.
 
-**The test pods.** The watch, load and e2e pods get a proxy too, as k6 will in the campaign, and their own NetworkPolicies let them out to `istiod` (port 15012), where the proxy gets its certificate and config. Without that rule the proxy never gets ready, and, as a native sidecar, it holds the app: the e2e Job stayed `Init:1/2`, k6 never started, and the proxy logged `dial tcp <istiod>:15012: i/o timeout` (fault 13 of the [fault catalog](../docs/fault-catalog.md)). The CPU and memory of each proxy are those of its `istio-proxy` container in cAdvisor ([load the shop](#load-the-shop)).
+**The test pods.** The watch, load and e2e pods get a proxy too, as do the Jobs of [`k6/`](../k6/README.md) in the namespace `k6`, labeled for the mesh, and their own NetworkPolicies let them out to `istiod` (port 15012), where the proxy gets its certificate and config. Without that rule the proxy never gets ready, and, as a native sidecar, it holds the app: the e2e Job stayed `Init:1/2`, k6 never started, and the proxy logged `dial tcp <istiod>:15012: i/o timeout` (fault 13 of the [fault catalog](../docs/fault-catalog.md)). The CPU and memory of each proxy are those of its `istio-proxy` container in cAdvisor ([load the shop](#load-the-shop)).
 
 ### What the proxy sees and does
 
@@ -897,7 +898,9 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &  
 
 **What it reads, and what it costs.** Seven sources, without instrumenting the code: cAdvisor and the probes in each kubelet, kube-state-metrics, the API server, the agent of Cilium (9962, [`cilium-values.yaml`](cilium-values.yaml)), `istiod`, the proxy of every pod of the mesh (15090) and Kyverno. The chart's defaults were trimmed to the series the experiment reads, from ~54,000 to ~11,000 with the shop alone. With two scenarios under load, Prometheus read ~46,600 series in ~560 MiB, and Grafana took ~330 MiB ([`docs/notas/observability.md`](../docs/notas/observability.md)).
 
-**The proxies of B and D.** Their NetworkPolicies let Prometheus in on 15090 only (`allow-prometheus`), and the watch, load and e2e pods carry the same rule: without it, every target of the namespace stays down and its queries come back empty, with no error (fault 33 of the [fault catalog](../docs/fault-catalog.md)).
+**The proxies of B and D.** Their NetworkPolicies let Prometheus in on 15090 only (`allow-prometheus`), and the watch, load and e2e pods carry the same rule, as does the namespace `k6`: without it, every target of the namespace stays down and its queries come back empty, with no error (fault 33 of the [fault catalog](../docs/fault-catalog.md)).
+
+**k6 writes, Prometheus doesn't read it.** A run of k6 is a process that ends with it: k6 pushes its own metrics to Prometheus every 5 s (remote write), which `enableRemoteWriteReceiver` in [`prometheus-values.yaml`](prometheus-values.yaml) accepts, from any pod that reaches port 9090; only the NetworkPolicy of the namespace `k6` lets it out there. They are labeled with the scenario under test, the run and the role ([`k6/README.md`](../k6/README.md#in-prometheus)). A run of the load and the witness adds ~250 to 340 series, whatever its rate; with scenario A at 72 page loads a second, Prometheus took ~406 MiB ([`docs/notas/load.md`](../docs/notas/load.md)).
 
 ## Cilium settings
 
