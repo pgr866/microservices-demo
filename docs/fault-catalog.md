@@ -250,6 +250,27 @@ docker exec <node> dmesg | grep -i oom             # the kernel's side
 
 **While Redis hung** (that first try, where large Lua scripts also blocked it): `frontend` gave up on `cartservice` at its 5 s deadline (504); `cartservice` answered `Unavailable` at once once its Redis client gave up the connection (503, `No connection is active/available`); and one 429, when `cartservice` reset calls with `ENHANCE_YOUR_CALM` as `frontend` cancelled many at the same moment, most likely Kestrel's guard against floods of cancelled streams. `frontend` translates that `ResourceExhausted` into "too many requests", for something the user didn't do.
 
+**Redis frozen on purpose, with and without the mesh** (Task 8, to decide on the limit of gRPC streams). `redis-server` stopped for 60 s with a signal from its node ([freeze a pod](../kind/README.md#freeze-a-pod)), at 50 page loads a second. The kernel still takes its connections, so its probes pass and the pod stays ready, as in a Redis that hangs. The same three phases with and without the mesh:
+
+- 504 for the first ~22 s: each page waited out `frontend`'s 5 s deadline, while `cartservice`'s Redis client waited its own 5 s.
+- 503 at once from then on (`Can't access cart storage`, 2532 pages in both), once that client gave the connection up.
+- 200 in the same second Redis resumed.
+
+Without the mesh, 14 s in, `cartservice` also refused 100 calls with `ENHANCE_YOUR_CALM` within 0.7 s (429 for the user), and then closed `frontend`'s connection: 100 more pages with 503 (`connection reset by peer`). That is Kestrel's guard against floods of cancelled calls. Kestrel allows 100 calls open on a connection; when `frontend` gives up on a call at its deadline, its client counts it as finished and opens another on the same connection, while the handler behind the cancelled one is still waiting for Redis. Past 100 handlers still running, Kestrel refuses the new calls, and after enough refusals it drops the connection.
+
+With the mesh, none of that: no 429 and no reset. `frontend` talks to its own proxy, which sets no low limit, and the proxy of `cartservice`, the one that talks to Kestrel, opened two more connections (from 1 to 3) instead of overfilling one; Kestrel reset no call. Those counters of the proxy aren't kept by default: for this test, an annotation `proxy.istio.io/config` on the two Deployments added `.*upstream_cx_total`, `.*_reset`, `.*goaway.*` and `.*http2\..*` to its `proxyStatsMatcher`, and the proxy then lists them (`kubectl exec <pod> -c istio-proxy -- pilot-agent request GET stats`).
+
+One more difference with the mesh: 48 of the ~670 pages that ran out of time came back as 503 instead of 504. `frontend`'s proxy enforces the same deadline, which travels with each call, and when it gives up first it answers that the service is unavailable. Counting failures, 503 and 504 go together.
+
+```sh
+kubectl apply -k kind/load -n boutique                       # 50 page loads a second
+docker exec <node> kill -STOP <pid>                          # redis-server, from its node
+docker exec <node> kill -CONT <pid>                          # 60 s later
+kubectl logs deploy/frontend -n boutique --since=3m | grep '"request error"' | grep -oE 'code = [A-Za-z]+' | sort | uniq -c
+```
+
+**Decided:** no limit of gRPC streams is touched. The mesh is in the four scenarios and keeps both the queue of calls on `frontend`'s single connection and Kestrel's guard out of the way; only variant A0 runs without it, in the performance test, with no failures and a handful of calls open at a time.
+
 **Fix:** a memory limit of Redis's own, below the container's, and no snapshots (Task 8):
 
 ```sh
