@@ -29,6 +29,33 @@ spec:
         - port: 53
           protocol: TCP
 ---
+# The Istio proxy of every pod reaches istiod, on 15012: its certificate, and the config it keeps
+# up to date (the pods of each Service, the rules). Without it, a new pod never starts (its proxy
+# gets no certificate and, as a native sidecar, holds the app), and the proxies already running
+# keep their last config: they send requests to pods that are gone (fault 22). Harmless without
+# the mesh. The rest of the mesh's traffic, proxy to proxy, goes to the ports of the apps, which
+# the rules below allow; the kubelet's probes, rewritten to the proxy's agent (15020, 15021), come
+# from the node, which Cilium lets in.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-istiod
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              app: istiod
+      ports:
+        - port: 15012
+          protocol: TCP
+---
 # frontend is the door of the shop: anyone may reach its port. It calls seven services.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
