@@ -1,0 +1,217 @@
+# The queries of the experiment, as recording rules: Prometheus evaluates each one every 15 s and
+# stores the result as a series of its own, under the name on the left. The dashboards and
+# export.py read these names, so a query is written once, here. Each name follows the convention
+# of Prometheus, level:metric:operation: the labels it keeps, what it measures, and how it was
+# computed (rate1m: per second over the last minute).
+#
+# Rules, not a dashboard's own queries: a recorded series exists from the moment the rule runs, so
+# what an experiment measured stays in Prometheus after its namespace is deleted, and the export
+# reads the same numbers that the dashboards showed. A rule over a metric that doesn't exist
+# records nothing, with no error (fault 33): README.md says how to check each one.
+#
+# Every rate uses a window of 1 min, four scrapes: with fewer than two samples in its window a
+# rate is empty (fault 34). Every rule keeps the label namespace, the scenario, and never mixes
+# two: a percentile or a ratio over several namespaces would blend scenarios into a number that
+# belongs to none.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: boutique
+spec:
+  groups:
+    # Requests, errors and latency of each service, from the Istio proxies (H1, H4): what each
+    # caller's proxy saw (reporter="source"), so a call that never reached its service still
+    # counts. namespace and service are those of the service called, the scenario wherever the
+    # caller runs (k6 runs in a namespace of its own in the campaign).
+    - name: boutique.mesh
+      rules:
+        - record: namespace_service:istio_requests:rate1m
+          expr: |
+            sum by (namespace, service) (
+              label_replace(label_replace(
+                rate(istio_requests_total{reporter="source"}[1m]),
+              "namespace", "$1", "destination_service_namespace", "(.+)"),
+              "service", "$1", "destination_service_name", "(.+)")
+            )
+        # A failed request: an HTTP 5xx (503, no replica could answer; 504, the deadline ran
+        # out), no answer at all (0, the caller gave up), or a gRPC call that ended with a status
+        # other than OK (0); gRPC carries its own status in an HTTP 200. Neither 4xx nor gRPC
+        # NotFound appear in the load.
+        #
+        # Counted as the value now minus the value a minute ago, a missing series counting as 0,
+        # not with rate() or increase(): each answer code is a series of its own, and the series
+        # of a failure is born during the failure, with every failed request already in its first
+        # sample. rate() only sees what a series grows between two samples, so a failure that
+        # ends before the next scrape counts 0: 128 calls to the catalog without a replica, 0 for
+        # increase() (fault 34). The failed requests of the last minute, not per second.
+        - record: namespace_service:istio_requests_failed:increase1m
+          expr: |
+            sum by (namespace, service) (
+              label_replace(label_replace(
+                clamp_min(
+                  istio_requests_total{reporter="source", response_code=~"5..|0"}
+                  - (istio_requests_total{reporter="source", response_code=~"5..|0"} offset 1m
+                     or istio_requests_total{reporter="source", response_code=~"5..|0"} * 0),
+                0)
+                or
+                clamp_min(
+                  istio_requests_total{reporter="source", response_code!~"5..|0", grpc_response_status!~"0|"}
+                  - (istio_requests_total{reporter="source", response_code!~"5..|0", grpc_response_status!~"0|"} offset 1m
+                     or istio_requests_total{reporter="source", response_code!~"5..|0", grpc_response_status!~"0|"} * 0),
+                0),
+              "namespace", "$1", "destination_service_namespace", "(.+)"),
+              "service", "$1", "destination_service_name", "(.+)")
+            )
+        - record: namespace_service:istio_requests_failed:ratio_increase1m
+          expr: |
+            (namespace_service:istio_requests_failed:increase1m or namespace_service:istio_requests:rate1m * 0)
+            / (namespace_service:istio_requests:rate1m * 60 > 0)
+        # Percentiles from the proxy's histogram: the share of requests under each bucket edge
+        # (0.5, 1, 5, 10, 25, 50, 100, 250, 500 ms...), interpolated in between. Between 25 and
+        # 50 ms, a p95 of 37 ms only says "between 25 and 50": the exact latency of the user is
+        # k6's. The buckets are summed per scenario and service before the quantile.
+        - record: namespace_service:istio_request_duration_milliseconds:p95_rate1m
+          expr: |
+            histogram_quantile(0.95, sum by (namespace, service, le) (
+              label_replace(label_replace(
+                rate(istio_request_duration_milliseconds_bucket{reporter="source"}[1m]),
+              "namespace", "$1", "destination_service_namespace", "(.+)"),
+              "service", "$1", "destination_service_name", "(.+)")
+            ))
+        - record: namespace_service:istio_request_duration_milliseconds:p50_rate1m
+          expr: |
+            histogram_quantile(0.5, sum by (namespace, service, le) (
+              label_replace(label_replace(
+                rate(istio_request_duration_milliseconds_bucket{reporter="source"}[1m]),
+              "namespace", "$1", "destination_service_namespace", "(.+)"),
+              "service", "$1", "destination_service_name", "(.+)")
+            ))
+
+    # The user who watches (usuario testigo): the requests of the watch pod (kind/watch/), as its
+    # own proxy saw them. In the campaign, the k6 witness of Task 12, whose workload name goes in
+    # place of "watch"; k6 itself will also give the exact latency of each request.
+    - name: boutique.witness
+      rules:
+        - record: namespace:witness_requests:rate1m
+          expr: |
+            sum by (namespace) (
+              label_replace(
+                rate(istio_requests_total{reporter="source", source_workload="watch"}[1m]),
+              "namespace", "$1", "destination_service_namespace", "(.+)")
+            )
+        # Every answer other than 2xx and 3xx, counted as in boutique.mesh (fault 34).
+        - record: namespace:witness_requests_failed:increase1m
+          expr: |
+            sum by (namespace) (
+              label_replace(
+                clamp_min(
+                  istio_requests_total{reporter="source", source_workload="watch", response_code!~"2..|3.."}
+                  - (istio_requests_total{reporter="source", source_workload="watch", response_code!~"2..|3.."} offset 1m
+                     or istio_requests_total{reporter="source", source_workload="watch", response_code!~"2..|3.."} * 0),
+                0),
+              "namespace", "$1", "destination_service_namespace", "(.+)")
+            )
+        - record: namespace:witness_request_duration_milliseconds:p95_rate1m
+          expr: |
+            histogram_quantile(0.95, sum by (namespace, le) (
+              label_replace(
+                rate(istio_request_duration_milliseconds_bucket{reporter="source", source_workload="watch"}[1m]),
+              "namespace", "$1", "destination_service_namespace", "(.+)")
+            ))
+
+    # CPU, throttling and memory of each container, from cAdvisor in the kubelet of each node (H1,
+    # H3). The proxy is the container istio-proxy, apart from the app (server).
+    - name: boutique.resources
+      rules:
+        - record: namespace_pod_container:cpu_usage_seconds:rate1m
+          expr: |
+            sum by (namespace, pod, container) (
+              rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[1m])
+            )
+        # The share of the periods of 100 ms in which the CPU limit stopped the container (a
+        # custom metric: ADR 0003). A container without a CPU limit (the apps of A and C) has no
+        # throttling series at all, so the ratio alone would be empty there, not 0, and a
+        # comparison of A with B would drop A without a word: such a container gets 0. An idle
+        # container runs in no period: it gets 0 too, instead of 0/0.
+        - record: namespace_pod_container:cpu_throttled_periods:ratio_rate1m
+          expr: |
+            (
+              sum by (namespace, pod, container) (rate(container_cpu_cfs_throttled_periods_total{container!=""}[1m]))
+              / (sum by (namespace, pod, container) (rate(container_cpu_cfs_periods_total{container!=""}[1m])) > 0)
+            )
+            or
+            namespace_pod_container:cpu_usage_seconds:rate1m * 0
+        - record: namespace_pod_container:memory_working_set_bytes
+          expr: |
+            sum by (namespace, pod, container) (
+              container_memory_working_set_bytes{container!="", container!="POD"}
+            )
+
+    # The first of the two recovery times (MTTR): from the moment a pod is created until it is
+    # ready, from kube-state-metrics (H4a, H4b). A custom metric (ADR 0002): both timestamps are
+    # those of the pod itself, to the second, where sampling its Ready state every 15 s would
+    # only say it to 15 s. After a pod-kill, the pod that replaces it is created within
+    # milliseconds, so this is the time from the kill. One series per pod, for as long as it
+    # exists; the name of its Deployment comes from the pod's name.
+    - name: boutique.recovery
+      rules:
+        - record: namespace_deployment_pod:time_to_ready:seconds
+          expr: |
+            label_replace(
+              kube_pod_status_ready_time - on (namespace, pod, uid) kube_pod_created,
+            "deployment", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]{5}")
+
+    # How long the API server takes to create a pod, admission included, and each webhook of the
+    # admission (H4b). The API server's metrics carry no namespace: one scenario at a time, as in
+    # the campaign. Only while pods are being created: empty otherwise, since a mean over no pods
+    # is no number.
+    - name: boutique.admission
+      rules:
+        - record: apiserver:pod_create_duration_seconds:mean_rate1m
+          expr: |
+            sum(rate(apiserver_request_duration_seconds_sum{verb="POST", resource="pods", subresource=""}[1m]))
+            / (sum(rate(apiserver_request_duration_seconds_count{verb="POST", resource="pods", subresource=""}[1m])) > 0)
+        # Each webhook, on each CREATE it was asked about: the injection of the Istio proxy
+        # (namespace.sidecar-injector.istio.io, the four scenarios, pods only) and Kyverno's
+        # policies (vpol.validate.kyverno.svc-fail, B and D, pods and their Deployments). The time
+        # the API server waited for each, network included. Kyverno's own metrics count its
+        # decisions per namespace (kyverno_admission_requests_total), not their time.
+        - record: name:apiserver_admission_webhook_duration_seconds:mean_rate1m
+          expr: |
+            sum by (name, type) (rate(apiserver_admission_webhook_admission_duration_seconds_sum{operation="CREATE", rejected="false"}[1m]))
+            / (sum by (name, type) (rate(apiserver_admission_webhook_admission_duration_seconds_count{operation="CREATE", rejected="false"}[1m])) > 0)
+
+    # The circuit breaker of the mesh (H4c): the replicas of a service that each client's proxy
+    # has ejected, from the counters that kind/istiod-values.yaml keeps. A custom metric (ADR
+    # 0004). namespace is that of the client, the scenario; service, that of the outbound cluster
+    # (outbound|3550||productcatalogservice.<namespace>.svc.cluster.local).
+    - name: boutique.circuit-breaker
+      rules:
+        - record: namespace_service:outlier_ejections_active:max
+          expr: |
+            max by (namespace, service) (label_replace(
+              envoy_cluster_outlier_detection_ejections_active{cluster_name=~"outbound\\|.*"},
+            "service", "$1", "cluster_name", "outbound\\|[0-9]+\\|[^|]*\\|([^.]+)\\..*"))
+        - record: namespace_service:outlier_ejections_enforced:increase1m
+          expr: |
+            sum by (namespace, service) (label_replace(
+              increase(envoy_cluster_outlier_detection_ejections_enforced_total{cluster_name=~"outbound\\|.*"}[1m]),
+            "service", "$1", "cluster_name", "outbound\\|[0-9]+\\|[^|]*\\|([^.]+)\\..*"))
+
+    # The packets that a NetworkPolicy dropped, from the agent of Cilium on each node (H2, as a
+    # sign: the evidence of H2 is whether the intruder got in). Per node and direction, with no
+    # namespace: Cilium's own metrics don't say whose packet it was. The packets of the last
+    # minute, counted as the failed requests are: the series of a node is born with its first
+    # drop, and the attempts of an intruder fit within one scrape (23 packets, none for rate();
+    # fault 34).
+    - name: boutique.network
+      rules:
+        - record: node_direction:cilium_drops_policy_denied:increase1m
+          expr: |
+            sum by (node, direction) (
+              clamp_min(
+                cilium_drop_count_total{reason="Policy denied"}
+                - (cilium_drop_count_total{reason="Policy denied"} offset 1m
+                   or cilium_drop_count_total{reason="Policy denied"} * 0),
+              0)
+            )

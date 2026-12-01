@@ -7,3 +7,4 @@ kind: Kustomization
 namespace: monitoring
 resources:
   - monitors.yaml
+  - rules.yaml

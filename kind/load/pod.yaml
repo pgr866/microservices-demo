@@ -76,6 +76,20 @@ spec:
   policyTypes:
     - Ingress
     - Egress
+  # Prometheus reads the metrics of its Istio proxy (observability/monitors.yaml), the requests as
+  # this pod saw them; nothing else may come in. Without it, its target stays down and its
+  # queries come back empty, with no error (fault 33).
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - port: 15090
+          protocol: TCP
   egress:
     - to:
         - podSelector:
