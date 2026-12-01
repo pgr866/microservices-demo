@@ -1,5 +1,5 @@
 # mTLS STRICT for the namespace it goes to (kubectl apply -n boutique): part of the security factor
-# (scenarios B and D). See ../README.md#the-mesh-with-the-security-factor.
+# (scenarios B and D). See kind/README.md#the-mesh-with-the-security-factor.
 #
 # Between two pods with the Istio proxy, the traffic is already mutual TLS in the four scenarios:
 # by default each proxy accepts both TLS and plain text on the ports of its app (PERMISSIVE), and

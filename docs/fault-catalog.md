@@ -518,13 +518,13 @@ kubectl scale deployment/coredns -n kube-system --replicas=2
 
 ## 13. NetworkPolicy that blocks by mistake
 
-Under [`netpol-deny-all.yaml`](../kind/lab/netpol-deny-all.yaml) and [`netpol-shop.yaml`](../kind/lab/netpol-shop.yaml), with the shop healthy (e2e Job green), one mistake at a time:
+Under [`netpol-deny-all.yaml`](../kustomize/components/security/netpol-deny-all.yaml) and [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml), with the shop healthy (e2e Job green), one mistake at a time:
 
 ```sh
 kubectl delete netpol allow-dns -n boutique
 kubectl patch netpol frontend -n boutique --type=json -p '[{"op":"replace","path":"/spec/ingress/0/ports/0/port","value":80}]'
 kubectl delete netpol productcatalogservice -n boutique
-kubectl apply -n boutique -f kind/lab/netpol-shop.yaml        # back to the right rules
+kubectl apply -n boutique -f kustomize/components/security/netpol-shop.yaml        # back to the right rules
 ```
 
 | Mistake | The user saw | Back to the right rules |
@@ -773,11 +773,11 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 
 **Signals:** `kubectl get deploy -n boutique` with `UP-TO-DATE 0`; `kubectl get events -n boutique --field-selector reason=FailedCreate`; `ReplicaFailure=True` in the Deployment. A bare pod shows the first refusal at once, as a 403 to `kubectl`: `kubectl apply -n boutique --dry-run=server -f kind/lab/intruder.yaml` goes through the whole admission, the injection of the proxy included. Whether `istiod` took a change of its values: `kubectl logs -n istio-system deploy/istiod | grep 'update error'`.
 
-**Fix (decided):** in [`istiod-values.yaml`](../kind/istiod-values.yaml), the same in the four scenarios: the image of the proxy and of its init container by digest (the multi-arch index of `1.32.0`), and limits of 1 CPU and 256 MiB, as strings. The quota of [`quota-shop.yaml`](../kind/lab/quota-shop.yaml) sized again with a proxy in each pod. The CPU limit was chosen from the throttling of `frontend`'s proxy, the busiest, at 20 page loads a second ([mesh with security note](notas/mesh-security.md)).
+**Fix (decided):** in [`istiod-values.yaml`](../kind/istiod-values.yaml), the same in the four scenarios: the image of the proxy and of its init container by digest (the multi-arch index of `1.32.0`), and limits of 1 CPU and 256 MiB, as strings. The quota of [`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml) sized again with a proxy in each pod. The CPU limit was chosen from the throttling of `frontend`'s proxy, the busiest, at 20 page loads a second ([mesh with security note](notas/mesh-security.md)).
 
 ## 22. The proxy cut off from `istiod`
 
-**Provoked:** the shop in B with the mesh, then the NetworkPolicies of the network block as they were ([`netpol-deny-all.yaml`](../kind/lab/netpol-deny-all.yaml) and [`netpol-shop.yaml`](../kind/lab/netpol-shop.yaml) without a rule to `istiod`), then a pod-kill of `productcatalogservice`.
+**Provoked:** the shop in B with the mesh, then the NetworkPolicies of the network block as they were ([`netpol-deny-all.yaml`](../kustomize/components/security/netpol-deny-all.yaml) and [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml) without a rule to `istiod`), then a pod-kill of `productcatalogservice`.
 
 - **At first, nothing.** The deny-all cut the stream of every proxy to `istiod` (`xdsproxy upstream terminated ... ->10.96.71.65:15012: read: connection timed out` in the log of `frontend`'s proxy), and the proxies kept their certificate and their last config: the shop served on.
 - **The new pod never started.** Its proxy couldn't get a certificate (`failed to warm certificate: ... dial tcp 10.96.71.65:15012: i/o timeout`) and, as a native sidecar, held the app: `Init:1/2`, as the e2e Job in fault 13.
@@ -788,7 +788,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** a pod stuck at `Init:1/2` with its proxy not ready; in the proxy's log, `dial tcp <istiod>:15012: i/o timeout`; in the agent of Cilium, `drop (Policy denied) ... -> <istiod>:15012 tcp SYN` ([`kind/README.md`](../kind/README.md#what-a-networkpolicy-drops)); in the proxy of a client, endpoints that no longer exist (`pilot-agent request GET clusters`, against `kubectl get pods -o wide`).
 
-**Fix (decided):** one more NetworkPolicy in [`netpol-shop.yaml`](../kind/lab/netpol-shop.yaml), `allow-istiod`: every pod of the namespace out to the pods of `istiod` on 15012, harmless without the mesh. Nothing else of the mesh needed a rule: proxy to proxy goes to the ports of the apps, which the shop's rules already allow, and the kubelet's probes, rewritten to the proxy's agent, come from the node. Prometheus will need its own rule into port 15090 of each proxy (Task 14).
+**Fix (decided):** one more NetworkPolicy in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml), `allow-istiod`: every pod of the namespace out to the pods of `istiod` on 15012, harmless without the mesh. Nothing else of the mesh needed a rule: proxy to proxy goes to the ports of the apps, which the shop's rules already allow, and the kubelet's probes, rewritten to the proxy's agent, come from the node. Prometheus will need its own rule into port 15090 of each proxy (Task 14).
 
 ## 23. A DestinationRule that turns mTLS off
 
@@ -809,7 +809,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 ## 24. An AuthorizationPolicy that blocks by mistake
 
-**Provoked:** under the whole security factor with the mesh ([`authz-shop.yaml`](../kind/lab/authz-shop.yaml)), the policy of `productcatalogservice` written with the full identities of its callers in the namespace of another scenario, as it would be copied from one overlay to the next: `cluster.local/ns/boutique-d/sa/frontend`, and the same for `checkoutservice` and `recommendationservice`.
+**Provoked:** under the whole security factor with the mesh ([`authz-shop.yaml`](../kustomize/components/security/authz-shop.yaml)), the policy of `productcatalogservice` written with the full identities of its callers in the namespace of another scenario, as it would be copied from one overlay to the next: `cluster.local/ns/boutique-d/sa/frontend`, and the same for `checkoutservice` and `recommendationservice`.
 
 - **The user saw 403 (forbidden),** 1 s after the change, on every page, for 31.3 s, until the right policy was back: served at once. A 403 says the user may not see the page, not that the shop is broken.
 - **`frontend` logged it as a warning, not as an error.** Its message: `could not retrieve product: rpc error: code = PermissionDenied desc = RBAC: access denied`. A 4xx is a fault of the client to `frontend`, so a count of the pages that failed with an error, or of 5xx, saw nothing.

@@ -51,15 +51,9 @@ spec:
         env:
         - name: REDIS_ADDR
           value: "redis-cart:6379"
-        resources:
-          requests:
-            cpu: 200m
-            memory: 64Mi
-          limits:
-            cpu: 300m
-            memory: 128Mi
         # The first check after a start takes ~1.5-2 s: .NET compiles the call, held back by the
-        # CPU limit. With the default timeout of 1 s it failed every time (fault 2).
+        # CPU limit of the security factor (B and D). With the default timeout of 1 s it failed
+        # every time (fault 2). Here, so that the four scenarios have the same probe.
         readinessProbe:
           initialDelaySeconds: 15
           timeoutSeconds: 3
@@ -122,9 +116,10 @@ spec:
           privileged: false
           readOnlyRootFilesystem: true
         image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
-        # No snapshots, and a memory cap of Redis's own below the limit of the container: when it
-        # fills, it evicts the least recently used carts (all expire in 48 h) instead of being
-        # OOMKilled and coming back with an old snapshot (fault 5).
+        # No snapshots, and a memory cap of Redis's own, below the limit that the security factor
+        # gives the container (256Mi in B and D): when it fills, it evicts the least recently used
+        # carts (all expire in 48 h) instead of being OOMKilled and coming back with an old
+        # snapshot (fault 5). In A and C, with no limit, the cap is the same.
         args: ["redis-server", "--save", "", "--maxmemory", "200mb", "--maxmemory-policy", "volatile-lru"]
         ports:
         - containerPort: 6379
@@ -139,13 +134,6 @@ spec:
         volumeMounts:
         - mountPath: /data
           name: redis-data
-        resources:
-          limits:
-            memory: 256Mi
-            cpu: 125m
-          requests:
-            cpu: 70m
-            memory: 200Mi
       volumes:
       - name: redis-data
         emptyDir: {}

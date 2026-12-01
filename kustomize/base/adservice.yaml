@@ -51,15 +51,9 @@ spec:
         env:
         - name: PORT
           value: "9555"
-        resources:
-          requests:
-            cpu: 200m
-            memory: 180Mi
-          limits:
-            cpu: 300m
-            memory: 300Mi
         # The first check after a start takes just over 1 s under load, with the JVM held back by
-        # the CPU limit. With the default timeout of 1 s it failed every time (fault 2).
+        # the CPU limit of the security factor (B and D). With the default timeout of 1 s it failed
+        # every time (fault 2). Here, so that the four scenarios have the same probe.
         readinessProbe:
           initialDelaySeconds: 20
           periodSeconds: 15

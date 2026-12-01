@@ -1,0 +1,15 @@
+# Fault 29: scenario B with adservice left out of the requests and limits of the security
+# component, as when its patch is missing from resources.yaml. The render is valid, and the
+# LimitRange would fill in the defaults of a bare pod; Kyverno checks the template of the
+# Deployment instead, which has none, and refuses it. See ../../../README.md#a-service-forgotten.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../../../../kustomize/overlays/b
+patches:
+- target:
+    kind: Deployment
+    name: adservice
+  patch: |-
+    - op: remove
+      path: /spec/template/spec/containers/0/resources
