@@ -41,3 +41,8 @@ jobs:
               echo "## kustomize build for $test"
               kustomize build "$test"
           done
+      # Render each scenario (kustomize/overlays) and check what it holds, not only that it
+      # builds: Kustomize says nothing about a change that reaches fewer objects than meant, or
+      # more (faults 25 to 30 of docs/fault-catalog.md). Also prints what each factor adds.
+      - name: check the render of the scenarios
+        run: python3 kustomize/tests/check_render.py
