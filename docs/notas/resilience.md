@@ -8,7 +8,7 @@ The fifth block of Task 4: what a second replica does and doesn't do without the
 
 **Three probes, two decisions.** The readiness probe decides whether a pod gets new traffic; the liveness probe, whether the kubelet restarts its container; the startup probe holds the other two until the app has started. They all come from the kubelet on the pod's own node, by another way than the callers, so a pod can answer its probes and not its callers: a gray failure. A pod that fails its readiness probe leaves the Service for new connections only: Cilium keeps it as `(maintenance)`, and the open connections keep going there.
 
-**The resilience factor** (scenarios C and D), by hand over the manifests ([`resilience.yaml`](../../kind/lab/resilience.yaml), [`pdb-shop.yaml`](../../kind/lab/pdb-shop.yaml)):
+**The resilience factor** (scenarios C and D), by hand over the manifests ([`resilience.yaml`](../../kind/lab/resilience.yaml), [`pdb-shop.yaml`](../../kustomize/components/resilience/pdb-shop.yaml)):
 
 | Piece | What it protects against |
 |---|---|

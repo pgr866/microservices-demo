@@ -2,9 +2,13 @@
 # resilience factor (scenarios C and D). Each client's proxy ejects a replica that fails several
 # requests in a row, for a while, and caps the requests it keeps open to the service. Without it
 # (C', and A and B), half the requests keep going to a replica that is ready but doesn't serve.
-# See ../README.md#the-circuit-breaker.
+# The host is the short name of the Service, read in the namespace of the rule, as in
+# ../mesh/timeout-catalog.yaml (fault 28); and no tls: with it, mTLS STRICT refuses every call, or
+# without STRICT the calls go in plain text (fault 23). See kind/README.md#the-circuit-breaker.
 #
-#   kubectl apply -n boutique -f kind/lab/circuit-breaker.yaml
+# By hand, in the namespace of the shop with two replicas of the catalog:
+#
+#   kubectl apply -n boutique -f kustomize/components/resilience/circuit-breaker.yaml
 apiVersion: networking.istio.io/v1
 kind: DestinationRule
 metadata:

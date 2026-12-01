@@ -9,3 +9,4 @@ resources:
 components:
 - ../../components/mesh
 - ../../components/security
+- ../../components/resilience

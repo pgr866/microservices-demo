@@ -134,7 +134,7 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
 | [`spread.yaml`](lab/spread.yaml) | A patch for any Deployment: its pods spread over the workers, at most one more on any of them |
 | [`resilience.yaml`](lab/resilience.yaml) | A patch for any of the ten services: two replicas spread over the workers and a 5 s `preStop` pause ([the resilience factor](#the-resilience-factor-by-hand)) |
-| [`pdb-shop.yaml`](lab/pdb-shop.yaml) | A `PodDisruptionBudget` for each of the ten services, only with two replicas (`-n boutique`) |
+| [`pdb-shop.yaml`](../kustomize/components/resilience/pdb-shop.yaml) | A `PodDisruptionBudget` for each of the ten services, only with two replicas (`-n boutique`) |
 | [`startup-cartservice.yaml`](lab/startup-cartservice.yaml), [`startup-adservice.yaml`](lab/startup-adservice.yaml), [`startup-frontend.yaml`](lab/startup-frontend.yaml), [`startup-currencyservice.yaml`](lab/startup-currencyservice.yaml) | Patches: a startup probe that checks every second, instead of the initial delays of the other two probes ([probes on a restart](#probes-on-a-restart)) |
 | [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
 | [`headless.yaml`](lab/headless.yaml) | A headless Service for `productcatalogservice`: the DNS gives the IP of each pod instead of a fixed one (`-n boutique`) |
@@ -150,7 +150,7 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`security.yaml`](lab/security.yaml) | A patch for any of the eleven Deployments: the pod side of the security factor ([the security factor](#the-security-factor-by-hand)) |
 | [`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml) | The `LimitRange` of `quota.yaml` and a `ResourceQuota` sized for the shop with two replicas, one pod more per Deployment and the test pods, each with its Istio proxy (`-n boutique`) |
 | [`kyverno-policies.yaml`](lab/kyverno-policies.yaml) | Three Kyverno policies for the namespaces labeled `security=on`: requests and limits, images by digest, no ServiceAccount token ([Kyverno](#kyverno)) |
-| [`circuit-breaker.yaml`](lab/circuit-breaker.yaml) | The circuit breaker of the mesh for `productcatalogservice`: ejects a replica that fails five requests in a row ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
+| [`circuit-breaker.yaml`](../kustomize/components/resilience/circuit-breaker.yaml) | The circuit breaker of the mesh for `productcatalogservice`: ejects a replica that fails five requests in a row ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
 | [`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml) | A deadline of 1 s for each call to `productcatalogservice`, set by the proxy of the client ([the circuit breaker](#the-circuit-breaker), `-n boutique`) |
 | [`mtls-strict.yaml`](../kustomize/components/security/mtls-strict.yaml) | mTLS `STRICT` for the namespace: the proxies refuse plain text ([mTLS](#mtls), `-n boutique`) |
 | [`authz-shop.yaml`](../kustomize/components/security/authz-shop.yaml) | Who may call each service, by ServiceAccount, checked by the proxy of the pod that is called; nothing else gets in ([who may call each service](#who-may-call-each-service), `-n boutique`) |
@@ -180,16 +180,16 @@ Restarting the kubelet doesn't stop the pods. Do it while the node has more free
 
 ## The resilience factor by hand
 
-What the resilience component will add to scenarios C and D (Task 8), as two files over the manifests: [`lab/resilience.yaml`](lab/resilience.yaml), a patch for any of the ten services (two replicas spread over the workers, and the 5 s `preStop` pause), and [`lab/pdb-shop.yaml`](lab/pdb-shop.yaml), a PDB for each. `redis-cart` stays at one replica.
+What the resilience component will add to scenarios C and D (Task 8), as two files over the manifests: [`lab/resilience.yaml`](lab/resilience.yaml), a patch for any of the ten services (two replicas spread over the workers, and the 5 s `preStop` pause), and [`pdb-shop.yaml`](../kustomize/components/resilience/pdb-shop.yaml), a PDB for each. `redis-cart` stays at one replica.
 
 ```sh
 for d in adservice cartservice checkoutservice currencyservice emailservice frontend paymentservice productcatalogservice recommendationservice shippingservice; do
   kubectl patch deployment $d -n boutique --patch-file kind/lab/resilience.yaml
 done
-kubectl apply -n boutique -f kind/lab/pdb-shop.yaml
+kubectl apply -n boutique -f kustomize/components/resilience/pdb-shop.yaml
 
 kubectl replace -n boutique -f kubernetes-manifests/      # back to git
-kubectl delete -n boutique -f kind/lab/pdb-shop.yaml
+kubectl delete -n boutique -f kustomize/components/resilience/pdb-shop.yaml
 ```
 
 The ten rollouts run at once, and without the pause the old pods close too early (fault 3): the user sees a few 503 meanwhile. Each worker then holds one replica of most services, ~21 pods of the shop in all.
@@ -573,12 +573,12 @@ The replica stays ready, its probes pass, and it applies at once, to the open co
 
 Two files for `productcatalogservice`, the service of E2 and E2b, with two replicas ([the resilience factor](#the-resilience-factor-by-hand)):
 
-- [`lab/circuit-breaker.yaml`](lab/circuit-breaker.yaml), part of the resilience factor (C and D): a `DestinationRule` that makes each client's proxy eject a replica after five failures in a row, for 30 s the first time (60 s the second, and so on), never more than half of them, and keep at most 100 requests open to the service. Without it is C′.
+- [`circuit-breaker.yaml`](../kustomize/components/resilience/circuit-breaker.yaml), part of the resilience factor (C and D): a `DestinationRule` that makes each client's proxy eject a replica after five failures in a row, for 30 s the first time (60 s the second, and so on), never more than half of them, and keep at most 100 requests open to the service. Without it is C′.
 - [`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml), the same in the four scenarios: a `VirtualService` that gives each call to the catalog 1 s. With the 1 s to open a connection of [`istiod-values.yaml`](istiod-values.yaml), the proxy gives up on a replica that drops its packets before `frontend`'s deadline of 5 s, and counts it as a failure; if `frontend` gives up first, the proxy only sees the request cancelled.
 
 ```sh
-kubectl apply -n boutique -f kustomize/components/mesh/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
-kubectl delete -n boutique -f kustomize/components/mesh/timeout-catalog.yaml -f kind/lab/circuit-breaker.yaml
+kubectl apply -n boutique -f kustomize/components/mesh/timeout-catalog.yaml -f kustomize/components/resilience/circuit-breaker.yaml
+kubectl delete -n boutique -f kustomize/components/mesh/timeout-catalog.yaml -f kustomize/components/resilience/circuit-breaker.yaml
 ```
 
 The proxy of each client decides on its own: `frontend`'s and `recommendationservice`'s, which also calls the catalog, each eject the replica after their own failures. An ejection shows in the proxy of the client, while Kubernetes still has the replica ready and in the Service:

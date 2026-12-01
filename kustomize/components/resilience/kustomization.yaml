@@ -1,0 +1,24 @@
+# The resilience factor (scenarios C and D), everything that sets C apart from A and D apart from B:
+#
+# - two replicas of the ten services that keep no state, spread over the nodes, with a pause
+#   before each container stops (stateless.yaml); redis-cart stays at one;
+# - a startup probe for each of the ten, that checks every second (startup.yaml);
+# - a PodDisruptionBudget for each of the ten (pdb-shop.yaml);
+# - the circuit breaker of the mesh for the catalog (circuit-breaker.yaml).
+#
+# Variant C' is C without the circuit breaker (../../overlays/c-prime). See ../../README.md.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+- pdb-shop.yaml
+- circuit-breaker.yaml
+patches:
+# The ten services that keep no state: every Deployment but redis-cart, by its label. A target by
+# kind alone would reach redis-cart too, and Kustomize, the API server and the probes would all take
+# its two replicas: only the carts show it (fault 30).
+- path: stateless.yaml
+  target:
+    kind: Deployment
+    labelSelector: app!=redis-cart
+# One patch per service, each naming its own.
+- path: startup.yaml

@@ -1,0 +1,41 @@
+# The Deployment side of the resilience factor (scenarios C and D), for the ten services that keep
+# no state: two replicas spread over the nodes, and a pause before each container gets SIGTERM.
+# redis-cart, which keeps the carts, stays at one: with two, each would hold its own carts (fault
+# 30). Applied with a target that picks the ten by excluding redis-cart, so the name here is
+# ignored; CI checks that the ten got it and redis-cart didn't. kind/lab/resilience.yaml is the
+# same patch for kubectl patch, by hand.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: any
+spec:
+  replicas: 2
+  template:
+    spec:
+      topologySpreadConstraints:
+        # At most one more pod on any node than on the emptiest one, or the pod waits: unlike a rule
+        # of never two on a node, more replicas than nodes still fit, and a rollout has room for its
+        # extra pod (fault 10). By node, not by zone: kind has no zones.
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          # Every pod, narrowed by matchLabelKeys to those with the same app and the same version
+          # of the template as the new pod: the same patch serves every service, and the new pods
+          # of a rollout don't spread around the old ones, which then go and leave them uneven. A
+          # key may not be both here and there, so the selector is empty.
+          labelSelector: {}
+          matchLabelKeys:
+            - app
+            - pod-template-hash
+          # Leave out the nodes whose taints the pod doesn't tolerate: by default the control
+          # plane counts too, as a node with no pods, and the pods get stuck.
+          nodeTaintsPolicy: Honor
+      containers:
+        - name: server
+          # 5 s of serving after the pod is taken out of its Service, before SIGTERM: zero errors
+          # in rollouts, deletes and drains with two replicas (fault 3). Within the 30 s of grace,
+          # the same in the four scenarios.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5

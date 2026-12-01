@@ -1,7 +1,8 @@
-# The PodDisruptionBudgets of the resilience factor (kubectl apply -n boutique), one per service
-# of the shop: an eviction may not leave it with fewer than one ready pod. Only with the two
-# replicas of resilience.yaml: over a single replica, a budget stops the drain of its node for
-# good (fault 9). Never on redis-cart, which stays at one. See ../README.md#lab-pods.
+# The PodDisruptionBudgets of the resilience factor (scenarios C and D), one per service of the
+# shop: an eviction, as in a drain, may not leave it with fewer than one ready pod. Only with the two
+# replicas of stateless.yaml: over a single replica, a budget stops the drain of its node for good
+# (fault 9). Never on redis-cart, which stays at one. A kill is not an eviction: E2's pod-kill
+# doesn't ask them. See kind/README.md#the-resilience-factor-by-hand.
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:

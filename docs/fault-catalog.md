@@ -159,7 +159,7 @@ The pause belongs to the resilience factor (C and D); a forced kill skips it, wh
 
 **`terminationGracePeriodSeconds`:** seven services had 5 s. The apps stop in milliseconds, so 5 s cut nothing here, but it left no room: the code waits up to 10 s for calls in flight, sized for the 30 s default, and a `preStop` pause counts within the grace period. The manifests now leave the 30 s default in the ten services. It is a limit, not a wait, so it delays nothing.
 
-**With the resilience factor** (resilience block, 20 page loads a second): the kill of E2, by hand, with one replica and with two ([`resilience.yaml`](../kind/lab/resilience.yaml) and [`pdb-shop.yaml`](../kind/lab/pdb-shop.yaml): spread, PDB and `preStop` pause), killing the replica the watch's `frontend` used. The ready time is the same with one replica or two:
+**With the resilience factor** (resilience block, 20 page loads a second): the kill of E2, by hand, with one replica and with two ([`resilience.yaml`](../kind/lab/resilience.yaml) and [`pdb-shop.yaml`](../kustomize/components/resilience/pdb-shop.yaml): spread, PDB and `preStop` pause), killing the replica the watch's `frontend` used. The ready time is the same with one replica or two:
 
 | Kill | Pod ready | The user, one replica | The user, two replicas |
 |---|---|---|---|
@@ -627,7 +627,7 @@ docker exec <node> kill -STOP <pid>
 
 **What changes it:** the circuit breaker of the mesh (E2b): Envoy balances each request and ejects a replica that fails, if it counts the failure as one. A refusal counts at once; a drop only if Envoy gives up before the deadline of `frontend` does (AGENTS.md, E2b). Without the mesh, the kind of failure matters more than the number of replicas: refusing costs ~1 s, a drop up to 15 min. A shorter wait for a hung connection would take keepalives in the gRPC clients, and the code is frozen.
 
-**With the mesh** (mesh block): the same replica of two, now with the proxy choosing a replica for each request, so every fault hits half the calls, whichever replica it is on. Without retries (fault 19), for 90 s, with the deadlines of 1 s of fault 20, without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kind/lab/circuit-breaker.yaml)):
+**With the mesh** (mesh block): the same replica of two, now with the proxy choosing a replica for each request, so every fault hits half the calls, whichever replica it is on. Without retries (fault 19), for 90 s, with the deadlines of 1 s of fault 20, without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kustomize/components/resilience/circuit-breaker.yaml)):
 
 | On one replica of two | C′: failed pages / the user | C: failed pages / the user | Ejections in C |
 |---|---|---|---|
@@ -735,7 +735,7 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 
 ## 20. The proxy only counts what it gives up on
 
-**Provoked:** the same two replicas, one of them dropping its callers' packets in silence instead of refusing them, under four settings: without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kind/lab/circuit-breaker.yaml)), each without and with a deadline of the proxy below `frontend`'s: 1 s to open a connection, for the whole mesh ([`istiod-values.yaml`](../kind/istiod-values.yaml)), and 1 s per call to the catalog ([`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml)).
+**Provoked:** the same two replicas, one of them dropping its callers' packets in silence instead of refusing them, under four settings: without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kustomize/components/resilience/circuit-breaker.yaml)), each without and with a deadline of the proxy below `frontend`'s: 1 s to open a connection, for the whole mesh ([`istiod-values.yaml`](../kind/istiod-values.yaml)), and 1 s per call to the catalog ([`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml)).
 
 | | Failed pages during the fault | After it ended | The user | The proxy of `frontend` |
 |---|---|---|---|---|
@@ -792,7 +792,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 ## 23. A DestinationRule that turns mTLS off
 
-**Provoked:** scenario D for `productcatalogservice` (two replicas, the circuit breaker of [`circuit-breaker.yaml`](../kind/lab/circuit-breaker.yaml), mTLS `STRICT`), then the same `DestinationRule` with `tls: {mode: DISABLE}` in its traffic policy, as someone would copy it from an example; then the same without `STRICT`, as in A and C.
+**Provoked:** scenario D for `productcatalogservice` (two replicas, the circuit breaker of [`circuit-breaker.yaml`](../kustomize/components/resilience/circuit-breaker.yaml), mTLS `STRICT`), then the same `DestinationRule` with `tls: {mode: DISABLE}` in its traffic policy, as someone would copy it from an example; then the same without `STRICT`, as in A and C.
 
 | | The user saw | `frontend`'s errors | Between the proxies |
 |---|---|---|---|
