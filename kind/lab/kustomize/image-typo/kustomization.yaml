@@ -1,0 +1,11 @@
+# Fault 25: an images entry that matches no container. The image of frontend is
+# named boutique/frontend in kustomize/base; this entry names "frontend", so it
+# changes nothing, and neither Kustomize nor the API server says so: the
+# Deployment keeps the image of the base.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../../../../kustomize/base
+images:
+- name: frontend
+  newTag: canary
