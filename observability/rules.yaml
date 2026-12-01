@@ -100,7 +100,9 @@ spec:
                 rate(istio_requests_total{reporter="source", source_canonical_service="witness"}[1m]),
               "namespace", "$1", "destination_service_namespace", "(.+)")
             )
-        # Every answer other than 2xx and 3xx, counted as in boutique.mesh (fault 34).
+        # Every answer other than 2xx and 3xx, counted as in boutique.mesh (fault 34); 0 while the
+        # witness runs and nothing failed, since the series of a failure only exists after the
+        # first one: empty would read as "no witness" (fault 33).
         - record: namespace:witness_requests_failed:increase1m
           expr: |
             sum by (namespace) (
@@ -112,6 +114,7 @@ spec:
                 0),
               "namespace", "$1", "destination_service_namespace", "(.+)")
             )
+            or namespace:witness_requests:rate1m * 0
         - record: namespace:witness_request_duration_milliseconds:p95_rate1m
           expr: |
             histogram_quantile(0.95, sum by (namespace, le) (
