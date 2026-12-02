@@ -8,5 +8,6 @@ resources:
 - namespace.yaml
 components:
 - ../../components/mesh
+- ../../components/chaos
 - ../../components/security
 - ../../components/resilience

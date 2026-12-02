@@ -1,0 +1,20 @@
+# What lets Chaos Mesh provoke a fault in a scenario (E2 and E2b, chaos/): the annotation its
+# controller looks for on the namespace of a pod before it touches it (enableFilterNamespace in
+# kind/chaos-mesh-values.yaml). Without it, an experiment on the namespace picks no pod and does
+# nothing (fault 39). In the four scenarios and C' alike, and it changes nothing by itself: no pod,
+# no label the mesh or Kyverno read. Variant A0 goes without it, as E1 provokes no fault, and so does
+# the shop by hand. See ../../README.md.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+# A patch for whatever Namespace the overlay creates (its name here is ignored); CI checks that it
+# reached one.
+- target:
+    kind: Namespace
+  patch: |-
+    apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: any
+      annotations:
+        chaos-mesh.org/inject: enabled
