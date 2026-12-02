@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 # One run against one scenario: a Job of k6 per role (by default the load and the witness), all
-# started together in the namespace k6; waits for them, keeps the log of each pod and splits it into
-# the summary and the witness's page loads (collect.py), in results/<run>/. See README.md.
+# started together in the namespace k6, and, with FAULT, an experiment of Chaos Mesh at its moment
+# (chaos/inject.py); waits for them, keeps the log of each pod and splits it into the summary and the
+# witness's page loads (collect.py), and says what the fault cost (mttr.py), in results/<run>/. See
+# README.md.
 #
 #   k6/run.sh <namespace of the scenario> <run> [role...]
+#   FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-1
 #
 # Roles: load, witness, calibration, fixed-vus (a lab: the load with fixed users, fault 35).
 # From the environment: RATE (page loads a second of the load, 20), WITNESS_RATE (purchases a
-# second of the witness, 2), WARMUP (1m), DURATION (5m), OUT (results). Only for the lab of fault
-# 36, MAX_VUS (the ceiling of VUs) and CPU (of k6). For the calibration, RATES, STEP and STOP
-# (calibrate.js). From the root of the repo, with kubectl on the cluster.
+# second of the witness, 2), WARMUP (1m), DURATION (5m), OUT (results), FAULT (an experiment of
+# chaos/; none) and FAULT_AT (its moment in the measurement, 2m). Only for the lab of fault 36,
+# MAX_VUS (the ceiling of VUs) and CPU (of k6). For the calibration, RATES, STEP and STOP
+# (calibrate.js). From the root of the repo, with kubectl on the cluster. Exit code 1 if the fault
+# wasn't the one asked for: the run is not valid.
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 export TARGET=$1 RUN=$2
@@ -22,6 +27,7 @@ if [[ $# -gt 0 ]]; then ROLES=("$@"); else ROLES=(load witness); fi
 
 LOAD_RATE=${RATE:-20} WITNESS_RATE=${WITNESS_RATE:-2} K6_CPU=${CPU:-}
 export WARMUP=${WARMUP:-1m} DURATION=${DURATION:-5m} MAX_VUS=${MAX_VUS:-} RATES=${RATES:-} STEP=${STEP:-} STOP=${STOP:-}
+FAULT=${FAULT:-} FAULT_AT=${FAULT_AT:-2m}
 OUT=${OUT:-results}/$RUN
 DIR=$(cd "$(dirname "$0")" && pwd)
 
@@ -50,9 +56,18 @@ role() {
 }
 
 kubectl get namespace "$TARGET" >/dev/null
+# What can be wrong with the fault and is already known, before the load spends minutes on it.
+if [[ -n $FAULT ]]; then
+  [[ " ${ROLES[*]} " == *" witness "* ]] || { echo "a fault is measured with the witness" >&2 && exit 2; }
+  python3 "$DIR/../chaos/inject.py" check "$TARGET" "$FAULT"
+fi
 # The namespace, the NetworkPolicy and the scripts of this commit; nothing changes if they are there.
 kubectl apply -k "$DIR" >/dev/null
 mkdir -p "$OUT"
+rm -f "$OUT"/fault*.json "$OUT/mttr.json"
+
+# Stopped halfway, by hand or by the pipeline: the load stops too. The fault, below.
+trap 'kubectl delete job -n k6 -l "k6-run=$RUN" >/dev/null; exit 130' INT TERM
 
 START=$(date -u +%FT%T.%3NZ)
 SENT=""
@@ -69,8 +84,17 @@ for r in "${ROLES[@]}"; do
   fi
 done
 cat >"$OUT/run.json" <<EOF
-{"run": "$RUN", "namespace": "$TARGET", "rates": {${SENT%, }}, "warmup": "$WARMUP", "duration": "$DURATION", "start": "$START"}
+{"run": "$RUN", "namespace": "$TARGET", "rates": {${SENT%, }}, "warmup": "$WARMUP", "duration": "$DURATION", "fault": "$FAULT", "start": "$START"}
 EOF
+
+# The fault, meanwhile, counted from the start of k6 in the pod of the witness. inject.py deletes the
+# experiment however it ends, also if this script is stopped.
+if [[ -n $FAULT ]]; then
+  python3 "$DIR/../chaos/inject.py" run "$TARGET" "$FAULT" "$OUT" --job "witness-$RUN" \
+    --after $(($(seconds "$WARMUP") + $(seconds "$FAULT_AT"))) &
+  INJECT=$!
+  trap 'kill "$INJECT" 2>/dev/null && wait "$INJECT"' EXIT
+fi
 
 # Every Job ends Complete or, if k6 exits with an error (a threshold that aborts the run), Failed:
 # either way its log is what the run measured.
@@ -97,3 +121,11 @@ sed -i "s/}\$/, \"end\": \"$(date -u +%FT%T.%3NZ)\"}/" "$OUT/run.json"
 
 python3 "$DIR/collect.py" "$OUT"
 kubectl delete job -n k6 -l "k6-run=$RUN" >/dev/null
+
+if [[ -n $FAULT ]]; then
+  valid=0
+  wait "$INJECT" || valid=$?
+  trap - EXIT
+  python3 "$DIR/mttr.py" "$OUT"
+  exit "$valid"
+fi

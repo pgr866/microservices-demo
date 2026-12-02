@@ -3,8 +3,7 @@
 # Kubernetes takes it out of the Service and restarts it. Chaos Mesh says the experiment went well, and
 # scenario C', without a circuit breaker, looks far better than it is (fault 41).
 #
-# direction: to, what the replica sends (its answers too), because a selector without a target only
-# makes sense that way; both and from are accepted as well.
+# direction: to is everything the replica sends, its answers to the probes too.
 #
 #   kubectl create -n boutique-c-prime -f chaos/lab/e2b-no-target.yaml
 apiVersion: chaos-mesh.org/v1alpha1
