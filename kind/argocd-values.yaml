@@ -1,0 +1,110 @@
+# Argo CD, which deploys in the cluster what git says (argocd/), on kind, as it will go to AKS (Task 7,
+# installed by Terraform). Chart version in README.md#argo-cd. What it deploys, from where and how far
+# it reaches are objects of their own, in argocd/.
+#
+# Four parts stay: the controller, which compares each application with the cluster and applies what is
+# missing; the repo server, which clones git and renders Kustomize and Helm; the ApplicationSet
+# controller, which writes one application per scenario; and the web page. With Redis, where they keep
+# what they have already rendered. Nothing here tolerates the taints of the carga and app pools, so all
+# of them land on sistema (kind/cluster.yaml).
+
+# Off, because nothing uses them: Dex, to log in with the accounts of a company, and the notifications
+# (an email or a message when an application fails).
+dex:
+  enabled: false
+notifications:
+  enabled: false
+
+configs:
+  cm:
+    # The web page is only to look, without a password, as Grafana: it is reached through kubectl
+    # port-forward, which already takes the credentials of the cluster. There is no admin to log in as:
+    # what changes the cluster is a commit, or the API of Kubernetes with the rights of kubectl, never
+    # the page.
+    admin.enabled: false
+    users.anonymous.enabled: true
+
+    # How often it asks git whether there is a new commit: every 2 min, and up to 1 min more so as not to
+    # ask for every application at once (the chart's defaults, written here because it is how long a
+    # commit takes to arrive: up to 3 min). GitHub could tell it at once with a webhook, if the cluster
+    # could be reached from the internet, which kind can't.
+    timeout.reconciliation: 120s
+    timeout.reconciliation.jitter: 60s
+
+    # The health of an application inside another one (app-of-apps, argocd/): that of its own objects.
+    # Argo CD took this check out in 1.8 and leaves it to whoever needs it. Without it, an application
+    # counts as healthy as soon as it is written, and the waves of argocd/tools and argocd/scenarios (Istio
+    # before what needs it) wait for nothing.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = ""
+      if obj.status ~= nil then
+        if obj.status.health ~= nil then
+          hs.status = obj.status.health.status
+          if obj.status.health.message ~= nil then
+            hs.message = obj.status.health.message
+          end
+        end
+      end
+      return hs
+
+  rbac:
+    # What anyone who opens the page may do: look.
+    policy.default: role:readonly
+
+  params:
+    # Plain HTTP: the port-forward is already encrypted up to the API server, and there is no password
+    # to protect. In AKS too, for as long as the page isn't published.
+    server.insecure: true
+
+# Requests and limits from what each part used in kind (docs/notas/argocd.md). Without CPU limits: none
+# runs next to the shop, and the repo server needs a burst to render a chart.
+controller:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 768Mi
+
+repoServer:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+server:
+  # What the page may do through the API server. The chart lets it delete and change any object of the
+  # cluster, for its buttons; here there are none to press, and it may only look, also if someone gets
+  # past the read-only role above: this one the API server keeps.
+  clusterRoleRules:
+    enabled: true
+    rules:
+      - apiGroups: ["*"]
+        resources: ["*"]
+        verbs: [get, list, watch]
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+applicationSet:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+redis:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
