@@ -2,8 +2,8 @@
 # Chart version in README.md.
 
 pilot:
-  # The sidecars' traffic redirection is set up by the istio-cni node agent
-  # (istio-cni-values.yaml), not by an init container in each pod: that one
+  # The sidecars' traffic redirection is set up by the istio-cni node agent (the
+  # chart cni, with its defaults), not by an init container in each pod: that one
   # needs NET_ADMIN and NET_RAW and runs as root, which Pod Security Admission
   # rejects at restricted (scenarios B and D).
   cni:

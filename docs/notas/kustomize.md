@@ -80,5 +80,5 @@ With the mesh, 48 of the ~670 pages that ran out of time came back as 503 instea
 
 - **Task 8, next branch:** the components of the two factors and of the mesh, the four overlays, and their validation in kind.
 - **Task 10:** the component of images for AKS, and Kyverno's policy of images by digest without the exception for kind's `boutique/*`.
-- **Task 13:** how Argo CD adds that component on top of each scenario: a thin layer per scenario, or the components of the `Application`.
+- **Task 13 (done):** Argo CD adds that component to each scenario, in the template of its ApplicationSet ([argocd.md](argocd.md)).
 - **Task 6:** the checks of the render of each overlay, once the components exist.

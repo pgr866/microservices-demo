@@ -1,0 +1,27 @@
+# The namespace of k6, its NetworkPolicy and the scripts of the load (k6/). The Jobs of each run are not
+# in git: k6/run.sh creates and deletes them, and Argo CD leaves alone what it didn't create.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: k6
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tools
+  source:
+    repoURL: https://github.com/pgr866/microservices-demo.git
+    targetRevision: {{ .Values.revision }}
+    path: k6
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: k6
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true

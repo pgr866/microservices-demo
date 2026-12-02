@@ -1,0 +1,119 @@
+# How far Argo CD reaches: which repositories it may read and where it may write. An AppProject is a
+# list of limits, and every application belongs to one; an application that asks for something outside
+# the limits of its project is refused, with the reason in its status. See README.md.
+#
+# It is Argo CD itself that keeps to them, not the API server: its ServiceAccount may do anything in the
+# cluster. And they are applied by hand (in AKS, by Terraform), never by Argo CD: if they were among
+# what it deploys from git, a commit could widen its own limits.
+
+# The project Argo CD creates for the applications that name none, which allows everything. Emptied, so
+# that an application that forgets its project is refused instead of unlimited.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+spec:
+  description: Nothing may use it
+  sourceRepos: []
+  destinations: []
+  namespaceResourceBlacklist:
+    - group: "*"
+      kind: "*"
+---
+# The two applications that only hold other applications (tools.yaml and scenarios.yaml): this
+# repository, and in the namespace of Argo CD, applications and nothing else.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+spec:
+  description: The applications that hold the others
+  sourceRepos:
+    - https://github.com/pgr866/microservices-demo.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: Application
+    - group: argoproj.io
+      kind: ApplicationSet
+---
+# The tools: the charts of each one, from the repository of its authors, and the values and objects of
+# this one. They install definitions of new objects (CRDs), webhooks and roles for the whole cluster,
+# so this project is as powerful as any of them; what it can't do is write in a namespace of the shop.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: tools
+  namespace: argocd
+spec:
+  description: What measures, what provokes the faults, and what the scenarios need
+  sourceRepos:
+    - https://github.com/pgr866/microservices-demo.git
+    - https://prometheus-community.github.io/helm-charts
+    - https://charts.chaos-mesh.org
+    - https://blob.istio.io/istio-release/charts
+    - https://kyverno.github.io/kyverno/
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+    - server: https://kubernetes.default.svc
+      namespace: chaos-mesh
+    - server: https://kubernetes.default.svc
+      namespace: k6
+    - server: https://kubernetes.default.svc
+      namespace: istio-system
+    - server: https://kubernetes.default.svc
+      namespace: kyverno
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+      name: monitoring
+    - group: ""
+      kind: Namespace
+      name: chaos-mesh
+    - group: ""
+      kind: Namespace
+      name: k6
+    - group: ""
+      kind: Namespace
+      name: istio-system
+    - group: ""
+      kind: Namespace
+      name: kyverno
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+    - group: policies.kyverno.io
+      kind: ValidatingPolicy
+---
+# The shop of each scenario: only this repository, and only its own namespaces. A ClusterRole, or an
+# object for another namespace, that slipped into an overlay is refused. boutique, the shop by hand,
+# isn't among them: nothing in git can touch it.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: scenarios
+  namespace: argocd
+spec:
+  description: The shop, in each of its scenarios
+  sourceRepos:
+    - https://github.com/pgr866/microservices-demo.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: boutique-*
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+      name: boutique-*

@@ -1,8 +1,8 @@
 # Remove the public exposure of the frontend
 
-The base has a `Service` named `frontend-external`, of type `LoadBalancer`: in AKS it gets a public IP and exposes `frontend` by plain HTTP, outside the Gateway; in kind it never gets an address. This component deletes it.
+The base has a `Service` named `frontend-external`, of type `LoadBalancer`: in AKS it gets a public IP and exposes `frontend` by plain HTTP, outside the Gateway; in kind it never gets an address, and Argo CD, which waits for it, never gives the scenario as healthy (fault 43 of the [fault catalog](../../../docs/fault-catalog.md)). This component deletes it.
 
-The four scenarios will include it once the Gateway exists (Gateway API with TLS, Task 10), so that the only way in from outside is the Gateway:
+The six overlays include it: nothing in the experiment comes in from outside (k6 runs in the cluster, and goes to the ClusterIP of `frontend`), and once the Gateway exists (Task 10) it will be the only way in.
 
 ```yaml
 components:

@@ -40,16 +40,24 @@ kind delete cluster --name boutique
 
 `up.sh` creates the cluster if it doesn't exist and installs or updates Cilium, so it can run again after changing `cilium-values.yaml`. Until Cilium is up, the nodes stay `NotReady` and CoreDNS `Pending`: there is no CNI to give pods an IP. On a new cluster each node downloads the images of Cilium on its own, five times over: on a slow connection, several minutes. Then the two replicas of CoreDNS can land on the first node that gets ready. CoreDNS only goes to the control plane and `sistema` (it tolerates neither `carga` nor `app`), so if both replicas share a node, `up.sh` deletes one of them, and its replacement goes to the other node (faults 12 and 32 of the [fault catalog](../docs/fault-catalog.md)). A restart of the Deployment wouldn't do: the old replicas, still terminating, push both new ones off their node.
 
-**At rest,** between blocks, the cluster holds: the shop deployed by hand in `boutique` from [`kubernetes-manifests/`](../kubernetes-manifests/README.md), one replica per service, on the two nodes of `app`, with no labels on its namespace and no NetworkPolicy, `LimitRange` or quota; Prometheus and Grafana in `monitoring`, on `sistema`, with [`observability/`](../observability/README.md) applied and k6's metrics accepted ([Prometheus and Grafana](#prometheus-and-grafana)); the namespace `k6` with its NetworkPolicy and scripts, and no Job ([`k6/`](../k6/README.md)): like `monitoring`, a tool of the cluster that doesn't touch the shop, which each run uses; Chaos Mesh in `chaos-mesh`, with no experiment ([Chaos Mesh](#chaos-mesh)): no namespace at rest is open to it, so it can't act on any; and nothing else: no namespace of a scenario, no lab pods, no Jobs of k6, neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`. From a new cluster:
+**At rest,** between blocks, the cluster holds:
+
+- the shop deployed by hand in `boutique` from [`kubernetes-manifests/`](../kubernetes-manifests/README.md), one replica per service, on the two nodes of `app`, with no labels on its namespace and no NetworkPolicy, `LimitRange` or quota;
+- Argo CD in `argocd`, on `sistema`, with one application applied by hand, `tools`, at `main`, and the four it holds, each `Synced` and `Healthy` ([Argo CD](#argo-cd)). They keep what follows as git says, and it can't be changed by hand:
+  - Prometheus and Grafana in `monitoring`, on `sistema`, with [`observability/`](../observability/README.md) and k6's metrics accepted ([Prometheus and Grafana](#prometheus-and-grafana));
+  - the namespace `k6` with its NetworkPolicy and scripts, and no Job ([`k6/`](../k6/README.md)): a tool of the cluster that doesn't touch the shop, which each run uses;
+  - Chaos Mesh in `chaos-mesh`, with no experiment ([Chaos Mesh](#chaos-mesh)): no namespace at rest is open to it, so it can't act on any;
+- and nothing else: no session (neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`, nor the applications of the scenarios), no namespace of a scenario, no lab pods, no Jobs of k6. `argocd/session.sh stop` leaves it so.
+
+From a new cluster:
 
 ```sh
 ./kind/up.sh && ./kind/load-images.sh
 kubectl create namespace boutique && kubectl apply -n boutique -f kubernetes-manifests/
-helm install kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.3.0 -n monitoring --create-namespace -f kind/prometheus-values.yaml --wait
-kubectl apply -k observability
-kubectl apply -k k6
-helm install chaos-mesh chaos-mesh/chaos-mesh --version 2.8.9 -n chaos-mesh --create-namespace -f kind/chaos-mesh-values.yaml --wait
-kubectl apply -k e2e -n boutique                      # then as in e2e/README.md
+helm install argocd argo/argo-cd --version 10.20.4 -n argocd --create-namespace -f kind/argocd-values.yaml --wait
+kubectl apply -f argocd/projects.yaml -f argocd/tools.yaml      # Prometheus and Grafana, Chaos Mesh and k6, within ~3 min
+kubectl get applications -n argocd
+kubectl apply -k e2e -n boutique                                # then as in e2e/README.md
 ```
 
 After a reboot, the nodes start again with Docker, and the pods restart within a minute. The shop takes a few more: with no mesh, a service whose calls failed meanwhile waits up to two minutes between attempts to connect again (fault 4), and the e2e Job fails at the order (504) with every pod ready. Run it again. If Docker only starts on demand (`docker.socket` enabled, `docker.service` not), `kubectl` alone gets `connection refused`, since it doesn't use Docker: run any Docker command first (`docker ps`), or start Docker at boot with `sudo systemctl enable docker.service`.
@@ -157,13 +165,13 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`api-client.yaml`](lab/api-client.yaml) | A pod with the ServiceAccount of `productcatalogservice` and its token, and curl to call the API server with it ([RBAC](#rbac-and-the-token-of-a-pod), `-n boutique`) |
 | [`role-too-broad.yaml`](lab/role-too-broad.yaml) | A Role that reads Secrets and execs into pods, bound to that ServiceAccount, and a fake Secret for it to read (`-n boutique`) |
 | [`security.yaml`](lab/security.yaml) | A patch for any of the eleven Deployments: the pod side of the security factor ([the security factor](#the-security-factor-by-hand)) |
-| [`kyverno-policies.yaml`](lab/kyverno-policies.yaml) | Three Kyverno policies for the namespaces labeled `security=on`: requests and limits, images by digest, no ServiceAccount token ([Kyverno](#kyverno)) |
 | [`over-limits.yaml`](lab/over-limits.yaml) | Two pods that meet Pod Security and Kyverno: one over the CPU a container may have in the `LimitRange` of the security factor, one within it but over what the quota has left ([the scenarios](#the-scenarios), server dry run) |
 
-The hand experiments also apply, with `-n boutique`, the files that the components of the scenarios ([`kustomize/components`](../kustomize/README.md)) hold as whole objects: they moved there from `lab/` in Task 8, and that is their only copy. The patches of the factors stay here, in the shape `kubectl patch` takes; the components have the same patches in the shape Kustomize takes.
+The hand experiments also apply, with `-n boutique`, the files that the components of the scenarios ([`kustomize/components`](../kustomize/README.md)) and the policies of the cluster ([`kustomize/policies`](../kustomize/policies/kustomization.yaml)) hold as whole objects: they moved there from `lab/` in Tasks 8 and 13, and that is their only copy. The patches of the factors stay here, in the shape `kubectl patch` takes; the components have the same patches in the shape Kustomize takes.
 
 | File | What it does |
 |---|---|
+| [`kyverno-policies.yaml`](../kustomize/policies/kyverno-policies.yaml) | Three Kyverno policies for the namespaces labeled `security=on`: requests and limits, images by digest, no ServiceAccount token ([Kyverno](#kyverno); they have no namespace of their own) |
 | [`pdb-shop.yaml`](../kustomize/components/resilience/pdb-shop.yaml) | A `PodDisruptionBudget` for each of the ten services, only with two replicas (`-n boutique`) |
 | [`netpol-deny-all.yaml`](../kustomize/components/security/netpol-deny-all.yaml) | A NetworkPolicy that closes every pod of the namespace, in and out, DNS included (`-n boutique`) |
 | [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml) | The NetworkPolicies the shop needs under it: DNS and `istiod` for every pod, and who may call each service, on which port (`-n boutique`) |
@@ -273,7 +281,7 @@ The AKS cluster will have three node pools (Task 7), and kind has them too ([`cl
 
 | Node | Pool | Taint | What runs there |
 |---|---|---|---|
-| `boutique-worker` | `sistema` | none | What tolerates neither of the others: Prometheus, Grafana, istiod, Kyverno, the controller of Chaos Mesh, the operator of Cilium, one replica of CoreDNS |
+| `boutique-worker` | `sistema` | none | What tolerates neither of the others: Argo CD, Prometheus, Grafana, istiod, Kyverno, the controller of Chaos Mesh, the operator of Cilium, one replica of CoreDNS |
 | `boutique-worker2` | `carga` | `pool=carga:NoSchedule` | k6: the watch, load and e2e pods, and the Jobs of [`k6/`](../k6/README.md) |
 | `boutique-worker3`, `boutique-worker4` | `app` | `pool=app:NoSchedule` | The shop, by hand and in every scenario, and the agent of Chaos Mesh |
 
@@ -435,13 +443,15 @@ kubectl get --raw /metrics | grep '^pod_security_evaluations_total' | grep 'deci
 |---|---|---|
 | Kyverno | 1.20.0 (Helm chart 3.10.0) | The release the docs give as tested on Kubernetes 1.36 (1.34 to 1.37); they give no range for older ones. From 1.20, the old `ClusterPolicy` objects are no longer enforced: the policies are `ValidatingPolicy` (`policies.kyverno.io/v1`) |
 
+In a session Argo CD installs it with these values, after Istio, and its policies after it ([a session](../argocd/README.md#a-session)). By hand, for a lab, without a session:
+
 ```sh
 helm repo add kyverno https://kyverno.github.io/kyverno/
 helm install kyverno kyverno/kyverno --version 3.10.0 -n kyverno --create-namespace -f kind/kyverno-values.yaml --wait
 kubectl label ns boutique security=on
-kubectl apply -f kind/lab/kyverno-policies.yaml
+kubectl apply -k kustomize/policies
 
-kubectl delete -f kind/lab/kyverno-policies.yaml
+kubectl delete -k kustomize/policies
 kubectl label ns boutique security-
 helm uninstall kyverno -n kyverno --wait && kubectl delete namespace kyverno
 kubectl delete crd cleanuppolicies.kyverno.io clustercleanuppolicies.kyverno.io clusterpolicies.kyverno.io policies.kyverno.io policyexceptions.kyverno.io
@@ -449,7 +459,7 @@ kubectl delete crd cleanuppolicies.kyverno.io clustercleanuppolicies.kyverno.io 
 
 The chart keeps the CRDs of the old policies on uninstall, hence the last line. Only two of its four controllers run: the admission controller, which answers the API server, and the reports controller, which writes the PolicyReports; nothing uses the other two. With the three policies and the shop, they took 121-130 MiB of memory (143 MiB idle with all four).
 
-[`lab/kyverno-policies.yaml`](lab/kyverno-policies.yaml) has three policies, for what Pod Security Admission doesn't check: CPU and memory requests and limits in every container, images by digest (the shop's own `boutique/*` images of kind excepted), and no ServiceAccount token. Each also covers the pod template of Deployments and Jobs (`autogen`), so a Deployment that breaks one is refused at `kubectl apply`, not when its ReplicaSet creates pods. `kubectl get validatingwebhookconfigurations kyverno-resource-validating-webhook-cfg -o yaml` shows the webhook Kyverno registers for them, with its namespace selector and failure policy.
+[`kustomize/policies`](../kustomize/policies/kyverno-policies.yaml) has three policies, for what Pod Security Admission doesn't check: CPU and memory requests and limits in every container, images by digest (the shop's own `boutique/*` images of kind excepted), and no ServiceAccount token. Each also covers the pod template of Deployments and Jobs (`autogen`), so a Deployment that breaks one is refused at `kubectl apply`, not when its ReplicaSet creates pods. `kubectl get validatingwebhookconfigurations kyverno-resource-validating-webhook-cfg -o yaml` shows the webhook Kyverno registers for them, with its namespace selector and failure policy.
 
 **Audit and Deny.** `validationActions: [Deny]` refuses the request; `[Audit]` lets it in and only records the failure (`[Audit, Warn]` also returns a warning to the client). Either way, the reports controller checks the objects already there in the background and writes one PolicyReport per object, ~35-50 s after it changes, with a `PolicyViolation` event on it:
 
@@ -466,7 +476,7 @@ kubectl get events -n boutique --field-selector reason=PolicyViolation
 What the security component will add to scenarios B and D (Task 8), over the manifests, without the parts of the mesh (mTLS `STRICT` and `AuthorizationPolicy`, in [the mesh with the security factor](#the-mesh-with-the-security-factor)) and `verifyImages`: the labels of the namespace (Pod Security Admission at `restricted`, and `security=on` for Kyverno), the patch of [`lab/security.yaml`](lab/security.yaml) on the eleven Deployments (seccomp profile, no ServiceAccount token), the NetworkPolicies, the `LimitRange` and `ResourceQuota` of [`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml), and the Kyverno policies, which need Kyverno installed ([Kyverno](#kyverno)). The requests and limits are already in the manifests.
 
 ```sh
-kubectl apply -f kind/lab/kyverno-policies.yaml
+kubectl apply -k kustomize/policies
 kubectl label ns boutique security=on pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36 \
   pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/warn-version=v1.36 \
   pod-security.kubernetes.io/audit=restricted pod-security.kubernetes.io/audit-version=v1.36
@@ -485,7 +495,7 @@ kubectl label ns boutique security- pod-security.kubernetes.io/enforce- pod-secu
 kubectl replace -n boutique -f kubernetes-manifests/
 kubectl delete -n boutique -f kustomize/components/security/quota-shop.yaml
 kubectl delete netpol --all -n boutique
-kubectl delete -f kind/lab/kyverno-policies.yaml
+kubectl delete -k kustomize/policies
 ```
 
 Each new pod then goes through three checks of the API server, in this order: the `LimitRange` fills in the requests and limits a container lacks, Pod Security Admission and the Kyverno policies check the pod (so a pod that sets no resources passes Kyverno's rule with the defaults), and the `ResourceQuota` charges it to the namespace. The intruder of E3 gets the defaults and is admitted, and only the NetworkPolicies keep it out of `redis-cart`. With the resilience factor on top ([the resilience factor](#the-resilience-factor-by-hand)), scenario D, the quota holds the 21 pods and still has room for one more per Deployment.
@@ -497,6 +507,8 @@ Each new pod then goes through three checks of the API server, in this order: th
 | | Version | Why |
 |---|---|---|
 | Istio | 1.32.0 (Helm charts `base`, `cni` and `istiod`) | Supported on Kubernetes 1.33 to 1.37, until ~June 2027, past the campaign. Installed with Helm, the same charts and values that will go to AKS, not the AKS add-on |
+
+In a session Argo CD installs the three with these values, the CRDs first ([a session](../argocd/README.md#a-session)). By hand, for a lab, without a session:
 
 ```sh
 helm repo add istio https://blob.istio.io/istio-release/charts
@@ -626,7 +638,7 @@ The counters are kept since the proxy started: two readings, before and after, g
 What the security component will add to scenarios B and D (Task 8) with the mesh: [the security factor by hand](#the-security-factor-by-hand), whose NetworkPolicies now also let every pod reach `istiod` ([`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml)) and whose quota counts a proxy in each pod ([`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml)), plus mTLS `STRICT` ([`mtls-strict.yaml`](../kustomize/components/security/mtls-strict.yaml)) and who may call each service by identity ([`authz-shop.yaml`](../kustomize/components/security/authz-shop.yaml)). With Istio and Kyverno installed ([Istio](#istio), [Kyverno](#kyverno)):
 
 ```sh
-kubectl apply -f kind/lab/kyverno-policies.yaml
+kubectl apply -k kustomize/policies
 kubectl label ns boutique istio-injection=enabled security=on \
   pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/enforce-version=v1.36 \
   pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/warn-version=v1.36 \
@@ -647,7 +659,7 @@ kubectl label ns boutique istio-injection- security- pod-security.kubernetes.io/
 kubectl replace -n boutique -f kubernetes-manifests/
 kubectl delete -n boutique -f kustomize/components/security/quota-shop.yaml -f kustomize/components/security/mtls-strict.yaml -f kustomize/components/security/authz-shop.yaml
 kubectl delete netpol --all -n boutique
-kubectl delete -f kind/lab/kyverno-policies.yaml
+kubectl delete -k kustomize/policies
 ```
 
 What the faults of this part did to the user is in the [fault catalog](../docs/fault-catalog.md) (21 to 24), and the measurements in the [note](../docs/notas/mesh-security.md).
@@ -774,7 +786,7 @@ An `images` entry or a patch `target` that matches nothing changes nothing, and 
 
 ## The scenarios
 
-The overlays of [`kustomize/overlays`](../kustomize/README.md) (A to D, and the variants A0 and C′), each in the namespace it creates, `boutique-<overlay>`. Every scenario but A0 needs Istio ([Istio](#istio)); B and D also need Kyverno with its policies ([Kyverno](#kyverno)): installed once, they act on the namespaces of the scenarios by their labels, which the overlays set. A new scenario goes in this order, since a server dry run stores nothing, not even the namespace ([`kustomize/README.md`](../kustomize/README.md#a-new-scenario)):
+The overlays of [`kustomize/overlays`](../kustomize/README.md) (A to D, and the variants A0 and C′), each in the namespace it creates, `boutique-<overlay>`. For a run, Argo CD deploys them, with what they need ([a session](../argocd/README.md#a-session)). What follows is the same by hand, for the labs. Every scenario but A0 needs Istio ([Istio](#istio)); B and D also need Kyverno with its policies ([Kyverno](#kyverno)): installed once, they act on the namespaces of the scenarios by their labels, which the overlays set. A new scenario goes in this order, since a server dry run stores nothing, not even the namespace ([`kustomize/README.md`](../kustomize/README.md#a-new-scenario)):
 
 ```sh
 kubectl apply -k kustomize/overlays/b -l kubernetes.io/metadata.name   # the namespace alone, with its labels
@@ -789,7 +801,7 @@ kubectl delete -k kustomize/overlays/b                                 # the nam
 
 A bare pod in a new namespace of B or D, before its `LimitRange` exists, is refused by Kyverno (it sets no requests or limits) once the proxy is in and Pod Security has let it through; afterwards, it gets the defaults of the `LimitRange` and is admitted. Applying again while the namespace is being deleted is refused for every object (`being terminated`): `kubectl wait --for=delete namespace/boutique-b` first. A label set by hand on the namespace goes away with the next apply of its overlay.
 
-Every scenario lands on the two nodes of `app`, from the base ([node pools](#node-pools)). With two scenarios under load, the shop by hand, Istio, Kyverno, Prometheus and Grafana, the host had ~3 GiB free of its 13.6 GiB: the four at once don't fit. Two at a time, or the ones not measured scaled to 0, as the campaign will do ([`docs/notas/observability.md`](../docs/notas/observability.md)).
+Every scenario lands on the two nodes of `app`, from the base ([node pools](#node-pools)). With two scenarios under load, the shop by hand, Istio, Kyverno, Prometheus, Grafana, Chaos Mesh and Argo CD, the host had ~2 GiB available of its 13.6 GiB: the four at once don't fit, two at a time do. The campaign has only the one it measures ([ADR 0008](../docs/adr/0008-scenarios-deployed-on-request.md)).
 
 ### Validate a scenario
 
@@ -868,13 +880,48 @@ kubectl get deploy frontend -n boutique -o jsonpath='{.metadata.managedFields[*]
 
 So a scenario is only ever written by `kubectl apply -k` of its overlay, and brought back to git by deleting it and applying it again (fault 31).
 
+## Argo CD
+
+[Argo CD](https://argo-cd.readthedocs.io) deploys in the cluster what git says, and keeps it so: the tools at rest, and in a session what the scenarios need and the scenarios themselves. What it deploys, from where, how far it reaches and how a session goes are in [`argocd/`](../argocd/README.md); here, only its install, in the namespace `argocd`, on `sistema`. [`argocd-values.yaml`](argocd-values.yaml) has the reasons of each value. Part of the cluster at rest ([use](#use)).
+
+| | Version | Why |
+|---|---|---|
+| Argo CD | 3.6.4 (Helm chart 10.20.4) | The latest on 2026-12-02. Its documentation gives 3.6 as tested on Kubernetes 1.34 to 1.37. It renders with its own Kustomize (5.8.3) and Helm (4.3.2): the six overlays, `observability/` and `k6/` came out byte by byte as with `kubectl` 1.36 (Kustomize 5.8.1) |
+
+```sh
+helm repo add argo https://argoproj.github.io/argo-helm
+helm install argocd argo/argo-cd --version 10.20.4 -n argocd --create-namespace -f kind/argocd-values.yaml --wait
+kubectl apply -f argocd/projects.yaml -f argocd/tools.yaml
+kubectl port-forward -n argocd svc/argocd-server 8080:80 &              # http://localhost:8080, only to look, no password
+
+argocd/session.sh stop                                                  # if there is one
+kubectl delete application tools -n argocd                              # with Prometheus, Chaos Mesh and k6
+helm uninstall argocd -n argocd --wait && kubectl delete namespace argocd
+kubectl get crd -o name | grep 'argoproj.io' | xargs kubectl delete
+```
+
+The image is 214 MB, all of it in the first pod: on a slow connection the install runs out of its 5 min (`--timeout 15m`). Deleting `tools` deletes the history of Prometheus too; to take Argo CD away and leave the tools running, each application first loses the note that has it delete what it holds (`kubectl patch application <name> -n argocd --type merge -p '{"metadata":{"finalizers":null}}'`).
+
+**What it costs.** ~200 MiB with nothing to deploy, and ~690 MiB with every tool and the six scenarios: ~460 of them the controller, which keeps in memory each object it may have to compare, the definitions (CRDs) of the tools above all. While a run measures, it only compares: 0.035 CPU on average and no sync at all ([`docs/notas/argocd.md`](../docs/notas/argocd.md)).
+
+**The API server grows with the sessions.** Each start and stop creates and deletes 37 kinds of objects (the CRDs of Istio and Kyverno), and after four of them in an hour the API server had gone from ~1.1 to ~2.4 GiB, and didn't give it back. With two scenarios under load the machine was then out of memory, and the median page went from 28 to 50 ms, without a single error to tell. Argo CD watching every kind of object only adds ~60 MiB to it. Its kubelet starts it again in a few seconds, with ~1 GiB:
+
+```sh
+docker exec boutique-control-plane sh -c 'crictl stop $(crictl ps --name kube-apiserver -q)'
+free -m                                                     # before two scenarios at once, 5 GiB available
+```
+
+**What it needs from outside.** GitHub, every 2 to 3 min, and the repositories of the charts, the first time. Without them nothing that is deployed changes: the applications say `Unknown` until they are back.
+
 ## Prometheus and Grafana
 
 [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack): Prometheus and its operator, kube-state-metrics, node-exporter and Grafana, in the namespace `monitoring`, on the `sistema` node (node-exporter, a DaemonSet, on every node). [`prometheus-values.yaml`](prometheus-values.yaml) has the reasons of each value; [`observability/`](../observability/README.md), what Prometheus reads beyond the chart, the queries of the experiment and the dashboards. Part of the cluster at rest ([use](#use)): it doesn't change the shop, and the next blocks need it.
 
 | | Version | Why |
 |---|---|---|
-| kube-prometheus-stack | 94.3.0 (Helm chart) | The latest on 2026-12-01. Its kube-state-metrics, 2.20.0, is the release built for Kubernetes 1.36 (client-go 1.36 in its compatibility matrix); its operator, 0.95.2, uses client-go 1.37 and needs Kubernetes 1.25 or later. Prometheus 3.16.0, Grafana 13.3.2, node-exporter 1.13.1 |
+| kube-prometheus-stack | 94.3.0 (Helm chart, in [`argocd/tools`](../argocd/tools/templates/kube-prometheus-stack.yaml)) | The latest on 2026-12-01. Its kube-state-metrics, 2.20.0, is the release built for Kubernetes 1.36 (client-go 1.36 in its compatibility matrix); its operator, 0.95.2, uses client-go 1.37 and needs Kubernetes 1.25 or later. Prometheus 3.16.0, Grafana 13.3.2, node-exporter 1.13.1 |
+
+Argo CD keeps it, with `observability/` after it, which needs the CRDs of its operator (`ServiceMonitor`, `PodMonitor`, `PrometheusRule`...): a change goes in git ([`argocd/README.md`](../argocd/README.md#at-rest)). By hand, in a cluster without Argo CD:
 
 ```sh
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
@@ -886,7 +933,7 @@ helm uninstall kube-prometheus-stack -n monitoring --wait && kubectl delete name
 kubectl get crd -o name | grep 'monitoring.coreos.com' | xargs kubectl delete
 ```
 
-The chart keeps the CRDs of its operator (`ServiceMonitor`, `PodMonitor`, `PrometheusRule`...) on uninstall, hence the last line. `observability/` goes after the chart, which brings those CRDs.
+The chart keeps its CRDs on uninstall, hence the last line.
 
 To look at them, from the host:
 
@@ -895,13 +942,13 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090 &  
 kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &       # http://localhost:3000, as a viewer, no password
 ```
 
-`http://localhost:9090/targets` lists every target with its last scrape: each must be up ([`observability/README.md`](../observability/README.md#check-the-targets)). Grafana opens as a viewer with no password, through the port-forward only; editing takes the admin, whose password the chart keeps in the Secret `kube-prometheus-stack-grafana`. The dashboards are read-only: a change goes in their JSON, in git, and Grafana takes it within a minute of `kubectl apply -k observability`, also on the first apply, with Grafana already running.
+`http://localhost:9090/targets` lists every target with its last scrape: each must be up ([`observability/README.md`](../observability/README.md#check-the-targets)). Grafana opens as a viewer with no password, through the port-forward only, and has no admin. The dashboards are read-only: a change goes in their JSON, in git, and Grafana takes it within a minute of Argo CD applying it, also the first time, with Grafana already running.
 
-**What it reads, and what it costs.** Seven sources, without instrumenting the code: cAdvisor and the probes in each kubelet, kube-state-metrics, the API server, the agent of Cilium (9962, [`cilium-values.yaml`](cilium-values.yaml)), `istiod`, the proxy of every pod of the mesh (15090) and Kyverno. The chart's defaults were trimmed to the series the experiment reads, from ~54,000 to ~11,000 with the shop alone. With two scenarios under load, Prometheus read ~46,600 series in ~560 MiB, and Grafana took ~330 MiB ([`docs/notas/observability.md`](../docs/notas/observability.md)).
+**What it reads, and what it costs.** Six sources, without instrumenting the code: cAdvisor in each kubelet, kube-state-metrics, the API server, the agent of Cilium (9962, [`cilium-values.yaml`](cilium-values.yaml)), `istiod` and the proxy of every pod of the mesh (15090), and Kyverno. Of each, only the series that a rule, a dashboard or a script reads, by a list of what to keep: ~1,500 with the shop alone, and ~2,500 more for a scenario under load, where the defaults of the chart gave ~54,000 and ~23,000. Their number is what its memory depends on, and those of a deleted pod stay in it for two or three hours ([`docs/notas/argocd.md`](../docs/notas/argocd.md)). A query over a metric that isn't in the lists comes back empty: add it there first.
 
 **The proxies of B and D.** Their NetworkPolicies let Prometheus in on 15090 only (`allow-prometheus`), and the watch, load and e2e pods carry the same rule, as does the namespace `k6`: without it, every target of the namespace stays down and its queries come back empty, with no error (fault 33 of the [fault catalog](../docs/fault-catalog.md)).
 
-**k6 writes, Prometheus doesn't read it.** A run of k6 is a process that ends with it: k6 pushes its own metrics to Prometheus every 5 s (remote write), which `enableRemoteWriteReceiver` in [`prometheus-values.yaml`](prometheus-values.yaml) accepts, from any pod that reaches port 9090; only the NetworkPolicy of the namespace `k6` lets it out there. They are labeled with the scenario under test, the run and the role ([`k6/README.md`](../k6/README.md#in-prometheus)). A run of the load and the witness adds ~250 to 340 series, whatever its rate; with scenario A at 72 page loads a second, Prometheus took ~406 MiB ([`docs/notas/load.md`](../docs/notas/load.md)).
+**k6 writes, Prometheus doesn't read it.** A run of k6 is a process that ends with it: k6 pushes its own metrics to Prometheus every 5 s (remote write), which `enableRemoteWriteReceiver` in [`prometheus-values.yaml`](prometheus-values.yaml) accepts, from any pod that reaches port 9090; only the NetworkPolicy of the namespace `k6` lets it out there. They are labeled with the scenario under test, the run and the role ([`k6/README.md`](../k6/README.md#in-prometheus)). A run of the load and the witness adds ~250 to 340 series, whatever its rate ([`docs/notas/load.md`](../docs/notas/load.md)).
 
 ## Chaos Mesh
 
@@ -909,7 +956,9 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &  
 
 | | Version | Why |
 |---|---|---|
-| Chaos Mesh | 2.8.9 (Helm chart) | The latest on 2026-12-02, of the 2.8 series, supported on Kubernetes 1.35 to 1.37 (its end-to-end tests cover 1.35 and 1.37, the oldest and the newest) |
+| Chaos Mesh | 2.8.9 (Helm chart, in [`argocd/tools`](../argocd/tools/templates/chaos-mesh.yaml)) | The latest on 2026-12-02, of the 2.8 series, supported on Kubernetes 1.35 to 1.37 (its end-to-end tests cover 1.35 and 1.37, the oldest and the newest) |
+
+Argo CD keeps it. Its chart makes up new certificates each time it is rendered, with every commit, so its application leaves them as they are in the cluster: otherwise a commit that only touched a text restarted the controller and the agents (fault 45). By hand, in a cluster without Argo CD:
 
 ```sh
 helm repo add chaos-mesh https://charts.chaos-mesh.org

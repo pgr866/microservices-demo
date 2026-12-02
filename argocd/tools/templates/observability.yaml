@@ -1,0 +1,27 @@
+# What the experiment reads, computes and shows (observability/). After the chart, which brings the
+# definitions (CRDs) of its monitors and rules: hence the wave.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tools
+  source:
+    repoURL: https://github.com/pgr866/microservices-demo.git
+    targetRevision: {{ .Values.revision }}
+    path: observability
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true

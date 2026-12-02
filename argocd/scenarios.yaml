@@ -1,0 +1,37 @@
+# The scenarios and what they need, which is only up during a session: Istio, Kyverno with its policies,
+# and the ApplicationSet with one application per scenario. An app-of-apps as tools.yaml. See README.md.
+#
+# It brings Istio and Kyverno by itself, in the order they need. The shop of a scenario it doesn't: its
+# applications wait until argocd/scenario.py asks for one (ADR 0008).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: scenarios
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/pgr866/microservices-demo.git
+    path: argocd/scenarios
+    targetRevision: main
+    helm:
+      parameters:
+        - name: revision
+          value: $ARGOCD_APP_SOURCE_TARGET_REVISION
+          forceString: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

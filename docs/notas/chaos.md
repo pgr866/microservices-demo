@@ -103,7 +103,7 @@ E2 with A and C at once, and with B and D; E2b with A and C, with C and C′, an
 ## Pending
 
 - **AKS:** that the agent works on its nodes (their `iptables` and `ipset` modules, the socket of containerd), and that the partition acts on the managed Cilium.
-- **The limit of memory of Prometheus** for a session of the campaign, with a scenario deployed for each run (Task 14).
-- **Argo CD** (Task 13) installs the chart with these values. The experiments are never in what it syncs: it would create them again.
+- **The memory of Prometheus** for a session of the campaign, with a scenario deployed for each run: done with Argo CD, by keeping only the series that something reads ([argocd.md](argocd.md)).
+- **Argo CD** (Task 13, done) installs the chart with these values. The experiments are never in what it syncs: it would create them again ([argocd.md](argocd.md)).
 - **The pipeline of the experiment** (Task 12) runs `k6/run.sh` with each fault, and repeats a run that ends with an error.
 - **E3** (Task 12): its intruder and its noisy neighbor are pods, not experiments of Chaos Mesh.

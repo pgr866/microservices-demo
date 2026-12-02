@@ -1,0 +1,7 @@
+# What the security factor installs for the whole cluster, once, next to Kyverno and before any scenario:
+# the component of each scenario (../components/security) only labels its namespace. No namespace of its
+# own: the policies have none. See ../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- kyverno-policies.yaml

@@ -118,4 +118,4 @@ B and D at once, each with the load at 20 page loads a second and the witness, 1
 - **The requests and limits of the campaign** (Task 8), with the consumption at that rate: the app of frontend used ~0.36 CPU at 80 page loads a second in kind, over the limit of 200m it has in B and D.
 - **Chaos Mesh** (next block): the fault at minute 2 of the measurement, its start as the origin of both recovery times.
 - **The pipeline of the experiment** (Task 12): `run.sh`, `mttr.py` and `observability/export.py` per run, their results as artifacts.
-- **Argo CD** (Task 13) keeps the namespace `k6` and the remote write of Prometheus, as `kubectl apply -k` does here.
+- **Argo CD** (Task 13, done) keeps the namespace `k6` and the remote write of Prometheus; `run.sh` no longer applies them ([argocd.md](argocd.md)).

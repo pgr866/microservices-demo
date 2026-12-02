@@ -49,10 +49,15 @@ spec:
 # The Istio proxy of every pod of the mesh, in any namespace (port 15090): istio_requests_total and
 # istio_request_duration_milliseconds, each request with its caller, the service called, the
 # answer and the reporter (source, the proxy of the caller; destination, that of the pod called),
-# and the envoy_cluster_* counters that kind/istiod-values.yaml keeps, the ejections of the circuit
-# breaker among them. Every injected pod has the label security.istio.io/tlsMode. In B and D the
-# NetworkPolicies let Prometheus in on that port only (allow-prometheus,
+# and the ejections of the circuit breaker, of the envoy_cluster_* counters that
+# kind/istiod-values.yaml keeps. Every injected pod has the label security.istio.io/tlsMode. In B and
+# D the NetworkPolicies let Prometheus in on that port only (allow-prometheus,
 # kustomize/components/security/netpol-shop.yaml; fault 33).
+#
+# Only those, of the ~700 series of each proxy under load: the rest (the size of each request, the
+# other counters of Envoy) is read by no one in Prometheus, and stays in the proxy, to ask it directly
+# (pilot-agent request, kind/README.md#what-the-proxy-sees-and-does). A rule that needs one more has
+# to add it here.
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
@@ -67,6 +72,10 @@ spec:
   podMetricsEndpoints:
     - port: http-envoy-prom
       path: /stats/prometheus
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: istio_requests_total|istio_request_duration_milliseconds_bucket|envoy_cluster_outlier_detection_ejections_(active|enforced_total)
+          action: keep
 ---
 # Kyverno's admission controller (port 8000): how long each of its policies takes on each request,
 # the time it adds to the creation of a pod in B and D (H4b), seen from Kyverno.

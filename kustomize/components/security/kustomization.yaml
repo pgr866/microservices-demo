@@ -9,7 +9,7 @@
 # - the mesh by identity: mTLS STRICT (mtls-strict.yaml) and who may call each service
 #   (authz-shop.yaml).
 #
-# Kyverno's policies are cluster-wide and installed once (kind/lab/kyverno-policies.yaml), not here:
+# Kyverno's policies are cluster-wide and installed once (../../policies), not here:
 # they act on the namespaces labeled security=on. Nothing here writes the name of a namespace:
 # Kustomize sets the namespace of each object, never a name inside it (fault 28). See
 # ../../README.md.

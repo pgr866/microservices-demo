@@ -1,0 +1,56 @@
+# One application per scenario, from a single definition: an ApplicationSet writes the template below once
+# for each element of its list, and keeps them as the template says. What differs between two scenarios is
+# in their overlays (kustomize/overlays), never here. The double braces are of the ApplicationSet: the
+# backquotes keep Helm, which fills in the revision, from reading them.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: scenarios
+  namespace: argocd
+  annotations:
+    # After Istio, Kyverno and its policies, though its applications deploy nothing by themselves.
+    argocd.argoproj.io/sync-wave: "3"
+    # If this file leaves git, the ApplicationSet stays: deleting it would delete its applications, and
+    # each one its shop (fault 46). Deleting the application that holds it (../../scenarios.yaml) does take
+    # everything down, which is how a session ends.
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - list:
+        elements:
+          - overlay: a
+          - overlay: b
+          - overlay: c
+          - overlay: d
+          - overlay: a0
+          - overlay: c-prime
+  template:
+    metadata:
+      name: {{ `boutique-{{ .overlay }}` | quote }}
+      namespace: argocd
+      labels:
+        app.kubernetes.io/part-of: scenarios
+      # Deleting the application deletes the shop it deployed, its namespace included: that is how a
+      # scenario is taken down (argocd/scenario.py). The ApplicationSet writes the application again, with
+      # nothing deployed.
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: scenarios
+      source:
+        repoURL: https://github.com/pgr866/microservices-demo.git
+        path: {{ `kustomize/overlays/{{ .overlay }}` | quote }}
+        targetRevision: {{ .Values.revision }}
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: {{ `boutique-{{ .overlay }}` | quote }}
+      # No "automated": a scenario is deployed when a run asks for it, and then nobody touches it until it
+      # is over. With it, a commit in the middle of a measurement would be a rollout in the middle of a
+      # measurement (ADR 0008). Argo CD still compares it with git, and says when they differ.
+  syncPolicy:
+    # It may write and update applications, never delete one: an element that leaves the list in git
+    # would take its shop with it, in the middle of a run or not (fault 46). Nor does it when it is deleted
+    # itself: the end of a session has to delete them (../../session.sh).
+    applicationsSync: create-update

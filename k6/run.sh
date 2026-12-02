@@ -2,7 +2,8 @@
 # One run against one scenario: a Job of k6 per role (by default the load and the witness), all
 # started together in the namespace k6, and, with FAULT, an experiment of Chaos Mesh at its moment
 # (chaos/inject.py); waits for them, keeps the log of each pod and splits it into the summary and the
-# witness's page loads (collect.py), and says what the fault cost (mttr.py), in results/<run>/. See
+# witness's page loads (collect.py), and says what the fault cost (mttr.py), in results/<run>/. A
+# scenario that Argo CD deployed has to be what git says before and after (argocd/scenario.py). See
 # README.md.
 #
 #   k6/run.sh <namespace of the scenario> <run> [role...]
@@ -14,7 +15,7 @@
 # chaos/; none) and FAULT_AT (its moment in the measurement, 2m). Only for the lab of fault 36,
 # MAX_VUS (the ceiling of VUs) and CPU (of k6). For the calibration, RATES, STEP and STOP
 # (calibrate.js). From the root of the repo, with kubectl on the cluster. Exit code 1 if the fault
-# wasn't the one asked for: the run is not valid.
+# wasn't the one asked for, or the scenario isn't what git says: the run is not valid.
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
@@ -56,15 +57,31 @@ role() {
 }
 
 kubectl get namespace "$TARGET" >/dev/null
+# The scripts are those of this checkout, or the run doesn't start. They aren't applied from here: Argo CD
+# keeps them as git says (argocd/tools), and would undo it within 3 s, before or after k6 read them, without
+# a word (fault 47).
+for f in load.js witness.js calibrate.js lib/run.js lib/mix.js lab/fixed-vus.js ../e2e/lib/shop.js; do
+  [[ $f == */shop.js ]] && map=shop-lib || map=k6-scripts
+  if ! kubectl get configmap "$map" -n k6 -o go-template="{{index .data \"${f##*/}\"}}" 2>/dev/null | cmp -s - "$DIR/$f"; then
+    echo "${f##*/} in the cluster isn't the one of this checkout: push it and have Argo CD read this branch" \
+      "(argocd/README.md#another-revision) or, without Argo CD, kubectl apply -k k6" >&2
+    exit 1
+  fi
+done
+# Deployed by Argo CD (argocd/scenario.py up), and not by hand: it has to be what git says, untouched.
+SCENARIO="$DIR/../argocd/scenario.py"
+if kubectl get application.argoproj.io "$TARGET" -n argocd >/dev/null 2>&1; then
+  python3 "$SCENARIO" check "$TARGET"
+else
+  SCENARIO=""
+fi
 # What can be wrong with the fault and is already known, before the load spends minutes on it.
 if [[ -n $FAULT ]]; then
   [[ " ${ROLES[*]} " == *" witness "* ]] || { echo "a fault is measured with the witness" >&2 && exit 2; }
   python3 "$DIR/../chaos/inject.py" check "$TARGET" "$FAULT"
 fi
-# The namespace, the NetworkPolicy and the scripts of this commit; nothing changes if they are there.
-kubectl apply -k "$DIR" >/dev/null
 mkdir -p "$OUT"
-rm -f "$OUT"/fault*.json "$OUT/mttr.json"
+rm -f "$OUT"/fault*.json "$OUT/mttr.json" "$OUT/scenario.json"
 
 # Stopped halfway, by hand or by the pipeline: the load stops too. The fault, below.
 trap 'kubectl delete job -n k6 -l "k6-run=$RUN" >/dev/null; exit 130' INT TERM
@@ -122,10 +139,14 @@ sed -i "s/}\$/, \"end\": \"$(date -u +%FT%T.%3NZ)\"}/" "$OUT/run.json"
 python3 "$DIR/collect.py" "$OUT"
 kubectl delete job -n k6 -l "k6-run=$RUN" >/dev/null
 
+valid=0
 if [[ -n $FAULT ]]; then
-  valid=0
   wait "$INJECT" || valid=$?
   trap - EXIT
   python3 "$DIR/mttr.py" "$OUT"
-  exit "$valid"
 fi
+# Still what git says, with nothing synced meanwhile: the commit that was measured goes with the results.
+if [[ -n $SCENARIO ]]; then
+  python3 "$SCENARIO" check "$TARGET" --since "$START" --out "$OUT/scenario.json" || valid=1
+fi
+exit "$valid"
