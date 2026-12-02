@@ -40,7 +40,7 @@ kind delete cluster --name boutique
 
 `up.sh` creates the cluster if it doesn't exist and installs or updates Cilium, so it can run again after changing `cilium-values.yaml`. Until Cilium is up, the nodes stay `NotReady` and CoreDNS `Pending`: there is no CNI to give pods an IP. On a new cluster each node downloads the images of Cilium on its own, five times over: on a slow connection, several minutes. Then the two replicas of CoreDNS can land on the first node that gets ready. CoreDNS only goes to the control plane and `sistema` (it tolerates neither `carga` nor `app`), so if both replicas share a node, `up.sh` deletes one of them, and its replacement goes to the other node (faults 12 and 32 of the [fault catalog](../docs/fault-catalog.md)). A restart of the Deployment wouldn't do: the old replicas, still terminating, push both new ones off their node.
 
-**At rest,** between blocks, the cluster holds: the shop deployed by hand in `boutique` from [`kubernetes-manifests/`](../kubernetes-manifests/README.md), one replica per service, on the two nodes of `app`, with no labels on its namespace and no NetworkPolicy, `LimitRange` or quota; Prometheus and Grafana in `monitoring`, on `sistema`, with [`observability/`](../observability/README.md) applied and k6's metrics accepted ([Prometheus and Grafana](#prometheus-and-grafana)); the namespace `k6` with its NetworkPolicy and scripts, and no Job ([`k6/`](../k6/README.md)): like `monitoring`, a tool of the cluster that doesn't touch the shop, which each run uses; and nothing else: no namespace of a scenario, no lab pods, no Jobs of k6, neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`. From a new cluster:
+**At rest,** between blocks, the cluster holds: the shop deployed by hand in `boutique` from [`kubernetes-manifests/`](../kubernetes-manifests/README.md), one replica per service, on the two nodes of `app`, with no labels on its namespace and no NetworkPolicy, `LimitRange` or quota; Prometheus and Grafana in `monitoring`, on `sistema`, with [`observability/`](../observability/README.md) applied and k6's metrics accepted ([Prometheus and Grafana](#prometheus-and-grafana)); the namespace `k6` with its NetworkPolicy and scripts, and no Job ([`k6/`](../k6/README.md)): like `monitoring`, a tool of the cluster that doesn't touch the shop, which each run uses; Chaos Mesh in `chaos-mesh`, with no experiment ([Chaos Mesh](#chaos-mesh)): no namespace at rest is open to it, so it can't act on any; and nothing else: no namespace of a scenario, no lab pods, no Jobs of k6, neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`. From a new cluster:
 
 ```sh
 ./kind/up.sh && ./kind/load-images.sh
@@ -48,10 +48,11 @@ kubectl create namespace boutique && kubectl apply -n boutique -f kubernetes-man
 helm install kube-prometheus-stack prometheus-community/kube-prometheus-stack --version 94.3.0 -n monitoring --create-namespace -f kind/prometheus-values.yaml --wait
 kubectl apply -k observability
 kubectl apply -k k6
+helm install chaos-mesh chaos-mesh/chaos-mesh --version 2.8.9 -n chaos-mesh --create-namespace -f kind/chaos-mesh-values.yaml --wait
 kubectl apply -k e2e -n boutique                      # then as in e2e/README.md
 ```
 
-After a reboot, the nodes start again with Docker, and the pods restart within a minute. If Docker only starts on demand (`docker.socket` enabled, `docker.service` not), `kubectl` alone gets `connection refused`, since it doesn't use Docker: run any Docker command first (`docker ps`), or start Docker at boot with `sudo systemctl enable docker.service`.
+After a reboot, the nodes start again with Docker, and the pods restart within a minute. The shop takes a few more: with no mesh, a service whose calls failed meanwhile waits up to two minutes between attempts to connect again (fault 4), and the e2e Job fails at the order (504) with every pod ready. Run it again. If Docker only starts on demand (`docker.socket` enabled, `docker.service` not), `kubectl` alone gets `connection refused`, since it doesn't use Docker: run any Docker command first (`docker ps`), or start Docker at boot with `sudo systemctl enable docker.service`.
 
 To check the network end to end (it deploys test pods to the `cilium-test-1` namespace, which stays afterwards):
 
@@ -213,7 +214,7 @@ kubectl delete -n boutique -f kustomize/components/resilience/pdb-shop.yaml
 
 The ten rollouts run at once, and without the pause the old pods close too early (fault 3): the user sees a few 503 meanwhile. Each worker then holds one replica of most services, ~21 pods of the shop in all.
 
-E2 will kill a pod of the service under test while a user is watching. The two ways of Chaos Mesh, by hand (fault 3 of the [fault catalog](../docs/fault-catalog.md)):
+E2 kills a pod of the service under test while a user is watching ([`chaos/`](../chaos/README.md)). The two ways of Chaos Mesh, by hand (fault 3 of the [fault catalog](../docs/fault-catalog.md)):
 
 ```sh
 kubectl delete pod <pod> -n boutique --grace-period=0 --force     # pod-kill: a new pod, after a SIGTERM
@@ -272,9 +273,9 @@ The AKS cluster will have three node pools (Task 7), and kind has them too ([`cl
 
 | Node | Pool | Taint | What runs there |
 |---|---|---|---|
-| `boutique-worker` | `sistema` | none | What tolerates neither of the others: Prometheus, Grafana, istiod, Kyverno, the operator of Cilium, one replica of CoreDNS |
+| `boutique-worker` | `sistema` | none | What tolerates neither of the others: Prometheus, Grafana, istiod, Kyverno, the controller of Chaos Mesh, the operator of Cilium, one replica of CoreDNS |
 | `boutique-worker2` | `carga` | `pool=carga:NoSchedule` | k6: the watch, load and e2e pods, and the Jobs of [`k6/`](../k6/README.md) |
-| `boutique-worker3`, `boutique-worker4` | `app` | `pool=app:NoSchedule` | The shop, by hand and in every scenario |
+| `boutique-worker3`, `boutique-worker4` | `app` | `pool=app:NoSchedule` | The shop, by hand and in every scenario, and the agent of Chaos Mesh |
 
 ```sh
 kubectl get nodes -L pool
@@ -592,7 +593,7 @@ docker exec <node> nsenter -t <pid> -n iptables -I INPUT -i eth0 -p tcp -m connt
 docker exec <node> nsenter -t <pid> -n iptables -D INPUT ...                                                                                  # the same rule, to remove it
 ```
 
-The replica stays ready, its probes pass, and it applies at once, to the open connections too. What each one does to the user, with and without retries and circuit breaker, is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
+The replica stays ready, its probes pass, and it applies at once, to the open connections too. In a run, the second is the partition of Chaos Mesh ([`chaos/e2b-gray.yaml`](../chaos/e2b-gray.yaml)), which matches the addresses of the callers instead of the port. What each one does to the user, with and without retries and circuit breaker, is in the [fault catalog](../docs/fault-catalog.md) (fault 15).
 
 ### The circuit breaker
 
@@ -901,6 +902,35 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &  
 **The proxies of B and D.** Their NetworkPolicies let Prometheus in on 15090 only (`allow-prometheus`), and the watch, load and e2e pods carry the same rule, as does the namespace `k6`: without it, every target of the namespace stays down and its queries come back empty, with no error (fault 33 of the [fault catalog](../docs/fault-catalog.md)).
 
 **k6 writes, Prometheus doesn't read it.** A run of k6 is a process that ends with it: k6 pushes its own metrics to Prometheus every 5 s (remote write), which `enableRemoteWriteReceiver` in [`prometheus-values.yaml`](prometheus-values.yaml) accepts, from any pod that reaches port 9090; only the NetworkPolicy of the namespace `k6` lets it out there. They are labeled with the scenario under test, the run and the role ([`k6/README.md`](../k6/README.md#in-prometheus)). A run of the load and the witness adds ~250 to 340 series, whatever its rate; with scenario A at 72 page loads a second, Prometheus took ~406 MiB ([`docs/notas/load.md`](../docs/notas/load.md)).
+
+## Chaos Mesh
+
+[Chaos Mesh](https://chaos-mesh.org) provokes the faults of the campaign, each one an object of the API: the experiments, and the script that provokes one in a run, are in [`chaos/`](../chaos/README.md). Its controller runs on `sistema`, and its agent, a privileged DaemonSet that enters the network of the pods of its node, only on the two nodes of `app`. [`chaos-mesh-values.yaml`](chaos-mesh-values.yaml) has the reasons of each value. Part of the cluster at rest ([use](#use)), with no experiment.
+
+| | Version | Why |
+|---|---|---|
+| Chaos Mesh | 2.8.9 (Helm chart) | The latest on 2026-12-02, of the 2.8 series, supported on Kubernetes 1.35 to 1.37 (its end-to-end tests cover 1.35 and 1.37, the oldest and the newest) |
+
+```sh
+helm repo add chaos-mesh https://charts.chaos-mesh.org
+helm install chaos-mesh chaos-mesh/chaos-mesh --version 2.8.9 -n chaos-mesh --create-namespace -f kind/chaos-mesh-values.yaml --wait
+kubectl get ds -n chaos-mesh                          # 2 desired, the nodes of app: 1 is the agent on sistema (fault 39)
+
+kubectl get $(kubectl api-resources --api-group=chaos-mesh.org --verbs=list -o name | paste -sd,) -A     # none may be left
+helm uninstall chaos-mesh -n chaos-mesh --wait && kubectl delete namespace chaos-mesh
+kubectl get crd -o name | grep 'chaos-mesh.org' | xargs kubectl delete
+```
+
+Helm keeps the 23 CRDs on uninstall, hence the last line. An experiment left there would have no controller to end it: its rule would stay in the pods, and its finalizer would hold its namespace (fault 42).
+
+**How far it reaches.** The controller only picks pods of a namespace with the annotation `chaos-mesh.org/inject: enabled`, which the overlays of A to D and C′ give theirs. Nothing at rest has it. It is a rule of the controller, not of Kubernetes, which would let it delete any pod and read any Secret:
+
+```sh
+kubectl get ns -o custom-columns='NAME:.metadata.name,CHAOS:.metadata.annotations.chaos-mesh\.org/inject'
+kubectl auth can-i delete pods -n kube-system --as=system:serviceaccount:chaos-mesh:chaos-controller-manager     # yes
+```
+
+**What it costs.** ~65 MiB idle, up to 90 MiB for the controller and 45 MiB for each agent after an hour of runs, next to two scenarios under load ([`docs/notas/chaos.md`](../docs/notas/chaos.md)).
 
 ## Cilium settings
 

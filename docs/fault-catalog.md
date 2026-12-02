@@ -1,8 +1,8 @@
 # Fault catalog
 
-Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Task 8. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
+Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Tasks 8, 12 and 14. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; from fault 35, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33 and 34, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; from fault 35, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) and 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 and 42, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -20,7 +20,7 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 12 | [DNS failure](#12-dns-failure) | Network | Done |
 | 13 | [NetworkPolicy that blocks by mistake](#13-networkpolicy-that-blocks-by-mistake) | Network, mesh | Done; the shop's policies with the mesh, fault 22 |
 | 14 | [Unbalanced gRPC replicas without the mesh](#14-unbalanced-grpc-replicas-without-the-mesh) | Resilience, mesh | Done; the mesh balances each request |
-| 15 | [Gray failure: a `Ready` replica that doesn't serve](#15-gray-failure-a-ready-replica-that-doesnt-serve) | Resilience, mesh | Done; Chaos Mesh's partition, in the pilot |
+| 15 | [Gray failure: a `Ready` replica that doesn't serve](#15-gray-failure-a-ready-replica-that-doesnt-serve) | Resilience, mesh | Done; with Chaos Mesh, also 41 |
 | 16 | [A Role that is too wide](#16-a-role-that-is-too-wide) | Security | Done |
 | 17 | [Pod Security Admission rejects the pods of a Deployment](#17-pod-security-admission-rejects-the-pods-of-a-deployment) | Security | Done |
 | 18 | [The policy engine is down](#18-the-policy-engine-is-down) | Security | Done; `verifyImages`, in week 8 |
@@ -37,13 +37,17 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 29 | [A service left out of the requests and limits](#29-a-service-left-out-of-the-requests-and-limits) | Scenarios | Done |
 | 30 | [Two replicas of the carts' database](#30-two-replicas-of-the-carts-database) | Scenarios | Done |
 | 31 | [A field that leaves git and stays in the cluster](#31-a-field-that-leaves-git-and-stays-in-the-cluster) | Scenarios | Done; with Argo CD, in Task 13 |
-| 32 | [A pod that tolerates a pool but isn't sent there](#32-a-pod-that-tolerates-a-pool-but-isnt-sent-there) | Observability | Done; the DaemonSets of Chaos Mesh and of the pre-pull, in their blocks |
+| 32 | [A pod that tolerates a pool but isn't sent there](#32-a-pod-that-tolerates-a-pool-but-isnt-sent-there) | Observability | Done; the agent of Chaos Mesh, in fault 39; the DaemonSet of the pre-pull, in its block |
 | 33 | [A target Prometheus can't read](#33-a-target-prometheus-cant-read) | Observability | Done; k6 in its own namespace, in Task 12 (done) |
 | 34 | [A query that comes back empty or too low](#34-a-query-that-comes-back-empty-or-too-low) | Observability | Done |
 | 35 | [A load with fixed users that misses the worst moments](#35-a-load-with-fixed-users-that-misses-the-worst-moments) | Load | Done |
 | 36 | [The load generator as the bottleneck](#36-the-load-generator-as-the-bottleneck) | Load | Done; its resources at the rate of the campaign, in AKS |
 | 37 | [A percentile of k6 that Prometheus can't add up](#37-a-percentile-of-k6-that-prometheus-cant-add-up) | Load | Done |
 | 38 | [The shop saturated by one thread of a proxy](#38-the-shop-saturated-by-one-thread-of-a-proxy) | Load | Done; what saturates in AKS, in its calibration |
+| 39 | [An experiment that reaches no pod](#39-an-experiment-that-reaches-no-pod) | Chaos Mesh | Done |
+| 40 | [One experiment, five pods killed](#40-one-experiment-five-pods-killed) | Chaos Mesh | Done |
+| 41 | [A gray failure that Kubernetes sees](#41-a-gray-failure-that-kubernetes-sees) | Chaos Mesh | Done |
+| 42 | [A fault that stays on after its end](#42-a-fault-that-stays-on-after-its-end) | Chaos Mesh | Done |
 
 ## 1. CrashLoopBackOff
 
@@ -199,6 +203,8 @@ The pause belongs to the resilience factor (C and D); a forced kill skips it, wh
 - **The proxy stops after the app.** On a delete, the proxy started draining at once (its own `preStop`), the app kept serving through its 5 s pause and stopped, and the kubelet stopped the proxy 50 ms after the app had exited (native sidecar). With two replicas, the proxy of `frontend` stopped sending requests to the pod as soon as it left the API, so no request was lost.
 
 **With the mesh and the security factor** (security block of the mesh): the same pod-kill, five times with one replica in A (the mesh alone) and in B (the mesh, Pod Security Admission, Kyverno, the quota, the NetworkPolicies, `STRICT` and the `AuthorizationPolicy`), three times with two replicas in D. The new pod was ready 3.2-4.7 s after the kill in the three; the user saw 503 for 3.5-4.3 s in A and 3.0-4.5 s in B, and nothing in D, where the load lost one page in 2 of 3 kills (a call in flight to the dead pod, cut at the deadline of 1 s). The injection of the proxy added ~20 ms to the creation of the pod in every scenario, and security ~20 ms more in B ([mesh with security note](notas/mesh-security.md)).
+
+**With Chaos Mesh** (its block): the `pod-kill` of [`e2-pod-kill.yaml`](../chaos/e2-pod-kill.yaml) next to the same kill by hand, in scenario A. The same in both: the pod gone from the API within 20 ms, `shutting down` in the log of the app at the same moment, exit code 0, and the new pod ready 2.7 and 4.1 s later. The controller of Chaos Mesh deletes the pod through the API, so it needs no agent on the node. In a run of the campaign, the witness was served again 3.9 and 4.4 s after the kill in A, 4.9 s in B, and lost one purchase in D and none in C ([chaos note](notas/chaos.md)).
 
 ## 4. gRPC reconnect backoff
 
@@ -652,6 +658,8 @@ docker exec <node> kill -STOP <pid>
 
 So for E2b, H4c (whether the circuit breaker cuts the errors of a gray failure, C against C′) shows by a factor of 15 to 70 here. A refusal and a drop both get ejected, with the deadlines of fault 20.
 
+**With Chaos Mesh** (its block): the partition of [`e2b-gray.yaml`](../chaos/e2b-gray.yaml), between one replica and its callers, for 90 s, drops in silence, always, at both ends. It did what the rule by hand did: the replica ready and in the Service, its probes passing, and in C both proxies of `frontend` with it as `failed_outlier_check` within 5 s. The load lost 30, 28 and 38 requests in C and 721 and 738 in C′, where the witness went on failing 17 and 19 s after the end, as in fault 20. With one replica (A and B) the witness lost every purchase for 90 s, and Kubernetes did nothing: the only replica was ready. It needs no label and no policy, works the same under the NetworkPolicies and `STRICT` of B and D, and goes on in about a second, where Cilium took ~30 s to apply a policy to a pod just labeled.
+
 ## 16. A Role that is too wide
 
 **Provoked:** a Role that reads the Secrets and pods of the namespace and execs into pods ([`role-too-broad.yaml`](../kind/lab/role-too-broad.yaml)), bound to the ServiceAccount of `productcatalogservice`, which doesn't call the API at all, with a fake Secret to read. The attacker is a pod with that ServiceAccount and the token Kubernetes mounts by default ([`api-client.yaml`](../kind/lab/api-client.yaml)), as anyone who took over the catalog would have.
@@ -761,7 +769,7 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 
 **Signals:** `upstream_rq_timeout` and `upstream_cx_connect_timeout` in the proxy of the client; in `frontend`'s logs, `upstream request timeout` (the proxy gave up) against `context deadline exceeded` (`frontend` did).
 
-**Fix (decided):** 1 s to open a connection in the whole mesh (`connectTimeout`, 10 s by default; a connection inside the cluster opens in about a millisecond), and 1 s for each call to `productcatalogservice` in a `VirtualService`, the same in the four scenarios: a successful call took ~1 ms, 22 ms the slowest in a hundred and 38 ms the slowest in a thousand, at 20 page loads a second. To check at the rate of the campaign in the pilot, where the latencies will be higher. Whether Chaos Mesh's partition drops or refuses is still to see in the pilot; with these deadlines, the circuit breaker ejects the replica either way.
+**Fix (decided):** 1 s to open a connection in the whole mesh (`connectTimeout`, 10 s by default; a connection inside the cluster opens in about a millisecond), and 1 s for each call to `productcatalogservice` in a `VirtualService`, the same in the four scenarios: a successful call took ~1 ms, 22 ms the slowest in a hundred and 38 ms the slowest in a thousand, at 20 page loads a second. To check at the rate of the campaign in the pilot, where the latencies will be higher. Chaos Mesh's partition drops (its block, fault 15), so without these deadlines E2b would measure this race.
 
 ## 21. The sidecar refused by the admission
 
@@ -930,7 +938,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** `kubectl get pods -o wide` against the label of each node (`kubectl get nodes -L pool`); a DaemonSet's desired count against the number of nodes; `count(up{job="node-exporter"})` against `count(kube_node_info)`.
 
-**Fix (decided):** every pod of the shop takes both, the toleration of `app` with its value and a `nodeSelector` on `pool: app` (a toleration with `operator: Exists` would let it onto `carga` too): in each file of `kubernetes-manifests/`, and in the base of the six overlays as one patch for every Deployment, which [`check_render.py`](../kustomize/tests/check_render.py) checks in each overlay, along with the base rendering the shop by hand. The k6 pods (watch, load, e2e) take those of `carga`. A DaemonSet that must run on every node tolerates every `NoSchedule` taint, as node-exporter, Cilium and `istio-cni` do; Chaos Mesh's daemon and the DaemonSet of the pre-pull are checked in their blocks.
+**Fix (decided):** every pod of the shop takes both, the toleration of `app` with its value and a `nodeSelector` on `pool: app` (a toleration with `operator: Exists` would let it onto `carga` too): in each file of `kubernetes-manifests/`, and in the base of the six overlays as one patch for every Deployment, which [`check_render.py`](../kustomize/tests/check_render.py) checks in each overlay, along with the base rendering the shop by hand. The k6 pods (watch, load, e2e) take those of `carga`. A DaemonSet that must run on every node tolerates every `NoSchedule` taint, as node-exporter, Cilium and `istio-cni` do. The agent of Chaos Mesh only goes to `app`, where the pods to break are, with its toleration and its `nodeSelector` ([`chaos-mesh-values.yaml`](../kind/chaos-mesh-values.yaml)); without them it said 1 of 1 from `sistema`, and no network fault reached the shop (fault 39). The DaemonSet of the pre-pull is checked in its block.
 
 **With the pools, CoreDNS has two candidate nodes:** the control plane and `sistema`. `kubectl rollout restart` put both new replicas on `sistema`: the old ones, still terminating on the control plane, counted for the anti-affinity, a preference only. [`up.sh`](../kind/up.sh) now deletes one of two replicas that share a node: its replacement is placed while the other one is there, and goes to the other node.
 
@@ -958,11 +966,12 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 - **A failure that is over within a scrape counts 0.** After the pod-kill in B, the calls of `frontend` to the catalog without a replica (128 with no healthy replica, 3 cut, 2 timed out) gave `increase()` 0 over the minute; the watch had seen 4.4 s of 503. Each answer code is a series of its own, born with the failure: its first sample already holds every failed call, and `rate()` and `increase()` only count what a series grows between two samples. The same with the intruder: 23 packets dropped on its node, in a series of Cilium born with them, and no rate at all.
 - **A sum before the rate invents a peak.** With one of the two replicas of the catalog of C killed, `rate(sum(...))` of its calls reached ~1,090 a second against ~135 real: the counter of the dead replica leaves the sum, which drops, and Prometheus takes the drop for a restart of the counter and adds everything that is left. `sum(rate(...))`, the rate of each series first, stayed at ~135.
 - **A state sampled every 15 s misses a short outage.** The ready replicas of the catalog of A never showed 0 in its 6 minutes, though it had none for ~3 s.
+- **A source that sends late is read too early** (Chaos Mesh block). k6 pushes what it measured every 5 s, and a rule is evaluated at this very moment: it misses the last seconds, and the next evaluation doesn't go back for them. Invisible in an outage of 4 s, over the 90 s of a gray failure the curve of failures added up to 173 page loads of the witness, of 180, with the counter itself at 180. The proxies, which Prometheus reads, gave 180.
 - **A container without a CPU limit has no throttling:** the apps of A and C have no series, and a comparison of throttling with B would drop them without a word.
 
 **Signals:** none from Prometheus, which answers `success`. A number that doesn't match the user's (the watch, k6); a dashboard with "No data" where something ran; a series count of 0 in the manifest of the export.
 
-**Fix (decided):** every rate over 1 min, four scrapes (and Grafana told the scrape interval, so that its own windows never go below it); always the rate of each series first, then the sum; the failures and the dropped packets counted as the value now minus the value a minute ago, a missing series counting as 0: 133 for the catalog after the pod-kill of B, and 25 failures of the user in A, the same 25 the watch logged; the throttling of a container without a limit as 0; the recovery from the pod's own timestamps, not from its state every 15 s ([ADR 0002](adr/0002-metric-time-to-ready.md)); every rule kept per scenario, buckets summed per scenario and service before a percentile, so that two scenarios never blend in one number. All of it written once, in [`observability/rules.yaml`](../observability/rules.yaml), which the dashboards and the export read.
+**Fix (decided):** every rate over 1 min, four scrapes (and Grafana told the scrape interval, so that its own windows never go below it); always the rate of each series first, then the sum; the failures and the dropped packets counted as the value now minus the value a minute ago, a missing series counting as 0: 133 for the catalog after the pod-kill of B, and 25 failures of the user in A, the same 25 the watch logged; the throttling of a container without a limit as 0; the recovery from the pod's own timestamps, not from its state every 15 s ([ADR 0002](adr/0002-metric-time-to-ready.md)); the rules of k6 evaluated 15 s in the past (`query_offset`), when everything has arrived: then every source gave the same 178; every rule kept per scenario, buckets summed per scenario and service before a percentile, so that two scenarios never blend in one number. All of it written once, in [`observability/rules.yaml`](../observability/rules.yaml), which the dashboards and the export read.
 
 ## 35. A load with fixed users that misses the worst moments
 
@@ -1017,3 +1026,60 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 **Signals:** a latency that grows with the rate while no container is throttled and none is at its limit; the CPU of one container that stops growing while the rate goes on; the latency of one service as the caller's proxy saw it against the callee's; `pilot-agent request GET server_info` for the threads of a proxy.
 
 **Fix (decided):** none for the campaign: the proxy of frontend, its limit of 1 CPU and its single thread are the same in the four scenarios, so the comparison holds, and the rate of the campaign is 60 % of the saturation they set (ADR 0006). The calibration criterion is on latency, which caught it; the checks of each step include the CPU of each container, not only its throttling. In AKS, with 2 CPU per node of `app`, the calibration says what saturates there.
+
+## 39. An experiment that reaches no pod
+
+**Provoked:** the pod-kill of E2 ([`chaos/e2-pod-kill.yaml`](../chaos/e2-pod-kill.yaml)) with the label of its selector misspelled, with a namespace that doesn't exist in the selector, and as it is in a namespace that isn't open to Chaos Mesh (the shop by hand); and the gray failure of E2b with the agent of Chaos Mesh missing from the nodes of the shop (its DaemonSet without the toleration and the `nodeSelector` of `app`).
+
+- **`created`, every time, and nothing happened.** A field or a value misspelled is refused (`unknown field "spec.selector.labelSelector"`, `Unsupported value: "uno"`); a name that exists nowhere is as valid as any other. The status said `Selected: False`, and an event `no pod is selected`. That the namespace wasn't open was only in the log of the controller.
+- **It was still armed.** In a lab namespace, opened afterwards, the experiment did nothing for 20 s; then the controller restarted, looked at every object again, and killed a pod. An experiment that reached no one isn't over: it is still to be done.
+- **Without the agent, the fault came late.** The DaemonSet said 1 of 1, from `sistema`. Each pod of the partition failed with `cannot find daemonIP on node boutique-worker3`, only in the status, with `Selected: True` and `AllInjected: False`. The controller kept trying, and when the agent was back the partition went on, ~50 s late, and ended 90 s after the object was created: its duration had been running all along.
+- **A pod-kill doesn't need the agent:** the controller does it through the API, and killed its pod with no agent on the node.
+- **No label at all is the opposite:** with an empty selector and `mode: all`, the three pods of a lab namespace died.
+
+**What it would cost:** a run with no fault, whose recovery time is 0 s and whose failures are none, as in the best of the scenarios.
+
+**Signals:** the conditions of the experiment (`kubectl get networkchaos <name> -o jsonpath='{.status.conditions}'`): `Selected` and `AllInjected`; its events; the pods of the DaemonSet against the nodes of the shop.
+
+**Fix (decided):** [`chaos/inject.py`](../chaos/inject.py), which every run uses: before the load starts, no experiment left anywhere, the namespace open, the agent on every node of the scenario, and pods for its selectors; after creating it, `AllInjected` within 15 s, or the run is not valid; and it is deleted whatever happens.
+
+## 40. One experiment, five pods killed
+
+**Provoked:** Chaos Mesh with a single controller and without the election of a leader, which seemed useless with only one; an experiment that had picked no pod, in a lab namespace opened afterwards (fault 39), and the controller restarted.
+
+- **Five pods killed in 0.2 s** by a `pod-kill` with `mode: one`: the one there was, and each of its replacements as it was created. The status of the experiment only named the last.
+- **It kills first, and writes it down afterwards.** The controller deletes the pod, and then updates the experiment to say so. That update goes through the webhook that validates the objects of Chaos Mesh, which is the controller itself, and the Service of a pod just started doesn't send it anything for a moment: `failed calling webhook "mpodchaos.kb.io"`. With nothing written, the next attempt starts from the beginning, with another pod.
+- **With the election of a leader, one.** The new controller waits for the lease of the old one, up to 15 s, before it does anything, and by then its webhook answers: one pod killed, in a rollout and when its pod was deleted.
+
+**What it would cost:** in E2, a service that loses its pods over and over counts as a slow recovery of the scenario.
+
+**Signals:** the `apply chaos` lines of the controller for one experiment, more than the pods it names; `SuccessfulCreate` events of the ReplicaSet, one per kill.
+
+**Fix (decided):** one replica with the election on, the default of the chart ([`chaos-mesh-values.yaml`](../kind/chaos-mesh-values.yaml)). `inject.py` counts the kills in the log of the controller against the pods of the experiment, and no experiment is left waiting for a restart.
+
+## 41. A gray failure that Kubernetes sees
+
+**Provoked:** the partition of E2b without its `target` ([`chaos/lab/e2b-no-target.yaml`](../chaos/lab/e2b-no-target.yaml)): the replica drops everything it sends, to anyone. In C′ (two replicas, no circuit breaker), with the load and the witness; and in C.
+
+- **The probes failed too.** They come from the kubelet of the node, and their answers no longer got out: the replica stopped being ready after ~25 s, out of the Service, and its container was restarted, once in C and twice in C′.
+- **So C′ looked far better than it is:** 211 failed requests of the load, against 721 with the target. The user stopped failing when Kubernetes took the replica out, which is what a gray failure is defined by not having. In C, 5 purchases lost, against 15 to 22.
+- **Chaos Mesh called it a success:** `AllInjected`, `AllRecovered`, no warning. The partition did what it was asked.
+
+**What it would cost:** H4c, the difference between C and C′: a fault that Kubernetes sees makes the circuit breaker look useless.
+
+**Signals:** the replica, not the experiment: its `Ready` condition and its restarts during the fault, its `Unhealthy` events (`context deadline exceeded` in the readiness and the liveness).
+
+**Fix (decided):** the target of E2b, the pods that call the catalog, and nothing else. `inject.py` follows the replica while the fault is on, and a run in which it stops being ready or restarts is not valid: it caught this one 25 s in.
+
+## 42. A fault that stays on after its end
+
+**Provoked:** the gray failure of E2b in C′, and in the middle of it, first the agent of the node of the replica deleted, and another time, with the load and the witness, the controller of Chaos Mesh scaled to 0.
+
+- **The agent restarted: nothing.** The partition is a rule in the network of each pod, not something the agent keeps doing. It stayed on while the agent was away, and the new agent took it off on time.
+- **The controller gone: the fault didn't end.** The 90 s went by and the rule stayed, with the status still at `AllInjected: True`. The user went on failing (a third of the witness's pages) until the controller was back, 130 s later, and it needed 17 s more: 165 s of fault.
+- **Deleting the experiment didn't end it either.** It carries a finalizer, a note that says that the controller has something to do before the object may go: `kubectl delete` waited, and the object stayed with its date of deletion. So would its namespace, and with it the next run. Taking the finalizer out by hand would leave the rule with no object that says so.
+- **The rule goes with the pod.** Deleting the replica and its callers, or the namespace, once the controller has let go of it, leaves nothing.
+
+**Signals:** an experiment older than its duration (`kubectl get networkchaos -A`); `AllRecovered: False`; the rule itself, in the network of the pod, with `1 references` ([`chaos/README.md`](../chaos/README.md#by-hand)).
+
+**Fix (decided):** `inject.py` waits for `AllRecovered` up to 30 s past the duration, and the run isn't valid without it; it deletes the experiment and checks that it is gone; and the next run doesn't start while one is left. The duration stays in the object, so that the fault ends without the script. Before uninstalling Chaos Mesh, no experiment may be left.

@@ -23,12 +23,12 @@ controllerManager:
   # pods in 0.2 s for an experiment of one (fault 40). On sistema: it tolerates no taint.
   replicaCount: 1
 
-  # Measured in kind: 40 MiB and 2m of CPU idle, up to 63 MiB and 34m while a network fault goes on
-  # seven pods. The chart asks for 256Mi and sets no limit.
+  # Measured in kind: 40 MiB and 2m of CPU idle, up to 90 MiB after an hour of runs, and 34m while a
+  # network fault goes on seven pods. The chart asks for 256Mi and sets no limit.
   resources:
     requests:
       cpu: 25m
-      memory: 96Mi
+      memory: 128Mi
     limits:
       memory: 256Mi
 
@@ -52,12 +52,12 @@ chaosDaemon:
   socketPath: /run/containerd/containerd.sock
 
   # Next to the shop, so with requests and limits of its own, the same in the four scenarios.
-  # Measured in kind: 10-15 MiB and 1m of CPU idle, up to 22 MiB and 19m for the minute in which a
-  # network fault goes on or off.
+  # Measured in kind: 10-15 MiB and 1m of CPU idle, up to 45 MiB after an hour of runs, and 39m for
+  # the minute in which a network fault goes on or off.
   resources:
     requests:
       cpu: 10m
-      memory: 32Mi
+      memory: 64Mi
     limits:
       memory: 128Mi
 
