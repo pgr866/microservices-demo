@@ -1,0 +1,42 @@
+# E2b: a gray failure, with Chaos Mesh. One replica of the catalog stops hearing its callers, and they
+# it, for 90 s, while Kubernetes sees it as healthy as ever: ready, in the Service, its probes passing.
+# The same file in every scenario: it is created in the namespace of the scenario, and names none.
+#
+#   kubectl create -n boutique-c -f chaos/e2b-gray.yaml
+#
+# The agent of each node writes a rule of the firewall of the kernel in the network of each pod: in
+# the replica, against its callers, and in each caller, against the replica. The rule drops the packet
+# in silence, which is the only thing a partition of Chaos Mesh does: no one is refused, everyone
+# waits. The proxies give up after 1 s and count it as a failure (fault 20), so in C and D the circuit
+# breaker ejects the replica; in C' it keeps half of the calls until the fault ends.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: e2b-gray
+spec:
+  action: partition
+  # One pod, at random, of those the selector picks. In A and B, the only one: no page that needs the
+  # catalog works for 90 s, and Kubernetes does nothing about it.
+  mode: one
+  selector:
+    labelSelectors:
+      app: productcatalogservice
+  direction: both
+  # Only between the replica and the pods that call it, whoever they are when the fault starts. The
+  # kubelet isn't one of them: its probes come from the node and still pass. Without a target, the
+  # partition is with everyone, the probes fail, and Kubernetes takes the replica out and restarts it:
+  # no longer a gray failure (fault 41, lab/e2b-no-target.yaml).
+  target:
+    mode: all
+    selector:
+      expressionSelectors:
+        - key: app
+          operator: In
+          values:
+            - checkoutservice
+            - frontend
+            - recommendationservice
+  # Counted from the creation of the object. It is the controller that ends it: if it is gone by then,
+  # the fault stays until it is back (fault 42). Here, and not in the script that creates it: if the
+  # script dies, the fault still ends.
+  duration: 90s
