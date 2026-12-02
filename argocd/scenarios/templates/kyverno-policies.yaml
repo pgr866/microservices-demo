@@ -1,0 +1,27 @@
+# The policies of the security factor, for the whole cluster (kustomize/policies). After Kyverno, which
+# brings their definition and the webhook that checks them.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno-policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tools
+  source:
+    repoURL: https://github.com/pgr866/microservices-demo.git
+    targetRevision: {{ .Values.revision }}
+    path: kustomize/policies
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true

@@ -153,6 +153,12 @@ prometheus-node-exporter:
       memory: 64Mi
 
 grafana:
+  # No admin: nothing is edited from the browser. The chart makes up a password for it each time it is
+  # rendered, and Argo CD renders it with every commit: the Secret would never match git, and Grafana
+  # would restart with each one (fault 45).
+  env:
+    GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+
   # Its own metrics: nothing reads them (~3,000 series).
   serviceMonitor:
     enabled: false
@@ -201,8 +207,7 @@ grafana:
 
   grafana.ini:
     # Reached only through kubectl port-forward, which already takes the credentials of the
-    # cluster: anyone who gets there may look, without a password of its own. Editing still
-    # takes the admin, whose password the chart keeps in a Secret.
+    # cluster: anyone who gets there may look, without a password of its own.
     auth.anonymous:
       enabled: true
       org_role: Viewer

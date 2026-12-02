@@ -31,22 +31,29 @@ configs:
     timeout.reconciliation: 120s
     timeout.reconciliation.jitter: 60s
 
-    # The health of an application inside another one (app-of-apps, argocd/): that of its own objects.
-    # Argo CD took this check out in 1.8 and leaves it to whoever needs it. Without it, an application
-    # counts as healthy as soon as it is written, and the waves of argocd/tools and argocd/scenarios (Istio
-    # before what needs it) wait for nothing.
+    # The health of an application inside another one (app-of-apps, argocd/): that of its own objects, and
+    # not before all of them are there. Argo CD took this check out in 1.8 and leaves it to whoever needs
+    # it. Without it, an application counts as healthy as soon as it is written, and the waves of
+    # argocd/tools and argocd/scenarios (Istio before what needs it) wait for nothing. With the health
+    # alone, as its documentation has it, they go on while a sync is still running: what isn't there yet
+    # isn't ill.
     resource.customizations.health.argoproj.io_Application: |
-      hs = {}
-      hs.status = "Progressing"
-      hs.message = ""
-      if obj.status ~= nil then
-        if obj.status.health ~= nil then
-          hs.status = obj.status.health.status
-          if obj.status.health.message ~= nil then
-            hs.message = obj.status.health.message
-          end
-        end
+      local hs = { status = "Progressing", message = "Waiting for its first sync" }
+      local status = obj.status
+      if status == nil or status.health == nil or status.health.status == nil then
+        return hs
       end
+      if status.operationState ~= nil and status.operationState.phase == "Running" then
+        hs.message = "Its sync is still running"
+        return hs
+      end
+      local policy = obj.spec.syncPolicy
+      if policy ~= nil and policy.automated ~= nil and status.sync ~= nil and status.sync.status == "OutOfSync" then
+        hs.message = "Not what git says yet"
+        return hs
+      end
+      hs.status = status.health.status
+      hs.message = status.health.message or ""
       return hs
 
   rbac:
@@ -60,13 +67,16 @@ configs:
 
 # Requests and limits from what each part used in kind (docs/notas/argocd.md). Without CPU limits: none
 # runs next to the shop, and the repo server needs a burst to render a chart.
+#
+# The controller keeps in memory every object of the cluster it may have to compare, and the definitions
+# (CRDs) of the tools alone are ~30 MB of text: ~460 MiB with every tool, ~40 with none.
 controller:
   resources:
     requests:
       cpu: 50m
-      memory: 256Mi
+      memory: 512Mi
     limits:
-      memory: 768Mi
+      memory: 1Gi
 
 repoServer:
   resources:

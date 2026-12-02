@@ -1,0 +1,46 @@
+# The tools that stay in the cluster, also at rest: Prometheus and Grafana with what the experiment
+# reads, Chaos Mesh, and the namespace of k6. An application whose objects are other applications
+# (app-of-apps): those of tools/, a small Helm chart with a single blank, the revision. See README.md.
+#
+# It follows main by itself: a commit that changes a tool arrives within 3 min, what is changed by hand
+# is undone, and what leaves git is deleted. Applied by hand once (in AKS, by Terraform).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tools
+  namespace: argocd
+  # Deleting this application deletes those it holds, and each of them, its objects. Without it,
+  # Argo CD would only forget them, and leave them running.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/pgr866/microservices-demo.git
+    path: argocd/tools
+    # The branch, tag or commit of everything: the applications, the values of each tool and its
+    # objects. The only place that says it, since the applications get it from here. To try a branch,
+    # or to freeze the campaign in a tag, this line changes, in the cluster and not in git
+    # (README.md#another-revision).
+    targetRevision: main
+    helm:
+      parameters:
+        - name: revision
+          value: $ARGOCD_APP_SOURCE_TARGET_REVISION
+          forceString: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # A sync that fails is tried again, and each attempt with the commit there is by then, not with the one
+    # that failed: the commit that fixes it doesn't have to wait for the attempts to run out (fault 44).
+    retry:
+      limit: 10
+      refresh: true
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

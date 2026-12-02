@@ -1,0 +1,39 @@
+# Prometheus, its operator, kube-state-metrics, node-exporter and Grafana (kind/README.md#prometheus-and-grafana).
+# Two sources: the chart, from its authors, and the values, from this repository ($values is the second).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tools
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 94.3.0
+      helm:
+        releaseName: kube-prometheus-stack
+        valueFiles:
+          - $values/kind/prometheus-values.yaml
+    - repoURL: https://github.com/pgr866/microservices-demo.git
+      targetRevision: {{ .Values.revision }}
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true
+    syncOptions:
+      - CreateNamespace=true
+      # Its CRDs don't fit in the annotation where kubectl apply keeps what it applied (256 KiB). With
+      # server-side apply it is the API server that keeps who wrote each field.
+      - ServerSideApply=true

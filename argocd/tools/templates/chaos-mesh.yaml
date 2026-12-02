@@ -1,0 +1,63 @@
+# Chaos Mesh (kind/README.md#chaos-mesh). The experiments of chaos/ are never here: Argo CD would create
+# each one again whenever it was missing. k6/run.sh creates and deletes the one of its run.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: chaos-mesh
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tools
+  sources:
+    - repoURL: https://charts.chaos-mesh.org
+      chart: chaos-mesh
+      targetRevision: 2.8.9
+      helm:
+        releaseName: chaos-mesh
+        valueFiles:
+          - $values/kind/chaos-mesh-values.yaml
+    - repoURL: https://github.com/pgr866/microservices-demo.git
+      targetRevision: {{ .Values.revision }}
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: chaos-mesh
+  # The chart makes up new certificates, and a new value for an annotation of its pods, each time it is
+  # rendered, and Argo CD renders it again with every commit, whatever it changes. Without this, a commit
+  # that only touched a README would restart the controller and the agents, in the middle of a run or not
+  # (fault 45). With it, they are written once and stay as they are in the cluster.
+  ignoreDifferences:
+    - kind: Secret
+      jsonPointers:
+        - /data
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[].clientConfig.caBundle
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[].clientConfig.caBundle
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/template/metadata/annotations/rollme
+    - group: apps
+      kind: DaemonSet
+      jsonPointers:
+        - /spec/template/metadata/annotations/rollme
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      # What is ignored when comparing is also left alone when applying.
+      - RespectIgnoreDifferences=true

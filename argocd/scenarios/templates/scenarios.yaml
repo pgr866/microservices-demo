@@ -30,6 +30,8 @@ spec:
     metadata:
       name: {{ `boutique-{{ .overlay }}` | quote }}
       namespace: argocd
+      labels:
+        app.kubernetes.io/part-of: scenarios
       # Deleting the application deletes the shop it deployed, its namespace included: that is how a
       # scenario is taken down (argocd/scenario.py). The ApplicationSet writes the application again, with
       # nothing deployed.
@@ -49,5 +51,6 @@ spec:
       # measurement (ADR 0008). Argo CD still compares it with git, and says when they differ.
   syncPolicy:
     # It may write and update applications, never delete one: an element that leaves the list in git
-    # would take its shop with it, in the middle of a run or not (fault 46).
+    # would take its shop with it, in the middle of a run or not (fault 46). Nor does it when it is deleted
+    # itself: the end of a session has to delete them (../../session.sh).
     applicationsSync: create-update

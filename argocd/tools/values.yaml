@@ -1,0 +1,3 @@
+# The branch, tag or commit of this repository that the applications read. ../tools.yaml gives them its own;
+# this one is for rendering the chart by hand (helm template argocd/tools).
+revision: main

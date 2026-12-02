@@ -35,6 +35,7 @@ ARGOCD = "argocd"
 # same for every scenario, also for those that don't use it all, as they are all measured in one cluster.
 NEEDED = {"istio-base", "istio-cni", "istiod", "kyverno", "kyverno-policies",
           "kube-prometheus-stack", "observability", "chaos-mesh", "k6"}
+TOOLS_TIMEOUT = 300     # s for what it needs, right after the session has started: ~2 min in kind
 REFRESH_TIMEOUT = 90    # s for Argo CD to ask git
 SYNC_TIMEOUT = 120      # s to apply the objects: it takes 1 or 2
 READY_TIMEOUT = 300     # s until every pod is ready: ~40 s in kind with the images there
@@ -190,6 +191,7 @@ def down(namespace):
 def up(namespace):
     """Deploy the scenario from nothing, at the commit its branch or tag has now."""
     app = application(namespace)
+    poll(TOOLS_TIMEOUT, lambda: not missing_tools(), every=5)
     if problems := missing_tools():
         raise Problem("; ".join(problems))
     if get("namespace", namespace):
