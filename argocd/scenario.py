@@ -35,11 +35,11 @@ ARGOCD = "argocd"
 # same for every scenario, also for those that don't use it all, as they are all measured in one cluster.
 NEEDED = {"istio-base", "istio-cni", "istiod", "kyverno", "kyverno-policies",
           "kube-prometheus-stack", "observability", "chaos-mesh", "k6"}
-TOOLS_TIMEOUT = 300     # s for what it needs, right after the session has started: ~2 min in kind
+TOOLS_TIMEOUT = 300     # s for what it needs, if the session has just started
 REFRESH_TIMEOUT = 90    # s for Argo CD to ask git
 SYNC_TIMEOUT = 120      # s to apply the objects: it takes 1 or 2
-READY_TIMEOUT = 300     # s until every pod is ready: ~40 s in kind with the images there
-DOWN_TIMEOUT = 240      # s to delete the namespace: ~40 s
+READY_TIMEOUT = 300     # s until every pod is ready: 20 to 45 in kind with the images there
+DOWN_TIMEOUT = 240      # s to delete the namespace: 14 to 32 in kind
 
 
 class Problem(Exception):
@@ -79,6 +79,11 @@ def state(app):
     status = app.get("status", {})
     return (status.get("sync", {}).get("status", "Unknown"), status.get("health", {}).get("status", "Unknown"),
             status.get("sync", {}).get("revision", ""))
+
+
+def last_sync(app):
+    """When its last sync started, which tells one from the next."""
+    return app.get("status", {}).get("operationState", {}).get("startedAt")
 
 
 def why(app):
@@ -197,11 +202,10 @@ def up(namespace):
     if get("namespace", namespace):
         app = down(namespace)
 
-    # Ask git now: what Argo CD knows can be 3 min old.
-    asked = datetime.datetime.now(datetime.timezone.utc).strftime("%FT%TZ")
+    # Ask git now: what Argo CD knows can be 3 min old. It takes the annotation off once it has compared.
     patch(namespace, {"metadata": {"annotations": {"argocd.argoproj.io/refresh": "normal"}}})
-    if not poll(REFRESH_TIMEOUT, lambda: (a := application(namespace))["status"].get("reconciledAt", "") >= asked
-                and "argocd.argoproj.io/refresh" not in a["metadata"].get("annotations", {})):
+    if not poll(REFRESH_TIMEOUT, lambda: "argocd.argoproj.io/refresh"
+                not in application(namespace)["metadata"].get("annotations", {})):
         raise Problem(f"Argo CD didn't compare {namespace} with git in {REFRESH_TIMEOUT} s: {why(application(namespace))}")
     app = application(namespace)
     sync, _, revision = state(app)
@@ -209,12 +213,15 @@ def up(namespace):
         raise Problem(f"Argo CD can't read {namespace} from git: {why(app)}")
 
     started = time.time()
+    before = last_sync(app)
     patch(namespace, {"operation": {"initiatedBy": {"username": "scenario.py"},
                                     "sync": {"revision": revision, "prune": True}}})
 
     def finished():
-        op = application(namespace).get("status", {}).get("operationState", {})
-        return op if op.get("phase") in ("Succeeded", "Failed", "Error") and when(op["startedAt"]) >= int(started) else None
+        app = application(namespace)
+        op = app.get("status", {}).get("operationState", {})
+        done = "operation" not in app and op.get("phase") in ("Succeeded", "Failed", "Error")
+        return op if done and last_sync(app) != before else None
 
     op = poll(SYNC_TIMEOUT, finished)
     if not op or op["phase"] != "Succeeded":

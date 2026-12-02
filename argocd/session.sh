@@ -16,8 +16,8 @@ state() { # what Argo CD says of the application that holds them all: its sync, 
 start() {
   sed "s|targetRevision: main\$|targetRevision: ${1:-main}|" scenarios.yaml | kubectl apply -f -
   local began=$SECONDS
-  # Its applications go up one wave after another, each once the one before is synced and healthy: ~3 min
-  # in kind.
+  # Its applications go up one wave after another, each once the one before is synced and healthy: 2 to
+  # 4 min in kind.
   until [[ $(state) == "Synced Healthy Succeeded" ]] && kubectl get applicationset scenarios -n argocd >/dev/null 2>&1; do
     if ((SECONDS - began > 900)); then
       echo "not up after 15 min:" >&2

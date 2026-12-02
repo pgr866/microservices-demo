@@ -132,6 +132,15 @@ def check_scenario(name, objects, factors):
                       f"{dep_name}/{c['name']}: image {image} (fault 25)")
                 check(c.get("imagePullPolicy") == "Never", name, f"{dep_name}: pulls its image")
 
+    # No label in a selector: that of a Deployment can't change once it exists, and that of a Service
+    # can, so a new label leaves the Services without pods (faults 27 and 44).
+    for dep_name, dep in deployments.items():
+        check(dep["spec"]["selector"] == {"matchLabels": {"app": dep_name}}, name,
+              f"{dep_name}: selector {dep['spec']['selector']} (fault 27)")
+    for svc_name, svc in of_kind(objects, "Service").items():
+        check(svc["spec"].get("selector") == {"app": svc_name}, name,
+              f"Service {svc_name}: selector {svc['spec'].get('selector')} (fault 27)")
+
     # The only way in from outside the cluster will be the Gateway (Task 10), and k6 goes to the
     # ClusterIP of frontend. In kind, a Service that asks for a load balancer never gets one, and
     # Argo CD never gives the scenario as healthy (fault 43).

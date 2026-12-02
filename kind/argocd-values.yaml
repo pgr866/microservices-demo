@@ -31,6 +31,14 @@ configs:
     timeout.reconciliation: 120s
     timeout.reconciliation.jitter: 60s
 
+    # The kinds of Chaos Mesh, which Argo CD doesn't even look at: its experiments are never in what it
+    # deploys. k6/run.sh creates and deletes the one of its run, and one that Argo CD had would be created
+    # again whenever it was missing. Left out, it can't, even if one gets into an overlay by mistake.
+    # (The definitions of those kinds, the CRDs, are of another kind, and stay.)
+    resourceExclusionsAdditional:
+      - apiGroups: [chaos-mesh.org]
+        kinds: ["*"]
+
     # The health of an application inside another one (app-of-apps, argocd/): that of its own objects, and
     # not before all of them are there. Argo CD took this check out in 1.8 and leaves it to whoever needs
     # it. Without it, an application counts as healthy as soon as it is written, and the waves of
