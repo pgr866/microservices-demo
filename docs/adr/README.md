@@ -11,6 +11,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0005](0005-metric-time-to-served-again.md) | The second recovery time: until the user is served as before the fault (H4) |
 | [0006](0006-calibration-of-the-rate.md) | The rate of the campaign: 60 % of the saturation of scenario A, by a criterion fixed in advance |
 | [0007](0007-cost-of-a-gray-failure.md) | What a gray failure costs: the purchases that fail while it lasts, not a recovery time (E2b, H4c) |
+| [0008](0008-scenarios-deployed-on-request.md) | Argo CD keeps the tools as git says by itself; a scenario, only when a run asks for it |
 
 ## Template
 

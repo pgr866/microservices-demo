@@ -1,8 +1,8 @@
 # Fault catalog
 
-Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Tasks 8, 12 and 14. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
+Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Tasks 8, 12, 13 and 14. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; from fault 35, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) and 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 and 42, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; in faults 35 to 42, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) and 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34; 43 to 48, [Argo CD](../argocd/README.md) in Task 13, and what it added to fault 31): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 to 44 and 48, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -36,7 +36,7 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 28 | [A name inside an object that the namespace doesn't reach](#28-a-name-inside-an-object-that-the-namespace-doesnt-reach) | Scenarios | Done |
 | 29 | [A service left out of the requests and limits](#29-a-service-left-out-of-the-requests-and-limits) | Scenarios | Done |
 | 30 | [Two replicas of the carts' database](#30-two-replicas-of-the-carts-database) | Scenarios | Done |
-| 31 | [A field that leaves git and stays in the cluster](#31-a-field-that-leaves-git-and-stays-in-the-cluster) | Scenarios | Done; with Argo CD, in Task 13 |
+| 31 | [A field that leaves git and stays in the cluster](#31-a-field-that-leaves-git-and-stays-in-the-cluster) | Scenarios | Done; with Argo CD, also 43 |
 | 32 | [A pod that tolerates a pool but isn't sent there](#32-a-pod-that-tolerates-a-pool-but-isnt-sent-there) | Observability | Done; the agent of Chaos Mesh, in fault 39; the DaemonSet of the pre-pull, in its block |
 | 33 | [A target Prometheus can't read](#33-a-target-prometheus-cant-read) | Observability | Done; k6 in its own namespace, in Task 12 (done) |
 | 34 | [A query that comes back empty or too low](#34-a-query-that-comes-back-empty-or-too-low) | Observability | Done |
@@ -48,6 +48,12 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 40 | [One experiment, five pods killed](#40-one-experiment-five-pods-killed) | Chaos Mesh | Done |
 | 41 | [A gray failure that Kubernetes sees](#41-a-gray-failure-that-kubernetes-sees) | Chaos Mesh | Done |
 | 42 | [A fault that stays on after its end](#42-a-fault-that-stays-on-after-its-end) | Chaos Mesh | Done |
+| 43 | [Synced and healthy, with the shop down](#43-synced-and-healthy-with-the-shop-down) | Argo CD | Done |
+| 44 | [A bad commit](#44-a-bad-commit) | Argo CD | Done |
+| 45 | [A tool that is never the same twice](#45-a-tool-that-is-never-the-same-twice) | Argo CD | Done |
+| 46 | [A scenario that leaves the list](#46-a-scenario-that-leaves-the-list) | Argo CD | Done |
+| 47 | [A script applied by hand that git puts back](#47-a-script-applied-by-hand-that-git-puts-back) | Argo CD | Done |
+| 48 | [A scenario deployed before the mesh](#48-a-scenario-deployed-before-the-mesh) | Argo CD | Done |
 
 ## 1. CrashLoopBackOff
 
@@ -682,7 +688,7 @@ kubectl apply -n boutique -f kind/lab/role-too-broad.yaml
 
 **Signals:** a RoleBinding to the ServiceAccount of a service that doesn't need the API (`kubectl get rolebindings -n boutique -o wide`), and its permissions with `kubectl auth can-i --list --as=...`. Who used it shows only in the audit log of the API server, which kind doesn't keep.
 
-**Fix:** remove the Role, and take the token out of the pods that don't call the API: then a Role added later by mistake has no token to use. The ten services and `redis-cart` get `automountServiceAccountToken: false` in the security factor ([`security.yaml`](../kind/lab/security.yaml)), and a Kyverno policy refuses a pod in B and D that mounts one ([`kyverno-policies.yaml`](../kind/lab/kyverno-policies.yaml)).
+**Fix:** remove the Role, and take the token out of the pods that don't call the API: then a Role added later by mistake has no token to use. The ten services and `redis-cart` get `automountServiceAccountToken: false` in the security factor ([`security.yaml`](../kind/lab/security.yaml)), and a Kyverno policy refuses a pod in B and D that mounts one ([`kyverno-policies.yaml`](../kustomize/policies/kyverno-policies.yaml)).
 
 **The token of the Istio proxy** (security block of the mesh). With `automountServiceAccountToken: false`, the proxy still gets its certificate: Istio adds to each pod a token of its own, for the same ServiceAccount but for another audience (`istio-ca`, `istiod`'s), valid for 12 h and mounted only in the container of the proxy, not in the app's. Sent to the API server, the one of the catalog got 401 (not authenticated: the token is not meant for it), where a token of the same ServiceAccount for the API server gets 403 (authenticated, not allowed). Whatever Role the ServiceAccount had, that token opens nothing in the API. What it does open is a certificate of the mesh for that identity, from `istiod`: whoever reads it from the proxy's container can pass for the service inside the mesh, as the impostor of the [mesh with security note](notas/mesh-security.md) does by creating a pod with that ServiceAccount.
 
@@ -712,7 +718,7 @@ kubectl delete pod <productcatalogservice pod> -n boutique --grace-period=0 --fo
 
 ## 18. The policy engine is down
 
-**Provoked:** with the three Kyverno policies on the shop ([`kyverno-policies.yaml`](../kind/lab/kyverno-policies.yaml)), the only pod of Kyverno's admission controller killed at the same time as the pod of `productcatalogservice`, with `failurePolicy: Fail` and then `Ignore`; and Kyverno scaled to 0.
+**Provoked:** with the three Kyverno policies on the shop ([`kyverno-policies.yaml`](../kustomize/policies/kyverno-policies.yaml)), the only pod of Kyverno's admission controller killed at the same time as the pod of `productcatalogservice`, with `failurePolicy: Fail` and then `Ignore`; and Kyverno scaled to 0.
 
 | Kyverno | Failure policy | The catalog's new pod | The user saw |
 |---|---|---|---|
@@ -925,7 +931,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the warning of `kubectl apply`; `kubectl-replace` among the managers of the object (`kubectl get deploy <name> -o jsonpath='{.metadata.managedFields[*].manager}'`); the field in the live object and not in the render.
 
-**Fix (decided):** the namespaces of the scenarios are only written by `kubectl apply -k` of their overlay (and by Argo CD, Task 13), never by `replace`, `edit` or `set`; to bring one back to git, `kubectl delete -k` and apply again, which also starts Redis empty. `kubectl replace -f kubernetes-manifests/` stays for the shop by hand only. Whether Argo CD sees such a field, in Task 13.
+**Fix (decided):** the namespaces of the scenarios are only written by `kubectl apply -k` of their overlay (and by Argo CD, Task 13), never by `replace`, `edit` or `set`; to bring one back to git, `kubectl delete -k` and apply again, which also starts Redis empty. `kubectl replace -f kubernetes-manifests/` stays for the shop by hand only. Argo CD doesn't see such a field either, nor does it help to have it apply from the server side; `Replace=true` removes it at the next sync, which nothing asks for (fault 43). Redeploying does.
 
 ## 32. A pod that tolerates a pool but isn't sent there
 
@@ -1083,3 +1089,82 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 **Signals:** an experiment older than its duration (`kubectl get networkchaos -A`); `AllRecovered: False`; the rule itself, in the network of the pod, with `1 references` ([`chaos/README.md`](../chaos/README.md#by-hand)).
 
 **Fix (decided):** `inject.py` waits for `AllRecovered` up to 30 s past the duration, and the run isn't valid without it; it deletes the experiment and checks that it is gone; and the next run doesn't start while one is left. The duration stays in the object, so that the fault ends without the script. Before uninstalling Chaos Mesh, no experiment may be left.
+
+## 43. Synced and healthy, with the shop down
+
+**Provoked:** scenario A as an application that follows git by itself ([`argocd/lab/application-a.yaml`](../argocd/lab/application-a.yaml)), with `selfHeal`, which undoes what is changed by hand, and then three changes by hand with `kubectl`.
+
+- **A field that git says** (`REQUEST_TIMEOUT` of `frontend`): back in 0.7 s.
+- **A field that git doesn't mention** (`LOG_LEVEL=debug` in `frontend`): never seen. It was still there after ten syncs, each `Succeeded`, and `kubectl diff` doesn't show it either (fault 31).
+- **The catalog scaled to 0.** A doesn't write `replicas`, whose default is 1: the same case. The user got 503 for 68 s, until it was scaled back by hand, with the application `Synced` and `Healthy` all along, also after a forced comparison. In C and D, which write two replicas, it would have been undone.
+
+Why both words were true: `Synced` compares the fields that are in git with those of the cluster, and only those. `Healthy` asks each Deployment whether it has the replicas it wants, and one that wants none has them all.
+
+The opposite happens as well. The scenarios had a Service of type `LoadBalancer`, `frontend-external`, which in kind never gets an address: with the eleven pods ready, the application was `Progressing` for ever.
+
+**Applying in another way?** With `ServerSideApply=true`, in which the API server keeps who wrote each field, the same: a field of someone else's is respected. With `Replace=true`, which writes the whole object, both changes went away, but only at the next sync, and nothing asks for one while the application is `Synced`.
+
+**Signals:** the `generation` of each Deployment, which goes up with every change of its spec, whoever makes it; the available replicas; who wrote each field (`managedFields`).
+
+**Fix (decided):** [`argocd/scenario.py`](../argocd/scenario.py) `check`, before and after each run: every Deployment at generation 1, as it was created, and with at least one replica available. A scenario isn't corrected, but deployed again. The six overlays go without `frontend-external`.
+
+## 44. A bad commit
+
+**Provoked:** on the same application, commits to a lab branch that go wrong in four ways. A commit took up to 3 min to arrive by itself (183 s for the first), and here Argo CD was told to look at once.
+
+- **It can't be rendered** (a path misspelled): `Unknown`, with the error, and nothing is touched. The user noticed nothing. Nor is anything undone meanwhile: a change by hand stayed until the path was right.
+- **An image that doesn't exist:** `Synced`, since the cluster has what git says, and `Progressing`. The new pod never starts, and the old one stays. The user noticed nothing.
+- **A file that leaves the list** (`currencyservice.yaml`, in the base): with `prune`, Argo CD deleted the Deployment and the Service, as it should. The user got 503 for 49 s, until the line was back, with the application `Synced` and `Healthy`: what was left was what git said, and worked.
+- **A change refused halfway** (the label in the selectors of fault 27): as with `kubectl`, every Deployment refused and every Service taken, and the shop down. The commit that fixed it was pushed 30 s later, and it wasn't applied: Argo CD tries a sync that failed five times, waiting longer each time, with the same commit, and looks at git again only when it gives up. The user got 503 for 322 s. With `refresh` in its retries, each attempt takes the commit there is by then: 34 s.
+
+**Signals:** `Synced` and `Healthy` aren't it. The message of the last sync (`status.operationState.message`), the commit it is working on, and the shop.
+
+**Fix (decided):** `refresh: true` in the retries of every application. The render is checked before it gets to `main` ([`check_render.py`](../kustomize/tests/check_render.py), in CI, which counts the Deployments of each overlay and looks for labels in the selectors). And no commit reaches a scenario by itself ([ADR 0008](adr/0008-scenarios-deployed-on-request.md)).
+
+## 45. A tool that is never the same twice
+
+**Provoked:** nothing. Argo CD renders the chart of each tool again with every commit of this repository, whatever it changes, since its values are in it. Two charts come out different each time.
+
+- **Chaos Mesh** makes up its certificates, and a random value for an annotation of its pods. A commit that only added a word to a text had its controller and its two agents restarted. In the middle of a run, that is fault 42: a fault that no one takes off.
+- **Grafana** makes up the password of its admin, with a checksum of it in its pod: it would have restarted as well. Seen by rendering its chart twice, and fixed before Argo CD had it.
+- **Kyverno** has Jobs to clean up before it is deleted, and for them Argo CD writes two more notes on its own application (finalizers). The application that holds it, where git doesn't have them, took them off, and Argo CD wrote them again: for ever, every few minutes, with both `Synced` and `Healthy`. The run check found it: `Argo CD synced scenarios during the run`.
+
+**Signals:** the age of the pods of a tool after a commit; the syncs in the log of the controller with nothing new in git (`kubectl logs -n argocd argocd-application-controller-0 | grep 'sync operation'`); before all that, the chart rendered twice and compared (`helm template`, with `diff`).
+
+**Fix (decided):** Chaos Mesh's application leaves the certificates and that annotation as they are in the cluster (`ignoreDifferences`, with `RespectIgnoreDifferences` so that they aren't written either): after two more commits of text, the same pods. Grafana goes without an admin, which no one used. The finalizers of Kyverno are in git. Afterwards, not one sync in 7 min.
+
+## 46. A scenario that leaves the list
+
+**Provoked:** scenario C up, with the watch pod, and `c` taken out of the list of the ApplicationSet; then, its application deleted by hand.
+
+- **Out of the list, gone in 30 s:** the ApplicationSet deleted the application, the application what it had deployed, its Namespace among it, and the namespace everything inside, also the watch pod, which was never in git.
+- **The application deleted by hand, the same:** 29 s. It carries a note (a finalizer) that has Argo CD delete its objects first. Without the note, it only forgets them, and they go on running.
+- **Nothing asks.** It is what a namespace in git means, and what makes `down` a single command. In the middle of a run it would be the end of the run.
+
+**Fix (decided):** the ApplicationSet may write applications, never delete them (`applicationsSync: create-update`): out of the list, C stayed up, and it isn't deleted either if its own file leaves git (`Prune=false`). A scenario is only taken down by `scenario.py`, or with its session. The other side of it: deleting the ApplicationSet left two of its applications behind, which the end of the session now deletes by name ([`argocd/session.sh`](../argocd/session.sh)).
+
+## 47. A script applied by hand that git puts back
+
+**Provoked:** a line added to `k6/load.js` in the checkout, and `kubectl apply -k k6`, as `k6/run.sh` did at the start of each run.
+
+- **`configured`, and gone in 3 s.** Argo CD keeps the scripts of k6 as git says. A Job started right after reads the ones of the checkout or those of git, depending on which comes first, and nothing in its results says which.
+
+**What it would cost:** a run measured with a load that isn't the one its author wrote.
+
+**Signals:** the script in the cluster against that of the checkout, not the answer of `kubectl`.
+
+**Fix (decided):** `run.sh` applies nothing. It compares each script in the cluster with the checkout, and doesn't start if one differs. A change is tried from its branch, pushed, with Argo CD pointed at it ([`argocd/README.md`](../argocd/README.md#another-revision)).
+
+## 48. A scenario deployed before the mesh
+
+**Provoked:** scenario C deployed by Argo CD with nothing of Istio installed, and then with its CRDs but without `istiod`, which adds the proxy to each new pod.
+
+- **Without the CRDs, refused whole:** Argo CD looks at every object first, and one of a kind that doesn't exist stops the sync before it applies any. With `kubectl apply`, the rest would have gone in.
+- **With the CRDs and no `istiod`, `Synced` and `Healthy`:** 21 pods without a proxy, in a namespace labeled for it, with its circuit breaker and its deadline written and read by no one. No event, no warning. An `istiod` that arrives later doesn't change it: the proxy is only added to new pods.
+- **It looked better than the real one.** The median page took 10 ms instead of ~30. In the gray failure of E2b the user noticed nothing: without the proxy, `frontend` keeps a single connection, which happened to go to the other replica (fault 14). With the other one, everything would have failed.
+
+**What it would cost:** C measured as a C that doesn't exist, the fastest and most resilient of all.
+
+**Signals:** `1/1` instead of `2/2` in `kubectl get pods`; no target of its proxies in Prometheus.
+
+**Fix (decided):** what the scenarios need goes up in order, each wave once the one before is synced and healthy ([`argocd/scenarios`](../argocd/scenarios)), and `scenario.py up` waits for all of it before it asks for one. Healthy alone didn't do: an application was healthy while its sync was still running, and the next wave went on. And `check` looks for the proxy in every pod.

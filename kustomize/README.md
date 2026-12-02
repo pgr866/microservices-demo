@@ -11,10 +11,13 @@
 | [`components/chaos`](components/chaos/kustomization.yaml) | What lets Chaos Mesh provoke a fault in the scenario (E2, E2b): an annotation on its namespace, the same in the four and C′. It changes nothing else. |
 | [`components/security`](components/security/kustomization.yaml) | The security factor (B and D): the labels of Pod Security Admission and Kyverno on the namespace, the requests and limits of each service, seccomp and no token, the NetworkPolicies, a `LimitRange` and a quota, mTLS `STRICT` and who may call each service. |
 | [`components/resilience`](components/resilience/kustomization.yaml) | The resilience factor (C and D): two replicas of the ten services that keep no state, spread over the nodes, with a pause before stopping and a startup probe; a PDB for each; the circuit breaker of the catalog. |
-| [`components/non-public-frontend`](components/non-public-frontend/README.md) | Deletes `frontend-external`, the public entry outside the Gateway. |
+| [`components/non-public-frontend`](components/non-public-frontend/README.md) | Deletes `frontend-external`, the public entry outside the Gateway, in the six overlays. |
+| [`policies/`](policies/kustomization.yaml) | What the security factor installs once for the whole cluster, with Kyverno: its three policies, which act on the namespaces that `components/security` labels. |
 | [`overlays/`](overlays) | One per scenario, each in a namespace it creates: `a`, `b`, `c` and `d`, and the variants `a0` (A without the mesh, for the performance test) and `c-prime` (C without the circuit breaker, for the gray failure). |
 | [`tests/`](tests/README.md) | Combinations of the base and the components that CI renders, and the check of what each overlay renders. |
 | [`kustomization.yaml`](kustomization.yaml) | The base on its own, for CI. |
+
+Every overlay also has `non-public-frontend`:
 
 | Overlay | Namespace | Components |
 |---|---|---|
@@ -25,7 +28,7 @@
 | [`a0`](overlays/a0/kustomization.yaml) | `boutique-a0` | none |
 | [`c-prime`](overlays/c-prime/kustomization.yaml) | `boutique-c-prime` | mesh, chaos, resilience, without the circuit breaker |
 
-What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`kind/istiod-values.yaml`](../kind/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`kind/lab/kyverno-policies.yaml`](../kind/lab/kyverno-policies.yaml)).
+What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`kind/istiod-values.yaml`](../kind/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`policies/`](policies/kyverno-policies.yaml)).
 
 ## How the pieces compose
 
@@ -38,10 +41,12 @@ The rules of the overlays (faults 25 to 31):
 - No label in a selector: the namespace already tells the scenarios apart.
 - Each patch names its object inside the patch, which fails the render if it doesn't exist. A patch for every Deployment uses a `target` by kind alone, and only if every Deployment needs it (the pod side of security, the `app` pool of the base); one for all but one says the exception in the target, as `labelSelector: app!=redis-cart` for the two replicas.
 - No name of a namespace inside an object.
-- A server dry run before each apply, and only `kubectl apply -k` writes a scenario: `kubectl apply` only removes the fields it put there itself, and a field written by `replace`, `edit` or `set` stays when git no longer has it, with no diff to show it (fault 31). To bring a scenario back to git, delete it and apply it again.
+- A server dry run before each apply by hand, and only Argo CD, or `kubectl apply -k`, writes a scenario: both only remove the fields they put there themselves, and a field written by `replace`, `edit` or `set` stays when git no longer has it, with no diff to show it and the application `Synced` (faults 31 and 43). To bring a scenario back to git, delete it and apply it again.
 - CI checks what each overlay renders, not only that it builds.
 
 ## A new scenario
+
+For a run, Argo CD deploys it: an overlay is one more line in the list of its ApplicationSet ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), and `python3 argocd/scenario.py up boutique-b` brings it up from scratch ([`argocd/README.md`](../argocd/README.md#a-session)). By hand, for a lab, with no session started:
 
 Each overlay creates its namespace, with the labels its components give it. A server dry run stores nothing, not even the namespace, so the first time every object fails with `namespaces "boutique-b" not found`; and a namespace without its labels would leave Kyverno out of the dry run. The namespace goes first, alone (it is the only object with the label `kubernetes.io/metadata.name`):
 
@@ -74,7 +79,7 @@ The shop runs on the `app` node pool, in kind ([`kind/cluster.yaml`](../kind/clu
 
 ## Images
 
-The image of each of the 10 services is set in one place, the `images` block of [`base/kustomization.yaml`](base/kustomization.yaml), so that the scenarios can't run different versions; the manifests of the base only name each image (`boutique/<service>`). In kind it is the image built by [`kind/load-images.sh`](../kind/load-images.sh), tag `local`, never pulled. In AKS (Task 10), the deployment adds on top of each scenario a component that points the same names at ACR by digest and lets the nodes pull them; the CD pipeline only updates that component, and the overlays never set images. `redis-cart`'s image comes from Docker Hub, pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) as in `compose.yaml` and `kubernetes-manifests/`, so that Renovate updates the three together.
+The image of each of the 10 services is set in one place, the `images` block of [`base/kustomization.yaml`](base/kustomization.yaml), so that the scenarios can't run different versions; the manifests of the base only name each image (`boutique/<service>`). In kind it is the image built by [`kind/load-images.sh`](../kind/load-images.sh), tag `local`, never pulled. In AKS (Task 10), a component points the same names at ACR by digest and lets the nodes pull them, and the ApplicationSet of Argo CD adds it to every scenario ([`argocd/README.md`](../argocd/README.md#the-images-in-aks)); the CD pipeline only updates that component, and the overlays never set images. `redis-cart`'s image comes from Docker Hub, pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) as in `compose.yaml` and `kubernetes-manifests/`, so that Renovate updates the three together.
 
 ## CI
 

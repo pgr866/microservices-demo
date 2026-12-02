@@ -10,8 +10,10 @@ What the experiment measures, and how it gets it out of the cluster before it is
 | [`export.py`](export.py) | Exports every recording rule over a time range to CSV, before the cluster is destroyed |
 | [`kustomization.yaml`](kustomization.yaml) | All of it, in the namespace `monitoring`, with the dashboards in one ConfigMap |
 
+Argo CD applies it, after the chart, which brings the CRDs of the monitors and rules ([`argocd/README.md`](../argocd/README.md#at-rest)): a change here goes in git, and one made by hand is put back within seconds. In a cluster without it, or to try one with `tools` pointed at a branch:
+
 ```sh
-kubectl apply -k observability          # after the chart, which brings the CRDs of the monitors and rules
+kubectl apply -k observability
 kubectl delete -k observability
 ```
 
@@ -22,13 +24,14 @@ kubectl delete -k observability
 | CPU, memory and throttling of each container | cAdvisor, in the kubelet of each node | The chart (`/metrics/cadvisor`) |
 | State of each pod, when it was created and when it became ready | kube-state-metrics, from the API | The chart |
 | Time to create a pod, and each step of its admission | The API server | The chart, trimmed to those series |
-| Checks of each probe | The kubelet (`/metrics/probes`) | The chart |
 | Packets dropped by a NetworkPolicy, per node | The agent of Cilium, port 9962 ([`kind/cilium-values.yaml`](../kind/cilium-values.yaml)) | `cilium-agent` |
 | Requests, failures and latency of each call; ejections of the circuit breaker | The Istio proxy of each pod, port 15090 | `istio-proxies` |
 | Config pushed to the proxies, sidecars injected | istiod, port 15014 | `istiod` |
 | Decisions of Kyverno per namespace | Kyverno's admission controller, port 8000 | `kyverno` |
 | CPU, memory and CPU pressure of each node | node-exporter (in kind, the whole host, once per node) | The chart |
 | What k6 measured: requests, failures and latency of the load and of the witness, iterations started and dropped | k6, which pushes them every 5 s (remote write, [`k6/job.yaml`](../k6/job.yaml)); the latency as a native histogram | Not scraped: Prometheus receives them (`enableRemoteWriteReceiver`) |
+
+Of each source, only the series that something reads are kept, by a list: in [`monitors.yaml`](monitors.yaml) for Cilium and the proxies, and in [`kind/prometheus-values.yaml`](../kind/prometheus-values.yaml) for the rest. A new query needs its metric there, or it comes back empty, with no error. What isn't kept is still where it comes from, to ask it directly: the probes in the kubelet, the other counters of each proxy ([`kind/README.md`](../kind/README.md)).
 
 In B and D, the NetworkPolicies let Prometheus into each pod on 15090 only (`allow-prometheus` in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml)); the watch, load and e2e pods bring the same rule in their own policy, and so does the namespace `k6` ([`k6/netpol.yaml`](../k6/netpol.yaml)), which also lets k6 out to Prometheus on 9090, to push its metrics.
 
@@ -53,7 +56,7 @@ Every query of the experiment is a recording rule in [`rules.yaml`](rules.yaml),
 
 What makes a query lie without an error, and how these avoid it (faults 33 and 34 of the [fault catalog](../docs/fault-catalog.md)):
 
-- **A metric that never arrives** gives an empty result, not an error: a target Prometheus can't reach, a monitor that matches no pod, a name misspelled. Check that each source has its targets up (below), and that the export lists no query with 0 series where the scenario had some.
+- **A metric that never arrives** gives an empty result, not an error: a target Prometheus can't reach, a monitor that matches no pod, a name misspelled, a metric that isn't in the list of those kept. Check that each source has its targets up (below), and that the export lists no query with 0 series where the scenario had some.
 - **A window shorter than two scrapes** is empty: every rate here uses 1 min, four scrapes.
 - **A series born during a failure** carries every failure in its first sample, and `rate()` or `increase()` only see what it grows afterwards: the failures and the drops are counted as the value now minus the value a minute ago, a missing series counting as 0.
 - **A source that sends late** is missing its last seconds when a rule looks at this very moment: the rules of k6 are evaluated 15 s in the past (`query_offset`), and their curves end 15 s later than the others.
@@ -72,7 +75,7 @@ curl -s localhost:9090/api/v1/targets | python3 -c 'import json,sys,collections;
 
 ## Dashboards
 
-Grafana mounts the ConfigMap `boutique-dashboards` that `kubectl apply -k` generates from [`dashboards/`](dashboards) and reads the files again every 30 s. They are read-only in the browser: a change goes in the JSON, in git.
+Grafana mounts the ConfigMap `boutique-dashboards` that Kustomize generates from [`dashboards/`](dashboards) and reads the files again every 30 s. They are read-only in the browser: a change goes in the JSON, in git.
 
 ```sh
 kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &   # http://localhost:3000, as a viewer with no password
@@ -91,4 +94,4 @@ python3 observability/export.py --start 2026-12-01T13:00:00Z --end 2026-12-01T15
 
 One CSV per rule (`time`, `unix`, one column per label, `value`), every 15 s, and a `manifest.json` with the range and how many series each query gave; the rules of k6 among them. Prometheus keeps 7 days in an `emptyDir` of its pod: a restart of the pod, an eviction or a `terraform destroy` take them with it, so the export runs after each session, before anything else. The exact numbers of each run of k6, its summary and the witness's page loads, are not in Prometheus, nor is when its fault started: `k6/run.sh` writes them to `results/<run>/` ([`k6/README.md`](../k6/README.md#run)).
 
-**What it costs a session.** The series of the pods of a scenario stay in the memory of Prometheus for two or three hours after they are gone: after eight deployments of a scenario in two hours, 240,000 series and ~1,030 MiB, of a limit of 1.5 GiB ([`docs/notas/chaos.md`](../docs/notas/chaos.md)).
+**What it costs a session.** The series of the pods of a scenario stay in the memory of Prometheus for two or three hours after they are gone, and the campaign deploys one for each run: ~2,500 series a scenario under load, since only those that something reads are kept (~23,000 before, and ~1,030 MiB after eight deployments in two hours; [`docs/notas/argocd.md`](../docs/notas/argocd.md)). `prometheus_tsdb_head_series` is how many it holds.

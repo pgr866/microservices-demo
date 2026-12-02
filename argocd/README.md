@@ -1,0 +1,120 @@
+# What Argo CD deploys
+
+[Argo CD](https://argo-cd.readthedocs.io) is a program inside the cluster that compares what this repository says with what is there, and makes it the same (Task 13). This directory says what it deploys, from where and how far it reaches. What it is, the measurements and what they mean are in the [note](../docs/notas/argocd.md); how it goes wrong without a word, in the [fault catalog](../docs/fault-catalog.md) (43 to 48); why the tools follow git by themselves and the scenarios don't, in [ADR 0008](../docs/adr/0008-scenarios-deployed-on-request.md); the install, in [`kind/README.md`](../kind/README.md#argo-cd).
+
+| File | What it holds |
+|---|---|
+| [`projects.yaml`](projects.yaml) | Which repositories Argo CD may read and where it may write: four projects, each with its limits |
+| [`tools.yaml`](tools.yaml) | The application `tools`, which holds those that stay in the cluster, also at rest |
+| [`tools/`](tools) | Prometheus and Grafana (wave 0), what the experiment reads of them (`observability/`, wave 1), Chaos Mesh and the namespace of k6 (wave 0) |
+| [`scenarios.yaml`](scenarios.yaml) | The application `scenarios`, which holds those of a session |
+| [`scenarios/`](scenarios) | The CRDs of Istio (wave 0); istiod, its node agent and Kyverno (1); Kyverno's policies (2); and the ApplicationSet with one application per scenario (3) |
+| [`session.sh`](session.sh) | Starts a session, and stops it without leaving anything |
+| [`scenario.py`](scenario.py) | Deploys a scenario from scratch, takes it down, and checks that it is what git says; `k6/run.sh` calls it |
+| [`lab/application-a.yaml`](lab/application-a.yaml) | Scenario A following git by itself, to see what that does and what it misses |
+
+## The pieces
+
+**An application** is an object of the API that says: this path of this repository, at this revision, in this namespace. Argo CD renders it (Kustomize or Helm) and gives two answers: whether the cluster has what git says (`Synced`, `OutOfSync`) and whether what there is works (`Healthy`, `Progressing`, `Degraded`, `Missing`). One doesn't imply the other, and neither says that the shop works.
+
+**An app-of-apps** is an application whose objects are other applications: applying one brings the rest. `tools` and `scenarios` are two, each a directory of applications with a single blank, the revision, which they take from the one that holds them: it is a Helm chart only for that.
+
+**An ApplicationSet** writes applications from one template and a list: the six scenarios differ in their overlay, and here in one word.
+
+**A wave** is the order within an application: the objects of wave 1 wait until those of wave 0 are healthy. For an application inside another one, healthy means synced too ([`kind/argocd-values.yaml`](../kind/argocd-values.yaml)).
+
+## At rest
+
+The application `tools`, at `main`: Prometheus and Grafana, `observability/`, Chaos Mesh and the namespace of k6, with the values of [`kind/`](../kind/README.md). What changes in `main` arrives within 3 min, what is changed by hand is put back, and what leaves git is deleted.
+
+```sh
+kubectl apply -f argocd/projects.yaml -f argocd/tools.yaml
+kubectl get applications -n argocd                             # each one Synced and Healthy
+```
+
+The shop by hand (`boutique`) isn't in git for Argo CD: no project may write there.
+
+## A session
+
+```sh
+argocd/session.sh start                                        # Istio, Kyverno, its policies and the six applications: 2 to 4 min
+python3 argocd/scenario.py up boutique-a                       # from scratch, at the latest commit of its revision: 20 to 45 s
+FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-1          # checks it before and after (k6/README.md)
+python3 argocd/scenario.py up boutique-a                       # again, for the next run: down, an empty Redis, and up
+python3 argocd/scenario.py down boutique-a
+argocd/session.sh stop                                         # also the scenarios that are up: 1 to 2 min
+```
+
+The six applications are always there, and only what is asked for is deployed: the others show `OutOfSync` and `Missing`, which is how they should be. In kind two fit under load.
+
+**`up`** waits for the tools to be synced and healthy, deletes the scenario if it was there, asks git for the latest commit, syncs it and waits until `check` finds nothing.
+
+**`check`** says whether the scenario is what git says, which `Synced` and `Healthy` alone don't (faults 43 and 48). Besides them, it looks at four things: no Deployment changed since it was created (its `generation` is 1), every replica available and at least one, the proxy in every pod if the namespace is in the mesh, and, with `--since`, that Argo CD synced nothing since that moment. Its output, with the commit that was measured, is `scenario.json` in the results of each run.
+
+**By hand,** without Argo CD, a scenario still goes up with `kubectl apply -k` ([`kustomize/README.md`](../kustomize/README.md#a-new-scenario)), as long as the session isn't started: with its application there, `k6/run.sh` wants it deployed by Argo CD.
+
+## The web page
+
+```sh
+kubectl port-forward -n argocd svc/argocd-server 8080:80 &     # http://localhost:8080, with no password, only to look
+```
+
+Each application with its objects, their state, what differs from git and the commits it went through. It can't change anything: its role is read-only, and its ServiceAccount has no right to write in the API server. What changes the cluster is a commit or `kubectl`.
+
+## Another revision
+
+Argo CD only sees what is on GitHub. To try a branch before merging it, or to freeze the campaign in a tag, the revision changes in the cluster, never in the files, which always say `main`. Every application takes it from the one that holds it:
+
+```sh
+argocd/session.sh start feat/x                                 # a session at a branch, a tag or a commit
+kubectl patch application tools -n argocd --type merge -p '{"spec":{"source":{"targetRevision":"feat/x"}}}'
+kubectl patch application tools -n argocd --type merge -p '{"spec":{"source":{"targetRevision":"main"}}}'      # before the branch is deleted
+```
+
+A branch that is gone doesn't break what is deployed: the applications show `Unknown`, with the reason, and nothing is touched until the revision exists again.
+
+To see a commit at once instead of within 3 min: `kubectl annotate application <name> -n argocd argocd.argoproj.io/refresh=normal --overwrite`.
+
+## How far it reaches
+
+Each application belongs to a project, and is refused if it asks for anything outside its limits:
+
+| Project | Reads | Writes |
+|---|---|---|
+| `apps` (`tools` and `scenarios`) | This repository | Applications and ApplicationSets, in `argocd` |
+| `tools` | This repository and the charts of Prometheus, Chaos Mesh, Istio and Kyverno | Their namespaces, and for the whole cluster CRDs, roles, webhooks and Kyverno's policies |
+| `scenarios` | This repository | The namespaces `boutique-*` |
+| `default` | Nothing | Nothing: for an application that forgets its project |
+
+What that is worth: an overlay with a role of cluster admin was refused whole, and nothing of it was applied. But it is Argo CD that keeps to it, not Kubernetes: its ServiceAccount may do anything in the cluster, and who may push to `main` chooses what it deploys, also another application in the project `tools`. The projects stop a mistake; what stops a person is who may push to the repository, and who may write in the namespace `argocd`. That is also why [`projects.yaml`](projects.yaml) is applied by hand (by Terraform in AKS) and isn't among what Argo CD syncs: a commit could widen its own limits.
+
+## What is never here
+
+- **The experiments of [`chaos/`](../chaos/README.md).** Argo CD would create each one again whenever it was missing. `k6/run.sh` creates and deletes the one of its run.
+- **The Jobs of k6.** One per run, created by the same script.
+- **Argo CD itself,** which Helm installs (Terraform in AKS).
+
+It leaves alone what it didn't create: the Jobs in `k6`, the test pods in a scenario, the objects that Chaos Mesh keeps for each pod it touched. It knows its own by an annotation (`argocd.argoproj.io/tracking-id`).
+
+## The images in AKS
+
+Decided, for Task 10: a component with the eleven images of ACR by digest, which the ApplicationSet adds to every scenario, in one line of its template:
+
+```yaml
+      source:
+        path: "kustomize/overlays/{{ .overlay }}"
+        kustomize:
+          components: [../../components/images-acr]
+```
+
+Argo CD adds it to the list of components of each overlay before rendering it. Tried with made-up digests on D and C′: the eleven images changed, with their pull policy, and nothing else (C′ still without the circuit breaker). Against one more overlay per scenario on top of each, there is one place that says it, and the CD pipeline changes one file, the component. What `kubectl kustomize` renders from an overlay is then the scenario of kind: CI has to render it with the component as well, since an entry that matches no image says nothing (fault 25).
+
+## Lab
+
+```sh
+sed 's|targetRevision: main|targetRevision: lab/x|' argocd/lab/application-a.yaml | kubectl apply -f -
+kubectl get application lab-a -n argocd -w
+kubectl delete application lab-a -n argocd                     # with its namespace, and whatever was in it
+```
+
+Scenario A with automated sync, `selfHeal` and `prune`, at a branch of its own for the commits that go wrong. It needs Istio, and no session: the ApplicationSet has an application for the same namespace. The branch is deleted afterwards (`git push origin --delete lab/x`).

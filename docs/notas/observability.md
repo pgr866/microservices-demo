@@ -114,4 +114,4 @@ A and C at once, each with its watch and its load, and a pod-kill of the catalog
 - **The rate of the campaign** (calibrated in AKS): the memory of Prometheus with the series of one scenario at that rate, and whether 15 s is enough between scrapes.
 - **AKS** (first Azure session): that the agent of the managed Cilium serves its metrics on 9962, and that the API server's metrics of admission can be read; if not, Kyverno's own count of decisions.
 - **The storage of Prometheus in AKS:** an `emptyDir` here, lost with its pod; whether a disk is worth it for a session of a day, in Task 7.
-- **Argo CD** (Task 13) installs the chart with these values and applies `observability/`, as `kubectl apply -k` does here.
+- **Argo CD** (Task 13, done) installs the chart with these values and applies `observability/`. The series kept were trimmed again there, to those that something reads ([argocd.md](argocd.md)).

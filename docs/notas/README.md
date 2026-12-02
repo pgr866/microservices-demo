@@ -1,6 +1,6 @@
 # Notes
 
-One short note per block of Tasks 4, 8, 12 and 14: what the topic is, how it fails and how it is measured. The faults provoked in each block are in the [fault catalog](../fault-catalog.md).
+One short note per block of Tasks 4, 8, 12, 13 and 14: what the topic is, how it fails and how it is measured. The faults provoked in each block are in the [fault catalog](../fault-catalog.md).
 
 | Note | Block |
 |---|---|
@@ -17,3 +17,4 @@ One short note per block of Tasks 4, 8, 12 and 14: what the topic is, how it fai
 | [observability.md](observability.md) | The node pools, Prometheus and Grafana: series, scrapes and rates, where each metric comes from without instrumenting the code, the queries of each hypothesis, the custom metrics, the dashboards as code and the export, and where a query lies without an error |
 | [load.md](load.md) | The load of the experiment with k6: open and closed models, coordinated omission, the user who watches, k6 inside the cluster and as a bottleneck, its metrics in Prometheus, the two recovery times, saturation and the calibration of the rate |
 | [chaos.md](chaos.md) | The faults of the experiment with Chaos Mesh: an experiment as an object, its controller and its agent, how far it reaches, the pod-kill (E2) and the gray failure (E2b), a run with its fault, what counts as recovery when no pod is replaced, and where it does nothing without a word |
+| [argocd.md](argocd.md) | GitOps with Argo CD: what an application, an app-of-apps and an ApplicationSet are, what Synced and Healthy say and what they don't, what it undoes, deletes and misses, how far it reaches, why the tools follow git by themselves and the scenarios don't, a Prometheus with only what is read, and what it costs |
