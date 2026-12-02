@@ -1,0 +1,31 @@
+# Scenario A as an application of its own that follows git by itself: what each commit brings goes to the
+# cluster (automated), what is changed by hand is undone (selfHeal) and what leaves git is deleted
+# (prune). A lab, to see each of the three and what they miss (faults 43 and 44 of
+# docs/fault-catalog.md): the scenarios of the experiment come from ../scenarios, and wait to be asked
+# for (ADR 0008). See ../README.md#lab.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: lab-a
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: scenarios
+  source:
+    repoURL: https://github.com/pgr866/microservices-demo.git
+    path: kustomize/overlays/a
+    targetRevision: main
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: boutique-a
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # A sync that fails is tried again, 5 times by default and with the same commit, and until it gives up
+    # it doesn't look at git: the commit that fixes it waited 4 min 45 s. With refresh, each attempt takes
+    # the commit there is by then (fault 44).
+    retry:
+      limit: 5
+      refresh: true

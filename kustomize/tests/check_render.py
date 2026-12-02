@@ -132,6 +132,13 @@ def check_scenario(name, objects, factors):
                       f"{dep_name}/{c['name']}: image {image} (fault 25)")
                 check(c.get("imagePullPolicy") == "Never", name, f"{dep_name}: pulls its image")
 
+    # The only way in from outside the cluster will be the Gateway (Task 10), and k6 goes to the
+    # ClusterIP of frontend. In kind, a Service that asks for a load balancer never gets one, and
+    # Argo CD never gives the scenario as healthy (fault 43).
+    public = [s for s, obj in of_kind(objects, "Service").items()
+              if obj["spec"].get("type", "ClusterIP") != "ClusterIP"]
+    check(not public, name, f"Services open to the outside: {public}")
+
     # The mesh: the proxy in every pod of the namespace, and 1 s per call to the catalog.
     istio = [key for key, obj in objects.items() if ".istio.io/" in obj["apiVersion"]]
     if "mesh" in factors:

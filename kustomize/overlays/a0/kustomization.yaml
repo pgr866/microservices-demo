@@ -1,10 +1,13 @@
 # Variant A0: scenario A without the mesh, only for the performance test (E1), with no failures:
 # the shop as Google wrote it, so that the cost of the mesh itself, which the four scenarios pay
-# alike, can be measured. The base alone, in the namespace boutique-a0, which the overlay creates
-# with no label for Istio: its pods get no proxy. See ../../README.md.
+# alike, can be measured. The base, without its public Service as in the rest, in the namespace
+# boutique-a0, which the overlay creates with no label for Istio: its pods get no proxy. See
+# ../../README.md.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: boutique-a0
 resources:
 - ../../base
 - namespace.yaml
+components:
+- ../../components/non-public-frontend
