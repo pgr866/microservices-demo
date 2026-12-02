@@ -68,7 +68,7 @@ kubectl get pods -n boutique
 
 [`kubernetes-manifests/`](/kubernetes-manifests/README.md) is the shop as plain YAML, to deploy by hand. [`kustomize/`](/kustomize/README.md) builds the four scenarios of the experiment from a common base, each in a namespace of its own: scenario A, with the Istio mesh installed as in [`kind/README.md`](/kind/README.md#the-scenarios), is `kubectl apply -k kustomize/overlays/a`. In AKS, the images will come from ACR, pushed by the CD pipeline.
 
-[`k6/`](/k6/README.md) loads a scenario as the experiment does, from inside the cluster: the load at a constant rate, a user who watches, and the calibration of the rate (`k6/run.sh boutique-a a-1`). [`observability/`](/observability/README.md) is what Prometheus and Grafana read and show.
+[`k6/`](/k6/README.md) loads a scenario as the experiment does, from inside the cluster: the load at a constant rate, a user who watches, and the calibration of the rate (`k6/run.sh boutique-a a-1`). [`chaos/`](/chaos/README.md) holds the faults provoked meanwhile, with Chaos Mesh: a pod that is killed, and a replica that stops answering while Kubernetes sees it healthy. [`observability/`](/observability/README.md) is what Prometheus and Grafana read and show.
 
 ## Documentation
 

@@ -1,0 +1,29 @@
+# E2: kill a pod of the catalog, with Chaos Mesh. The same file in every scenario: it is created in
+# the namespace of the scenario, and names none.
+#
+#   kubectl create -n boutique-a -f chaos/e2-pod-kill.yaml
+#
+# create, not apply: an experiment that is already there isn't done again, and apply says
+# "configured" all the same. k6/run.sh creates it at its moment of a run, checks that it reached a pod
+# and deletes it (README.md).
+#
+# It is what kubectl delete pod --grace-period=0 --force does: the pod leaves the API at once, its
+# ReplicaSet creates another, and the kubelet still sends SIGTERM to its processes (fault 3 of
+# docs/fault-catalog.md). Only a new pod goes through the admission, which is what the security
+# factor may add to the recovery (H4b).
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: e2-pod-kill
+spec:
+  action: pod-kill
+  gracePeriod: 0
+  # One pod, at random, of those the selector picks: the only one in A and B, one of two in C and D.
+  # With the mesh each replica takes half of the requests, so it doesn't matter which (fault 14).
+  mode: one
+  selector:
+    # In the namespace of the object itself, since the selector names none: Chaos Mesh fills it in. A
+    # label no pod has is accepted, picks nothing and does nothing (fault 39); no label at all picks
+    # any pod of the namespace.
+    labelSelectors:
+      app: productcatalogservice

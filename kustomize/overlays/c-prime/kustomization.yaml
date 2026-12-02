@@ -10,6 +10,7 @@ resources:
 - namespace.yaml
 components:
 - ../../components/mesh
+- ../../components/chaos
 - ../../components/resilience
 patches:
 # The circuit breaker of the resilience component, deleted by name: if it is renamed or gone, the

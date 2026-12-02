@@ -1,0 +1,20 @@
+# A lab, never a fault of the campaign: the gray failure of E2b (../e2b-gray.yaml) without its target.
+# The partition is then with everyone, the kubelet included: the probes of the replica fail, and
+# Kubernetes takes it out of the Service and restarts it. Chaos Mesh says the experiment went well, and
+# scenario C', without a circuit breaker, looks far better than it is (fault 41).
+#
+# direction: to is everything the replica sends, its answers to the probes too.
+#
+#   kubectl create -n boutique-c-prime -f chaos/lab/e2b-no-target.yaml
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: e2b-no-target
+spec:
+  action: partition
+  mode: one
+  selector:
+    labelSelectors:
+      app: productcatalogservice
+  direction: to
+  duration: 90s

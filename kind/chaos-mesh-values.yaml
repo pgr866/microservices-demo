@@ -1,0 +1,73 @@
+# Chaos Mesh, which provokes the faults of the experiment (E2 and E2b, chaos/), on kind, as it will
+# go to AKS (Task 13, from the app-of-apps of Argo CD). Chart version in README.md#chaos-mesh.
+#
+# Two parts. The controller, a pod that reads each experiment (an object of the API) and has it done:
+# it deletes the pod of a pod-kill itself, through the API. The agent (chaos-daemon), a DaemonSet,
+# which the controller asks for what can only be done from the node, such as a rule in the network of
+# a pod. Both can break anything they reach: the values below say how far that is.
+
+# Only the pods of a namespace that says so, with the annotation chaos-mesh.org/inject: enabled:
+# those of the four scenarios and C' (kustomize/components/chaos). Never the shop by hand, Prometheus,
+# k6, Istio or kube-system, whatever the selector of an experiment says. It is the controller that
+# keeps to it, not the API server: its ServiceAccount may delete any pod of the cluster and read any
+# Secret, because the chart only offers that or a single namespace (clusterScoped), and the
+# experiment has five.
+controllerManager:
+  enableFilterNamespace: true
+
+  # One replica: an experiment is a moment of a run, and a second replica would only wait. Its leader
+  # election stays on, the chart's default, though it has no one to agree with: a new controller then
+  # waits for the lease of the old one, up to 15 s, before it does anything, and by then its webhooks
+  # answer. Without the election it started at once, and could not write down the pod it had just
+  # killed, because that goes through its own webhook, not answering yet: so it killed again, five
+  # pods in 0.2 s for an experiment of one (fault 40). On sistema: it tolerates no taint.
+  replicaCount: 1
+
+  # Measured in kind: 40 MiB and 2m of CPU idle, up to 90 MiB after an hour of runs, and 34m while a
+  # network fault goes on seven pods. The chart asks for 256Mi and sets no limit.
+  resources:
+    requests:
+      cpu: 25m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+chaosDaemon:
+  # Only on the nodes of the shop, the app pool (kind/cluster.yaml), where the pods to break are: a
+  # network fault can't reach a pod of sistema, carga or the control plane even by mistake. The
+  # agent runs as root with every capability and sees every process of its node: one less node with
+  # it is one less to give away. It takes both, the toleration and the nodeSelector (fault 32): with
+  # neither, its DaemonSet would say 1 of 1, on sistema, and every network fault would fail.
+  nodeSelector:
+    pool: app
+  tolerations:
+    - key: pool
+      operator: Equal
+      value: app
+      effect: NoSchedule
+
+  # The container runtime of the nodes, in kind as in AKS: the agent asks it for the process of a
+  # container, to enter its network. The chart assumes Docker.
+  runtime: containerd
+  socketPath: /run/containerd/containerd.sock
+
+  # Next to the shop, so with requests and limits of its own, the same in the four scenarios.
+  # Measured in kind: 10-15 MiB and 1m of CPU idle, up to 45 MiB after an hour of runs, and 39m for
+  # the minute in which a network fault goes on or off.
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+# Off, because nothing uses them:
+# - the dashboard: a web page to launch faults by hand, on a port of every node. The experiments are
+#   files in git, applied by a script (chaos/), and what they did is in their status;
+# - the DNS server, for faults of the DNS (DNSChaos);
+# - the profiling port of the controller and of the agent.
+dashboard:
+  create: false
+dnsServer:
+  create: false
+enableProfiling: false

@@ -26,12 +26,12 @@ MANIFESTS = KUSTOMIZE.parent / "kubernetes-manifests"
 
 # The factors of each overlay. A new overlay must be added here, or the check fails.
 SCENARIOS = {
-    "a": {"mesh"},
-    "b": {"mesh", "security"},
-    "c": {"mesh", "resilience", "circuit-breaker"},
-    "d": {"mesh", "security", "resilience", "circuit-breaker"},
+    "a": {"mesh", "chaos"},
+    "b": {"mesh", "chaos", "security"},
+    "c": {"mesh", "chaos", "resilience", "circuit-breaker"},
+    "d": {"mesh", "chaos", "security", "resilience", "circuit-breaker"},
     "a0": set(),
-    "c-prime": {"mesh", "resilience"},
+    "c-prime": {"mesh", "chaos", "resilience"},
 }
 
 SERVICES = [
@@ -104,6 +104,12 @@ def check_scenario(name, objects, factors):
     for key, obj in objects.items():
         if obj["kind"] != "Namespace":
             check(obj["metadata"].get("namespace") == ns, name, f"{key} not in {ns}")
+
+    # Chaos Mesh only breaks the pods of a namespace with this annotation: the four scenarios and C',
+    # never A0. Without it, an experiment does nothing (fault 39).
+    inject = namespaces.get(ns, {}).get("metadata", {}).get("annotations", {})
+    check((inject.get("chaos-mesh.org/inject") == "enabled") == ("chaos" in factors), name,
+          f"namespace {'closed to' if 'chaos' in factors else 'open to'} Chaos Mesh")
 
     # The base: eleven Deployments, each with the image of its service. In kind, the images
     # loaded into the nodes; in AKS (Task 10), the component of ACR changes what is expected here.
@@ -311,7 +317,7 @@ def main():
     pairs = {
         "security": [("a", "b"), ("c", "d")],
         "resilience": [("a", "c"), ("b", "d")],
-        "mesh": [("a0", "a")],
+        "mesh and chaos": [("a0", "a")],
         "circuit breaker": [("c-prime", "c")],
     }
     for factor, pair_list in pairs.items():

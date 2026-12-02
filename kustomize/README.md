@@ -8,6 +8,7 @@
 |---|---|
 | [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount, every pod in the `app` node pool ([`base/app-pool.yaml`](base/app-pool.yaml)). It renders the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md) without their requests and limits, which belong to the security factor. |
 | [`components/mesh`](components/mesh/kustomization.yaml) | What the mesh adds in the four scenarios: the Istio proxy in every pod of the namespace, and a deadline of 1 s per call to the catalog. |
+| [`components/chaos`](components/chaos/kustomization.yaml) | What lets Chaos Mesh provoke a fault in the scenario (E2, E2b): an annotation on its namespace, the same in the four and C′. It changes nothing else. |
 | [`components/security`](components/security/kustomization.yaml) | The security factor (B and D): the labels of Pod Security Admission and Kyverno on the namespace, the requests and limits of each service, seccomp and no token, the NetworkPolicies, a `LimitRange` and a quota, mTLS `STRICT` and who may call each service. |
 | [`components/resilience`](components/resilience/kustomization.yaml) | The resilience factor (C and D): two replicas of the ten services that keep no state, spread over the nodes, with a pause before stopping and a startup probe; a PDB for each; the circuit breaker of the catalog. |
 | [`components/non-public-frontend`](components/non-public-frontend/README.md) | Deletes `frontend-external`, the public entry outside the Gateway. |
@@ -17,12 +18,12 @@
 
 | Overlay | Namespace | Components |
 |---|---|---|
-| [`a`](overlays/a/kustomization.yaml) | `boutique-a` | mesh |
-| [`b`](overlays/b/kustomization.yaml) | `boutique-b` | mesh, security |
-| [`c`](overlays/c/kustomization.yaml) | `boutique-c` | mesh, resilience |
-| [`d`](overlays/d/kustomization.yaml) | `boutique-d` | mesh, security, resilience |
+| [`a`](overlays/a/kustomization.yaml) | `boutique-a` | mesh, chaos |
+| [`b`](overlays/b/kustomization.yaml) | `boutique-b` | mesh, chaos, security |
+| [`c`](overlays/c/kustomization.yaml) | `boutique-c` | mesh, chaos, resilience |
+| [`d`](overlays/d/kustomization.yaml) | `boutique-d` | mesh, chaos, security, resilience |
 | [`a0`](overlays/a0/kustomization.yaml) | `boutique-a0` | none |
-| [`c-prime`](overlays/c-prime/kustomization.yaml) | `boutique-c-prime` | mesh, resilience, without the circuit breaker |
+| [`c-prime`](overlays/c-prime/kustomization.yaml) | `boutique-c-prime` | mesh, chaos, resilience, without the circuit breaker |
 
 What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`kind/istiod-values.yaml`](../kind/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`kind/lab/kyverno-policies.yaml`](../kind/lab/kyverno-policies.yaml)).
 

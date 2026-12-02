@@ -1,6 +1,6 @@
 # Load of the campaign (k6)
 
-The load and the user who watches (usuario testigo) of the experiment, with [k6](https://k6.io), run inside the cluster as Jobs in a namespace of their own, and the calibration of the rate of the campaign (Task 12). The model, the measurements and what they mean are in the [note](../docs/notas/load.md); the faults provoked, in the [fault catalog](../docs/fault-catalog.md) (35 to 38); the decisions on the second recovery time and the calibration, in [ADR 0005](../docs/adr/0005-metric-time-to-served-again.md) and [ADR 0006](../docs/adr/0006-calibration-of-the-rate.md).
+The load and the user who watches (usuario testigo) of the experiment, with [k6](https://k6.io), run inside the cluster as Jobs in a namespace of their own, and the calibration of the rate of the campaign (Task 12). The model, the measurements and what they mean are in the [note](../docs/notas/load.md); the faults provoked, in the [fault catalog](../docs/fault-catalog.md) (35 to 38); the decisions on the second recovery time, the calibration and the cost of a gray failure, in [ADR 0005](../docs/adr/0005-metric-time-to-served-again.md), [ADR 0006](../docs/adr/0006-calibration-of-the-rate.md) and [ADR 0007](../docs/adr/0007-cost-of-a-gray-failure.md). The faults provoked during a run are in [`chaos/`](../chaos/README.md).
 
 | File | What it holds |
 |---|---|
@@ -12,9 +12,9 @@ The load and the user who watches (usuario testigo) of the experiment, with [k6]
 | [`lab/fixed-vus.js`](lab/fixed-vus.js) | The load with fixed users instead of a fixed rate, only to see what the campaign avoids (fault 35) |
 | [`job.yaml`](job.yaml) | One k6 process of one run, as a Job; `run.sh` fills it in |
 | [`namespace.yaml`](namespace.yaml), [`netpol.yaml`](netpol.yaml), [`kustomization.yaml`](kustomization.yaml) | The namespace `k6`, in the mesh and under restricted Pod Security, what its pods may reach, and the scripts as ConfigMaps |
-| [`run.sh`](run.sh) | One run against one scenario: the Jobs, the wait, the logs and the summaries, in `results/<run>/` |
+| [`run.sh`](run.sh) | One run against one scenario: the Jobs, the fault if there is one, the wait, the logs and the summaries, in `results/<run>/` |
 | [`collect.py`](collect.py) | Splits the log of each pod into the summary of k6 and the witness's page loads |
-| [`mttr.py`](mttr.py) | The two recovery times of a fault: until the new pod is ready, and until the witness is served as before |
+| [`mttr.py`](mttr.py) | What a fault cost: the two recovery times of a pod-kill, until the new pod is ready and until the witness is served as before; or, for a gray failure, the purchases that failed while it was on and what it left behind |
 
 ## The load and the witness
 
@@ -33,12 +33,15 @@ From the root of the repo, with the cluster, Istio and the scenario up ([`kind/R
 ```sh
 kubectl apply -k k6                                          # the namespace, its NetworkPolicy and the scripts
 k6/run.sh boutique-a a-1                                     # the load (20 a second) and the witness, 1m + 5m
+FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-2        # the same with a pod-kill at minute 2 of the measurement
 RATE=50 WARMUP=30s DURATION=2m k6/run.sh boutique-c c-1      # another rate and length
 k6/run.sh boutique-a cal-1 calibration                       # the calibration, steps of 2 min from 20 to 300
-python3 k6/mttr.py results/a-1 --fault 2026-12-01T19:30:00.000Z --prometheus http://localhost:9090
+python3 k6/mttr.py results/a-2                               # what the fault cost, again
 ```
 
-`run.sh` applies `k6/` (nothing changes if it is there), creates one Job per role, waits for them, keeps the log of each pod and how it ended in `results/<run>/`, splits them with `collect.py`, and deletes the Jobs. It blocks until the run ends: a fault is provoked meanwhile, from another terminal (Chaos Mesh in the pipeline of the experiment). Each run gets a name of its own (`<scenario>-<n>`): it is a label of every metric of k6, and the Jobs are named after it.
+`run.sh` applies `k6/` (nothing changes if it is there), creates one Job per role, waits for them, keeps the log of each pod and how it ended in `results/<run>/`, splits them with `collect.py`, and deletes the Jobs. It blocks until the run ends. Each run gets a name of its own (`<scenario>-<n>`): it is a label of every metric of k6, and the Jobs are named after it.
+
+**With a fault** (`FAULT`, an experiment of [`chaos/`](../chaos/README.md)), it first checks that the experiment can do its work, provokes it `FAULT_AT` into the measurement (2 min), follows it and deletes it, and says what it cost. The fault needs the witness, whose start the moment counts from. If it wasn't the fault asked for, the run ends with code 1 and the reason (`NOT VALID`). Stopped halfway, it stops the load and ends the fault. One fault per run: a second one within a minute would spoil the baseline of its recovery time.
 
 What a run leaves in `results/<run>/`:
 
@@ -48,12 +51,15 @@ What a run leaves in `results/<run>/`:
 | `<role>.log`, `<role>.state` | The log of the pod, and how its k6 container ended |
 | `<role>-summary.json` | The summary of k6: every metric of the run, exact, the measurement apart from the warm-up |
 | `witness-requests.csv` | One row per page load of the witness: when, how long, the answer |
+| `fault.json`, `fault-object.json`, `mttr.json` | With a fault: what it did and when, according to Chaos Mesh, and what it cost ([`chaos/README.md`](../chaos/README.md#in-a-run)) |
 
 `results/` is not in git: those of the campaign are kept as artifacts of the pipeline of the experiment.
 
 ## In Prometheus
 
 Each k6 process pushes its metrics to Prometheus every 5 s (remote write), each sample with the time k6 took it, labeled with the scenario under test (`namespace`), the run and the role (load, witness, calibration). The latency goes as a native histogram, whose buckets Prometheus adds before computing a percentile, over any window: not as the percentiles k6 computes itself, one per answer code and since the start of the run, which can't be added or averaged into anything true (fault 37). When a run ends, k6 marks its series as ended. The recording rules of `boutique.k6` and `boutique.witness` ([`observability/rules.yaml`](../observability/rules.yaml)) and the dashboard of the witness read them ([`observability/README.md`](../observability/README.md)).
+
+The rules of k6 are evaluated 15 s in the past, when everything it sends has arrived (fault 34).
 
 The exact numbers of a run, the measurement alone, are in its summary; Prometheus has the series over time, warm-up included, with buckets ~9 % apart.
 
