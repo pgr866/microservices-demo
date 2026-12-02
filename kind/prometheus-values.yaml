@@ -33,24 +33,45 @@ coreDns:
 windowsMonitoring:
   enabled: false
 
-# The API server gave ~25,000 series, half of all, for the latency of every kind of request; the
-# experiment reads only how long it takes to create a pod and each step of its admission (H4b).
-# Only those are kept, which replaces the chart's own list of buckets to drop.
+# Only the series that something reads: a recording rule, a dashboard or k6/mttr.py. Each source is
+# trimmed with a list of what to keep, not of what to drop, so that a new version of a tool that adds
+# metrics doesn't add series here. A metric that nothing reads isn't free: the series of a pod stay in
+# the memory of Prometheus for two or three hours after the pod is gone, and a session of the campaign
+# deploys a scenario for each run (docs/notas/argocd.md). A new query needs its metric in these lists
+# (and in observability/monitors.yaml for Cilium and the proxies), or it comes back empty, with no
+# error (fault 33).
+#
+# The API server: how long it takes to create a pod, and each step of its admission (H4b), as sums and
+# counts: no one reads a percentile of either.
 kubeApiServer:
   serviceMonitor:
     metricRelabelings:
       - sourceLabels: [__name__, resource]
-        regex: "apiserver_request_duration_seconds_(bucket|sum|count);pods|apiserver_admission_.+;.*|pod_security_evaluations_total;.*"
+        regex: "apiserver_request_duration_seconds_(sum|count);pods|apiserver_admission_(controller|webhook)_admission_duration_seconds_(sum|count);.*"
         action: keep
 
-# The kubelet of each node serves three sets of metrics: cAdvisor (the CPU, memory and throttling
-# of each container), its probes (each check, passed or failed), and its own (~10,000 series: its
-# calls to the container runtime and the API server), which nothing here reads.
+# The kubelet of each node serves three sets of metrics. Only cAdvisor is read: the CPU, memory and
+# throttling of each container (without the series of the pod as a whole, which have no container).
+# Not its own (~10,000 series: its calls to the container runtime and the API server), nor its probes:
+# the notes that use them ask the kubelet directly (kind/README.md#probes-on-a-restart).
 kubelet:
   serviceMonitor:
     kubelet: false
+    probes: false
+    cAdvisorMetricRelabelings:
+      - sourceLabels: [__name__, container]
+        regex: "container_(cpu_usage_seconds_total|cpu_cfs_periods_total|cpu_cfs_throttled_periods_total|memory_working_set_bytes);.+"
+        action: keep
 
 prometheus:
+  # Its own metrics, only two: how many series it holds in memory, which is what its memory depends on,
+  # and the recording rules that failed.
+  serviceMonitor:
+    metricRelabelings:
+      - sourceLabels: [__name__]
+        regex: prometheus_tsdb_head_series|prometheus_rule_evaluation_failures_total
+        action: keep
+
   prometheusSpec:
     # A scrape every 15 s, the pace at which the kubelet refreshes cAdvisor (10-15 s): faster
     # would read the same values twice. A rate needs two samples in its window, so every query
@@ -99,7 +120,13 @@ prometheusOperator:
 kube-state-metrics:
   # The time a pod was created and the time it became ready, kube_pod_created and
   # kube_pod_status_ready_time, come from its pod collector, on by default: the first of the two
-  # recovery times (MTTR) is built on them (observability/rules.yaml).
+  # recovery times (MTTR) is built on them (observability/rules.yaml). Only those, the ready replicas
+  # of each Deployment and the list of namespaces, which the dashboards read, of its ~25 per pod.
+  metricAllowlist:
+    - kube_pod_created
+    - kube_pod_status_ready_time
+    - kube_deployment_status_replicas_available
+    - kube_namespace_status_phase
   resources:
     requests:
       cpu: 10m
