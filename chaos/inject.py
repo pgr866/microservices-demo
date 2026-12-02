@@ -103,6 +103,11 @@ def selected(namespace, selector):
     return get("pods", "-n", namespace, "-l", ",".join(labels))["items"]
 
 
+def read(namespace, path):
+    """The spec of an experiment as the API server and Chaos Mesh read it, with its defaults."""
+    return json.loads(kubectl("create", "-n", namespace, "-f", path, "--dry-run=server", "-o", "json"))["spec"]
+
+
 def experiments():
     kinds = kubectl("api-resources", "--api-group=chaos-mesh.org", "--verbs=list", "-o", "name").split()
     if not kinds:
@@ -129,8 +134,7 @@ def check(namespace, path):
         problems.append(f"no agent of Chaos Mesh on {', '.join(sorted(map(str, nodes - agents)))}")
     if problems:
         return problems
-    # The API server and the webhooks of Chaos Mesh read it, and fill in its defaults.
-    spec = json.loads(kubectl("create", "-n", namespace, "-f", path, "--dry-run=server", "-o", "json"))["spec"]
+    spec = read(namespace, path)
     for name, part in (("selector", spec), ("target", spec.get("target"))):
         if part is None:
             continue
@@ -195,11 +199,14 @@ def poll(deadline, what, every=0.5):
 def inject(namespace, path, out, at):
     """Create the experiment at its moment, follow it, delete it; what happened."""
     now = time.time()
-    time.sleep(max(0, at - now))
+    selector = read(namespace, path)["selector"]
+    time.sleep(max(0, at - time.time()))
     result = {"namespace": namespace, "file": path, "problems": []}
     problems = result["problems"]
     if at < now:
         problems.append(f"the moment of the fault had gone by {now - at:.0f} s before")
+    # Before the experiment: a killed pod has its replacement within milliseconds.
+    before = {p["metadata"]["name"]: p for p in selected(namespace, selector)}
     obj = None
     try:
         # create, never apply: on an experiment that is already there, apply does nothing and says so
@@ -212,7 +219,6 @@ def inject(namespace, path, out, at):
         def current():
             return get(f"{kind.lower()}.chaos-mesh.org", name, "-n", namespace)
 
-        before = {p["metadata"]["name"]: p for p in selected(namespace, obj["spec"]["selector"])}
         reached = poll(time.time() + INJECT_TIMEOUT, lambda: condition(current(), "AllInjected"))
         obj = current()
         targets = [r["id"].split("/", 1)[1] for r in records(obj) if r["selectorKey"] == "."]
@@ -235,7 +241,7 @@ def inject(namespace, path, out, at):
         else:
             if len(started) > len(targets):
                 problems.append(f"{len(started)} pods killed for an experiment of {len(targets)} (fault 40)")
-            result["new_pods"] = replaced(namespace, obj["spec"]["selector"], before, targets, problems)
+            result["new_pods"] = replaced(namespace, selector, before, targets, problems)
         return result
     finally:
         if obj is not None:

@@ -131,7 +131,13 @@ spec:
     #
     # When a run ends, k6 marks its series as ended (stale markers): queried after it, they are
     # empty, not their last value.
+    #
+    # Evaluated 15 s in the past (query_offset): k6 sends what it measured every 5 s, so a rule that
+    # looks at this very moment misses the last seconds, and the next evaluation doesn't go back for
+    # them. Over a gray failure of 90 s it added up to 173 failed pages of the witness, of 180. The
+    # sources that Prometheus reads itself don't need it.
     - name: boutique.k6
+      query_offset: 15s
       rules:
         - record: namespace_role:k6_requests:rate1m
           expr: |
