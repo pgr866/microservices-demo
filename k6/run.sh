@@ -16,8 +16,8 @@
 # From the environment: RATE (page loads a second of the load, 20), WITNESS_RATE (purchases a
 # second of the witness, 2), WARMUP (1m), DURATION (5m), OUT (results), FAULT (a file of chaos/ or
 # isolation/; none) and FAULT_AT (its moment in the measurement, 2m). Only for the lab of fault 36,
-# MAX_VUS (the ceiling of VUs) and CPU (of k6). For the calibration, RATES, STEP and STOP
-# (calibrate.js). From the root of the repo, with kubectl on the cluster. Exit code 1 if the fault
+# MAX_VUS (the ceiling of VUs) and CPU (of k6). For the load in steps (calibration), RATES, STEP and
+# STOP (calibrate.js). From the root of the repo, with kubectl on the cluster. Exit code 1 if the fault
 # wasn't the one asked for, or the scenario isn't what git says: the run is not valid.
 set -euo pipefail
 
@@ -111,7 +111,7 @@ for r in "${ROLES[@]}"; do
   envsubst '$ROLE $RUN $TARGET $SCRIPT $RATE $WARMUP $DURATION $MAX_VUS $RATES $STEP $STOP $CPU $MEMORY' <"$DIR/job.yaml" |
     kubectl create -n k6 -f - >/dev/null
   if [[ $ROLE == calibration ]]; then
-    echo "$ROLE: $SCRIPT against $TARGET, steps of ${STEP:-2m} at ${RATES:-20,40...300} a second"
+    echo "$ROLE: $SCRIPT against $TARGET, $WARMUP + steps of ${STEP:-2m} at ${RATES:-20,40...300} a second"
   else
     echo "$ROLE: $SCRIPT at $RATE a second against $TARGET, $WARMUP + $DURATION"
   fi
@@ -137,7 +137,7 @@ fi
 length=$(($(seconds "$WARMUP") + $(seconds "$DURATION")))
 if [[ " ${ROLES[*]} " == *" calibration "* ]]; then # every step, at most (calibrate.js)
   steps=$(tr ',' '\n' <<<"${RATES:-20,40,60,80,100,120,140,160,180,200,220,240,260,280,300}" | wc -l)
-  length=$((steps * $(seconds "${STEP:-2m}")))
+  length=$(($(seconds "$WARMUP") + steps * $(seconds "${STEP:-2m}")))
 fi
 deadline=$(($(date +%s) + length + 300))
 for r in "${ROLES[@]}"; do

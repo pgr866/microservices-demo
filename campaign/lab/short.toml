@@ -1,0 +1,25 @@
+# Lab: four short runs, ~15 min in all, to try campaign.py itself and to see it fail (faults 53 to 56 of
+# docs/fault-catalog.md). Their numbers are worth nothing: the shop has had 30 s to warm up.
+name = "short"
+sessions = [1]
+seed = "lab"
+attempts = 3
+
+[load]
+rate = 20
+witness = 2
+warmup = "30s"
+duration = "2m30s"
+fault_at = "1m"
+
+[experiments.e2]
+scenarios = ["a", "c"]
+fault = "chaos/e2-pod-kill.yaml"
+
+[experiments.e3i]
+scenarios = ["a", "b"]
+fault = "isolation/e3-intruder.yaml"
+
+[machine]
+desktop_cpu = 2.0
+free_mib = 1000

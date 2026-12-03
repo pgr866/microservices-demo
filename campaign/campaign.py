@@ -1,0 +1,457 @@
+#!/usr/bin/env python3
+"""Run every experiment of a plan, one after another, and keep going where it was if it is stopped.
+
+A plan (pilot.toml) says what is run; this script, in which order, and whether it is all there. For each run
+it deploys the scenario from scratch (argocd/scenario.py), runs the experiment (k6/run.sh), takes the scenario
+down, exports what Prometheus has of it (observability/export.py) and judges whether it counts (results.py). A
+run that doesn't is repeated at once, for a reason written before measuring and never for its number, and kept
+(ADR 0011). What has been done is what there is in results/<plan>/, and nothing else is written down: stopped
+halfway, by hand, by a pipeline or by a power cut, the same command goes on with the run that was missing.
+
+    python3 campaign/campaign.py plan campaign/pilot.toml       # the order and how long it takes; runs nothing
+    python3 campaign/campaign.py run campaign/pilot.toml        # all of it, or what is missing
+    python3 campaign/campaign.py index campaign/pilot.toml      # a row for each run, and what is missing
+
+run takes --session N or --run ID (several), to do a part: a job of the pipeline. It needs a session open
+(argocd/session.sh start) at the commit of this checkout, with nothing in it changed. Exit code: 0 if every run
+it was asked for is there and valid; 1 if one is missing; 2 if it couldn't go on. See README.md. Only the
+standard library of Python, and kubectl on the cluster.
+"""
+import argparse
+import contextlib
+import csv
+import datetime
+import fcntl
+import json
+import os
+import pathlib
+import random
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+for folder in ("argocd", "chaos", "campaign"):
+    sys.path.insert(0, str(ROOT / folder))
+import results  # noqa: E402
+import scenario  # noqa: E402
+from inject import experiments, get, iso, kubectl, seconds  # noqa: E402
+
+SCENARIOS = {"a0", "a", "b", "c", "d", "c-prime"}
+IN_A_ROW = 4            # attempts that fail one after another, whatever they are of: it is the cluster, not the run
+DEPLOYS = 3             # times that a scenario is deployed before giving up: nothing has been measured yet
+PATIENCE = 1800         # s that it waits for the machine to be quiet
+LATE = 45               # s until the last readings of a run are in Prometheus (observability/rules.yaml)
+OVERHEAD = 100          # s around each run, measured in the pilot: down and up, the checks, the export
+MARGIN = 600            # s past its length after which a run is stuck
+PAUSE = "registry.k8s.io/pause:3.10"
+
+
+class Stop(Exception):
+    """The campaign can't go on, whatever the next run is."""
+
+
+def say(text):
+    print(f"{datetime.datetime.now():%H:%M:%S}  {text}", flush=True)
+
+
+# The plan and its order
+
+def read_plan(path):
+    plan = tomllib.loads(pathlib.Path(path).read_text())
+    for name, e in plan["experiments"].items():
+        if unknown := set(e["scenarios"]) - SCENARIOS:
+            raise Stop(f"{name}: there is no scenario {', '.join(sorted(unknown))}")
+        if "a0" in e["scenarios"] and e.get("fault"):
+            raise Stop(f"{name}: A0 is only for the load without a fault: without a mesh, nothing is comparable")
+        if "fault" in e and not (ROOT / e["fault"]).exists():
+            raise Stop(f"{name}: there is no {e['fault']}")
+    return plan
+
+
+def cells(plan):
+    """Every run of the plan, in the order it goes: the experiments in blocks, each with its scenarios one
+    after another, since they are what is compared, all of it drawn from the seed; and in each second round
+    every block goes backwards, so that whatever grows with time costs each scenario the same (ADR 0011)."""
+    out = []
+
+    def add(name, experiment, which, session, number):
+        out.append({"id": name, "experiment": experiment, "scenario": which, "session": session, "round": number,
+                    "position": len(out) + 1, **plan["experiments"].get(experiment, {})})
+
+    number = 0
+    for session, rounds in enumerate(plan["sessions"], 1):
+        for i in range(rounds):
+            if i == 0 and plan.get("reference"):
+                add(f"ref-{session}-0", "ref", plan["reference"]["scenario"], session, number + 1)
+            number += 1
+            draw = random.Random(f"{plan['seed']}/{session}/{i // 2}")
+            for experiment in draw.sample(sorted(plan["experiments"]), len(plan["experiments"])):
+                block = sorted(plan["experiments"][experiment]["scenarios"])
+                block = draw.sample(block, len(block))
+                for which in reversed(block) if i % 2 else block:
+                    add(f"r{number}-{experiment}-{which}", experiment, which, session, number)
+            if plan.get("reference"):
+                add(f"ref-{session}-{i + 1}", "ref", plan["reference"]["scenario"], session, number)
+    return out
+
+
+def roles(cell):
+    if cell.get("steps"):
+        return ["calibration"]
+    return [] if "intruder" in cell.get("fault", "") else ["load", "witness"]
+
+
+def length(plan, cell):
+    """How long a run lasts, in seconds, without what goes around it."""
+    if cell.get("steps"):
+        return seconds(plan["load"]["warmup"]) + len(cell["steps"]) * seconds(cell["step"]) + 30
+    return seconds(plan["load"]["warmup"]) + seconds(plan["load"]["duration"]) + 30 if roles(cell) else 70
+
+
+# What is measured
+
+def commit():
+    """The commit of this checkout, with nothing changed on top of it."""
+    git = lambda *a: subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True, check=True).stdout.strip()
+    if changed := git("status", "--porcelain", "--untracked-files=no"):
+        raise Stop(f"this checkout has changes that aren't in any commit, and the runs would measure them: {changed}")
+    return git("rev-parse", "HEAD")
+
+
+def same_campaign(out, path, plan, head, why):
+    """What was begun with this name is what is being run now; the first time, writes it down."""
+    record = out / "campaign.json"
+    now = {"plan": plan, "order": [c["id"] for c in cells(plan)]}
+    if not record.exists():
+        record.write_text(json.dumps({**now, "file": str(path), "commits": [{"commit": head, "since": iso(time.time())}]}, indent=1) + "\n")
+        return
+    before = json.loads(record.read_text())
+    if {k: before[k] for k in now} != now:
+        raise Stop(f"{path} isn't the plan that {out} was begun with: give the new one another name")
+    if before["commits"][-1]["commit"] != head:
+        if not why:
+            raise Stop(f"{out} was measured at {before['commits'][-1]['commit'][:8]}, and this is {head[:8]}. With --why 'the "
+                       "reason', it goes on and the reason stays in campaign.json")
+        before["commits"].append({"commit": head, "since": iso(time.time()), "why": why})
+        record.write_text(json.dumps(before, indent=1) + "\n")
+
+
+# Before each run
+
+def session_at(head):
+    """The session is open, and what Argo CD reads is the commit of this checkout."""
+    if problems := scenario.missing_tools():
+        raise Stop("the session isn't ready (argocd/session.sh start): " + "; ".join(problems))
+    for name in ("tools", "scenarios"):
+        scenario.patch(name, {"metadata": {"annotations": {"argocd.argoproj.io/refresh": "normal"}}})
+        revision = lambda: scenario.state(scenario.application(name))[2] == head
+        if not scenario.poll(90, revision, every=2):
+            app = scenario.application(name)
+            raise Stop(f"the application {name} reads {app['spec']['source']['targetRevision']}, at {scenario.state(app)[2][:8]}, and "
+                       f"this checkout is {head[:8]}: push it, or point it there (argocd/README.md)")
+
+
+def images(plan):
+    """Every image that a run needs, on every node that may need it: one that is missing would be downloaded in
+    the middle of a run, and its time would be put down to the scenario (or, in kind, its pod never start).
+
+    A DaemonSet for each pool, whose pod mounts each image as a volume: the kubelet has to have it, or fetch it,
+    before the pod starts, and nothing of it is run, so it works with images without a shell."""
+    read = lambda *files: "\n".join((ROOT / f).read_text() for f in files)
+    used = {s for e in plan["experiments"].values() for s in e["scenarios"]}
+    shop = "\n".join(kubectl("kustomize", str(ROOT / "kustomize/overlays" / s)) for s in sorted(used))
+    faults = {e["fault"] for e in plan["experiments"].values() if e.get("fault", "").startswith("isolation/")}
+    proxy = read("kind/istiod-values.yaml")
+    pools = {"app": shop + proxy + read(*sorted(faults)), "carga": proxy + read("k6/job.yaml")}
+    names = []
+    for pool, text in pools.items():
+        wanted = sorted(set(re.findall(r"^\s*(?:- )?image: (\S+)\s*$", text, flags=re.MULTILINE)))
+        names.append(name := f"images-{pool}")
+        labels = {"app.kubernetes.io/name": name}
+        policy = lambda image: "Never" if image.startswith("boutique/") else "IfNotPresent"        # as their pods
+        volumes = [{"name": f"image-{i}", "image": {"reference": w, "pullPolicy": policy(w)}} for i, w in enumerate(wanted)]
+        tolerations = [{"key": "pool", "operator": "Equal", "value": pool, "effect": "NoSchedule"}]
+        daemon = {"apiVersion": "apps/v1", "kind": "DaemonSet", "metadata": {"name": name, "namespace": "default", "labels": labels},
+                  "spec": {"selector": {"matchLabels": labels}, "template": {"metadata": {"labels": labels}, "spec": {
+                      "nodeSelector": {"pool": pool}, "tolerations": tolerations,
+                      "automountServiceAccountToken": False, "terminationGracePeriodSeconds": 0, "volumes": volumes,
+                      "containers": [{"name": "pause", "image": PAUSE,
+                                      "volumeMounts": [{"name": v["name"], "mountPath": f"/{v['name']}"} for v in volumes]}]}}}}
+        subprocess.run(["kubectl", "apply", "-f", "-"], input=json.dumps(daemon), text=True, capture_output=True, check=True)
+    try:
+        for pool, name in zip(pools, names):
+            nodes = len(get("nodes", "-l", f"pool={pool}")["items"])
+
+            def missing():
+                pods = get("pods", "-n", "default", "-l", f"app.kubernetes.io/name={name}")["items"]
+                waiting = [c["state"]["waiting"] for p in pods for c in p["status"].get("containerStatuses", []) if "waiting" in c["state"]]
+                return next((w["message"] for w in waiting if w["reason"] == "ErrImageNeverPull"), None)
+
+            ready = lambda: get("daemonset", name, "-n", "default")["status"].get("numberReady", 0) == nodes > 0
+            scenario.poll(900, lambda: ready() or missing(), every=2)
+            if not ready():
+                raise Stop(f"an image isn't on every node of {pool}: {missing() or 'it is taking more than 15 min'} "
+                           "(kind/README.md#images)")
+        say("every image is on every node that needs it")
+    finally:
+        kubectl("delete", "daemonset", *names, "-n", "default", "--ignore-not-found", check=False)
+
+
+def clean():
+    """Nothing of another run: a load that goes on alone would be measured with the next one."""
+    for job in get("jobs", "-n", "k6")["items"]:
+        say(f"left by a run that was cut: the Job {job['metadata']['name']}, deleted")
+        kubectl("delete", "job", job["metadata"]["name"], "-n", "k6", "--timeout=120s")
+    for left in experiments():
+        kind, name = left.split()
+        say(f"left by a run that was cut: {left}, deleted")
+        kubectl("delete", kind, name.split("/")[1], "-n", name.split("/")[0], "--timeout=120s")
+    for s in sorted(SCENARIOS):
+        if scenario.get("namespace", f"boutique-{s}"):
+            say(f"left from before: boutique-{s}, taken down")
+            scenario.down(f"boutique-{s}")
+
+
+class Machine(threading.Thread):
+    """What the machine does while a run lasts, every 5 s: in kind the desktop shares it with the nodes. Of the
+    CPUs, what the desktop uses and what everything does; the memory left; the clock, which a hot laptop lowers."""
+
+    FIELDS = ["time", "desktop_cpu", "machine_cpu", "free_mib", "swap_mib", "mhz"]
+
+    def __init__(self, path=None):
+        super().__init__(daemon=True)
+        self.path, self.rows, self.over, self.last = path, [], threading.Event(), None
+
+    def sample(self):
+        read = lambda path: pathlib.Path(path).read_text()
+        desktop = int(re.search(r"usage_usec (\d+)", read("/sys/fs/cgroup/user.slice/cpu.stat"))[1]) / 1e6
+        ticks = [int(n) for n in read("/proc/stat").splitlines()[0].split()[1:9]]
+        busy = (sum(ticks) - ticks[3] - ticks[4]) / os.sysconf("SC_CLK_TCK")
+        memory = {k: int(v) // 1024 for k, v in re.findall(r"(\w+):\s+(\d+) kB", read("/proc/meminfo"))}
+        clocks = [int(p.read_text()) / 1000 for p in pathlib.Path("/sys/devices/system/cpu").glob("cpu[0-9]*/cpufreq/scaling_cur_freq")]
+        now, before, self.last = time.time(), self.last, (time.time(), desktop, busy)
+        if before:
+            t = now - before[0]
+            self.rows.append([iso(now), round((desktop - before[1]) / t, 2), round((busy - before[2]) / t, 2), memory["MemAvailable"],
+                              memory["SwapTotal"] - memory["SwapFree"], round(sum(clocks) / len(clocks)) if clocks else ""])
+
+    def run(self):
+        self.sample()
+        while not self.over.wait(5):
+            self.sample()
+        with self.path.open("w", newline="") as f:
+            csv.writer(f).writerows([self.FIELDS, *self.rows])
+
+    def stop(self):
+        self.over.set()
+        self.join()
+
+
+def quiet(limits):
+    """Waits until the machine is quiet enough to measure, instead of wasting a run on it."""
+    deadline, said = time.time() + PATIENCE, False
+    while limits:
+        machine = Machine()
+        machine.sample()
+        time.sleep(5)
+        machine.sample()
+        _, desktop, _, free, _, _ = machine.rows[0]
+        if desktop <= limits["desktop_cpu"] and free >= limits["free_mib"]:
+            return
+        if time.time() > deadline:
+            raise Stop(f"the machine isn't quiet in {PATIENCE // 60} min: {desktop} CPU used outside the cluster, {free} MiB free")
+        if not said:
+            say(f"waiting for a quiet machine: {desktop} CPU used outside the cluster, {free} MiB free")
+            said = True
+        time.sleep(15)
+
+
+# A run
+
+def deploy(namespace, head):
+    """The scenario, from scratch, at the commit of the campaign. It has measured nothing yet: trying again is
+    no repetition."""
+    for left in reversed(range(DEPLOYS)):
+        try:
+            scenario.up(namespace)
+            break
+        except (scenario.Problem, RuntimeError) as problem:
+            say(f"{namespace} wasn't deployed: {problem}")
+            if not left:
+                raise Stop(f"{namespace} can't be deployed, {DEPLOYS} times") from None
+            time.sleep(60)
+    if (revision := scenario.state(scenario.application(namespace))[2]) != head:
+        raise Stop(f"{namespace} is at {revision[:8]}, and the campaign at {head[:8]}: what Argo CD reads has changed")
+
+
+def attempt(out, plan, cell, number, head):
+    """One run, from a cluster with no scenario to a cluster with no scenario; its directory."""
+    name, namespace = f"{plan['name']}-{cell['id']}-{number}", f"boutique-{cell['scenario']}"
+    quiet(plan.get("machine"))
+    clean()
+    began = time.time()
+    deploy(namespace, head)
+    where = out / name
+    where.mkdir(parents=True)
+    about = {**cell, "run": name, "attempt": number, "commit": head, "deploy": iso(began), "deploy_s": round(time.time() - began)}
+    (where / "attempt.json").write_text(json.dumps(about, indent=1) + "\n")
+
+    load = plan["load"]
+    ours = {"OUT": str(out), "RATE": load["rate"], "WITNESS_RATE": load["witness"], "WARMUP": load["warmup"], "DURATION": load["duration"],
+            "FAULT": cell.get("fault", ""), "FAULT_AT": load["fault_at"]}
+    if cell.get("steps"):
+        ours |= {"RATES": ",".join(map(str, cell["steps"])), "STEP": cell["step"], "STOP": "false"}
+    # Nothing of the shell it was started from: a RATE left there would be the rate of the run.
+    env = {k: v for k, v in os.environ.items() if k not in ("RATES", "STEP", "STOP", "MAX_VUS", "CPU")}
+    machine = Machine(where / "machine.csv") if plan.get("machine") else None
+    if machine:
+        machine.start()
+    with (where / "run.log").open("w") as log:
+        child = subprocess.Popen([str(ROOT / "k6/run.sh"), namespace, name, *roles(cell)], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                                 env=env | {k: str(v) for k, v in ours.items()})
+        try:
+            code = child.wait(timeout=length(plan, cell) + MARGIN)
+        except subprocess.TimeoutExpired:
+            child.terminate()
+            code = child.wait(timeout=180)
+            log.write(f"campaign: NOT VALID: still running {MARGIN} s after its length\n")
+        except BaseException:
+            # Stopped halfway: the load and the fault stop too (k6/run.sh), and nothing says that it ended.
+            child.terminate()
+            child.wait(timeout=180)
+            raise
+        finally:
+            if machine:
+                machine.stop()
+    (where / "done.json").write_text(json.dumps({"exit": code, "end": iso(time.time())}) + "\n")
+    scenario.down(namespace)
+    return where
+
+
+@contextlib.contextmanager
+def prometheus():
+    """Its address, for as long as it is needed."""
+    forward = subprocess.Popen(["kubectl", "port-forward", "-n", "monitoring", "svc/kube-prometheus-stack-prometheus", ":9090"],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    try:
+        port = re.search(r"127\.0\.0\.1:(\d+)", forward.stdout.readline() or "")
+        if not port:
+            raise RuntimeError("no way to Prometheus")
+        yield f"http://localhost:{port[1]}"
+    finally:
+        forward.terminate()
+
+
+def export(where):
+    """What Prometheus has of a run that ended, the platform's own memory and CPU with it. It keeps 7 days: if it
+    was cut right after the run, it is asked for when it goes on."""
+    if not (where / "done.json").exists() or (where / "prometheus/manifest.json").exists():
+        return
+    begin, end = json.loads((where / "attempt.json").read_text()), json.loads((where / "done.json").read_text())
+    time.sleep(max(0, scenario.when(end["end"]) + LATE - time.time()))
+    platform = '{namespace=~"kube-system|monitoring|argocd|istio-system|kyverno|chaos-mesh|k6"}'
+    shop, run = f'{{namespace="boutique-{begin["scenario"]}"}}', f'{{run="{begin["run"]}"}}'
+    # How many readings there are of the last minute: a hole doesn't show in a curve (results.py).
+    queries = {"recorded_containers": f"max(count_over_time(namespace_pod_container:cpu_usage_seconds:rate1m{shop}[1m]))",
+               "recorded_k6": f"max by (role) (count_over_time(namespace_role:k6_requests:rate1m{run}[1m]))",
+               "platform_memory_bytes": f"namespace_pod_container:memory_working_set_bytes{platform}",
+               "platform_cpu": f"namespace_pod_container:cpu_usage_seconds:rate1m{platform}",
+               "platform_cpu_waiting": f"namespace_pod_container:cpu_waiting_seconds:rate1m{platform}",
+               "prometheus_series": "prometheus_tsdb_head_series"}
+    for _ in range(3):
+        with contextlib.suppress(RuntimeError), prometheus() as url:
+            done = subprocess.run([sys.executable, str(ROOT / "observability/export.py"), "--prometheus", url, "--start", begin["deploy"],
+                                   "--end", end["end"], "--namespace", f"boutique-{begin['scenario']}", "--out", str(where / "prometheus"),
+                                   *[a for q in queries.items() for a in ("--query", "=".join(q))]], capture_output=True, text=True)
+            if done.returncode == 0:
+                return
+            say(f"{where.name}: not exported: {done.stderr.strip()[-300:]}")
+        time.sleep(20)
+    say(f"{where.name}: its measures are still in Prometheus, and nowhere else")
+
+
+def run(args, plan, out):
+    out.mkdir(parents=True, exist_ok=True)
+    lock = (out / ".lock").open("w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise Stop(f"{out} is already being run, by another process") from None
+    head = commit()
+    todo = [c for c in cells(plan) if (not args.session or c["session"] == args.session) and (not args.run or c["id"] in args.run)]
+    if args.run and (unknown := set(args.run) - {c["id"] for c in todo}):
+        raise Stop(f"not in the plan: {', '.join(sorted(unknown))}")
+    same_campaign(out, args.plan, plan, head, args.why)
+    session_at(head)
+    images(plan)
+    failed, gaps = 0, []
+    for place, cell in enumerate(todo, 1):
+        while True:
+            tried = results.found(out, plan, cell)
+            for where in tried:
+                export(where)
+            if any(results.judge(d, plan, cell)["valid"] for d in tried):
+                break
+            if len(tried) >= plan["attempts"]:
+                gaps.append(cell["id"])
+                say(f"{cell['id']}: not valid {len(tried)} times: it stays missing")
+                break
+            if commit() != head:
+                raise Stop("this checkout is at another commit than when it was started")
+            say(f"{place} of {len(todo)}: {cell['id']}, attempt {len(tried) + 1}, {length(plan, cell) / 60:.0f} min")
+            where = attempt(out, plan, cell, len(tried) + 1, head)
+            export(where)
+            verdict = results.judge(where, plan, cell)
+            say(f"{where.name}: {results.line(verdict)}")
+            results.write_index(out, plan, cells(plan))
+            failed = 0 if verdict["valid"] else failed + 1
+            if failed >= IN_A_ROW:
+                raise Stop(f"{failed} attempts in a row weren't valid: it isn't the runs any more")
+    say(f"{len(todo)} runs, {len(gaps)} missing" + (f": {', '.join(gaps)}" if gaps else ""))
+    return 1 if gaps else 0
+
+
+def show(plan):
+    names = {"ref": "A, nothing happens", "e1": "load in steps", "e2": "pod-kill", "e2b": "gray failure", "e3i": "intruder",
+             "e3n": "noisy neighbor"}
+    total = 0
+    for cell in cells(plan):
+        print(f"{cell['position']:3d}  {total // 3600:.0f}h{total % 3600 // 60:02.0f}  {cell['id']:18} {names.get(cell['experiment'], '')}")
+        total += length(plan, cell) + OVERHEAD
+    print(f"\n{len(cells(plan))} runs, {total // 3600:.0f} h {total % 3600 // 60:.0f} min if none is repeated")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("command", choices=["plan", "run", "index"])
+    parser.add_argument("plan", help="the plan (campaign/*.toml)")
+    parser.add_argument("--out", help="where the results go (results/<name of the plan>)")
+    parser.add_argument("--session", type=int, help="run: only this session of the plan")
+    parser.add_argument("--run", action="append", metavar="ID", help="run: only this run of the plan; several")
+    parser.add_argument("--why", help="run: why it goes on at another commit than the one it was begun at")
+    args = parser.parse_args()
+    # A pipeline that is cancelled sends SIGTERM: as Ctrl+C.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        plan = read_plan(args.plan)
+        out = pathlib.Path(args.out or ROOT / "results" / plan["name"]).resolve()
+        if args.command == "plan":
+            show(plan)
+        elif args.command == "run":
+            sys.exit(run(args, plan, out))
+        else:
+            sys.exit(results.print_index(results.write_index(out, plan, cells(plan)), out))
+    except (Stop, scenario.Problem, RuntimeError) as problem:
+        say(f"STOPPED: {problem}")
+        sys.exit(2)
+    except KeyboardInterrupt:
+        sys.exit(130)
+
+
+if __name__ == "__main__":
+    main()

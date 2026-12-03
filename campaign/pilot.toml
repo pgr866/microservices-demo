@@ -1,0 +1,59 @@
+# The pilot: the whole campaign, small and in kind. What is run, on which scenarios, how many times and
+# at which rate; campaign.py runs it, and says what is missing. One place: a run that isn't here doesn't
+# count, and one that is here and has no result is missing. See README.md and ADR 0011.
+
+# The name of the results (results/pilot) and the beginning of the name of each run.
+name = "pilot"
+# The rounds of each session (a cluster that is up for a day), each round every experiment once on each of
+# its scenarios. The pilot: one session of two. The campaign: [3, 2], five of each, two days.
+sessions = [2]
+# What the order is drawn from. Written before measuring, and the same seed gives the same order.
+seed = "2026-12-03"
+# How many times a run may be tried, the first one included.
+attempts = 3
+
+# The load and the witness of every run but the intruder's, in page loads and purchases a second.
+[load]
+rate = 20
+witness = 2
+warmup = "1m"
+duration = "5m"
+fault_at = "2m"
+
+# Scenario A without a fault, before the first round and after each one: whether the cluster is still what
+# it was, and how far from "nobody noticed" a run is in which nothing happened.
+[reference]
+scenario = "a"
+
+# H1: what the mesh (A0 against A) and the security (A against B, C against D) cost, without a fault.
+[experiments.e1]
+scenarios = ["a0", "a", "b", "c", "d"]
+steps = [10, 20, 30, 40]
+step = "2m"
+
+# H4a and H4b: a pod-kill of the catalog.
+[experiments.e2]
+scenarios = ["a", "b", "c", "d"]
+fault = "chaos/e2-pod-kill.yaml"
+
+# H4c: a replica of the catalog that is ready and doesn't answer, for 90 s.
+[experiments.e2b]
+scenarios = ["a", "b", "c", "d", "c-prime"]
+fault = "chaos/e2b-gray.yaml"
+
+# H2: an intruder that tries to read the carts.
+[experiments.e3i]
+scenarios = ["a", "b", "c", "d"]
+fault = "isolation/e3-intruder.yaml"
+
+# H3: a neighbor that takes all the CPU of its node that it can, for 2 min.
+[experiments.e3n]
+scenarios = ["a", "b", "c", "d"]
+fault = "isolation/e3-neighbor.yaml"
+
+# Only in kind, whose nodes are one machine with a desktop on it (fault 52): a run isn't valid if what isn't
+# the cluster used more than this of the CPUs, on average, or if the machine had less memory left at any
+# moment. Before each run, it waits until both are fine.
+[machine]
+desktop_cpu = 1.0
+free_mib = 1500
