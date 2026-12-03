@@ -92,5 +92,5 @@ Four lessons come out of it:
 
 - **The mesh block:** done in the [mesh with security note](mesh-security.md): the proxy's image by digest and its limits within the `LimitRange`, its own token, and the quota with the proxies.
 - **Week 8:** `verifyImages`, on the same namespaces and with the same failure policy, and its time in the admission.
-- **Task 12:** the noisy neighbor of E3 has to fit both the `LimitRange` and the Kyverno rule: it asks for CPU, and its limit comes from the `LimitRange`.
+- **Task 12:** the noisy neighbor of E3 has to fit both the `LimitRange` and the Kyverno rule: it asks for CPU, and its limit comes from the `LimitRange`. Done: 200m of each ([isolation.md](isolation.md)).
 - **Task 8:** the quota sized again with the requests of the campaign; `quota-shop.yaml` keeps the rule (two replicas, one more pod per Deployment, and a proxy in each pod since the [mesh with security](mesh-security.md) block).

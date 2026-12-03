@@ -6,7 +6,7 @@ What the experiment measures, and how it gets it out of the cluster before it is
 |---|---|
 | [`monitors.yaml`](monitors.yaml) | What Prometheus reads beyond the defaults of the chart: the agent of Cilium, istiod, the proxy of every pod of the mesh, and Kyverno |
 | [`rules.yaml`](rules.yaml) | The queries of each hypothesis, as recording rules; the three custom metrics among them |
-| [`dashboards/`](dashboards) | The dashboards of Grafana, as JSON: recovery (MTTR), the user who watches, and one per scenario |
+| [`dashboards/`](dashboards) | The dashboards of Grafana, as JSON: recovery (MTTR), the user who watches, one per scenario, and the isolation (E3) |
 | [`export.py`](export.py) | Exports every recording rule over a time range to CSV, before the cluster is destroyed |
 | [`kustomization.yaml`](kustomization.yaml) | All of it, in the namespace `monitoring`, with the dashboards in one ConfigMap |
 
@@ -21,7 +21,7 @@ kubectl delete -k observability
 
 | What | Source | Scraped from |
 |---|---|---|
-| CPU, memory and throttling of each container | cAdvisor, in the kubelet of each node | The chart (`/metrics/cadvisor`) |
+| CPU, memory and throttling of each container, and how long it waited for a CPU | cAdvisor, in the kubelet of each node | The chart (`/metrics/cadvisor`) |
 | State of each pod, when it was created and when it became ready | kube-state-metrics, from the API | The chart |
 | Time to create a pod, and each step of its admission | The API server | The chart, trimmed to those series |
 | Packets dropped by a NetworkPolicy, per node | The agent of Cilium, port 9962 ([`kind/cilium-values.yaml`](../kind/cilium-values.yaml)) | `cilium-agent` |
@@ -49,6 +49,7 @@ Every query of the experiment is a recording rule in [`rules.yaml`](rules.yaml),
 | `namespace_role:k6_iterations:rate1m`, `namespace_role:k6_dropped_iterations:increase1m`, `namespace_role:k6_journeys_failed:increase1m` | The iterations k6 started and dropped (whether it sent the rate asked), and the purchases of the witness that failed | Validity of a run, H4 |
 | `namespace_pod_container:cpu_usage_seconds:rate1m`, `…:memory_working_set_bytes` | CPU and memory of each container | H1, H3 |
 | `namespace_pod_container:cpu_throttled_periods:ratio_rate1m` | Share of periods throttled by the CPU limit ([ADR 0003](../docs/adr/0003-metric-throttled-periods.md)) | H1, H3 |
+| `namespace_pod_container:cpu_waiting_seconds:rate1m` | Share of the time in which the container had something to run and no CPU for it, because others had them or its limit stopped it | H3, validity of a run |
 | `namespace_deployment_pod:time_to_ready:seconds` | Seconds from a pod's creation to ready ([ADR 0002](../docs/adr/0002-metric-time-to-ready.md)) | H4a, H4b |
 | `apiserver:pod_create_duration_seconds:mean_rate1m`, `name:apiserver_admission_webhook_duration_seconds:mean_rate1m` | Time to create a pod in the API server, and per webhook | H4b |
 | `namespace_service:outlier_ejections_active:max`, `…_enforced:increase1m` | Replicas ejected by the circuit breaker ([ADR 0004](../docs/adr/0004-metric-circuit-breaker-ejections.md)) | H4c |
@@ -59,7 +60,7 @@ What makes a query lie without an error, and how these avoid it (faults 33 and 3
 - **A metric that never arrives** gives an empty result, not an error: a target Prometheus can't reach, a monitor that matches no pod, a name misspelled, a metric that isn't in the list of those kept. Check that each source has its targets up (below), and that the export lists no query with 0 series where the scenario had some.
 - **A window shorter than two scrapes** is empty: every rate here uses 1 min, four scrapes.
 - **A series born during a failure** carries every failure in its first sample, and `rate()` or `increase()` only see what it grows afterwards: the failures and the drops are counted as the value now minus the value a minute ago, a missing series counting as 0.
-- **A source that sends late** is missing its last seconds when a rule looks at this very moment: the rules of k6 are evaluated 15 s in the past (`query_offset`), and their curves end 15 s later than the others.
+- **A source that sends late** is missing its last seconds when a rule looks at this very moment: the rules of k6 are evaluated 15 s in the past (`query_offset`) and those of the containers (CPU, throttling, waiting and memory) 30 s, and their curves end that much later than the others.
 - **A container without a limit** has no throttling series: the rule gives it 0, so that A and C don't drop out of a comparison.
 - **A percentile or a ratio over several scenarios** blends them: every rule keeps `namespace`, and sums the buckets per scenario and service before the quantile.
 - **A percentile that k6 computed itself** can't be added or averaged: one per answer code, each over the whole run (fault 37). k6 sends a native histogram instead, and the rules compute the percentile from its buckets; the exact numbers of a run are in its summary ([`k6/collect.py`](../k6/collect.py)).
@@ -84,6 +85,7 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &  
 - **Recovery (MTTR):** the seconds until each new pod is ready, the ready replicas of each Deployment, the failures of the user who watches and of each service, and the time to admit a pod.
 - **Witness user:** the pace, failures and slowest pages of the witness of k6, as k6 measured them and as its own proxy saw them; and whether the load generator sent what it was asked (iterations dropped, its CPU and throttling).
 - **Scenario:** per scenario, or several to compare: the services, the CPU, throttling and memory of each container, the circuit breaker, and the packets dropped per node.
+- **Isolation (E3):** the CPU that the noisy neighbor uses and how often its limit stops it, how long each container of the shop waits for a CPU, what the user notices, whether k6 and Prometheus had to wait too, and the packets that the NetworkPolicies drop, the intruder's among them.
 
 ## Export before destroying
 
@@ -92,6 +94,6 @@ python3 observability/export.py --since 2h --out results/<session>
 python3 observability/export.py --start 2026-12-01T13:00:00Z --end 2026-12-01T15:00:00Z --namespace boutique-c --out <dir>
 ```
 
-One CSV per rule (`time`, `unix`, one column per label, `value`), every 15 s, and a `manifest.json` with the range and how many series each query gave; the rules of k6 among them. Prometheus keeps 7 days in an `emptyDir` of its pod: a restart of the pod, an eviction or a `terraform destroy` take them with it, so the export runs after each session, before anything else. The exact numbers of each run of k6, its summary and the witness's page loads, are not in Prometheus, nor is when its fault started: `k6/run.sh` writes them to `results/<run>/` ([`k6/README.md`](../k6/README.md#run)).
+One CSV per rule (`time`, `unix`, one column per label, `value`), every 15 s, and a `manifest.json` with the range and how many series each query gave; the rules of k6 among them. Prometheus keeps 7 days in an `emptyDir` of its pod: a restart of the pod, an eviction or a `terraform destroy` take them with it, so the export runs after each session, before anything else. The exact numbers of each run of k6, its summary and the witness's page loads, are not in Prometheus, nor is when its fault started, nor whether an intruder got in: `k6/run.sh` writes them to `results/<run>/` ([`k6/README.md`](../k6/README.md#run)).
 
 **What it costs a session.** The series of the pods of a scenario stay in the memory of Prometheus for two or three hours after they are gone, and the campaign deploys one for each run: ~2,500 series a scenario under load, since only those that something reads are kept (~23,000 before, and ~1,030 MiB after eight deployments in two hours; [`docs/notas/argocd.md`](../docs/notas/argocd.md)). `prometheus_tsdb_head_series` is how many it holds.

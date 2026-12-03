@@ -24,7 +24,9 @@ The noisy neighbor of E3 (ADR 0009) takes CPU from the pods of its node for 2 mi
 
 The witness and not the load: it buys twice a second whatever happens, always the same four pages, in a pod of its own. The median goes next to it, and is not used for H3.
 
-**What is 1 worth?** The same two stretches of a run with no neighbor never give exactly 1. `--start` and `--end` compute it for any run, and the runs without a fault of the campaign say how far from 1 is nothing.
+**What is 1 worth?** The same two stretches of a run with no neighbor don't give exactly 1. `--start` and `--end` compute it for any run, and the runs without a fault of the campaign say how far from 1 is nothing.
+
+Measured in kind on 2026-12-03, after this was fixed, at 20 page loads a second, two or three runs of each ([`docs/notas/isolation.md`](../notas/isolation.md)): 6.53, 5.60 and 8.46 times in A, 4.26 and 3.90 in C, 1.02, 1.05 and 1.00 in B, 1.00 and 1.02 in D; and with no neighbor, 1.00 in A and 0.92 in B.
 
 ## Consequences
 

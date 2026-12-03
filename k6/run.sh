@@ -10,7 +10,7 @@
 #   k6/run.sh <namespace of the scenario> <run> [role...]
 #   FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-1
 #   FAULT=isolation/e3-neighbor.yaml k6/run.sh boutique-a a-2
-#   FAULT=isolation/e3-intruder.yaml k6/run.sh boutique-a a-3      # no load, unless roles are given: 1 min
+#   FAULT=isolation/e3-intruder.yaml k6/run.sh boutique-a a-3      # no load, unless roles are given: ~80 s
 #
 # Roles: load, witness, calibration, fixed-vus (a lab: the load with fixed users, fault 35).
 # From the environment: RATE (page loads a second of the load, 20), WITNESS_RATE (purchases a

@@ -1,6 +1,6 @@
 # The faults of the experiment (Chaos Mesh)
 
-The faults that the campaign provokes while the load runs, as objects of [Chaos Mesh](https://chaos-mesh.org), and the script that provokes one at its moment and checks that it happened (Task 12). What Chaos Mesh is, the measurements and what they mean are in the [note](../docs/notas/chaos.md); how it goes wrong without a word, in the [fault catalog](../docs/fault-catalog.md) (39 to 42); what counts in a gray failure, in [ADR 0007](../docs/adr/0007-cost-of-a-gray-failure.md); the install, in [`kind/README.md`](../kind/README.md#chaos-mesh).
+The faults that the campaign provokes while the load runs, as objects of [Chaos Mesh](https://chaos-mesh.org), and the script that provokes one at its moment and checks that it happened (Task 12). What Chaos Mesh is, the measurements and what they mean are in the [note](../docs/notas/chaos.md); how it goes wrong without a word, in the [fault catalog](../docs/fault-catalog.md) (39 to 42); what counts in a gray failure, in [ADR 0007](../docs/adr/0007-cost-of-a-gray-failure.md); the install, in [`kind/README.md`](../kind/README.md#chaos-mesh). The intruder and the noisy neighbor of E3 aren't experiments of Chaos Mesh, but pods: [`isolation/`](../isolation/README.md).
 
 | File | What it holds |
 |---|---|

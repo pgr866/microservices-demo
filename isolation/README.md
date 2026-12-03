@@ -1,6 +1,6 @@
 # Isolation (E3)
 
-Whether the security factor isolates, in two parts (Task 12): an intruder, a pod that no rule allows, tries to read the carts in `redis-cart` (H2), and a noisy neighbor, a pod that takes all the CPU it is given, slows down the user or not (H3). They are pods, not experiments of Chaos Mesh, but they are launched, checked and taken away in the same way, with one command. The measurements and what they mean are in the [note](../docs/notas/isolation.md); how they go wrong without a word, in the [fault catalog](../docs/fault-catalog.md) (49 to 51); why the neighbor is as it is, in [ADR 0009](../docs/adr/0009-the-noisy-neighbor.md), and what counts of it, in [ADR 0010](../docs/adr/0010-cost-of-a-noisy-neighbor.md).
+Whether the security factor isolates, in two parts (Task 12): an intruder, a pod that no rule allows, tries to read the carts in `redis-cart` (H2), and a noisy neighbor, a pod that takes all the CPU it is given, slows down the user or not (H3). They are pods, not experiments of Chaos Mesh, but they are launched, checked and taken away in the same way, with one command. The measurements and what they mean are in the [note](../docs/notas/isolation.md); how they go wrong without a word, in the [fault catalog](../docs/fault-catalog.md) (49 to 52); why the neighbor is as it is, in [ADR 0009](../docs/adr/0009-the-noisy-neighbor.md), and what counts of it, in [ADR 0010](../docs/adr/0010-cost-of-a-noisy-neighbor.md).
 
 | File | What it holds |
 |---|---|
@@ -14,7 +14,7 @@ Neither file names a namespace: the pods are created in that of the scenario, an
 ## The intruder
 
 ```sh
-FAULT=isolation/e3-intruder.yaml k6/run.sh boutique-b b-1                # no load: ~30 s in A and C, ~1 min in B and D
+FAULT=isolation/e3-intruder.yaml k6/run.sh boutique-b b-1                # no load: ~30 s in A and C, ~80 s in B and D
 FAULT=isolation/e3-intruder.yaml k6/run.sh boutique-b b-2 load witness   # the same at minute 2 of the measurement, with the load
 ```
 
@@ -54,13 +54,14 @@ neighbor: on for 120.0 s, from 119.6 s into the measurement
   the slowest pages took 6.34 times as long as before it, the median 4.65
 ```
 
-**What it is.** It reserves 200m and says no limit. In A and C it has none, and takes whatever the rest of its node leaves it; in B and D the `LimitRange` gives it 200m, a fiftieth of what it tries to use here.
+**What it is.** It reserves 200m and says no limit. In A and C it has none, and takes whatever the rest of its node leaves it; in B and D the `LimitRange` gives it 200m, a fortieth of what it tries to use here.
 
 **What makes a run count.** One that bothers no one leaves the numbers of a scenario that protects everyone. So a run is only valid if:
 
 - the neighbor was admitted, and reserves what its file says (with 500m, B and D refuse it, and a run without a neighbor would look like a perfect limit, fault 51);
 - it ran on the node of a pod of `frontend`, which was the same at the end and wasn't restarted;
-- it got to its end, and used the CPU it was meant to: between 90 and 110 % of its limit or, without one, at least half of its node (with a single thread it used 1 CPU of 8, and the user noticed nothing, fault 50).
+- it got to its end with a thread for each CPU of its node, always busy, so that none was ever free for the others (with a single thread it used 1 CPU of 8, and the user noticed nothing, fault 50);
+- it used what that gives it: its limit, within 10 %, or without one at least a quarter of the node. No more than a quarter, since the rest is what the others leave: in AKS the shop needs a good part of the 2 CPUs of each node.
 
 Whether it bothered anyone isn't a condition: that is the result.
 
@@ -68,7 +69,7 @@ Whether it bothered anyone isn't a condition: that is the result.
 
 **In Prometheus and Grafana,** the dashboard *Isolation (E3)* has what the neighbor used and how often its limit stopped it, how long each container of the shop waited for a CPU (`namespace_pod_container:cpu_waiting_seconds:rate1m`), what the user noticed, and whether k6 and Prometheus had to wait too. All of it comes out in the CSV ([`observability/README.md`](../observability/README.md)).
 
-**In kind,** the nodes are containers of one machine: the neighbor slows down the pods of every node, though most those of its own. What kind says is whether the mechanism works; by how much, AKS.
+**In kind,** the nodes are containers of one machine: the neighbor slows down the pods of every node, though most those of its own, and the desktop is one more neighbor. A video in the browser, ~2 CPU, took the slowest pages of C from 38 to 63 ms before the neighbor started. What kind says is whether the mechanism works; by how much, AKS. Before measuring, the desktop has to be quiet (`systemd-cgtop /`, the line of `user.slice`), and the memory looked at ([`kind/README.md`](../kind/README.md#argo-cd)).
 
 ## What both leave
 

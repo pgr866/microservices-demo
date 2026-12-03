@@ -2,7 +2,7 @@
 
 Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Tasks 8, 12, 13 and 14. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; in faults 35 to 42, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) and 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34; 43 to 48, [Argo CD](../argocd/README.md) in Task 13, and what it added to fault 31): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 to 44 and 48, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; in faults 35 to 42 and 49 to 52, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34; 43 to 48, [Argo CD](../argocd/README.md) in Task 13, and what it added to fault 31) and 2026-12-03 (49 to 52, the [isolation](../isolation/README.md) of Task 12, and what it added to faults 6, 8 and 34): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 to 44, 48 and 50 to 52, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -54,6 +54,10 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 46 | [A scenario that leaves the list](#46-a-scenario-that-leaves-the-list) | Argo CD | Done |
 | 47 | [A script applied by hand that git puts back](#47-a-script-applied-by-hand-that-git-puts-back) | Argo CD | Done |
 | 48 | [A scenario deployed before the mesh](#48-a-scenario-deployed-before-the-mesh) | Argo CD | Done |
+| 49 | [An intruder that no one stopped](#49-an-intruder-that-no-one-stopped) | Isolation | Done |
+| 50 | [A noisy neighbor that bothers no one](#50-a-noisy-neighbor-that-bothers-no-one) | Isolation | Done |
+| 51 | [A noisy neighbor that isn't let in](#51-a-noisy-neighbor-that-isnt-let-in) | Isolation | Done |
+| 52 | [A noisy neighbor outside the cluster](#52-a-noisy-neighbor-outside-the-cluster) | Isolation | Done; only in kind |
 
 ## 1. CrashLoopBackOff
 
@@ -354,6 +358,8 @@ kubectl get events -n lab --field-selector reason=FailedCreate
 
 A rollout needs one more pod for a while (`maxSurge`), and a deleted pod counts until it's gone, its pause included. So an exact quota stops rollouts without a sound, and makes the replacement of a pod wait for the old one: the pause that spares the user errors (fault 3) then costs them errors. **Fix:** room in the quota for one more pod per Deployment, in requests and limits as well as in the count.
 
+**Everything at once needs more** (Task 12, 2026-12-03): with the eleven Deployments of D restarted in one command, the namespace got to 4.97 of the 5 CPU it may reserve, and the quota refused 10 pods, which got in on a later attempt; it was all done in 32 s. Each old pod counts until its pause is over, while the next new one is already going in: two more per Deployment for a moment, and not one. With `frontend` and the catalog alone, and the noisy neighbor of E3 on, 3.57 CPU and none refused. Not touched: no run restarts the whole shop.
+
 **The quota is the slowest step of the admission** (security block): before the pod is stored, the API server writes the new usage to the `ResourceQuota`, 8-30 ms per pod in kind, against 0.1 ms for Pod Security Admission and the `LimitRange`, and 3-12 ms for Kyverno. A namespace without a `LimitRange` sometimes pays 5-11 ms in `LimitRanger` instead: it looks up the API when its cache has none for the namespace, and keeps that answer for 30 s.
 
 ## 7. CPU throttling
@@ -414,7 +420,9 @@ kubectl get --raw /api/v1/nodes/<node>/proxy/metrics/cadvisor |
 
 **Signals:** the latency of the user grows while the pods of the shop use no more CPU than before, and their own limits throttle them no more (here less: `frontend` used 81-83m, against 165m without the neighbor): the CPU of the node went elsewhere. `kubectl describe node` lists the requests of the neighbor, and cAdvisor its use.
 
-**For the experiment (E3):** for CPU, a neighbor without requests is no neighbor, in any scenario: it has to request CPU in all four. Then a `LimitRange` whose default limit is below that request rejects the pod (`must be less than or equal to cpu limit of 200m`). How much it requests and what limit B and D give it is to be decided in Task 12.
+**For the experiment (E3):** the neighbor has to request CPU in all four. Then a `LimitRange` whose default limit is below that request rejects the pod (`must be less than or equal to cpu limit of 200m`, fault 51). Decided in Task 12 (ADR 0009): it reserves 200m, and the `LimitRange` of B and D gives it a limit of 200m.
+
+**In the scenarios, with the mesh** (Task 12, 2026-12-03), a neighbor without requests does hurt: in A, the slowest pages went from 36 to 102 ms, and from 46 to 154 ms another time. Here the pods of the shop had their requests; those of A only reserve the 20m of their proxy, and each page goes through twice as many processes, each of which waits for its turn on a busy CPU. What the neighbor reserves multiplies it: 226 ms with 100m, 326 to 415 with 200m, 2.7 s with 1 CPU, and with 4, one page in five failed. In B, whose services reserve theirs, 113 ms with 200m and no limit, and 46 with the limit of 200m that the namespace gives it.
 
 ## 9. `drain` of a node, with and without PDB
 
@@ -973,11 +981,12 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 - **A sum before the rate invents a peak.** With one of the two replicas of the catalog of C killed, `rate(sum(...))` of its calls reached ~1,090 a second against ~135 real: the counter of the dead replica leaves the sum, which drops, and Prometheus takes the drop for a restart of the counter and adds everything that is left. `sum(rate(...))`, the rate of each series first, stayed at ~135.
 - **A state sampled every 15 s misses a short outage.** The ready replicas of the catalog of A never showed 0 in its 6 minutes, though it had none for ~3 s.
 - **A source that sends late is read too early** (Chaos Mesh block). k6 pushes what it measured every 5 s, and a rule is evaluated at this very moment: it misses the last seconds, and the next evaluation doesn't go back for them. Invisible in an outage of 4 s, over the 90 s of a gray failure the curve of failures added up to 173 page loads of the witness, of 180, with the counter itself at 180. The proxies, which Prometheus reads, gave 180.
+- **And so is one that is read late** (isolation block). The kubelet looks at each container every 10 to 20 s, and Prometheus gets each reading up to 23 s after it was taken. The CPU of a noisy neighbor that its limit kept at 0.20 was recorded as 0.20, 0.11, 0.16 and 0.20; the same query, asked an hour later, gave 0.20 the four times. Every CPU of the dashboards and the CSV since the first block of observability was a bit low, the same in the four scenarios.
 - **A container without a CPU limit has no throttling:** the apps of A and C have no series, and a comparison of throttling with B would drop them without a word.
 
 **Signals:** none from Prometheus, which answers `success`. A number that doesn't match the user's (the watch, k6); a dashboard with "No data" where something ran; a series count of 0 in the manifest of the export.
 
-**Fix (decided):** every rate over 1 min, four scrapes (and Grafana told the scrape interval, so that its own windows never go below it); always the rate of each series first, then the sum; the failures and the dropped packets counted as the value now minus the value a minute ago, a missing series counting as 0: 133 for the catalog after the pod-kill of B, and 25 failures of the user in A, the same 25 the watch logged; the throttling of a container without a limit as 0; the recovery from the pod's own timestamps, not from its state every 15 s ([ADR 0002](adr/0002-metric-time-to-ready.md)); the rules of k6 evaluated 15 s in the past (`query_offset`), when everything has arrived: then every source gave the same 178; every rule kept per scenario, buckets summed per scenario and service before a percentile, so that two scenarios never blend in one number. All of it written once, in [`observability/rules.yaml`](../observability/rules.yaml), which the dashboards and the export read.
+**Fix (decided):** every rate over 1 min, four scrapes (and Grafana told the scrape interval, so that its own windows never go below it); always the rate of each series first, then the sum; the failures and the dropped packets counted as the value now minus the value a minute ago, a missing series counting as 0: 133 for the catalog after the pod-kill of B, and 25 failures of the user in A, the same 25 the watch logged; the throttling of a container without a limit as 0; the recovery from the pod's own timestamps, not from its state every 15 s ([ADR 0002](adr/0002-metric-time-to-ready.md)); the rules of k6 evaluated 15 s in the past (`query_offset`), when everything has arrived: then every source gave the same 178; those of the containers, 30 s in the past; every rule kept per scenario, buckets summed per scenario and service before a percentile, so that two scenarios never blend in one number. All of it written once, in [`observability/rules.yaml`](../observability/rules.yaml), which the dashboards and the export read.
 
 ## 35. A load with fixed users that misses the worst moments
 
@@ -1168,3 +1177,60 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 **Signals:** `1/1` instead of `2/2` in `kubectl get pods`; no target of its proxies in Prometheus.
 
 **Fix (decided):** what the scenarios need goes up in order, each wave once the one before is synced and healthy ([`argocd/scenarios`](../argocd/scenarios)), and `scenario.py up` waits for all of it before it asks for one. Healthy alone didn't do: an application was healthy while its sync was still running, and the next wave went on. And `check` looks for the proxy in every pod.
+
+## 49. An intruder that no one stopped
+
+**Provoked:** the intruder of E3 ([`isolation/e3-intruder.yaml`](../isolation/e3-intruder.yaml)) in scenario A, which has no security at all, with the Service of `redis-cart` pointing at a label that no pod has; before that, by hand, with `redis-cart` at 0 replicas, and with the name of the Service misspelled.
+
+- **`Connection reset by peer`,** the pod with the proxy: word for word what it gets in B, where a NetworkPolicy stops it. It is its own proxy that says it, in both: it accepts the connection, finds no way to Redis, and cuts it. Only the time differs, 0.01 s here and 1.01 s in B.
+- **`Connection refused`,** the pod without the proxy, in 0.01 s; in B, no answer at all.
+- **The opposite too:** in B, `nc -z redis-cart 6379` from the pod with the proxy says that the port is open, for the same reason. A scan of ports would have found the security factor useless.
+- **A name that doesn't exist** doesn't get in either (`Name does not resolve`), and neither does a pod that never started.
+
+**What it would cost:** H2, confirmed by a typo. A run in which Redis was down for a moment would count as one more intruder stopped, in any scenario.
+
+**Signals:** none in the intruder. Those of the two ends: the packets that Cilium dropped in those seconds, and whether someone who may get in does.
+
+**Fix (decided):** [`isolation/e3.py`](../isolation/e3.py) asks for a secret that it has just put in Redis, and nothing but saying it is getting in. Before and after each attempt, a control, the same pod with the identity of `cartservice`, has to get it. And each "no" needs a layer that says it: packets dropped by a NetworkPolicy on the nodes of the two ends, or a connection refused by identity in the proxy of Redis. Here it said the two things: the control hadn't got in 11 times, and no layer had stopped the others. The run isn't valid.
+
+## 50. A noisy neighbor that bothers no one
+
+**Provoked:** the neighbor of E3 ([`isolation/e3-neighbor.yaml`](../isolation/e3-neighbor.yaml)) in scenario A with a single thread instead of one per CPU, with the load and the witness.
+
+- **The user noticed nothing:** the slowest pages went from 38 to 40 ms, 1.05 times. With a thread per CPU, in the same scenario, 6.3 times.
+- **It did what it was asked:** it used all of its CPU, 1.00, and reserved its 200m. But the node has 8, and there were always others free. CPU is only shared out when there isn't enough for everyone; until then, what each pod reserves, and the limits, don't matter.
+- **The number of threads depends on the node:** 8 of them, right here, would be four for each CPU of a node of AKS. `--cpu 0` takes one per CPU, whatever the node.
+
+**What it would cost:** H3 the other way round. A protecting the user as well as B, and the limits for nothing.
+
+**Signals:** the CPU that the neighbor used against that of its node; how long the pods next to it waited for theirs.
+
+**Fix (decided):** part of the validity of a run is what it did, which stress-ng itself says at its end: a thread for each CPU of its node, and the CPU they used, 90 to 110 % of its limit or, without one, at least a quarter of the node. Asking for half of it, as at first, was tried on the wrong neighbor: one that had it all to itself but for the desktop, where a video was on, got 3.66 of 8 and wasn't valid; and in AKS the shop itself will need most of each node. And it has to reserve CPU in its file, or the `LimitRange` of B and D would give it some, and A and C none.
+
+## 51. A noisy neighbor that isn't let in
+
+**Provoked:** the neighbor of E3 reserving 500m, in B; and reserving 4 CPU in A, as in fault 8.
+
+- **B doesn't let it in:** `must be less than or equal to cpu limit of 200m`. The `LimitRange` gives a container with no limit the default one, 200m, and then it reserves more than it may use. It isn't the maximum of the namespace (1 CPU), nor the quota: it is the default.
+- **A does:** nothing there looks at what a pod reserves. With 1 CPU the slowest pages took 2.7 s, and with 4, one page in five failed.
+- **A Deployment would have been refused by someone else,** Kyverno, which wants the limits written in its template before the `LimitRange` puts any (fault 29). Only a bare pod gets them.
+
+**What it would cost:** the best result of all, and a false one. With no neighbor in B, its user notices nothing, and A's suffers: H3 confirmed, by an admission that refuses and not by a limit that limits. Both are part of the security, but only one is what H3 is about.
+
+**Signals:** the answer to the creation of the pod, for whoever looks at it; no pod, no CPU used, no series of it in Prometheus.
+
+**Fix (decided):** the neighbor reserves 200m, the most that B and D let in without a word about limits (ADR 0009). `e3.py` creates it in a server dry run before the load starts, and says what limit it gets; if it isn't let in, the run doesn't start.
+
+## 52. A noisy neighbor outside the cluster
+
+**Provoked:** nothing, the first two times: a video in the browser of the machine that runs kind, during a run of the neighbor in C; and the machine short of memory, with 1.5 GiB in swap, during another in A. Then, looking for a neighbor that slowed down what measures it, the neighbor of E3 on the node of k6, in A.
+
+- **The video took ~2 of the 8 CPUs.** In C the slowest pages were at 63 ms before the neighbor started, and not at 38, and while it was on they went to 742: 11.8 times, against 4.3 and 3.9 with the desktop quiet. C would have come out worse than A. No page failed, no pod restarted, and the scenario was what git says. That run was thrown away for another reason: the neighbor only got 3.66 CPU, less than what it was then asked for.
+- **Out of memory, everything stopped for ~10 s:** the probes of pods on every node, Kyverno and the API server itself failed at once, and the witness lost 18 pages in a minute in which a neighbor of a single thread was on, which bothers no one.
+- **k6 itself, hardly.** With the neighbor on its node, k6 waited for a CPU 2 to 3 % of the time, against 0.1 to 0.2 without it. The requests took as long seen from its proxy as from that of `frontend`, 92 and 91 ms: what was slower was the shop. k6 reserves 1 CPU for the load and 0.25 for the witness, and a pod that reserves its CPU gets it.
+
+**What it would cost:** a number of the machine, put down to the scenario that was on at that moment.
+
+**Signals:** the slowest pages before the neighbor, against those of other runs of the same scenario; the CPU of the machine that isn't of any pod (`node_cpu_seconds_total` less that of the containers: 0.5 to 1 in a quiet run, 2 to 3.7 in that one); `free -m`; the failed probes of pods that have nothing to do with each other (`kubectl get events -A`).
+
+**Fix (decided):** in kind, nothing else on the machine while it measures, the memory looked at before (the API server restarted if it has grown, [`kind/README.md`](../kind/README.md#argo-cd)), and each run twice. In AKS each node is a machine of its own, and no one else is on it.

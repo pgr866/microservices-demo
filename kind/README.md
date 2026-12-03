@@ -47,7 +47,7 @@ kind delete cluster --name boutique
   - Prometheus and Grafana in `monitoring`, on `sistema`, with [`observability/`](../observability/README.md) and k6's metrics accepted ([Prometheus and Grafana](#prometheus-and-grafana));
   - the namespace `k6` with its NetworkPolicy and scripts, and no Job ([`k6/`](../k6/README.md)): a tool of the cluster that doesn't touch the shop, which each run uses;
   - Chaos Mesh in `chaos-mesh`, with no experiment ([Chaos Mesh](#chaos-mesh)): no namespace at rest is open to it, so it can't act on any;
-- and nothing else: no session (neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`, nor the applications of the scenarios), no namespace of a scenario, no lab pods, no Jobs of k6. `argocd/session.sh stop` leaves it so.
+- and nothing else: no session (neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`, nor the applications of the scenarios), no namespace of a scenario, no intruder or noisy neighbor ([`isolation/`](../isolation/README.md)), no lab pods, no Jobs of k6. `argocd/session.sh stop` leaves it so.
 
 From a new cluster:
 
@@ -908,6 +908,8 @@ The image is 214 MB, all of it in the first pod: on a slow connection the instal
 docker exec boutique-control-plane sh -c 'crictl stop $(crictl ps --name kube-apiserver -q)'
 free -m                                                     # before two scenarios at once, 5 GiB available
 ```
+
+**Nothing else on the machine while it measures.** The nodes of kind are containers of it, and whatever runs outside them takes CPU from the shop: a video in the browser, ~2 of the 8 CPUs, took the slowest pages of C from 38 to 63 ms with no one to say it (fault 52). `systemd-cgtop /` shows what the desktop uses (`user.slice`): 0.2 to 0.4 CPU in a quiet one.
 
 **What it needs from outside.** GitHub, every 2 to 3 min, and the repositories of the charts, the first time. Without them nothing that is deployed changes: the applications say `Unknown` until they are back.
 

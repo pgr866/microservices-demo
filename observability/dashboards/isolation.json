@@ -152,7 +152,8 @@
             "showPoints": "auto",
             "spanNulls": false
           },
-          "min": 0
+          "min": 0,
+          "max": 1
         },
         "overrides": []
       },
