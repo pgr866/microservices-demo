@@ -96,7 +96,8 @@ def judge(where, plan, cell):
     """A run: whether it counts, why not, and its numbers."""
     began, done, ran, said = (load(where / f) for f in ("attempt.json", "done.json", "run.json", "scenario.json"))
     verdict = {"run": where.name, "cell": cell, "attempt": began.get("attempt"), "start": ran.get("start") or began.get("deploy"),
-               "end": ran.get("end") or done.get("end"), "commit": said.get("commit") or began.get("commit"), "measures": {}, "number": None}
+               "end": ran.get("end") or done.get("end"), "commit": said.get("commit") or began.get("commit"), "measures": {}, "number": None,
+               "unread": ""}
     if not done:
         return {**verdict, "valid": False, "status": "cut", "problems": ["it was cut before its end"]}
     problems = []
@@ -106,11 +107,13 @@ def judge(where, plan, cell):
         problems += wrong or [f"k6/run.sh ended with {done['exit']}: {(log or ['nothing said'])[-1]}"]
     problems += identity(where, plan, cell, began, ran, said) + sent(where, cell, ran) + whole(where, cell, ran) + machine(where, plan)
     if not problems:
+        # A number that can't be read is a mistake of whoever reads it, here, and no reason to repeat the run: its
+        # files are what they are, and will give it once this is right.
         try:
-            verdict["measures"] = measures(where, plan, cell, ran)
+            verdict["measures"] = measures(where, plan, cell)
             verdict["number"] = verdict["measures"].get(NUMBERS[cell["experiment"]][0])
-        except (KeyError, TypeError, ValueError, OSError, statistics.StatisticsError) as error:
-            problems.append(f"its files don't have its numbers: {error!r}")
+        except Exception as error:
+            verdict["unread"] = f"its number can't be read: {error!r}"
     return {**verdict, "valid": not problems, "status": "not valid" if problems else "valid", "problems": problems}
 
 
@@ -184,7 +187,7 @@ def machine(where, plan):
 
 # Its numbers
 
-def measures(where, plan, cell, ran):
+def measures(where, plan, cell):
     """Every number of a run, by name; those of each step of E1, as name@rate."""
     out = {"e1": steps, "e3i": intruder}.get(cell["experiment"], with_load)(where, plan, cell)
     samples = rows(where / "machine.csv")
@@ -208,6 +211,8 @@ def measures(where, plan, cell, ran):
 def consumption(where, since, until, pages):
     """The CPU of the whole scenario, of its apps and of its proxies, also for each page; what the limit stopped."""
     used = within(series(where, "namespace_pod_container:cpu_usage_seconds:rate1m"), since, until)
+    if not used:            # a stretch shorter than what the rule needs, in a plan of the lab
+        return {}
     out = {"cpu_app": total([p for p in used if p["container"] != "istio-proxy"]),
            "cpu_proxies": total([p for p in used if p["container"] == "istio-proxy"]) or 0.0}
     out["cpu"] = out["cpu_app"] + out["cpu_proxies"]
@@ -302,6 +307,8 @@ def intruder(where, plan, cell):
 def line(verdict):
     if not verdict["valid"]:
         return f"{verdict['status'].upper()}: {'; '.join(verdict['problems'])}"
+    if verdict["unread"]:
+        return f"valid, but {verdict['unread']}"
     return f"valid, {verdict['number']} {NUMBERS[verdict['cell']['experiment']][1]}"
 
 
@@ -329,7 +336,7 @@ def write_index(out, plan, cells):
         for v in tried:
             index.append({**base, "attempt": v["attempt"], "status": v["status"], "start": v["start"], "minutes": minutes(v),
                           "commit": (v["commit"] or "")[:8], "number": v["number"], "unit": NUMBERS[cell["experiment"]][1],
-                          "why": "; ".join(v["problems"]), "directory": v["run"]})
+                          "why": "; ".join(v["problems"]) or v["unread"], "directory": v["run"]})
         counts = next((v for v in tried if v["valid"]), None)
         if not counts:
             index.append({**base, "status": "missing", "why": f"tried {len(tried)} times" if tried else "never made"})
@@ -363,7 +370,7 @@ def write(path, fields, lines):
 def print_index(index, out):
     """The index, to be read; 1 if something is missing or there is something that shouldn't."""
     for r in index:
-        shown = f"{r['number']} {r['unit']}" if r["status"] == "valid" else r.get("why", "")
+        shown = r.get("why") or f"{r['number']} {r['unit']}"
         print(f"{r.get('position', ''):>3}  {r['run']:18} {r.get('attempt') or '':>1}  {r['status']:15} {(r.get('start') or '')[:19]:19}  "
               f"{r.get('commit', ''):8}  {shown}")
     count = lambda status: sum(r["status"] == status for r in index)
@@ -372,4 +379,7 @@ def print_index(index, out):
     print(f"\n{planned} runs in the plan: {planned - count('missing')} done, {count('missing')} missing. {count('not valid')} attempts weren't valid, "
           f"{count('cut')} were cut, and {count('not in the plan')} directories aren't of the plan.")
     print(f"Measured: {', '.join(commits) or 'nothing'}" + (" — MORE THAN ONE COMMIT" if len(commits) > 1 else "") + f". In {out}/index.csv and measures.csv")
-    return 1 if count("missing") or count("not in the plan") or len(commits) > 1 else 0
+    unread = sum(r["status"] == "valid" and bool(r["why"]) for r in index)
+    if unread:
+        print(f"{unread} runs count and their number can't be read: results.py has to be put right, not the runs")
+    return 1 if unread or count("missing") or count("not in the plan") or len(commits) > 1 else 0

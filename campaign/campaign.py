@@ -436,7 +436,7 @@ def main():
     parser.add_argument("--why", help="run: why it goes on at another commit than the one it was begun at")
     args = parser.parse_args()
     # A pipeline that is cancelled sends SIGTERM: as Ctrl+C.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         plan = read_plan(args.plan)
         out = pathlib.Path(args.out or ROOT / "results" / plan["name"]).resolve()
@@ -450,6 +450,7 @@ def main():
         say(f"STOPPED: {problem}")
         sys.exit(2)
     except KeyboardInterrupt:
+        say("CUT: what was going on is kept as such, and the same command goes on from there")
         sys.exit(130)
 
 
