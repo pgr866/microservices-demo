@@ -46,7 +46,7 @@ IN_A_ROW = 4            # attempts that fail one after another, whatever they ar
 DEPLOYS = 3             # times that a scenario is deployed before giving up: nothing has been measured yet
 PATIENCE = 1800         # s that it waits for the machine to be quiet
 LATE = 45               # s until the last readings of a run are in Prometheus (observability/rules.yaml)
-OVERHEAD = 100          # s around each run: the machine looked at, the scenario up and down, the checks, the export
+OVERHEAD = 75           # s around each run: the machine looked at, the scenario up and down, the checks, the export
 MARGIN = 600            # s past its length after which a run is stuck
 PAUSE = "registry.k8s.io/pause:3.10"
 
