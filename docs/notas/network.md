@@ -57,7 +57,7 @@ Four lessons come out of it:
 - **What the user sees:** the `watch` pod, through the ClusterIP of `frontend` when the DNS is the fault ([`kind/README.md`](../../kind/README.md#watch-the-shop)).
 - **A Service:** `kubectl get svc`, `kubectl get endpointslices -l kubernetes.io/service-name=<service>`, and its backends in the agent of the client's node (`cilium-dbg service list`).
 - **Who talks to whom:** `ss` in the network namespace of a pod, from its node ([`kind/README.md`](../../kind/README.md#a-pods-connections)).
-- **DNS:** `/etc/resolv.conf` of a pod, `nslookup` from [`intruder.yaml`](../../kind/lab/intruder.yaml), and the errors of `frontend` (`dns: A record lookup error`, `connection refused` with CoreDNS down, `i/o timeout` when a policy drops it).
+- **DNS:** `/etc/resolv.conf` of a pod, `nslookup` from the `intruder` of [`e3-intruder.yaml`](../../isolation/e3-intruder.yaml), and the errors of `frontend` (`dns: A record lookup error`, `connection refused` with CoreDNS down, `i/o timeout` when a policy drops it).
 - **What a policy drops:** `cilium-dbg monitor --type drop` on the node, `cilium_drop_count_total` by direction and reason (no namespace), `kubectl describe netpol` ([`kind/README.md`](../../kind/README.md#what-a-networkpolicy-drops)).
 - **Lateral movement:** `redis-cli --scan` from the intruder pod: carts listed or a timeout.
 - **Probes:** `prober_probe_total` of the kubelet of the node, by result.

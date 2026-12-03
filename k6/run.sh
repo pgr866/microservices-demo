@@ -1,34 +1,43 @@
 #!/usr/bin/env bash
 # One run against one scenario: a Job of k6 per role (by default the load and the witness), all
-# started together in the namespace k6, and, with FAULT, an experiment of Chaos Mesh at its moment
-# (chaos/inject.py); waits for them, keeps the log of each pod and splits it into the summary and the
-# witness's page loads (collect.py), and says what the fault cost (mttr.py), in results/<run>/. A
-# scenario that Argo CD deployed has to be what git says before and after (argocd/scenario.py). See
-# README.md.
+# started together in the namespace k6, and, with FAULT, what is done to the scenario meanwhile, at its
+# moment: an experiment of Chaos Mesh (chaos/inject.py), or the intruder or the noisy neighbor of E3
+# (isolation/e3.py). Waits for them, keeps the log of each pod and splits it into the summary and the
+# witness's page loads (collect.py), and says what the fault cost (mttr.py, slowdown.py), in
+# results/<run>/. A scenario that Argo CD deployed has to be what git says before and after
+# (argocd/scenario.py). See README.md.
 #
 #   k6/run.sh <namespace of the scenario> <run> [role...]
 #   FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-1
+#   FAULT=isolation/e3-neighbor.yaml k6/run.sh boutique-a a-2
+#   FAULT=isolation/e3-intruder.yaml k6/run.sh boutique-a a-3      # no load, unless roles are given: ~80 s
 #
 # Roles: load, witness, calibration, fixed-vus (a lab: the load with fixed users, fault 35).
 # From the environment: RATE (page loads a second of the load, 20), WITNESS_RATE (purchases a
-# second of the witness, 2), WARMUP (1m), DURATION (5m), OUT (results), FAULT (an experiment of
-# chaos/; none) and FAULT_AT (its moment in the measurement, 2m). Only for the lab of fault 36,
+# second of the witness, 2), WARMUP (1m), DURATION (5m), OUT (results), FAULT (a file of chaos/ or
+# isolation/; none) and FAULT_AT (its moment in the measurement, 2m). Only for the lab of fault 36,
 # MAX_VUS (the ceiling of VUs) and CPU (of k6). For the calibration, RATES, STEP and STOP
 # (calibrate.js). From the root of the repo, with kubectl on the cluster. Exit code 1 if the fault
 # wasn't the one asked for, or the scenario isn't what git says: the run is not valid.
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 export TARGET=$1 RUN=$2
 shift 2
-if [[ $# -gt 0 ]]; then ROLES=("$@"); else ROLES=(load witness); fi
+FAULT=${FAULT:-} FAULT_AT=${FAULT_AT:-2m}
+if [[ $# -gt 0 ]]; then
+  ROLES=("$@")
+elif [[ ${FAULT##*/} == *intruder* ]]; then # in or out: the load changes nothing of it
+  ROLES=()
+else
+  ROLES=(load witness)
+fi
 
 LOAD_RATE=${RATE:-20} WITNESS_RATE=${WITNESS_RATE:-2} K6_CPU=${CPU:-}
 export WARMUP=${WARMUP:-1m} DURATION=${DURATION:-5m} MAX_VUS=${MAX_VUS:-} RATES=${RATES:-} STEP=${STEP:-} STOP=${STOP:-}
-FAULT=${FAULT:-} FAULT_AT=${FAULT_AT:-2m}
 OUT=${OUT:-results}/$RUN
 DIR=$(cd "$(dirname "$0")" && pwd)
 
@@ -77,11 +86,18 @@ else
 fi
 # What can be wrong with the fault and is already known, before the load spends minutes on it.
 if [[ -n $FAULT ]]; then
-  [[ " ${ROLES[*]} " == *" witness "* ]] || { echo "a fault is measured with the witness" >&2 && exit 2; }
-  python3 "$DIR/../chaos/inject.py" check "$TARGET" "$FAULT"
+  if [[ ${#ROLES[@]} -gt 0 && " ${ROLES[*]} " != *" witness "* ]]; then
+    echo "a fault is measured with the witness" >&2
+    exit 2
+  fi
+  case ${FAULT##*/} in
+    *intruder* | *neighbor*) INJECTOR=$DIR/../isolation/e3.py ;;
+    *) INJECTOR=$DIR/../chaos/inject.py ;;
+  esac
+  python3 "$INJECTOR" check "$TARGET" "$FAULT"
 fi
 mkdir -p "$OUT"
-rm -f "$OUT"/fault*.json "$OUT/mttr.json" "$OUT/scenario.json"
+rm -f "$OUT"/fault*.json "$OUT/mttr.json" "$OUT/slowdown.json" "$OUT/scenario.json"
 
 # Stopped halfway, by hand or by the pipeline: the load stops too. The fault, below.
 trap 'kubectl delete job -n k6 -l "k6-run=$RUN" >/dev/null; exit 130' INT TERM
@@ -104,11 +120,14 @@ cat >"$OUT/run.json" <<EOF
 {"run": "$RUN", "namespace": "$TARGET", "rates": {${SENT%, }}, "warmup": "$WARMUP", "duration": "$DURATION", "fault": "$FAULT", "start": "$START"}
 EOF
 
-# The fault, meanwhile, counted from the start of k6 in the pod of the witness. inject.py deletes the
-# experiment however it ends, also if this script is stopped.
+# The fault, meanwhile, counted from the start of k6 in the pod of the witness; without a load, now. Its
+# script deletes what it created however it ends, also if this one is stopped.
 if [[ -n $FAULT ]]; then
-  python3 "$DIR/../chaos/inject.py" run "$TARGET" "$FAULT" "$OUT" --job "witness-$RUN" \
-    --after $(($(seconds "$WARMUP") + $(seconds "$FAULT_AT"))) &
+  moment=()
+  if [[ ${#ROLES[@]} -gt 0 ]]; then
+    moment=(--job "witness-$RUN" --after $(($(seconds "$WARMUP") + $(seconds "$FAULT_AT"))))
+  fi
+  python3 "$INJECTOR" run "$TARGET" "$FAULT" "$OUT" "${moment[@]}" &
   INJECT=$!
   trap 'kill "$INJECT" 2>/dev/null && wait "$INJECT"' EXIT
 fi
@@ -134,17 +153,24 @@ for r in "${ROLES[@]}"; do
   kubectl get pod -n k6 -l "job-name=$r-$RUN" \
     -o jsonpath='{.items[0].status.containerStatuses[?(@.name=="k6")].state.terminated}' >"$OUT/$r.state"
 done
-sed -i "s/}\$/, \"end\": \"$(date -u +%FT%T.%3NZ)\"}/" "$OUT/run.json"
-
-python3 "$DIR/collect.py" "$OUT"
-kubectl delete job -n k6 -l "k6-run=$RUN" >/dev/null
+ended() { sed -i "s/}\$/, \"end\": \"$(date -u +%FT%T.%3NZ)\"}/" "$OUT/run.json"; }
 
 valid=0
+if [[ ${#ROLES[@]} -gt 0 ]]; then
+  ended
+  python3 "$DIR/collect.py" "$OUT"
+  kubectl delete job -n k6 -l "k6-run=$RUN" >/dev/null
+fi
 if [[ -n $FAULT ]]; then
   wait "$INJECT" || valid=$?
   trap - EXIT
-  python3 "$DIR/mttr.py" "$OUT"
+  case ${FAULT##*/} in
+    *intruder*) ;; # whether it got in is all there is to say, and e3.py has said it
+    *neighbor*) python3 "$DIR/slowdown.py" "$OUT" ;;
+    *) python3 "$DIR/mttr.py" "$OUT" ;;
+  esac
 fi
+[[ ${#ROLES[@]} -gt 0 ]] || ended
 # Still what git says, with nothing synced meanwhile: the commit that was measured goes with the results.
 if [[ -n $SCENARIO ]]; then
   python3 "$SCENARIO" check "$TARGET" --since "$START" --out "$OUT/scenario.json" || valid=1

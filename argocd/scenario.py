@@ -13,7 +13,8 @@ check   whether the scenario is what git says, and nothing has touched it since 
         Healthy aren't enough: Argo CD only compares the fields that git has, and calls healthy a shop
         with no replicas or without the mesh (faults 43 and 48 of docs/fault-catalog.md). So also: no
         Deployment changed since it was created, every replica available, the proxy in every pod of a
-        namespace of the mesh, and, with --since, no sync of anything since then.
+        namespace of the mesh, no pod running that isn't of the shop, and, with --since, no sync of anything
+        since then.
 
     python3 argocd/scenario.py up boutique-a
     python3 argocd/scenario.py check boutique-a [--since 2026-12-02T10:00:00Z] [--out results/a-1/scenario.json]
@@ -138,11 +139,15 @@ def untouched(namespace):
         wanted = d["spec"].get("replicas", 1)
         if not wanted or status.get("availableReplicas", 0) != wanted or status.get("replicas", 0) != wanted:
             problems.append(f"{name} has {status.get('availableReplicas', 0)} replicas available of {wanted}")
+    # Those of the shop belong each to a ReplicaSet. Any other is a test: if it is still running, a load or the
+    # noisy neighbor of E3, it is measured with the shop.
+    pods = get("pods", "-n", namespace)["items"]
+    shop = [p for p in pods if any(o["kind"] == "ReplicaSet" for o in p["metadata"].get("ownerReferences", []))]
+    others = [p["metadata"]["name"] for p in pods if p not in shop and p["status"].get("phase") not in ("Succeeded", "Failed")]
+    if others:
+        problems.append(f"it has pods that aren't of the shop: {', '.join(others)}")
     if ns["metadata"].get("labels", {}).get("istio-injection") == "enabled":
-        # Those of the shop: each belongs to a ReplicaSet. Not a test pod someone left there.
-        bare = [p["metadata"]["name"] for p in get("pods", "-n", namespace)["items"]
-                if "deletionTimestamp" not in p["metadata"] and not proxies(p)
-                and any(o["kind"] == "ReplicaSet" for o in p["metadata"].get("ownerReferences", []))]
+        bare = [p["metadata"]["name"] for p in shop if "deletionTimestamp" not in p["metadata"] and not proxies(p)]
         if bare:
             problems.append(f"{len(bare)} pods without the proxy of the mesh, in a namespace that asks for it "
                             f"({', '.join(bare[:3])}...): they were created without istiod (fault 48)")

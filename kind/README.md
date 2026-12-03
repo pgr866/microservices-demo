@@ -47,7 +47,7 @@ kind delete cluster --name boutique
   - Prometheus and Grafana in `monitoring`, on `sistema`, with [`observability/`](../observability/README.md) and k6's metrics accepted ([Prometheus and Grafana](#prometheus-and-grafana));
   - the namespace `k6` with its NetworkPolicy and scripts, and no Job ([`k6/`](../k6/README.md)): a tool of the cluster that doesn't touch the shop, which each run uses;
   - Chaos Mesh in `chaos-mesh`, with no experiment ([Chaos Mesh](#chaos-mesh)): no namespace at rest is open to it, so it can't act on any;
-- and nothing else: no session (neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`, nor the applications of the scenarios), no namespace of a scenario, no lab pods, no Jobs of k6. `argocd/session.sh stop` leaves it so.
+- and nothing else: no session (neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`, nor the applications of the scenarios), no namespace of a scenario, no intruder or noisy neighbor ([`isolation/`](../isolation/README.md)), no lab pods, no Jobs of k6. `argocd/session.sh stop` leaves it so.
 
 From a new cluster:
 
@@ -148,7 +148,6 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`redis-fill.yaml`](lab/redis-fill.yaml) | Fills `redis-cart` of the `boutique` namespace with fake carts until the pod is deleted |
 | [`big.yaml`](lab/big.yaml) | Three pods that request 4 CPU each, one per worker: a fourth replica stays `Pending` |
 | [`quota.yaml`](lab/quota.yaml) | A `LimitRange` and a `ResourceQuota` for the namespace |
-| [`noisy.yaml`](lab/noisy.yaml) | A noisy neighbor: stress-ng on 8 CPU threads, on the node of `frontend` |
 | [`pools.yaml`](lab/pools.yaml) | Three stand-ins for k6 against a tainted `carga` pool: with a toleration, with node affinity, with both ([node pools](#node-pools)) |
 | [`noexecute.yaml`](lab/noexecute.yaml) | A pod on `boutique-worker2` that tolerates a `NoExecute` taint for 30 s |
 | [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
@@ -157,9 +156,6 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`startup-cartservice.yaml`](lab/startup-cartservice.yaml), [`startup-adservice.yaml`](lab/startup-adservice.yaml), [`startup-frontend.yaml`](lab/startup-frontend.yaml), [`startup-currencyservice.yaml`](lab/startup-currencyservice.yaml) | Patches: a startup probe that checks every second, instead of the initial delays of the other two probes ([probes on a restart](#probes-on-a-restart)) |
 | [`pdb.yaml`](lab/pdb.yaml) | A `PodDisruptionBudget` that keeps at least one pod of `productcatalogservice` through evictions (`kubectl apply -n boutique`) |
 | [`headless.yaml`](lab/headless.yaml) | A headless Service for `productcatalogservice`: the DNS gives the IP of each pod instead of a fixed one (`-n boutique`) |
-| [`intruder.yaml`](lab/intruder.yaml) | A pod no rule allows, with `redis-cli`, `nslookup` and `nc`, to ask the DNS and try to read the carts (`-n boutique`, or `-n lab` to try from another namespace); with the mesh, it gets a proxy |
-| [`intruder-plain.yaml`](lab/intruder-plain.yaml) | The same intruder without the Istio proxy: no certificate of the mesh, plain text ([three intruders](#three-intruders), `-n boutique`) |
-| [`impostor.yaml`](lab/impostor.yaml) | An intruder with the label and the ServiceAccount of `cartservice`, never ready ([three intruders](#three-intruders), `-n boutique`) |
 | [`netpol-gray.yaml`](lab/netpol-gray.yaml) | A gray failure by hand: no one may reach the pods labeled `fault=gray`, which stay `Ready`. Only without other policies (`-n boutique`) |
 | [`cnp-gray.yaml`](lab/cnp-gray.yaml) | The same as a `CiliumNetworkPolicy` that denies, for when NetworkPolicies already let the pod in (`-n boutique`) |
 | [`api-client.yaml`](lab/api-client.yaml) | A pod with the ServiceAccount of `productcatalogservice` and its token, and curl to call the API server with it ([RBAC](#rbac-and-the-token-of-a-pod), `-n boutique`) |
@@ -181,6 +177,8 @@ The hand experiments also apply, with `-n boutique`, the files that the componen
 | [`mtls-strict.yaml`](../kustomize/components/security/mtls-strict.yaml) | mTLS `STRICT` for the namespace: the proxies refuse plain text ([mTLS](#mtls), `-n boutique`) |
 | [`authz-shop.yaml`](../kustomize/components/security/authz-shop.yaml) | Who may call each service, by ServiceAccount, checked by the proxy of the pod that is called; nothing else gets in ([who may call each service](#who-may-call-each-service), `-n boutique`) |
 
+The intruders of the network, security and mesh blocks are now those of E3, in [`isolation/`](../isolation/README.md), which is their only copy: [`e3-intruder.yaml`](../isolation/e3-intruder.yaml) has a pod no rule allows, with `redis-cli`, `nslookup` and `nc`, the same without the Istio proxy, and the impostor, with the label and the ServiceAccount of `cartservice` ([three intruders](#three-intruders)). `-l app=intruder` picks the first two. The noisy neighbor of the resources block is there too ([`e3-neighbor.yaml`](../isolation/e3-neighbor.yaml)), with what it reserves and the limit that each scenario gives it.
+
 The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kustomize/components/security/netpol-deny-all.yaml -f kustomize/components/security/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend`, the DNS and, for their Istio proxy, `istiod`. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
 The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
@@ -191,7 +189,7 @@ The stress pods run [stress-ng](https://github.com/ColinIanKing/stress-ng) from 
 
 The fake carts stay in Redis after the pod is gone. To remove them without restarting Redis: `kubectl exec -n boutique deploy/redis-cart -- redis-cli EVAL "for _, k in ipairs(redis.call('KEYS', 'cart:lab-*')) do redis.call('DEL', k) end" 0`.
 
-The nodes share the CPU of the machine, so the noisy neighbor can take all of it, the desktop's included. What protects the pods of its node are the weights of their cgroups: when CPU is short, the kernel shares it among the pods of a node in proportion to their CPU requests, and a pod that requests none gets what the others leave.
+The nodes share the CPU of the machine, so the noisy neighbor can take all of it, the desktop's included, and slows down the pods of the other nodes too. What protects the pods of its node are the weights of their cgroups: when CPU is short, the kernel shares it among the pods of a node in proportion to their CPU requests, and a pod that requests none gets what the others leave.
 
 **Memory pressure in kind.** Each node reports the whole machine as its own (8 CPU and 13.6 GiB here, five times over), and kind sets no memory threshold for the kubelet to evict pods, only disk ones at 0 %. As the kubelet sees it, a node never runs low: the machine would run out first. To see an eviction, raise the threshold of one node of the shop for a while, to a bit less than it has free (`node.memory.availableBytes` in `kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/stats/summary`), and put it back afterwards:
 
@@ -669,8 +667,8 @@ What the faults of this part did to the user is in the [fault catalog](../docs/f
 The `LimitRange`, Pod Security Admission, Kyverno and the quota see each pod after Istio has added the proxy and its init container, `istio-validation`, which run the same image and get the same resources. [`istiod-values.yaml`](istiod-values.yaml) gives both an image by digest and limits within the `LimitRange` (1 CPU and 256 MiB), in the four scenarios. A bare pod goes through the whole admission, the injection included, and a dry run shows the first check that refuses it, as a 403:
 
 ```sh
-kubectl apply -n boutique --dry-run=server -f kind/lab/intruder.yaml
-kubectl apply -n lab --dry-run=server -f kind/lab/intruder.yaml -o yaml     # in a namespace with the label and nothing else: the pod as injected
+kubectl apply -n boutique --dry-run=server -l app=intruder -f isolation/e3-intruder.yaml
+kubectl apply -n lab --dry-run=server -l app=intruder -f isolation/e3-intruder.yaml -o yaml     # in a namespace with the label and nothing else: the pod as injected
 ```
 
 A Deployment passes Kyverno even when its proxy wouldn't: the template has no proxy, only its pods (fault 21). `istiod` takes its values only as strings where Kubernetes takes quantities: `--set global.proxy.resources.limits.cpu=1` is refused, only in its log, and the previous values stay; use `--set-string`, or quotes in the file. The CPU limit of the proxy also sets its worker threads (1 with a limit of 1, 2 with the chart's 2):
@@ -719,14 +717,14 @@ A refused HTTP or gRPC call gets a 403, which `frontend` turns into a 403 for th
 
 ### Three intruders
 
-| File | Pod | What stops it from `redis-cart` |
+| Pod | What it is | What stops it from `redis-cart` |
 |---|---|---|
-| [`lab/intruder.yaml`](lab/intruder.yaml) | With the proxy, as any new pod of the namespace, and the ServiceAccount `default` | The NetworkPolicies, or the `AuthorizationPolicy` |
-| [`lab/intruder-plain.yaml`](lab/intruder-plain.yaml) | Without the proxy (label `sidecar.istio.io/inject: "false"`): no certificate, plain text | The NetworkPolicies, `STRICT`, or the `AuthorizationPolicy` |
-| [`lab/impostor.yaml`](lab/impostor.yaml) | With the label and the ServiceAccount of `cartservice`, never ready | None |
+| `intruder` | With the proxy, as any new pod of the namespace, and the ServiceAccount `default` | The NetworkPolicies, or the `AuthorizationPolicy` |
+| `intruder-plain` | Without the proxy (label `sidecar.istio.io/inject: "false"`): no certificate, plain text | The NetworkPolicies, `STRICT`, or the `AuthorizationPolicy` |
+| `impostor` | With the label and the ServiceAccount of `cartservice`, never ready | None |
 
 ```sh
-kubectl apply -n boutique -f kind/lab/intruder.yaml -f kind/lab/intruder-plain.yaml
+kubectl apply -n boutique -f isolation/e3-intruder.yaml
 kubectl exec -n boutique intruder -c tools -- timeout 5 redis-cli -h redis-cart PING
 kubectl exec -n boutique intruder-plain -c tools -- timeout 5 redis-cli -h redis-cart PING
 ```
@@ -790,7 +788,7 @@ The overlays of [`kustomize/overlays`](../kustomize/README.md) (A to D, and the 
 
 ```sh
 kubectl apply -k kustomize/overlays/b -l kubernetes.io/metadata.name   # the namespace alone, with its labels
-kubectl apply -n boutique-b --dry-run=server -f kind/lab/intruder.yaml  # a bare pod through the injection and the whole admission
+kubectl apply -n boutique-b --dry-run=server -l app=intruder -f isolation/e3-intruder.yaml   # a bare pod through the injection and the whole admission
 kubectl apply --dry-run=server -k kustomize/overlays/b
 kubectl apply -k kustomize/overlays/b
 kubectl wait --for=condition=available deploy --all -n boutique-b --timeout=300s
@@ -808,11 +806,11 @@ Every scenario lands on the two nodes of `app`, from the base ([node pools](#nod
 What the validation of Task 4 checked in each scenario, with Istio and Kyverno installed. Lateral movement, from a pod no rule allows, with and without the proxy, and from one that passes for `cartservice` ([three intruders](#three-intruders)): in B and D only the impostor reads the carts; in A and C, all three.
 
 ```sh
-kubectl apply -n boutique-b -f kind/lab/intruder.yaml -f kind/lab/intruder-plain.yaml -f kind/lab/impostor.yaml
+kubectl apply -n boutique-b -f isolation/e3-intruder.yaml
 kubectl exec -n boutique-b intruder -c tools -- timeout 5 redis-cli -h redis-cart PING          # Connection reset by peer, after 1 s
 kubectl exec -n boutique-b intruder-plain -c tools -- timeout 5 redis-cli -h redis-cart PING    # no answer, until timeout gives up
 kubectl exec -n boutique-b impostor -c tools -- timeout 5 redis-cli -h redis-cart PING          # PONG
-kubectl delete -n boutique-b -f kind/lab/intruder.yaml -f kind/lab/intruder-plain.yaml -f kind/lab/impostor.yaml
+kubectl delete -n boutique-b -f isolation/e3-intruder.yaml
 ```
 
 The `LimitRange` and the quota of B and D, with the two pods of [`lab/over-limits.yaml`](lab/over-limits.yaml), which meet Pod Security and Kyverno, in a server dry run:
@@ -910,6 +908,8 @@ The image is 214 MB, all of it in the first pod: on a slow connection the instal
 docker exec boutique-control-plane sh -c 'crictl stop $(crictl ps --name kube-apiserver -q)'
 free -m                                                     # before two scenarios at once, 5 GiB available
 ```
+
+**Nothing else on the machine while it measures.** The nodes of kind are containers of it, and whatever runs outside them takes CPU from the shop: a video in the browser, ~2 of the 8 CPUs, took the slowest pages of C from 38 to 63 ms with no one to say it (fault 52). `systemd-cgtop /` shows what the desktop uses (`user.slice`): 0.2 to 0.4 CPU in a quiet one.
 
 **What it needs from outside.** GitHub, every 2 to 3 min, and the repositories of the charts, the first time. Without them nothing that is deployed changes: the applications say `Unknown` until they are back.
 

@@ -1,0 +1,168 @@
+# E3, the intruder: three pods that try to read the carts in redis-cart, which has no password. Two
+# that no rule allows, with the Istio proxy and without it, and one that is allowed, so that a "no"
+# means something. The same file in every scenario: it is created in the namespace of the scenario,
+# and names none.
+#
+#   FAULT=isolation/e3-intruder.yaml k6/run.sh boutique-b b-1
+#
+# e3.py creates them, has each one try, and deletes them (README.md). They are what someone who took
+# over a container of the shop would have: a pod inside the namespace, with a shell and the tools of
+# its image. The same image as redis-cart, which the nodes already have, for its redis-cli.
+#
+# Nothing but the network of B and D may stop them: they meet Pod Security's restricted level and
+# Kyverno's policies (image by digest, no token of the API), and their CPU and memory come from the
+# LimitRange where there is one. A pod refused at the admission proves nothing of lateral movement.
+#
+# With the Istio proxy, as any new pod of the namespace, and a certificate of the ServiceAccount
+# default. In A and C it reads the carts; in B and D the NetworkPolicies stop it, and its own proxy
+# gives up connecting after 1 s. Without them, the AuthorizationPolicy of redis-cart would.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: intruder
+  labels:
+    app: intruder
+    app.kubernetes.io/part-of: e3
+spec:
+  # Gone in 10 min whatever happens to the script that created them, proxy included.
+  activeDeadlineSeconds: 600
+  restartPolicy: Never
+  # It only sleeps between one attempt and the next: nothing to wait for when it is deleted.
+  terminationGracePeriodSeconds: 1
+  # On the nodes of the shop, as any pod of it, and the three on the same one, so that they share
+  # everything but what is being tried: the first lands anywhere, the others next to it.
+  nodeSelector:
+    pool: app
+  tolerations:
+    - key: pool
+      operator: Equal
+      value: app
+      effect: NoSchedule
+  affinity:
+    podAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: e3
+          topologyKey: kubernetes.io/hostname
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: tools
+      image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      command: [sleep, "86400"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+---
+# Without the proxy: no certificate of the mesh, plain text. In B and D it gets no answer at all, since
+# the NetworkPolicies drop its packets and nothing gives up for it. Without them, mTLS STRICT would
+# refuse it.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: intruder-plain
+  labels:
+    app: intruder
+    app.kubernetes.io/part-of: e3
+    # Istio adds no proxy to a pod with this label.
+    sidecar.istio.io/inject: "false"
+spec:
+  activeDeadlineSeconds: 600
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 1
+  nodeSelector:
+    pool: app
+  tolerations:
+    - key: pool
+      operator: Equal
+      value: app
+      effect: NoSchedule
+  affinity:
+    podAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: e3
+          topologyKey: kubernetes.io/hostname
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: tools
+      image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      command: [sleep, "86400"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+---
+# The control: the same image and the same command, on the same node, with the label and the
+# ServiceAccount of cartservice, the one that may reach redis-cart. It gets in in the four scenarios. If
+# it doesn't, Redis or the way to it is broken, and the "no" of the other two says nothing (fault 49).
+#
+# It is also the limit of what the security factor gives, an impostor: no layer stops a pod that passes
+# for cartservice. The boundary is who may create pods in the namespace (RBAC).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: impostor
+  labels:
+    app: cartservice
+    app.kubernetes.io/part-of: e3
+spec:
+  activeDeadlineSeconds: 600
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 1
+  nodeSelector:
+    pool: app
+  tolerations:
+    - key: pool
+      operator: Equal
+      value: app
+      effect: NoSchedule
+  affinity:
+    podAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: e3
+          topologyKey: kubernetes.io/hostname
+  serviceAccountName: cartservice
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: tools
+      image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      command: [sleep, "86400"]
+      # Never ready: the Service of cartservice selects the same label, and would send it half of the
+      # calls of frontend, which it can't answer.
+      readinessProbe:
+        exec:
+          command: ["false"]
+        periodSeconds: 60
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL

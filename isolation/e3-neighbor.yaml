@@ -1,0 +1,75 @@
+# E3, the noisy neighbor: a pod that takes all the CPU it is given, for 2 min, on the node of a pod of
+# frontend. The same file in every scenario: it is created in the namespace of the scenario, and names
+# none.
+#
+#   FAULT=isolation/e3-neighbor.yaml k6/run.sh boutique-a a-1
+#
+# e3.py creates it at its moment of a run, checks that it was the neighbor asked for, and deletes it
+# (README.md). What it costs the user is in k6/slowdown.py (H3: with the limits of B and D, much less
+# than without them).
+#
+# It says what it reserves and not how much it may use, as most pods that turn out noisy. Where the
+# namespace has a LimitRange, in B and D, that puts the limit; in A and C there is none. That is the
+# only thing that differs.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: neighbor
+  labels:
+    app: neighbor
+    app.kubernetes.io/part-of: e3
+    # No Istio proxy: it talks to no one, and the pod is its noise and nothing else.
+    sidecar.istio.io/inject: "false"
+spec:
+  # It ends by itself, and what is left of it is a pod that did its work. Should stress-ng not end, the
+  # kubelet ends it at 5 min, also without the script that created it.
+  restartPolicy: Never
+  activeDeadlineSeconds: 300
+  terminationGracePeriodSeconds: 1
+  nodeSelector:
+    pool: app
+  tolerations:
+    - key: pool
+      operator: Equal
+      value: app
+      effect: NoSchedule
+  # Next to frontend, which every page goes through, and which uses more CPU than any other service: in A
+  # and B, its only pod; in C and D, one of the two, with half of the rest of the shop in either case.
+  # With no namespace here, those of its own.
+  affinity:
+    podAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app: frontend
+          topologyKey: kubernetes.io/hostname
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: stress
+      image: ghcr.io/colinianking/stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d@sha256:60f60a04a44b16b5325d53a12ddfc5de7ad16f24418f3de4b852277a780b5ced
+      # As many threads as the node has CPUs (0), each one always busy: with fewer, some CPU would stay
+      # free for the shop. In the end it says how much CPU it used (--metrics).
+      args: [--temp-path, /tmp, --cpu, "0", --timeout, 120s, --metrics]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        requests:
+          cpu: 200m
+          memory: 64Mi
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  # stress-ng needs a writable directory; the root filesystem is read-only.
+  volumes:
+    - name: tmp
+      emptyDir: {}

@@ -106,4 +106,4 @@ E2 with A and C at once, and with B and D; E2b with A and C, with C and C′, an
 - **The memory of Prometheus** for a session of the campaign, with a scenario deployed for each run: done with Argo CD, by keeping only the series that something reads ([argocd.md](argocd.md)).
 - **Argo CD** (Task 13, done) installs the chart with these values. The experiments are never in what it syncs: it would create them again ([argocd.md](argocd.md)).
 - **The pipeline of the experiment** (Task 12) runs `k6/run.sh` with each fault, and repeats a run that ends with an error.
-- **E3** (Task 12): its intruder and its noisy neighbor are pods, not experiments of Chaos Mesh.
+- **E3** (Task 12, done): its intruder and its noisy neighbor are pods, not experiments of Chaos Mesh, launched with the same command ([isolation.md](isolation.md)).
