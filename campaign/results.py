@@ -102,7 +102,7 @@ def judge(where, plan, cell):
         return {**verdict, "valid": False, "status": "cut", "problems": ["it was cut before its end"]}
     problems = []
     if done["exit"]:
-        log = (where / "run.log").read_text().splitlines()
+        log = (where / "output.txt").read_text().splitlines()
         wrong = [re.sub(r"^.*NOT VALID: ", "", line) for line in log if "NOT VALID" in line and "k6 dropped" not in line]
         problems += wrong or [f"k6/run.sh ended with {done['exit']}: {(log or ['nothing said'])[-1]}"]
     if not ran:

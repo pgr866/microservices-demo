@@ -1,0 +1,24 @@
+# Lab: E1 in B with the limit of frontend at 1 CPU instead of 200m, in a branch of its own (ADR 0012): what is
+# left of the difference with A when the limit doesn't stop anyone. The branch changes that line of
+# kustomize/components/security/resources.yaml and nothing else, and Argo CD is pointed at it
+# (argocd/README.md#another-revision).
+name = "e1-limits"
+sessions = [1]
+seed = "lab"
+attempts = 3
+
+[load]
+rate = 20
+witness = 2
+warmup = "1m"
+duration = "5m"
+fault_at = "2m"
+
+[experiments.e1]
+scenarios = ["b"]
+steps = [10, 20, 30, 40, 50, 60]
+step = "2m"
+
+[machine]
+desktop_cpu = 1.0
+free_mib = 1500

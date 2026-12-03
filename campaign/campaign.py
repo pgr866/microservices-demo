@@ -312,7 +312,7 @@ def attempt(out, plan, cell, number, head):
     machine = Machine(where / "machine.csv") if plan.get("machine") else None
     if machine:
         machine.start()
-    with (where / "run.log").open("w") as log:
+    with (where / "output.txt").open("w") as log:
         child = subprocess.Popen([str(ROOT / "k6/run.sh"), namespace, name, *roles(cell)], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                                  env=env | {k: str(v) for k, v in ours.items()})
         try:
