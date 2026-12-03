@@ -23,3 +23,5 @@ fault = "isolation/e3-intruder.yaml"
 [machine]
 desktop_cpu = 2.0
 free_mib = 1000
+before_mib = 3500
+control_plane = "boutique-control-plane"

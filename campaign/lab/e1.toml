@@ -20,3 +20,5 @@ step = "2m"
 [machine]
 desktop_cpu = 1.0
 free_mib = 1500
+before_mib = 3500
+control_plane = "boutique-control-plane"

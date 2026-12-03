@@ -25,10 +25,11 @@ fault_at = "2m"
 [reference]
 scenario = "a"
 
-# H1: what the mesh (A0 against A) and the security (A against B, C against D) cost, without a fault.
+# H1: what the mesh (A0 against A) and the security (A against B, C against D) cost, without a fault. The steps
+# are half, once and one and a half the rate of the load; what is compared is the one in the middle (ADR 0012).
 [experiments.e1]
 scenarios = ["a0", "a", "b", "c", "d"]
-steps = [10, 20, 30, 40]
+steps = [10, 20, 30]
 step = "2m"
 
 # H4a and H4b: a pod-kill of the catalog.
@@ -53,7 +54,10 @@ fault = "isolation/e3-neighbor.yaml"
 
 # Only in kind, whose nodes are one machine with a desktop on it (fault 52): a run isn't valid if what isn't
 # the cluster used more than this of the CPUs, on average, or if the machine had less memory left at any
-# moment. Before each run, it waits until both are fine.
+# moment. Before each run, it waits until the desktop is quiet, and if there is less than before_mib left with
+# no scenario up (D takes ~2 GiB, k6 included), it starts again the API server, which is what grows.
 [machine]
 desktop_cpu = 1.0
 free_mib = 1500
+before_mib = 3500
+control_plane = "boutique-control-plane"

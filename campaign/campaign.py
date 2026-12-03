@@ -253,21 +253,40 @@ class Machine(threading.Thread):
         self.join()
 
 
+def fresh_apiserver(node):
+    """Only in kind: the API server of its single control plane, started again by its kubelet. It grows with every
+    deployment and gives nothing back (kind/README.md#argo-cd). Between two runs, with no scenario up."""
+    subprocess.run(["docker", "exec", node, "sh", "-c", "crictl stop $(crictl ps --name kube-apiserver -q)"], capture_output=True, check=True)
+    answers = lambda: subprocess.run(["kubectl", "get", "--raw", "/readyz"], capture_output=True).returncode == 0
+    time.sleep(10)
+    if not scenario.poll(180, answers, every=3):
+        raise Stop("the API server didn't come back")
+    time.sleep(60)          # whoever watched it asks for everything again
+    tools = lambda: not scenario.missing_tools()
+    if not scenario.poll(300, tools, every=10):
+        raise Stop("after starting the API server again: " + "; ".join(scenario.missing_tools()))
+
+
 def quiet(limits):
     """Waits until the machine is quiet enough to measure, instead of wasting a run on it."""
-    deadline, said = time.time() + PATIENCE, False
+    deadline, said, restarted = time.time() + PATIENCE, False, False
     while limits:
         machine = Machine()
         machine.sample()
         time.sleep(5)
         machine.sample()
         _, desktop, _, free, _, _ = machine.rows[0]
-        if desktop <= limits["desktop_cpu"] and free >= limits["free_mib"]:
+        if desktop <= limits["desktop_cpu"] and free >= limits["before_mib"]:
             return
+        if free < limits["before_mib"] and not restarted:
+            say(f"{free} MiB left with no scenario up, under {limits['before_mib']}: the API server is started again")
+            fresh_apiserver(limits["control_plane"])
+            restarted = True
+            continue
         if time.time() > deadline:
-            raise Stop(f"the machine isn't quiet in {PATIENCE // 60} min: {desktop} CPU used outside the cluster, {free} MiB free")
+            raise Stop(f"the machine isn't quiet in {PATIENCE // 60} min: {desktop} CPU used outside the cluster, {free} MiB left")
         if not said:
-            say(f"waiting for a quiet machine: {desktop} CPU used outside the cluster, {free} MiB free")
+            say(f"waiting for a quiet machine: {desktop} CPU used outside the cluster, {free} MiB left")
             said = True
         time.sleep(15)
 
@@ -293,8 +312,8 @@ def deploy(namespace, head):
 def attempt(out, plan, cell, number, head):
     """One run, from a cluster with no scenario to a cluster with no scenario; its directory."""
     name, namespace = f"{plan['name']}-{cell['id']}-{number}", f"boutique-{cell['scenario']}"
-    quiet(plan.get("machine"))
     clean()
+    quiet(plan.get("machine"))
     began = time.time()
     deploy(namespace, head)
     where = out / name
