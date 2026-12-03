@@ -26,8 +26,14 @@ THE NEIGHBOR. One that bothers no one looks like a scenario that protects everyo
 - With the CPU that its file reserves, in every scenario, and not what the namespace fills in; the limit is
   what the scenario gives it.
 - On the node of a pod of frontend, which is the same at the end and hasn't been restarted.
-- For as long as its file says, using the CPU it was meant to: all that its limit lets it or, without one, at
-  least half of its node. stress-ng says both in its log, to the millisecond.
+- With a thread for each CPU of its node, always busy, so that none is ever free for the others, and for as long
+  as its file says.
+- Using what that gives it: with a limit, all that it lets it (within 10 %); without one, whatever the others leave,
+  and at least a quarter of the node. How much is left depends on them, and in AKS the shop needs a good part of
+  the 2 CPUs of each node.
+
+stress-ng says in its log when it started and ended, to the millisecond, how many threads it ran and how much CPU
+they used.
 
 What it cost the user isn't said here, but in k6/slowdown.py: a valid neighbor that bothers no one is a result.
 
@@ -182,7 +188,7 @@ def neighbor(namespace, path, result):
     poll(time.time() + length + END_TIMEOUT, ended, every=1)
     log = kubectl("logs", "-n", namespace, name, "-c", "stress", "--timestamps")
     result["log"] = [line.split(" ", 1)[1] for line in log.splitlines() if "metrc:" in line or "completed" in line]
-    start = re.search(r"^(\S+) .*dispatching hogs", log, flags=re.MULTILINE)
+    start = re.search(r"^(\S+) .*dispatching hogs: (\d+) cpu", log, flags=re.MULTILINE)
     end = re.search(r"^(\S+) .*successful run completed", log, flags=re.MULTILINE)
     # stressor, bogo ops, real time, usr time, sys time: what its threads ran, in seconds of CPU.
     used = re.search(r"metrc: \[\d+\] cpu +\d+ +([\d.]+) +([\d.]+) +([\d.]+)", log)
@@ -190,7 +196,7 @@ def neighbor(namespace, path, result):
         problems.append(f"the neighbor didn't get to its end: {why_not(get('pod', name, '-n', namespace))}")
         return
     real, user, system = map(float, used.groups())
-    result.update(start=iso(when(start[1])), end=iso(when(end[1])), used_cpu=round((user + system) / real, 3))
+    result.update(start=iso(when(start[1])), end=iso(when(end[1])), threads=int(start[2]), used_cpu=round((user + system) / real, 3))
     print(f"neighbor: from {result['start']} to {result['end']}, it used {result['used_cpu']:.2f} of the "
           f"{result['node_cpu']:g} CPUs of its node", flush=True)
 
@@ -204,10 +210,12 @@ def neighbor(namespace, path, result):
     if before.keys() != after.keys() or any(restarts(after[u]) != restarts(before[u]) for u in before):
         problems.append(f"a pod of {VICTIM} was replaced or restarted while the neighbor was on")
     limit = result["limit_cpu"]
-    low, high = (0.9 * limit, 1.1 * limit) if limit else (0.5 * result["node_cpu"], result["node_cpu"])
+    low, high = (0.9 * limit, 1.1 * limit) if limit else (0.25 * result["node_cpu"], result["node_cpu"])
+    if result["threads"] < result["node_cpu"]:
+        problems.append(f"the neighbor ran {result['threads']} threads on a node of {result['node_cpu']:g} CPUs: there was always one free "
+                        "for the others (fault 50)")
     if not low <= result["used_cpu"] <= high:
-        problems.append(f"the neighbor used {result['used_cpu']:.2f} CPU, and not between {low:g} and {high:g}: it isn't the noise "
-                        "asked for (fault 50)")
+        problems.append(f"the neighbor used {result['used_cpu']:.2f} CPU, and not between {low:.2f} and {high:.2f}: it isn't the noise asked for")
 
 
 def execute(namespace, pod, container, command):

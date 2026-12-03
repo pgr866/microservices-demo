@@ -195,7 +195,13 @@ spec:
 
     # CPU, throttling and memory of each container, from cAdvisor in the kubelet of each node (H1,
     # H3). The proxy is the container istio-proxy, apart from the app (server).
+    #
+    # Evaluated 30 s in the past (query_offset): the kubelet only looks at each container every 10 to
+    # 20 s, and Prometheus gets each reading up to 23 s after it was taken. A rule that looks at this
+    # very moment finds the last ones missing, and gives less CPU than there was: 0.11 to 0.20 for a
+    # noisy neighbor that its limit kept at 0.20 all along (fault 34).
     - name: boutique.resources
+      query_offset: 30s
       rules:
         - record: namespace_pod_container:cpu_usage_seconds:rate1m
           expr: |
