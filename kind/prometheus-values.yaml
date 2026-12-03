@@ -51,7 +51,8 @@ kubeApiServer:
         action: keep
 
 # The kubelet of each node serves three sets of metrics. Only cAdvisor is read: the CPU, memory and
-# throttling of each container (without the series of the pod as a whole, which have no container).
+# throttling of each container, and how long it waited for a CPU that others had (without the series of
+# the pod as a whole, which have no container).
 # Not its own (~10,000 series: its calls to the container runtime and the API server), nor its probes:
 # the notes that use them ask the kubelet directly (kind/README.md#probes-on-a-restart).
 kubelet:
@@ -60,7 +61,7 @@ kubelet:
     probes: false
     cAdvisorMetricRelabelings:
       - sourceLabels: [__name__, container]
-        regex: "container_(cpu_usage_seconds_total|cpu_cfs_periods_total|cpu_cfs_throttled_periods_total|memory_working_set_bytes);.+"
+        regex: "container_(cpu_usage_seconds_total|cpu_cfs_periods_total|cpu_cfs_throttled_periods_total|pressure_cpu_waiting_seconds_total|memory_working_set_bytes);.+"
         action: keep
 
 prometheus:

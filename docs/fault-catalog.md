@@ -401,7 +401,7 @@ kubectl get --raw /api/v1/nodes/<node>/proxy/metrics/cadvisor |
 
 ## 8. Noisy neighbor
 
-**Provoked:** [`noisy.yaml`](../kind/lab/noisy.yaml), stress-ng keeping 8 CPU threads busy on the node of `frontend` (pod affinity), with 20 page loads a second in the background, so that the limit of `frontend` throttles it little:
+**Provoked:** a pod of stress-ng (the one that [`e3-neighbor.yaml`](../isolation/e3-neighbor.yaml) comes from) keeping 8 CPU threads busy on the node of `frontend` (pod affinity), with 20 page loads a second in the background, so that the limit of `frontend` throttles it little:
 
 | The neighbor | CPU it used | User p50 / p95 |
 |---|---|---|

@@ -148,7 +148,6 @@ kubectl delete namespace lab               # removes everything the lab created
 | [`redis-fill.yaml`](lab/redis-fill.yaml) | Fills `redis-cart` of the `boutique` namespace with fake carts until the pod is deleted |
 | [`big.yaml`](lab/big.yaml) | Three pods that request 4 CPU each, one per worker: a fourth replica stays `Pending` |
 | [`quota.yaml`](lab/quota.yaml) | A `LimitRange` and a `ResourceQuota` for the namespace |
-| [`noisy.yaml`](lab/noisy.yaml) | A noisy neighbor: stress-ng on 8 CPU threads, on the node of `frontend` |
 | [`pools.yaml`](lab/pools.yaml) | Three stand-ins for k6 against a tainted `carga` pool: with a toleration, with node affinity, with both ([node pools](#node-pools)) |
 | [`noexecute.yaml`](lab/noexecute.yaml) | A pod on `boutique-worker2` that tolerates a `NoExecute` taint for 30 s |
 | [`anti-affinity.yaml`](lab/anti-affinity.yaml) | A patch: never two pods of `productcatalogservice` on the same node |
@@ -178,7 +177,7 @@ The hand experiments also apply, with `-n boutique`, the files that the componen
 | [`mtls-strict.yaml`](../kustomize/components/security/mtls-strict.yaml) | mTLS `STRICT` for the namespace: the proxies refuse plain text ([mTLS](#mtls), `-n boutique`) |
 | [`authz-shop.yaml`](../kustomize/components/security/authz-shop.yaml) | Who may call each service, by ServiceAccount, checked by the proxy of the pod that is called; nothing else gets in ([who may call each service](#who-may-call-each-service), `-n boutique`) |
 
-The intruders of the network, security and mesh blocks are now those of E3, in [`isolation/`](../isolation/README.md), which is their only copy: [`e3-intruder.yaml`](../isolation/e3-intruder.yaml) has a pod no rule allows, with `redis-cli`, `nslookup` and `nc`, the same without the Istio proxy, and the impostor, with the label and the ServiceAccount of `cartservice` ([three intruders](#three-intruders)). `-l app=intruder` picks the first two.
+The intruders of the network, security and mesh blocks are now those of E3, in [`isolation/`](../isolation/README.md), which is their only copy: [`e3-intruder.yaml`](../isolation/e3-intruder.yaml) has a pod no rule allows, with `redis-cli`, `nslookup` and `nc`, the same without the Istio proxy, and the impostor, with the label and the ServiceAccount of `cartservice` ([three intruders](#three-intruders)). `-l app=intruder` picks the first two. The noisy neighbor of the resources block is there too ([`e3-neighbor.yaml`](../isolation/e3-neighbor.yaml)), with what it reserves and the limit that each scenario gives it.
 
 The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kustomize/components/security/netpol-deny-all.yaml -f kustomize/components/security/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend`, the DNS and, for their Istio proxy, `istiod`. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
@@ -190,7 +189,7 @@ The stress pods run [stress-ng](https://github.com/ColinIanKing/stress-ng) from 
 
 The fake carts stay in Redis after the pod is gone. To remove them without restarting Redis: `kubectl exec -n boutique deploy/redis-cart -- redis-cli EVAL "for _, k in ipairs(redis.call('KEYS', 'cart:lab-*')) do redis.call('DEL', k) end" 0`.
 
-The nodes share the CPU of the machine, so the noisy neighbor can take all of it, the desktop's included. What protects the pods of its node are the weights of their cgroups: when CPU is short, the kernel shares it among the pods of a node in proportion to their CPU requests, and a pod that requests none gets what the others leave.
+The nodes share the CPU of the machine, so the noisy neighbor can take all of it, the desktop's included, and slows down the pods of the other nodes too. What protects the pods of its node are the weights of their cgroups: when CPU is short, the kernel shares it among the pods of a node in proportion to their CPU requests, and a pod that requests none gets what the others leave.
 
 **Memory pressure in kind.** Each node reports the whole machine as its own (8 CPU and 13.6 GiB here, five times over), and kind sets no memory threshold for the kubelet to evict pods, only disk ones at 0 %. As the kubelet sees it, a node never runs low: the machine would run out first. To see an eviction, raise the threshold of one node of the shop for a while, to a bit less than it has free (`node.memory.availableBytes` in `kubectl get --raw /api/v1/nodes/boutique-worker3/proxy/stats/summary`), and put it back afterwards:
 
