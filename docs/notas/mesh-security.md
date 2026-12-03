@@ -87,7 +87,7 @@ What reaches `redis-cart`, which has no password, under each combination of the 
 
 ## How it is measured
 
-- **What refused a pod:** the `FailedCreate` events of the ReplicaSet, and a dry run of a bare pod (`kubectl apply --dry-run=server -f kind/lab/intruder.yaml`), which goes through the injection and the whole admission. Whether `istiod` took a change of its values: `update error` in its log.
+- **What refused a pod:** the `FailedCreate` events of the ReplicaSet, and a dry run of a bare pod (`kubectl apply --dry-run=server -l app=intruder -f isolation/e3-intruder.yaml`), which goes through the injection and the whole admission. Whether `istiod` took a change of its values: `update error` in its log.
 - **How a connection came in:** `istio_requests_total` and `istio_tcp_connections_opened_total` of the proxy that is called, `reporter="destination"`, with `connection_security_policy` (`mutual_tls` or `none`) and `source_principal`. The nodes of kind have no packet capture, and the monitor of Cilium shows no payload.
 - **What an `AuthorizationPolicy` refused:** `rbac.allowed` and `rbac.denied` of each inbound port in the proxy's stats (kept by default), `RBAC: access denied` in the logs of the caller, and the policy as the proxy got it in `config_dump` (`principal_name`).
 - **Which layer stopped an intruder:** the way it was refused ([`kind/README.md`](../../kind/README.md#three-intruders)), the drops of Cilium for the NetworkPolicy, `rbac.denied` for the `AuthorizationPolicy`.
@@ -105,7 +105,7 @@ What reaches `redis-cart`, which has no password, under each combination of the 
 - **Deny by default, and each service open to its callers by ServiceAccount** (decided), in [`authz-shop.yaml`](../../kustomize/components/security/authz-shop.yaml), the graph of the NetworkPolicies: one policy with no rules for the whole namespace, and one `ALLOW` per service. The callers by the short name of their ServiceAccount, which the proxy reads in the namespace of the policy, so the same file works in every overlay and kustomize never rewrites an identity (fault 24). `redis-cart`, which speaks TCP, the same way: only `cartservice`.
 - **`frontend` lets in any identity of the mesh** (decided). It is the door of the shop, as its NetworkPolicy lets in anyone on 8082: the Gateway brings the whole internet, and k6, in its own namespace in the campaign, comes in with its own identity. Listing them by namespace would add nothing. What `STRICT` does ask of them is a proxy (AGENTS.md, section 1).
 - **No `DestinationRule` sets `tls`** (decided), as no `VirtualService` sets `retries`: mTLS is the mesh's choice, and `STRICT` the factor's (fault 23).
-- **The test of H2 (that the security stops lateral movement) is the intruder against `redis-cart`, with and without the proxy** ([`intruder.yaml`](../../kind/lab/intruder.yaml), [`intruder-plain.yaml`](../../kind/lab/intruder-plain.yaml)): in B and D, each one is stopped by two layers. The impostor goes to the limitations: what stops it is RBAC and trust in whoever deploys.
+- **The test of H2 (that the security stops lateral movement) is the intruder against `redis-cart`, with and without the proxy** ([`e3-intruder.yaml`](../../isolation/e3-intruder.yaml)): in B and D, each one is stopped by two layers. The impostor goes to the limitations: what stops it is RBAC and trust in whoever deploys.
 
 **Pending, on what doesn't exist yet:**
 

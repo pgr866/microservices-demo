@@ -52,7 +52,7 @@ Each overlay creates its namespace, with the labels its components give it. A se
 
 ```sh
 kubectl apply -k kustomize/overlays/b -l kubernetes.io/metadata.name   # the namespace, with its labels
-kubectl apply -n boutique-b --dry-run=server -f kind/lab/intruder.yaml  # a bare pod through the whole admission
+kubectl apply -n boutique-b --dry-run=server -l app=intruder -f isolation/e3-intruder.yaml   # a bare pod through the whole admission
 kubectl apply --dry-run=server -k kustomize/overlays/b                  # what the API server would refuse
 kubectl apply -k kustomize/overlays/b
 kubectl delete -k kustomize/overlays/b                                  # the namespace and everything in it
