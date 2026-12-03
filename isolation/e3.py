@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Put the intruder of E3 in a scenario, and say whether it got in and whether the run is valid.
+"""Put the intruder or the noisy neighbor of E3 in a scenario, and say whether the run is valid.
 
-It is three pods (e3-intruder.yaml), not an experiment of Chaos Mesh; k6/run.sh calls this script as it
-calls chaos/inject.py, with the same two commands (README.md):
+They are pods (e3-intruder.yaml, e3-neighbor.yaml), not experiments of Chaos Mesh; k6/run.sh calls this
+script as it calls chaos/inject.py, with the same two commands (README.md):
 
 check   before anything is spent: nothing of E3 left from another run, no experiment of Chaos Mesh that may
-        act, the pods admitted in the namespace, and redis-cart ready.
+        act, the pods admitted in the namespace as their file has them, and their victim ready.
 run     waits for k6 to start and for its moment, if the run has a load; creates the pods, follows them, and
         deletes them whatever happens, also on Ctrl+C.
 
-A "no" only counts if something says no: the intruder that can't reach redis-cart because Redis
+THE INTRUDER. A "no" only counts if something says no: the intruder that can't reach redis-cart because Redis
 is down gets, word for word, the answer of the one that a NetworkPolicy stops (fault 49 of
 docs/fault-catalog.md). So:
 
@@ -20,11 +20,23 @@ docs/fault-catalog.md). So:
 - Each "no" has to have a layer that says it: packets that a NetworkPolicy dropped on the nodes of the two
   ends, or connections that the proxy of redis-cart refused by identity.
 
-It writes <dir>/fault.json: each attempt, with its answer, how long it took and who stopped it, and the problems:
-with any, the run is not valid, and the exit code is 1.
+THE NEIGHBOR. One that bothers no one looks like a scenario that protects everyone, whatever the reason (faults
+50 and 51). So it has to be the one of its file:
+
+- With the CPU that its file reserves, in every scenario, and not what the namespace fills in; the limit is
+  what the scenario gives it.
+- On the node of a pod of frontend, which is the same at the end and hasn't been restarted.
+- For as long as its file says, using the CPU it was meant to: all that its limit lets it or, without one, at
+  least half of its node. stress-ng says both in its log, to the millisecond.
+
+What it cost the user isn't said here, but in k6/slowdown.py: a valid neighbor that bothers no one is a result.
+
+It writes <dir>/fault.json: what was done and when, and the problems: with any, the run is not valid, and the
+exit code is 1. Of the intruder, each attempt, with its answer, how long it took and who stopped it; of the
+neighbor, its node, the pods there, its limit and the CPU it used.
 
     python3 isolation/e3.py check <namespace> isolation/e3-intruder.yaml
-    python3 isolation/e3.py run <namespace> isolation/e3-intruder.yaml <dir> [--job witness-a-1 --after 180]
+    python3 isolation/e3.py run <namespace> isolation/e3-neighbor.yaml <dir> [--job witness-a-1 --after 180]
 
 Only the standard library of Python, and kubectl on the cluster.
 """
@@ -39,14 +51,30 @@ import time
 
 # What every fault of a run needs (kubectl, times, the start of k6) is already there.
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "chaos"))
-from inject import experiments, get, iso, kubectl, poll, ready, start_of  # noqa: E402
+from inject import experiments, get, iso, kubectl, poll, ready, restarts, seconds, start_of, when  # noqa: E402
 
 PART = "app.kubernetes.io/part-of=e3"
 START_TIMEOUT = 120     # s for the pods to run, the image and the proxy included: 2 to 5 with the image there
+END_TIMEOUT = 30        # s past its length for the neighbor to end
 ROUNDS = 5              # attempts of each intruder
 ANSWER_TIMEOUT = 5      # s that each attempt waits for an answer
 SETTLE = 5              # s without a packet dropped before the first attempt: new proxies lose a few
 CART = "cart:e3"        # a cart as those of cartservice, which no user has
+VICTIM = "frontend"     # whom the neighbor is put next to (its affinity)
+
+
+def load(namespace, path, dry_run):
+    """The pods of a file: as they are in it (client), or as the API server would create them (server)."""
+    text, pods = kubectl("create", "-n", namespace, "-f", path, f"--dry-run={dry_run}", "-o", "json"), []
+    while text := text.lstrip():
+        pod, end = json.JSONDecoder().raw_decode(text)
+        pods.append(pod)
+        text = text[end:]
+    return pods
+
+
+def is_neighbor(path):
+    return "neighbor" in pathlib.Path(path).name
 
 
 def left():
@@ -78,14 +106,19 @@ def check(namespace, path):
         problems.append(f"still there from another run: {', '.join(pods)}")
     if chaos := experiments():
         problems.append(f"an experiment of Chaos Mesh is still there, it may act at any moment: {', '.join(chaos)}")
-    redis = get("pods", "-n", namespace, "-l", "app=redis-cart")["items"]
-    if len(redis) != 1 or not ready(redis[0]):
-        problems.append(f"redis-cart has {len(redis)} pods, {sum(map(ready, redis))} ready")
+    victim = VICTIM if is_neighbor(path) else "redis-cart"
+    pods = get("pods", "-n", namespace, "-l", f"app={victim}")["items"]
+    if not pods or not all(map(ready, pods)):
+        problems.append(f"{victim} has {len(pods)} pods, {sum(map(ready, pods))} ready")
     try:
-        kubectl("create", "-n", namespace, "-f", path, "--dry-run=server")
+        admitted = load(namespace, path, "server")
     except RuntimeError as error:
-        # A pod that isn't let in proves nothing of the network, which is what is tried here.
-        problems.append(f"{namespace} doesn't admit the intruder: {error}")
+        # What would be measured then is the admission: not the network, which the intruder never tried, nor
+        # the limits, which the neighbor never met.
+        problems.append(f"{namespace} doesn't admit it: {error}")
+        return problems
+    if is_neighbor(path):
+        print(f"neighbor: in {namespace} {resources(load(namespace, path, 'client')[0], admitted[0], problems)[1]}", flush=True)
     return problems
 
 
@@ -101,6 +134,80 @@ def create(namespace, path, container, problems):
     problems += [f"{name} isn't running after {START_TIMEOUT} s: {why_not(p)}"
                  for name, p in created.items() if not running(p, container)]
     return created
+
+
+def cpu(quantity):
+    """A quantity of CPU of Kubernetes, as 200m or 2, in CPUs; None if there is none."""
+    if quantity is None:
+        return None
+    return int(quantity[:-1]) / 1000 if quantity.endswith("m") else float(quantity)
+
+
+def resources(wanted, pod, problems):
+    """The CPU that the neighbor reserves and the limit it got, against its file; and the same, to be read."""
+    asked = cpu(wanted["spec"]["containers"][0].get("resources", {}).get("requests", {}).get("cpu"))
+    got = pod["spec"]["containers"][0].get("resources", {})
+    reserved, limit = (cpu(got.get(k, {}).get("cpu")) for k in ("requests", "limits"))
+    if not asked:
+        problems.append("the neighbor reserves no CPU in its file: the LimitRange of B and D gives it some, and A and C none, so "
+                        "they would be two different neighbors")
+    elif reserved != asked:
+        problems.append(f"the neighbor reserves {reserved} CPU, and not the {asked} of its file")
+    return ({"reserved_cpu": reserved, "limit_cpu": limit},
+            f"reserves {reserved or 0:g} CPU, with " + (f"a limit of {limit:g}" if limit else "no limit"))
+
+
+def neighbor(namespace, path, result):
+    """The noisy neighbor, from its first moment to its last: where it was and what it used."""
+    problems = result["problems"]
+    (wanted,) = load(namespace, path, "client")
+    name, args = wanted["metadata"]["name"], wanted["spec"]["containers"][0]["args"]
+    length = seconds(args[args.index("--timeout") + 1])
+
+    def frontends():
+        return {p["metadata"]["uid"]: p for p in get("pods", "-n", namespace, "-l", f"app={VICTIM}")["items"]}
+
+    def ended():
+        return get("pod", name, "-n", namespace)["status"].get("phase") in ("Succeeded", "Failed")
+
+    before = frontends()
+    pod = create(namespace, path, "stress", problems)[name]
+    if problems:
+        return
+    node = pod["spec"]["nodeName"]
+    cpus, said = resources(wanted, pod, problems)
+    result.update(pod=name, node=node, node_cpu=cpu(get("node", node)["status"]["capacity"]["cpu"]), **cpus)
+    print(f"neighbor: on {node}, {said}", flush=True)
+
+    poll(time.time() + length + END_TIMEOUT, ended, every=1)
+    log = kubectl("logs", "-n", namespace, name, "-c", "stress", "--timestamps")
+    result["log"] = [line.split(" ", 1)[1] for line in log.splitlines() if "metrc:" in line or "completed" in line]
+    start = re.search(r"^(\S+) .*dispatching hogs", log, flags=re.MULTILINE)
+    end = re.search(r"^(\S+) .*successful run completed", log, flags=re.MULTILINE)
+    # stressor, bogo ops, real time, usr time, sys time: what its threads ran, in seconds of CPU.
+    used = re.search(r"metrc: \[\d+\] cpu +\d+ +([\d.]+) +([\d.]+) +([\d.]+)", log)
+    if not (start and end and used):
+        problems.append(f"the neighbor didn't get to its end: {why_not(get('pod', name, '-n', namespace))}")
+        return
+    real, user, system = map(float, used.groups())
+    result.update(start=iso(when(start[1])), end=iso(when(end[1])), used_cpu=round((user + system) / real, 3))
+    print(f"neighbor: from {result['start']} to {result['end']}, it used {result['used_cpu']:.2f} of the "
+          f"{result['node_cpu']:g} CPUs of its node", flush=True)
+
+    after, near = frontends(), [p for p in before.values() if p["spec"]["nodeName"] == node]
+    result["victims"] = [p["metadata"]["name"] for p in near]
+    # The rest of the shop that was there: how much of it shares the node changes from one deployment to the next.
+    result["shop_on_its_node"] = sorted(p["metadata"]["name"] for p in get("pods", "-n", namespace)["items"]
+                                        if p["spec"].get("nodeName") == node and p["metadata"]["name"] != name)
+    if not near:
+        problems.append(f"no pod of {VICTIM} on {node}: the neighbor had no one to bother")
+    if before.keys() != after.keys() or any(restarts(after[u]) != restarts(before[u]) for u in before):
+        problems.append(f"a pod of {VICTIM} was replaced or restarted while the neighbor was on")
+    limit = result["limit_cpu"]
+    low, high = (0.9 * limit, 1.1 * limit) if limit else (0.5 * result["node_cpu"], result["node_cpu"])
+    if not low <= result["used_cpu"] <= high:
+        problems.append(f"the neighbor used {result['used_cpu']:.2f} CPU, and not between {low:g} and {high:g}: it isn't the noise "
+                        "asked for (fault 50)")
 
 
 def execute(namespace, pod, container, command):
@@ -263,11 +370,12 @@ def main():
         if args.command == "check":
             problems += check(args.namespace, args.pods)
         else:
-            result["kind"] = "intruder"
+            do = neighbor if is_neighbor(args.pods) else intruder
+            result["kind"] = do.__name__
             if args.job:
                 time.sleep(max(0, start_of(args.job) + args.after - time.time()))
             try:
-                intruder(args.namespace, args.pods, result)
+                do(args.namespace, args.pods, result)
             finally:
                 kubectl("delete", "-n", args.namespace, "-f", args.pods, "--ignore-not-found", "--timeout=60s", check=False)
                 if pods := left():

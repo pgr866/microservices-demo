@@ -1,11 +1,15 @@
 # Isolation (E3)
 
-Whether the security factor isolates: an intruder, a pod that no rule allows, tries to read the carts in `redis-cart` (H2). It is a pod, not an experiment of Chaos Mesh, but it is launched, checked and taken away in the same way, with one command (Task 12). The faults provoked are in the [fault catalog](../docs/fault-catalog.md).
+Whether the security factor isolates, in two parts (Task 12): an intruder, a pod that no rule allows, tries to read the carts in `redis-cart` (H2), and a noisy neighbor, a pod that takes all the CPU it is given, slows down the user or not (H3). They are pods, not experiments of Chaos Mesh, but they are launched, checked and taken away in the same way, with one command. The measurements and what they mean are in the [note](../docs/notas/isolation.md); how they go wrong without a word, in the [fault catalog](../docs/fault-catalog.md) (49 to 51); why the neighbor is as it is, in [ADR 0009](../docs/adr/0009-the-noisy-neighbor.md), and what counts of it, in [ADR 0010](../docs/adr/0010-cost-of-a-noisy-neighbor.md).
 
 | File | What it holds |
 |---|---|
 | [`e3-intruder.yaml`](e3-intruder.yaml) | Three pods that try to read the carts: one with the Istio proxy, one without it, and a control, which is allowed |
-| [`e3.py`](e3.py) | Creates them, has each one try, says whether the run is valid, and deletes them; `k6/run.sh` calls it |
+| [`e3-neighbor.yaml`](e3-neighbor.yaml) | The noisy neighbor: stress-ng on every CPU of the node of a pod of `frontend`, for 2 min |
+| [`e3.py`](e3.py) | Creates the pods of one of them, follows them, says whether the run is valid, and deletes them; `k6/run.sh` calls it |
+| [`../k6/slowdown.py`](../k6/slowdown.py) | How many times slower the slowest pages of the witness were while the neighbor was on |
+
+Neither file names a namespace: the pods are created in that of the scenario, and both are the same in the four. They meet Pod Security's restricted level and Kyverno's policies, so that nothing of the admission of B and D stops them; what their files don't say of CPU and memory, the `LimitRange` fills in there.
 
 ## The intruder
 
@@ -32,12 +36,56 @@ Two intruders by five attempts, in turns with the control. `results/<run>/fault.
 
 **In Prometheus,** nothing new: the packets dropped by a NetworkPolicy were already there, per node (`node_direction:cilium_drops_policy_denied:increase1m`). The counters of the proxies, who connected to Redis and as whom, aren't kept: in B and D the packets never get to a proxy, and where they do, the script asks the proxy of `redis-cart` directly.
 
+## The neighbor
+
+```sh
+FAULT=isolation/e3-neighbor.yaml k6/run.sh boutique-a a-1      # the load, the witness and the neighbor from minute 2 to 4 of the measurement
+python3 k6/slowdown.py results/a-1                             # what it cost, again
+python3 k6/slowdown.py results/a-2 --start 2026-12-03T17:00:00Z --end 2026-12-03T17:02:00Z     # the same two stretches of a run without any
+```
+
+```text
+neighbor: on boutique-worker3, reserves 0.2 CPU, with no limit
+neighbor: from 2026-12-03T15:58:29.148Z to 2026-12-03T16:00:29.157Z, it used 6.07 of the 8 CPUs of its node
+neighbor: on for 120.0 s, from 119.6 s into the measurement
+  witness before    p95 35 ms, median 26 ms; 0 of 960 pages failed, in 120 s
+  witness while on  p95 222 ms, median 121 ms; 0 of 959 pages failed, in 120 s
+  witness after     p95 36 ms, median 25 ms; 0 of 443 pages failed, in 55 s
+  the slowest pages took 6.34 times as long as before it, the median 4.65
+```
+
+**What it is.** It reserves 200m and says no limit. In A and C it has none, and takes whatever the rest of its node leaves it; in B and D the `LimitRange` gives it 200m, a fiftieth of what it tries to use here.
+
+**What makes a run count.** One that bothers no one leaves the numbers of a scenario that protects everyone. So a run is only valid if:
+
+- the neighbor was admitted, and reserves what its file says (with 500m, B and D refuse it, and a run without a neighbor would look like a perfect limit, fault 51);
+- it ran on the node of a pod of `frontend`, which was the same at the end and wasn't restarted;
+- it got to its end, and used the CPU it was meant to: between 90 and 110 % of its limit or, without one, at least half of its node (with a single thread it used 1 CPU of 8, and the user noticed nothing, fault 50).
+
+Whether it bothered anyone isn't a condition: that is the result.
+
+**When it was on** is what stress-ng says in its log, to the millisecond. It counts its own 2 min, so it ends without the script, and 5 min are the most the pod may last.
+
+**In Prometheus and Grafana,** the dashboard *Isolation (E3)* has what the neighbor used and how often its limit stopped it, how long each container of the shop waited for a CPU (`namespace_pod_container:cpu_waiting_seconds:rate1m`), what the user noticed, and whether k6 and Prometheus had to wait too. All of it comes out in the CSV ([`observability/README.md`](../observability/README.md)).
+
+**In kind,** the nodes are containers of one machine: the neighbor slows down the pods of every node, though most those of its own. What kind says is whether the mechanism works; by how much, AKS.
+
+## What both leave
+
+Nothing. The pods are deleted however the script ends, also on Ctrl+C or a cancelled pipeline, and it checks that they are gone. If even the script is killed, they end by themselves, the intruder in 10 min and the neighbor in 2. The next run of E3 doesn't start while one is left, and no run at all starts with a pod in its scenario that isn't of the shop ([`argocd/scenario.py`](../argocd/scenario.py)).
+
+In `results/<run>/`, `fault.json` has what was done, and `slowdown.json`, what the neighbor cost. `k6/run.sh` ends with 1, and prints `NOT VALID` with the reason, if a run isn't: it is repeated, never analyzed.
+
 ## By hand
 
 ```sh
 kubectl create -n boutique-b -f isolation/e3-intruder.yaml
 kubectl exec -n boutique-b intruder -c tools -- timeout 5 redis-cli -h redis-cart PING
 kubectl delete -n boutique-b -f isolation/e3-intruder.yaml
+
+python3 isolation/e3.py check boutique-b isolation/e3-neighbor.yaml                  # admitted, and with which limit
+sed 's/cpu: 200m/cpu: 500m/' isolation/e3-neighbor.yaml > /tmp/neighbor-500m.yaml    # another one: its name must say neighbor
+FAULT=/tmp/neighbor-500m.yaml k6/run.sh boutique-a a-3
 ```
 
-The pods name no namespace: each is created in that of its scenario. They end by themselves in 10 min, whatever happens to the script, and none may be left when another run starts.
+Both images have to be on the nodes before a run. That of the intruder is that of `redis-cart`; that of the neighbor, the first time: `docker exec boutique-worker3 crictl pull <image of e3-neighbor.yaml>`, and the same on `boutique-worker4`.

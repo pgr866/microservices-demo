@@ -13,6 +13,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0007](0007-cost-of-a-gray-failure.md) | What a gray failure costs: the purchases that fail while it lasts, not a recovery time (E2b, H4c) |
 | [0008](0008-scenarios-deployed-on-request.md) | Argo CD keeps the tools as git says by itself; a scenario, only when a run asks for it |
 | [0009](0009-the-noisy-neighbor.md) | The noisy neighbor of E3: it reserves 200m, and only its limit changes between scenarios (H3) |
+| [0010](0010-cost-of-a-noisy-neighbor.md) | What a noisy neighbor costs: how many times slower the slowest pages were while it was on (H3) |
 
 ## Template
 

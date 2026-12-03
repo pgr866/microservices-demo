@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # One run against one scenario: a Job of k6 per role (by default the load and the witness), all
 # started together in the namespace k6, and, with FAULT, what is done to the scenario meanwhile, at its
-# moment: an experiment of Chaos Mesh (chaos/inject.py), or the intruder (isolation/e3.py). Waits for
-# them, keeps the log of each pod and splits it into the summary and the witness's page loads
-# (collect.py), and says what the fault cost (mttr.py), in results/<run>/. A scenario that Argo CD
-# deployed has to be what git says before and after (argocd/scenario.py). See README.md.
+# moment: an experiment of Chaos Mesh (chaos/inject.py), or the intruder or the noisy neighbor of E3
+# (isolation/e3.py). Waits for them, keeps the log of each pod and splits it into the summary and the
+# witness's page loads (collect.py), and says what the fault cost (mttr.py, slowdown.py), in
+# results/<run>/. A scenario that Argo CD deployed has to be what git says before and after
+# (argocd/scenario.py). See README.md.
 #
 #   k6/run.sh <namespace of the scenario> <run> [role...]
 #   FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-1
-#   FAULT=isolation/e3-intruder.yaml k6/run.sh boutique-a a-2      # no load, unless roles are given: 1 min
+#   FAULT=isolation/e3-neighbor.yaml k6/run.sh boutique-a a-2
+#   FAULT=isolation/e3-intruder.yaml k6/run.sh boutique-a a-3      # no load, unless roles are given: 1 min
 #
 # Roles: load, witness, calibration, fixed-vus (a lab: the load with fixed users, fault 35).
 # From the environment: RATE (page loads a second of the load, 20), WITNESS_RATE (purchases a
@@ -20,7 +22,7 @@
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 export TARGET=$1 RUN=$2
@@ -28,7 +30,7 @@ shift 2
 FAULT=${FAULT:-} FAULT_AT=${FAULT_AT:-2m}
 if [[ $# -gt 0 ]]; then
   ROLES=("$@")
-elif [[ $FAULT == *intruder* ]]; then # in or out: the load changes nothing of it
+elif [[ ${FAULT##*/} == *intruder* ]]; then # in or out: the load changes nothing of it
   ROLES=()
 else
   ROLES=(load witness)
@@ -88,11 +90,14 @@ if [[ -n $FAULT ]]; then
     echo "a fault is measured with the witness" >&2
     exit 2
   fi
-  if [[ $FAULT == *isolation/* ]]; then INJECTOR=$DIR/../isolation/e3.py; else INJECTOR=$DIR/../chaos/inject.py; fi
+  case ${FAULT##*/} in
+    *intruder* | *neighbor*) INJECTOR=$DIR/../isolation/e3.py ;;
+    *) INJECTOR=$DIR/../chaos/inject.py ;;
+  esac
   python3 "$INJECTOR" check "$TARGET" "$FAULT"
 fi
 mkdir -p "$OUT"
-rm -f "$OUT"/fault*.json "$OUT/mttr.json" "$OUT/scenario.json"
+rm -f "$OUT"/fault*.json "$OUT/mttr.json" "$OUT/slowdown.json" "$OUT/scenario.json"
 
 # Stopped halfway, by hand or by the pipeline: the load stops too. The fault, below.
 trap 'kubectl delete job -n k6 -l "k6-run=$RUN" >/dev/null; exit 130' INT TERM
@@ -159,8 +164,11 @@ fi
 if [[ -n $FAULT ]]; then
   wait "$INJECT" || valid=$?
   trap - EXIT
-  # Of the intruder, whether it got in is all there is to say, and e3.py has said it.
-  [[ $FAULT == *intruder* ]] || python3 "$DIR/mttr.py" "$OUT"
+  case ${FAULT##*/} in
+    *intruder*) ;; # whether it got in is all there is to say, and e3.py has said it
+    *neighbor*) python3 "$DIR/slowdown.py" "$OUT" ;;
+    *) python3 "$DIR/mttr.py" "$OUT" ;;
+  esac
 fi
 [[ ${#ROLES[@]} -gt 0 ]] || ended
 # Still what git says, with nothing synced meanwhile: the commit that was measured goes with the results.

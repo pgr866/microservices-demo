@@ -17,5 +17,6 @@ configMapGenerator:
       - dashboards/mttr.json
       - dashboards/witness.json
       - dashboards/scenario.json
+      - dashboards/isolation.json
 generatorOptions:
   disableNameSuffixHash: true
