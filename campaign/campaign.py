@@ -46,7 +46,7 @@ IN_A_ROW = 4            # attempts that fail one after another, whatever they ar
 DEPLOYS = 3             # times that a scenario is deployed before giving up: nothing has been measured yet
 PATIENCE = 1800         # s that it waits for the machine to be quiet
 LATE = 45               # s until the last readings of a run are in Prometheus (observability/rules.yaml)
-OVERHEAD = 100          # s around each run, measured in the pilot: down and up, the checks, the export
+OVERHEAD = 100          # s around each run: the machine looked at, the scenario up and down, the checks, the export
 MARGIN = 600            # s past its length after which a run is stuck
 PAUSE = "registry.k8s.io/pause:3.10"
 
@@ -189,8 +189,9 @@ def images(plan):
 
             def missing():
                 pods = get("pods", "-n", "default", "-l", f"app.kubernetes.io/name={name}")["items"]
-                waiting = [c["state"]["waiting"] for p in pods for c in p["status"].get("containerStatuses", []) if "waiting" in c["state"]]
-                return next((w["message"] for w in waiting if w["reason"] == "ErrImageNeverPull"), None)
+                waiting = [(p["spec"]["nodeName"], c["state"]["waiting"]) for p in pods for c in p["status"].get("containerStatuses", [])
+                           if "waiting" in c["state"]]
+                return next((f"{node}: {w['message']}" for node, w in waiting if w["reason"] == "ErrImageNeverPull"), None)
 
             ready = lambda: get("daemonset", name, "-n", "default")["status"].get("numberReady", 0) == nodes > 0
             scenario.poll(900, lambda: ready() or missing(), every=2)

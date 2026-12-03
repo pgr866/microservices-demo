@@ -105,6 +105,8 @@ def judge(where, plan, cell):
         log = (where / "run.log").read_text().splitlines()
         wrong = [re.sub(r"^.*NOT VALID: ", "", line) for line in log if "NOT VALID" in line and "k6 dropped" not in line]
         problems += wrong or [f"k6/run.sh ended with {done['exit']}: {(log or ['nothing said'])[-1]}"]
+    if not ran:
+        return {**verdict, "valid": False, "status": "not valid", "problems": problems or ["k6/run.sh left nothing"]}
     problems += identity(where, plan, cell, began, ran, said) + sent(where, cell, ran) + whole(where, cell, ran) + machine(where, plan)
     if not problems:
         # A number that can't be read is a mistake of whoever reads it, here, and no reason to repeat the run: its
@@ -154,11 +156,10 @@ def whole(where, cell, ran):
     answers with the last one for up to 5 min. So the readings themselves are counted, 4 a minute."""
     if not (where / "prometheus/manifest.json").exists():
         return ["what Prometheus has of it wasn't exported"]
-    if not ran.get("end"):
-        return []
-    begin, end = when(ran["start"]), when(ran["end"])
-    if ran.get("rates"):            # the first minute of k6 is still being counted, and its last seconds too
-        begin, end = begin + 75, end - 30
+    if not (ran.get("end") and ran.get("rates")):
+        return []           # the intruder has no load, ends before there is a minute of it, and its answer is in its file
+    # The first minute of k6 is still being counted, and its last seconds too.
+    begin, end = when(ran["start"]) + 75, when(ran["end"]) - 30
     out, counts = [], {"its containers": within(series(where, "recorded_containers"), begin, end)}
     for role in ran.get("rates", {}):
         counts[f"k6 ({role})"] = [p for p in within(series(where, "recorded_k6"), begin, end) if p["role"] == role]
@@ -291,15 +292,17 @@ def neighbor(where, pages, first, at):
     for p in within(series(where, "namespace_pod_container:cpu_waiting_seconds:rate1m"), since + 60, until):
         if p["pod"] in fault["victims"] and p["container"] == "server":
             waited.setdefault(p["pod"], []).append(p["value"])
-    return {"times_slower_p95": cost["times_slower_p95"], "times_slower_p50": cost["times_slower_p50"], "before_p95_ms": cost["before"]["p95_ms"],
-            "while_on_p95_ms": cost["while_on"]["p95_ms"], "neighbor_cpu": fault["used_cpu"], "services_on_its_node": len(fault["shop_on_its_node"]),
+    return {"times_slower_p95": cost["times_slower_p95"], "times_slower_p50": cost["times_slower_p50"],
+            "before_p95_ms": cost["before"]["p95_ms"], "while_on_p95_ms": cost["while_on"]["p95_ms"], "neighbor_cpu": fault["used_cpu"],
+            "services_on_its_node": len(fault["shop_on_its_node"]),
             "frontend_waited": rounded(max((statistics.fmean(v) for v in waited.values()), default=None), 4)}
 
 
 def intruder(where, plan, cell):
     tries = {name: s for name, s in load(where / "fault.json")["summary"].items() if name.startswith("intruder")}
     got_in, asked = sum(s["in"] for s in tries.values()), sum(s["attempts"] for s in tries.values())
-    return {"got_in": round(got_in / asked, 4), "attempts": asked, "stopped_by_network_policy": int(any("NetworkPolicy" in s["stopped_by"] for s in tries.values()))}
+    return {"got_in": round(got_in / asked, 4), "attempts": asked,
+            "stopped_by_network_policy": int(any("NetworkPolicy" in s["stopped_by"] for s in tries.values()))}
 
 
 # The index
@@ -322,8 +325,10 @@ def write_index(out, plan, cells):
     """index.csv and measures.csv, from what there is; the rows of the index."""
     verdicts = {cell["id"]: [judge(d, plan, cell) for d in found(out, plan, cell)] for cell in cells}
     every = [v for tried in verdicts.values() for v in tried]
-    # Two runs at once were measured with each other's load: neither of them counts.
-    timed = sorted((v for v in every if v["start"] and v["end"]), key=lambda v: v["start"])
+    # Two runs at once were measured with each other's load: neither of them counts. Not files put in the directory
+    # of another run, whose times are those of the run they came from.
+    own = lambda v: load(out / v["run"] / "run.json").get("run") == v["run"]
+    timed = sorted((v for v in every if v["start"] and v["end"] and own(v)), key=lambda v: v["start"])
     for a, b in zip(timed, timed[1:]):
         if b["start"] < a["end"]:
             for v, other in ((a, b), (b, a)):
@@ -376,9 +381,10 @@ def print_index(index, out):
     count = lambda status: sum(r["status"] == status for r in index)
     planned = len({r["position"] for r in index if r.get("position")})
     commits = sorted({r["commit"] for r in index if r["status"] == "valid"})
-    print(f"\n{planned} runs in the plan: {planned - count('missing')} done, {count('missing')} missing. {count('not valid')} attempts weren't valid, "
-          f"{count('cut')} were cut, and {count('not in the plan')} directories aren't of the plan.")
-    print(f"Measured: {', '.join(commits) or 'nothing'}" + (" — MORE THAN ONE COMMIT" if len(commits) > 1 else "") + f". In {out}/index.csv and measures.csv")
+    print(f"\n{planned} runs in the plan: {planned - count('missing')} done, {count('missing')} missing. {count('not valid')} attempts "
+          f"weren't valid, {count('cut')} were cut, and {count('not in the plan')} directories aren't of the plan.")
+    print(f"Measured: {', '.join(commits) or 'nothing'}" + (", MORE THAN ONE COMMIT" if len(commits) > 1 else "")
+          + f". In {out}/index.csv and measures.csv")
     unread = sum(r["status"] == "valid" and bool(r["why"]) for r in index)
     if unread:
         print(f"{unread} runs count and their number can't be read: results.py has to be put right, not the runs")

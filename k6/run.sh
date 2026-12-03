@@ -77,6 +77,13 @@ for f in load.js witness.js calibrate.js lib/run.js lib/mix.js lab/fixed-vus.js 
     exit 1
   fi
 done
+# Alone: the Jobs of a run that was killed go on without it, and their load would be measured with this one's
+# (fault 53).
+others=$(kubectl get jobs -n k6 -o jsonpath='{.items[?(@.status.active)].metadata.name}')
+if [[ -n $others ]]; then
+  echo "another run is still going on: $others (kubectl delete job -n k6 -l app.kubernetes.io/part-of=k6)" >&2
+  exit 1
+fi
 # Deployed by Argo CD (argocd/scenario.py up), and not by hand: it has to be what git says, untouched.
 SCENARIO="$DIR/../argocd/scenario.py"
 if kubectl get application.argoproj.io "$TARGET" -n argocd >/dev/null 2>&1; then

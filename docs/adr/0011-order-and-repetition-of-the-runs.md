@@ -27,9 +27,11 @@ Both are decided before measuring, and a script applies them (`campaign/campaign
 1. k6/run.sh said so: the scenario wasn't what git says, before or after, or something was synced meanwhile; the fault wasn't the one asked for.
 2. k6 didn't get to its end, or didn't send all that it was asked to.
 3. It isn't the run that its directory says (name, scenario, rate, fault, commit), or another one was going on at the same time.
-4. Prometheus is missing readings of more than a tenth of its time.
+4. Prometheus is missing readings of more than a tenth of its time. Not of the intruder, which goes without a load, for half a minute, and whose answer isn't there.
 5. In kind only, where the desktop and the nodes are one machine: what isn't the cluster used more than 1 CPU of the 8 on average, or the machine had less than 1.5 GiB left at some moment.
 6. It was cut before its end.
+
+**A number that can't be read is none of them.** If the script that reads the files fails with one, the run counts, the index says so, and it is the script that is put right: the files are what they are.
 
 **Anything else counts.** A number that is ten times the others, a hypothesis that it contradicts, a user that was never served again: they are results. The analysis works with medians and ranks, so that a strange one doesn't decide by itself, and they are in the index for whoever reads it. A reason to repeat that isn't in this list, if one turns up, goes in a new ADR and is applied to every run, also to those already done.
 
