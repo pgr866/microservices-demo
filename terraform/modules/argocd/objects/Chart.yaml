@@ -1,0 +1,4 @@
+# The objects that it is given, as they are, so that Helm applies and deletes them (../main.tf).
+apiVersion: v2
+name: objects
+version: 0.0.0

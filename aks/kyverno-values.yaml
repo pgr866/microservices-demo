@@ -1,0 +1,19 @@
+# Kyverno in AKS: what changes over kind/kyverno-values.yaml.
+
+# Three replicas, as its documentation asks for: if it doesn't answer, no pod gets into B or D (failurePolicy: Fail,
+# fault 18), and a run waits for it. The three are on the same machine, the only one there is for them: they cover for a
+# pod that dies, not for the machine. In kind each one used up to 24m.
+admissionController:
+  replicas: 3
+  container:
+    resources:
+      requests:
+        cpu: 25m
+        memory: 128Mi
+
+# It writes reports, and nobody waits for them.
+reportsController:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi

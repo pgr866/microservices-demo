@@ -10,12 +10,26 @@ metadata:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: tools
+  {{- if .Values.aks }}
+  sources:
+    - repoURL: https://blob.istio.io/istio-release/charts
+      chart: cni
+      targetRevision: 1.32.0
+      helm:
+        releaseName: istio-cni
+        valueFiles:
+          - $values/aks/istio-cni-values.yaml
+    - repoURL: https://github.com/pgr866/microservices-demo.git
+      targetRevision: {{ .Values.revision }}
+      ref: values
+  {{- else }}
   source:
     repoURL: https://blob.istio.io/istio-release/charts
     chart: cni
     targetRevision: 1.32.0
     helm:
       releaseName: istio-cni
+  {{- end }}
   destination:
     server: https://kubernetes.default.svc
     namespace: istio-system

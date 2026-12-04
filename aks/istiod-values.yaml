@@ -1,0 +1,16 @@
+# istiod in AKS: what changes over kind/istiod-values.yaml.
+
+pilot:
+  # The chart reserves half a CPU and 2 GiB, for hundreds of pods, and in AKS a single machine of 2 CPUs has everything
+  # that isn't the shop. In kind it used up to 0.08 CPU and 211 MiB, with the scenarios being deployed one after another.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+
+  # AKS changes by itself the programs that look at each new pod, so that they leave kube-system alone: it adds that to
+  # the namespaces that this one looks at. Argo CD would take it out, AKS would put it back, and istiod would never be as
+  # git says. This one doesn't look at kube-system anyway. The chart of Kyverno already has it; those of Chaos Mesh and
+  # the other two of Istio name no namespaces, and there it is one more field that isn't in git.
+  sidecarInjectorWebhookAnnotations:
+    admissions.enforcer/disabled: "true"

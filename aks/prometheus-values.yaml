@@ -1,0 +1,13 @@
+# Prometheus in AKS: what changes over kind/prometheus-values.yaml.
+
+prometheus:
+  prometheusSpec:
+    # A session of the campaign is up to 10 hours and 30 deployments, and what it keeps in memory grows with them
+    # (docs/notas/argocd.md). In kind it got to 0.8 GiB with a limit of 1.5; here the machine has 16 GiB, and if the
+    # kernel killed it, what had been measured would go with it.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 1Gi
+      limits:
+        memory: 3Gi
