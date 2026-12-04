@@ -88,6 +88,7 @@ jobs:
           dockerfile: src/${{ matrix.service }}/Dockerfile.dev
           cache-dir: cache-mounts
           skip-extraction: ${{ steps.cache.outputs.cache-hit }}
+          # It only copies files: Renovate does not update it.
           utility-image: busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
 
       # Every check at once. It only fails if the checks couldn't run: what each of them found is
