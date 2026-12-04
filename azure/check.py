@@ -311,7 +311,7 @@ def alias(node):
 
 
 def listed(things, most=4):
-    things = list(things)
+    things = [textwrap.shorten(str(thing), 250, placeholder="...") for thing in things]
     return "; ".join(things[:most]) + (f"; and {len(things) - most} more" if len(things) > most else "")
 
 
@@ -564,9 +564,17 @@ def images(s):
     return f"{len(used)} of the shop, {len(registry)} of them from the registry of Azure, in {s.pulling['seconds']} s"
 
 
+def syncs():
+    """When Argo CD last wrote something of each application, and what. Not of the scenarios, which are asked for one by one."""
+    ops = {a["metadata"]["name"]: a.get("status", {}).get("operationState") for a in get("applications.argoproj.io", "-n", "argocd")["items"]}
+    return {name: (when(op.get("finishedAt") or op["startedAt"]), [r for r in (op.get("syncResult") or {}).get("resources", [])])
+            for name, op in ops.items() if op and not name.startswith("boutique-")}
+
+
 def waiting_for(s):
     """What Argo CD hasn't got ready."""
-    return scenario.missing_tools() + [f"{late}: this checkout is at {s.head[:8]}" for late in campaign.behind(s.head)]
+    late = campaign.behind(s.head)
+    return scenario.missing_tools() + ([f"this checkout is at {s.head[:8]}, and {len(late)} applications aren't: {listed(late, 2)}"] if late else [])
 
 
 @asks("argocd", "Argo CD has brought everything: synced, healthy, and at this commit", 5, MEND, ["dns"])
@@ -660,8 +668,15 @@ def sources(s):
             errors = sorted({t["lastError"] for t in these if t["health"] != "up" and t["lastError"]})
             if up < n:
                 out.append(f"{name}: {up} of {n}" + (f" ({listed(errors, 1)})" if errors else ", and it doesn't even look for the others"))
-        return out + [f"{who}: nothing of it is kept" for who, metric in has.items() if not s.ask(metric)]
+        # Of the last minute: Prometheus gives the last value that it has for 5 min, also of what it has just stopped keeping.
+        return out + [f"{who}: nothing of it is kept" for who, metric in has.items() if not s.ask(f"count_over_time({metric}[1m])")]
 
+    # Once Argo CD has written what it has to read, it takes a minute or more to get to it. And then, a minute of what it reads now.
+    synced = {name: at for name, (at, _) in syncs().items()}
+    time.sleep(max(0, max(synced[name] for name in ("kube-prometheus-stack", "observability")) + SETTLE - time.time()))
+    with campaign.prometheus() as url, mttr.urllib.request.urlopen(f"{url}/api/v1/status/runtimeinfo", timeout=30) as answer:
+        loaded = when(json.load(answer)["data"]["lastConfigTime"])
+    time.sleep(max(0, loaded + 90 - time.time()))
     poll(time.time() + SETTLE, lambda: not wrong(), every=10)
     if found := wrong():
         raise No(listed(found, 6), "If it doesn't look for it, the name is another one: names says it. If nothing of it is kept, it has another name or isn't "
@@ -913,28 +928,22 @@ def counters(s):
 @asks("steady", "A quarter of an hour later, everything is still as git says, and nobody has had to put it right", 3, MEND, ["argocd"])
 def steady(s):
     # AKS changes things by itself. If Argo CD puts one back, it syncs again, and again, and at any moment it may say Synced.
-    def last():
-        apps = [a for a in get("applications.argoproj.io", "-n", "argocd")["items"] if not a["metadata"]["name"].startswith("boutique-")]
-        ops = {a["metadata"]["name"]: a.get("status", {}).get("operationState", {}) for a in apps}
-        return {name: when(op.get("finishedAt") or op["startedAt"]) for name, op in ops.items() if op}, ops
-
-    began = time.time()
-    first, _ = last()
-    rest = max(first.values()) + QUIET - began
+    rest = max(at for at, _ in syncs().values()) + QUIET - time.time()
     if rest > 0:
         say(f"waiting for the quarter of an hour since the last sync: {rest / 60:.0f} min")
         time.sleep(rest)
-    now, ops = last()
-    again = [f"{name}, {(time.time() - t) / 60:.0f} min ago" for name, t in now.items() if time.time() - t < QUIET - 5]
+    now = syncs()
+    again = {name: written for name, (at, written) in now.items() if time.time() - at < QUIET - 5}
     if again:
-        what = sorted({f"{r['kind']} {r['name']}" for a in again for r in (ops[a.split(",")[0]].get("syncResult") or {}).get("resources", [])
+        what = sorted({f"{r['kind']} {r['name']}" for written in again.values() for r in written
                        if r.get("status") == "Synced" and r.get("message", "").endswith(("configured", "serverside-applied"))})
-        raise No(f"Argo CD had to sync again: {listed(again)}" + (f". What it wrote: {listed(what)}" if what else ""),
+        ago = listed(f"{name}, {(time.time() - now[name][0]) / 60:.0f} min ago" for name in again)
+        raise No(f"Argo CD had to sync again: {ago}" + (f". What it wrote: {listed(what)}" if what else ""),
                  "Somebody changes it and Argo CD puts it back. If it is AKS, the field goes in the ignoreDifferences of its application, or the object gets the annotation "
                  "that keeps AKS away (aks/istiod-values.yaml)")
     if wrong := waiting_for(s):
         raise No(listed(wrong), "kubectl describe application <its name> -n argocd says what is different")
-    return f"{len(now)} applications, the last of them synced {(time.time() - max(now.values())) / 60:.0f} min ago"
+    return f"{len(now)} applications, the last of them synced {(time.time() - max(at for at, _ in now.values())) / 60:.0f} min ago"
 
 
 # Asking
