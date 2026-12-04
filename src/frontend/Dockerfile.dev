@@ -5,9 +5,12 @@ WORKDIR /app
 COPY --from=golangci/golangci-lint:v2.15.0-alpine@sha256:2ba875b990f1d8501ad4ec19be1ea0701e316ec3a4b764f7b129f62f01318bbf /usr/bin/golangci-lint /usr/local/bin/
 
 # Apart from base, so that the tests and the linter don't wait for them to compile.
+FROM base AS govulncheck
+RUN --mount=type=cache,id=go-build,target=/cache/go-build go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+
 FROM base AS tools
+COPY --from=govulncheck /usr/local/bin/govulncheck /usr/local/bin/
 RUN apk add --no-cache protoc \
-    && go install golang.org/x/vuln/cmd/govulncheck@v1.10.0 \
     && go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 \
     && go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2 \
     && go clean -cache -modcache
@@ -62,9 +65,12 @@ RUN --mount=type=cache,id=go-build,target=/cache/go-build --mount=type=cache,id=
 FROM lint-run AS lint
 RUN cat /reports/lint.log; exit $(cat /reports/lint.exit)
 
-FROM source AS vulncheck
-COPY --from=tools /usr/local/bin/govulncheck /usr/local/bin/
-RUN --mount=type=cache,id=go-build,target=/cache/go-build govulncheck ./...
+# It ends with 3 if the code reaches a known vulnerability, and with 1 if it couldn't look.
+FROM source AS vulncheck-run
+COPY --from=govulncheck /usr/local/bin/govulncheck /usr/local/bin/
+RUN --mount=type=cache,id=go-build,target=/cache/go-build check vulncheck govulncheck ./...
+FROM vulncheck-run AS vulncheck
+RUN cat /reports/vulncheck.log; exit $(cat /reports/vulncheck.exit)
 
 FROM source AS format-run
 RUN gofmt -l -w . && mkdir /out && find . -name '*.go' -not -path './genproto/*' | xargs -I{} cp --parents {} /out
@@ -82,6 +88,7 @@ COPY --from=test-run /reports/ /
 COPY --from=race-run /reports/ /
 COPY --from=lint-run /reports/ /
 COPY --from=format-check-run /reports/ /
+COPY --from=vulncheck-run /reports/ /
 
 FROM source AS dependencies-run
 RUN go get -u ./... && go mod tidy

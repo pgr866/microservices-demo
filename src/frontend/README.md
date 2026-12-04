@@ -114,5 +114,5 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.
 ```
 
 ```bash
-docker build -f Dockerfile.dev --target vulncheck .
+docker build -f Dockerfile.dev --no-cache-filter vulncheck-run --target vulncheck .
 ```
