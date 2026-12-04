@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""An az and a gh that only remember: enough of both to run terraform/bootstrap.sh without an account.
+"""An az and a gh that only remember: enough of both to run terraform/bootstrap.sh and azure/left.py without an account.
 
 checks.py puts it first in the PATH under both names. It keeps what is created in a file, $FAKE_AZURE, and refuses any
-command or option that it doesn't know. What it proves is what the script does with the answers, and what it asks for.
-Not that Azure would answer so: it is written from its documentation, by the same people as the script.
+command or option that it doesn't know. What it proves is what the scripts do with the answers, and what they ask for.
+Not that Azure would answer so: it is written from its documentation, by the same people as the scripts. What a session
+would have left behind is in its "left", put there by who tries it: {"type", "name", "resourceGroup"}, and "late" for what
+the list of the subscription doesn't have yet.
 """
 import json
 import os
@@ -18,7 +20,7 @@ ACCOUNT = {"id": NOBODY + "1", "tenantId": NOBODY + "2", "name": "Azure for Stud
 ME, GITHUB = NOBODY + "3", {"principalId": NOBODY + "4", "clientId": NOBODY + "5"}
 state = json.loads(FILE.read_text()) if FILE.exists() else {
     "services": ["Microsoft.Compute"], "made": [], "groups": [], "accounts": [], "locks": [], "identities": [],
-    "credentials": [], "permissions": [], "secrets": {}, "environment": None, "branches": []}
+    "credentials": [], "permissions": [], "secrets": {}, "environment": None, "branches": [], "left": []}
 before = json.dumps(state)
 
 
@@ -40,8 +42,15 @@ def new(kind, what):
     state["made"].append(f"{kind}: {what}")
 
 
+# Who is asked for each kind of thing, without going through the list of the subscription.
+KINDS = {"aks list": "Microsoft.ContainerService/managedClusters", "vmss list": "Microsoft.Compute/virtualMachineScaleSets",
+         "vm list": "Microsoft.Compute/virtualMachines",
+         "network public-ip list": "Microsoft.Network/publicIPAddresses", "network lb list": "Microsoft.Network/loadBalancers",
+         "network nat gateway list": "Microsoft.Network/natGateways", "acr list": "Microsoft.ContainerRegistry/registries"}
+
+
 def az(command, o):
-    o.pop("--output", None)
+    as_json = o.pop("--output", None) == "json"
     query, answer = o.pop("--query", None), None
     if command == "account show":
         answer = ACCOUNT
@@ -99,8 +108,27 @@ def az(command, o):
                  "roleDefinitionName": o.pop("--role"), "scope": o.pop("--scope"), "condition": o.pop("--condition", "")}
         new("permissions", given)
     elif command in ("vm list-usage", "network list-usages"):
+        here = [thing["type"] for thing in state["left"] if thing.get("location", "spaincentral") == o["--location"]]
         o.pop("--location")
-        answer = [{"name": {"value": "cores", "localizedValue": "Total Regional vCPUs"}, "currentValue": 0, "limit": 6}]
+        answer = [{"name": {"value": "cores", "localizedValue": "Total Regional vCPUs"}, "limit": 6,
+                   "currentValue": 2 * here.count(KINDS["vmss list"])}] if command[0] == "v" else [
+            {"name": {"value": "PublicIPAddresses", "localizedValue": "Public IP Addresses"}, "limit": 3,
+             "currentValue": here.count(KINDS["network public-ip list"])}]
+    elif command == "group list":
+        answer = [{"name": name} for name in dict.fromkeys([*state["groups"], *(t["resourceGroup"] for t in state["left"])])]
+    elif command == "resource list":
+        answer = [{"type": kind, "name": name, "resourceGroup": "boutique-state"} for kind, names in (
+            ("Microsoft.Storage/storageAccounts", state["accounts"]), ("Microsoft.ManagedIdentity/userAssignedIdentities", state["identities"]))
+            for name in names] + [t for t in state["left"] if not t.get("late")]
+    elif command == "rest":
+        # As the API answers: each thing with its identifier, and not with its group.
+        kind = o.pop("--url").split("/providers/")[1].split("?")[0]
+        if o.pop("--method") != "get":
+            sys.exit("the fake az only reads with az rest")
+        answer = {"value": [{"name": t["name"], "id": f"/subscriptions/{ACCOUNT['id']}/resourceGroups/{t['resourceGroup']}/providers/{kind}/{t['name']}"}
+                            for t in state["left"] if t["type"] == kind]}
+    elif command in KINDS:
+        answer = [t for t in state["left"] if t["type"] == KINDS[command]]
     elif command == "vm list-skus":
         o.pop("--location"), o.pop("--resource-type")
         answer = [{"name": "Standard_D2ds_v4", "locationInfo": [{"zones": ["1", "2", "3"]}],
@@ -111,6 +139,8 @@ def az(command, o):
         sys.exit(f"the fake az doesn't know, in {command}: {' '.join(o)}")
     if query:
         answer = jmespath.search(query, answer)
+    if as_json:
+        return json.dumps(answer)
     # As --output tsv writes it.
     if isinstance(answer, list):
         return "\n".join("\t".join(map(str, row)) for row in answer)

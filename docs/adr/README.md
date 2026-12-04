@@ -22,6 +22,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0016](0016-the-manifests-without-a-cluster.md) | The manifests without a cluster: one image with the tools, the schemas of what is installed, and exceptions that have to be found |
 | [0017](0017-three-machines-in-aks.md) | Three machines in AKS, two for the shop and one for everything else, and what each tool reserves for it to fit |
 | [0018](0018-terraform-by-what-lives-together.md) | Terraform: a folder for what lives and dies together, GitHub without a password, and no plan in the pull requests |
+| [0019](0019-the-questions-of-a-session.md) | The questions of a session in Azure, and what a «no» decides, are written before asking |
 
 ## Template
 

@@ -35,6 +35,8 @@ boutique-a: down in 13 s
 
 **It can be started right after a push:** it waits until everything that Argo CD reads from git is at that commit. If not, Argo CD would sync it in the middle of the first run, which then wouldn't count.
 
+**In AKS, the images of the registry.** It looks in each machine for those that Argo CD deploys there: the overlay with the component that is added to it ([`argocd/README.md`](../argocd/README.md#in-aks)), which has to be in this checkout, that is, in the branch or the tag of the session. In kind nothing is added, and they are those of always.
+
 **While it runs, don't push** to the branch that Argo CD reads, nor change a file of this checkout. It would stop before the next run: a campaign is measured at one commit. To go on at another one on purpose, `--why 'the reason'`, which stays with the results.
 
 **For a pipeline:** `--session 1` runs one day of the plan, and `--run r1-e2-a`, one run (several, if repeated). Each is a command of its own, with nothing to pass to the next but `results/`. It exits with 0 if every run it was asked for is there and valid, 1 if one is missing, 2 if it couldn't go on, and 130 if it was stopped.

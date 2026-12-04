@@ -34,7 +34,7 @@ The infrastructure of the experiment, written, reviewed and tried as far as it c
 
 **What is ours:** the network, how many machines and which, the versions, who comes in and what is installed.
 
-**What is paid for,** with the prices of 4 December 2026 in Spain Central: the three machines, 0.376 € an hour; the balancer through which they go out to the internet, 0.023; and its public address, 0.005. In all, **0.40 € an hour**: ~1.20 € the first session, with its registry; ~2.50 the second one; ~8 the campaign of 20 hours. The registry, 4.60 € a month. Less than 20 € of the 83 that there are.
+**What is paid for,** with the prices of 4 December 2026 in Spain Central: the three machines, 0.376 € an hour; the balancer through which they go out to the internet, 0.023; and its public address, 0.005. In all, **0.40 € an hour**: ~0.60 € the first session, with its registry; ~2.50 the second one; ~8 the campaign of 20 hours. The registry, 4.60 € a month. Less than 20 € of the 83 that there are.
 
 **Who may look inside isn't who may delete it.** The owner of the subscription creates and destroys a cluster, and by default can't list its pods: what is inside is another permission. Here it is given over the group that the cluster will be in, before it exists. Given with the cluster, it takes up to five minutes to count, and the first thing that Terraform does after creating it is to get in.
 
@@ -148,6 +148,6 @@ Over a copy, and five of them in a pull request that was closed. The eight that 
 
 ## Pending
 
-- **The script of the checks of the first session,** rehearsed in kind: the next branch. [What it needs from this one](../../terraform/README.md#what-the-script-of-the-checks-needs).
+- **The script of the checks of the first session,** rehearsed in kind: done, in [`azure/`](../../azure/README.md) and its [note](azure-session.md).
 - **The first session:** all of «what isn't known» above.
 - **The pipeline that creates and destroys it** (Task 11), with the real plan, and where the identity of GitHub is tried for the first time.

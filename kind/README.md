@@ -556,7 +556,7 @@ Helm keeps the 15 CRDs of `base` on uninstall, hence the second line. The third:
 
 ### What the proxy sees and does
 
-The mesh only works if the proxy sees the ClusterIP of a Service, not the IP of a pod that Cilium already chose: then it knows the service, and balances and cuts each request itself. Cilium resolves Services at the socket only for host-network processes (`socketLB.hostNamespaceOnly`, [Cilium settings](#cilium-settings)), so inside a pod the app's connection still goes to the ClusterIP, and the proxy's go to the pods ([a pod's connections](#a-pods-connections), with `-p` for the process):
+The proxy has to see the ClusterIP of a Service, not the IP of a pod that Cilium already chose: then it knows the service, and balances and cuts each request itself. With the IP of the pod it still knows the services that listen on the port of their Service, and not `frontend`, which doesn't: D then serves no page, with everything green ([tried on 2026-12-05](../docs/notas/azure-session.md#broken-on-purpose)). Cilium resolves Services at the socket only for host-network processes (`socketLB.hostNamespaceOnly`, [Cilium settings](#cilium-settings)), so inside a pod the app's connection still goes to the ClusterIP, and the proxy's go to the pods ([a pod's connections](#a-pods-connections), with `-p` for the process):
 
 ```sh
 docker exec <node> nsenter -t <pid> -n ss -Htnp state established '( dport = :3550 )'
@@ -989,7 +989,7 @@ The reasons are in [`cilium-values.yaml`](cilium-values.yaml). In short:
 
 - **kube-proxy replacement**, as in AKS: Cilium resolves Services with eBPF. The agent reaches the API server at the control plane container, since without kube-proxy the `kubernetes` Service doesn't work until Cilium is up.
 - **Native routing**, no tunnel, as in AKS. Each node routes the pod range of the others (`docker exec boutique-worker ip route`).
-- **Ready for the Istio sidecars:** socket load balancing only for host-network processes (`socketLB.hostNamespaceOnly`) and a CNI config that `istio-cni` can chain onto (`cni.exclusive: false`). Without the first, the sidecar would only see pod IPs, and the mesh's load balancing and circuit breaker would do nothing, without any error.
+- **Ready for the Istio sidecars:** socket load balancing only for host-network processes (`socketLB.hostNamespaceOnly`) and a CNI config that `istio-cni` can chain onto (`cni.exclusive: false`). Without the first, the sidecar only sees pod IPs, and the calls to `frontend` skip the mesh, without any error: D refuses them, as B would.
 - **No Hubble and no L7 policies:** in AKS both come with ACNS, which isn't used. L7 is Istio's job.
 - **The agent's metrics on 9962**, for Prometheus: the packets dropped by reason and direction, per node.
 

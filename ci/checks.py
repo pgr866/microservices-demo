@@ -638,7 +638,7 @@ ROLES = {"4d97b98b-1d4f-4787-a291-c67834d212e7": "Network Contributor", "7f951dd
 def check_identifiers():
     """No identifier of an account, which Azure writes everywhere, is in what is public"""
     known, wrong, looked = {*ROLES, "12345678-1234-1234-1234-123456789123"}, [], 0      # the last one, of a test of frontend
-    for folder in ("*", ".github/**/*", "aks/*", "argocd/**/*", "campaign/**/*", "ci/*", "docs/**/*", "kind/**/*", "kustomize/**/*",
+    for folder in ("*", ".github/**/*", "aks/*", "argocd/**/*", "azure/**/*", "campaign/**/*", "ci/*", "docs/**/*", "kind/**/*", "kustomize/**/*",
                    "terraform/**/*"):
         for path in sorted(REPO.glob(folder)):
             if not path.is_file() or ".terraform" in path.parts or ".tfstate" in path.name or path.suffix in (".png", ".pyc"):
@@ -675,8 +675,10 @@ def check_scanner():
     return f"the {len(found)} that were expected"
 
 
-def check_bootstrap():
-    """terraform/bootstrap.sh, twice on an Azure that isn't there: only its permissions, and nothing the second time"""
+@once
+def bootstrapped():
+    """An Azure that isn't there (fake_azure.py), after running terraform/bootstrap.sh in it twice: with what it is asked,
+    the file where it remembers, and what the script said."""
     folder = WORK / "bootstrap"
     (folder / "bin").mkdir(parents=True)
     for name in ("az", "gh"):
@@ -684,15 +686,23 @@ def check_bootstrap():
         (folder / "bin" / name).chmod(0o755)
     shutil.copy(TERRAFORM / "bootstrap.sh", folder)
     env = os.environ | {"PATH": f"{folder / 'bin'}:{os.environ['PATH']}", "FAKE_AZURE": str(folder / "azure.json")}
-    runs, wrong = [run("bash", folder / "bootstrap.sh", env=env) for _ in range(2)], []
+    runs = [run("bash", folder / "bootstrap.sh", env=env) for _ in range(2)]
     for i, out in enumerate(runs, 1):
         if out.returncode:
             raise Failed(f"It stops the {'first' if i == 1 else 'second'} time: {out.stderr.strip() or out.stdout[-300:]}")
+    return env, folder / "azure.json", runs
+
+
+def check_bootstrap():
+    """terraform/bootstrap.sh, twice on an Azure that isn't there: only its permissions, and nothing the second time"""
+    _, memory, runs = bootstrapped()
+    wrong = []
+    for out in runs:
         if "00000000-" in out.stdout + out.stderr:
             wrong.append("It prints an identifier of the account")
     wrong += [f"Run again, it creates it again: {line.split(maxsplit=1)[1]}"
               for line in runs[1].stdout.splitlines() if line.startswith("  created")]
-    azure, given = json.loads((folder / "azure.json").read_text()), []
+    azure, given = json.loads(memory.read_text()), []
     # Azure believes whatever job of GitHub signs with one of these. The environment is where the author is asked.
     if azure["credentials"] != ["repo:owner@1/repository@2:environment:azure"] or azure["branches"] != ["main"]:
         wrong.append(f"It trusts {azure['credentials']}, from {azure['branches']}, and it has to be only the jobs of the "
@@ -716,6 +726,111 @@ def check_bootstrap():
     if wrong:
         raise Failed(*wrong)
     return f"{len(given)} permissions, and nothing new the second time"
+
+
+# What can be different in an AKS that isn't there (fake_aks.py), the question that has to notice it, and a word of why.
+DIFFERENT = {
+    "another patch of Kubernetes": ("machines", "v1.36.9", lambda c: [setattr(c, "version", "v1.36.9")]),
+    "another size": ("machines", "Standard_B2s", lambda c: [c.nodes[0]["metadata"]["labels"].update({"node.kubernetes.io/instance-type": "Standard_B2s"})]),
+    "the pool of the shop without its taint": ("machines", "the taint", lambda c: [n["spec"].update(taints=[]) for n in c.nodes]),
+    "two zones": ("machines", "2 zones", lambda c: [c.nodes[0]["metadata"]["labels"].update({"topology.kubernetes.io/zone": "spaincentral-2"})]),
+    "a machine less": ("machines", "1 machines in the pool app", lambda c: [c.nodes.pop(0)]),
+    "another cluster": ("cluster", "are of kind", lambda c: [n["spec"].update(providerID="kind://docker/boutique") for n in c.nodes]),
+    "the port of Cilium with another name": ("names", "none called prometheus", lambda c: [
+        p["spec"]["containers"][0]["ports"][0].update(name="metrics") for p in c.pods if p["metadata"]["labels"]["k8s-app"] == "cilium"]),
+    "the agent of Cilium with another label": ("names", "0 pods with k8s-app: cilium", lambda c: [
+        p["metadata"]["labels"].update({"k8s-app": "cilium-agent"}) for p in c.pods if p["metadata"]["labels"]["k8s-app"] == "cilium"]),
+    "the agent of Cilium without its counters": ("names", "the counters of Cilium", lambda c: [setattr(c, "counters", "")]),
+    "the DNS with another label": ("names", "no pod ready with k8s-app: kube-dns", lambda c: [
+        p["metadata"]["labels"].update({"k8s-app": "dns"}) for p in c.pods if p["metadata"]["labels"]["k8s-app"] == "kube-dns"]),
+    "the Service of the API server without its labels": ("names", "the Service of the API server", lambda c: [
+        c.services.update(kubernetes=({}, "https"))]),
+    "Cilium choosing the pod before the proxy": ("cilium", "bpf-lb-sock-hostns-only", lambda c: [c.config.update({"bpf-lb-sock-hostns-only": "false"})]),
+    "another Cilium": ("cilium", "v1.20.1", lambda c: [k.update(image="cilium:v1.20.1") for p in c.pods for k in p["spec"]["containers"]]),
+    "one more pod of Azure": ("reserved", "new-agent reserves 60m", lambda c: [c.pod("new-agent", n["metadata"]["name"], {"cpu": 60, "memory": 50})
+                                                                                for n in c.nodes]),
+    "a machine that gives out less": ("reserved", "gives out 1740m", lambda c: [n["status"]["allocatable"].update(cpu="1740m") for n in c.nodes]),
+    "a pod without a place": ("pending", "has no place", lambda c: [c.pod("big", None, {"cpu": 9000, "memory": 1}, namespace="default")["status"].update(
+        phase="Pending", conditions=[{"type": "PodScheduled", "status": "False", "message": "Insufficient cpu"}])]),
+    "a disk almost full": ("disk", "deletes images", lambda c: [setattr(c, "used", 0.8)]),
+    "two API servers behind an address": ("counters", "2 API servers answered", lambda c: [setattr(c, "born", [1e9, 1.1e9]), setattr(c, "jumps", 3)]),
+    "two API servers, started a while ago": ("counters", "went back 1 times", lambda c: [setattr(c, "born", [time.time() - 60, 1e9]), setattr(c, "jumps", 1)]),
+    "an API server that was started again": (None, "", lambda c: [setattr(c, "born", [time.time() - 600]), setattr(c, "jumps", 1)]),
+}
+# What a session could leave behind, what azure/left.py is told to keep, its exit code, and a word of what it says.
+NODES = {"resourceGroup": "boutique-nodes", "name": "x"}
+LEFT = {
+    "nothing": ([], [], 0, "Nothing is left"),
+    "a balancer that the list of the subscription doesn't have yet": (
+        [NODES | {"type": "Microsoft.Network/loadBalancers", "resourceGroup": "boutique-cluster", "late": True}], [], 1, "balancers: x"),
+    "the machines": ([NODES | {"type": "Microsoft.Compute/virtualMachineScaleSets"}], [], 1, "2 CPUs in spaincentral"),
+    "a disk": ([NODES | {"type": "Microsoft.Compute/disks", "late": True}], [], 1, "disks: x, in boutique-nodes"),
+    "the registry": ([NODES | {"type": "Microsoft.ContainerRegistry/registries", "resourceGroup": "boutique-registry"}], [], 1, "0.15 €"),
+    "the registry, kept on purpose": (
+        [NODES | {"type": "Microsoft.ContainerRegistry/registries", "resourceGroup": "boutique-registry"}], ["--keep", "registry"], 0, "The registry stays"),
+    "the registry gone, when it was to be kept": ([], ["--keep", "registry"], 1, "0 registries"),
+    "what Azure makes by itself with a network": ([NODES | {"type": "Microsoft.Network/networkWatchers", "resourceGroup": "NetworkWatcherRG"}], [], 0,
+                                                  "Nothing is left"),
+}
+
+
+def check_session():
+    """The questions of a session in Azure, to one that isn't there: yes to what was planned, and no to each thing different"""
+    sys.path[:0] = [str(HERE), str(REPO / "azure")]
+    import check
+    import fake_aks
+    plan, capacity = tomllib.loads((REPO / "azure/aks.toml").read_text()), tomllib.loads((HERE / "capacity.toml").read_text())
+    wrong = []
+    # What it asks for is what Terraform creates.
+    cluster = planned()[0].get("cluster")
+    if not cluster:
+        raise Failed("Not looked at: the machines are in terraform/cluster, which has already failed")
+    this, app = cluster[0]["azurerm_kubernetes_cluster.this"], cluster[0]["azurerm_kubernetes_cluster_node_pool.app"]
+    pools = {p["name"]: {"machines": p["node_count"], "size": p["vm_size"], "taint": ",".join(p.get("node_taints") or [])}
+             for p in (app, this["default_node_pool"][0])}
+    if pools != plan["pools"]:
+        wrong.append(f"azure/aks.toml asks for {plan['pools']}, and terraform/cluster creates {pools}")
+    if f"--context {plan['context']} " not in (TERRAFORM / "cluster/main.tf").read_text():
+        wrong.append(f"terraform/cluster doesn't call {plan['context']} to its context, as azure/aks.toml does")
+    # The questions that only read. No waiting: nothing here changes by itself.
+    check.SETTLE = 0
+    reading = ("cluster", "machines", "names", "cilium", "reserved", "pending", "disk", "counters")
+    for what, (which, word, change) in {"as it was planned": (None, "", lambda c: None), **DIFFERENT}.items():
+        aks = fake_aks.Cluster(plan, capacity, f"v{KUBERNETES}")
+        change(aks)
+        check.get, check.kubectl, session = aks.get, aks.kubectl, check.Session("aks", "ci")
+        session.ask = aks.ask
+        answers = {name: check.answer(session, name) for name in reading}
+        for name, a in answers.items():
+            # One thing different may be noticed by others too, and as it was planned, by nobody.
+            expected = {"no"} if name == which else {"yes"} if which is None else {"yes", "no"}
+            if a["answer"] not in expected:
+                wrong.append(f"{what}: {name} says {a['answer']}: {a['said']}")
+        if which and word not in answers[which]["said"]:
+            wrong.append(f"{what}: {which} doesn't say why, only «{answers[which]['said']}»")
+        if fake_aks.IDENTIFIER in json.dumps(check.public(session.record)) + json.dumps(check.public(answers)):
+            wrong.append(f"{what}: an identifier of the account would be written down")
+    secret = f"{fake_aks.IDENTIFIER} boutique0a1b2c3d.azurecr.io/x boutique-k2j4.hcp.spaincentral.azmk8s.io me@example.org 20.1.2.3:443 10.96.0.10 v1.19.6"
+    if check.public(secret) != "<identifier> <registry>/x <API server> <email> <address>:443 10.96.0.10 v1.19.6":
+        wrong.append(f"What is written down would say whose account it is: {check.public(secret)}")
+
+    # The end.
+    env, memory, _ = bootstrapped()
+    before = json.loads(memory.read_text())
+    ask = lambda *options: run("python3", REPO / "azure/left.py", "--wait", "0", *options, env=env)
+    for what, (things, options, code, word) in LEFT.items():
+        memory.write_text(json.dumps(before | {"left": things}))
+        out = ask(*options)
+        if out.returncode != code or word not in out.stdout:
+            wrong.append(f"With {what} left, azure/left.py ends with {out.returncode}, and not {code}: {(out.stdout + out.stderr).strip()}")
+    memory.unlink()
+    if (out := ask()).returncode != 2:
+        wrong.append(f"In an account that isn't this one, azure/left.py ends with {out.returncode}: {out.stdout.strip()}")
+    memory.write_text(json.dumps(before))
+    if wrong:
+        raise Failed(*wrong)
+    noticed = sum(which is not None for which, *_ in DIFFERENT.values())
+    return f"{noticed} differences noticed in a cluster, and {len(LEFT) + 1} ends of a session"
 
 
 def quantity(text):
@@ -868,7 +983,7 @@ def check_queries():
             elif ":" not in metric and not any(test(metric) for test in tests):
                 wrong.append(f"{who}: Prometheus doesn't keep {metric}: it isn't on the list of any source")
     # The scripts of the experiment ask for the rules by name too.
-    for path in sorted(p for folder in ("k6", "campaign", "isolation", "chaos") for p in REPO.glob(f"{folder}/*.py")):
+    for path in sorted(p for folder in ("azure", "campaign", "chaos", "isolation", "k6") for p in REPO.glob(f"{folder}/*.py")):
         for metric in set(re.findall(r"\b[a-z_]+:[a-z0-9_]+:[a-z0-9_]+\b", path.read_text())) - recorded.keys():
             wrong.append(f"{relative(path)}: no rule records {metric}")
     if wrong:
