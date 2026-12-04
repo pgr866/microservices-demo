@@ -761,6 +761,7 @@ LEFT = {
     "a balancer that the list of the subscription doesn't have yet": (
         [NODES | {"type": "Microsoft.Network/loadBalancers", "resourceGroup": "boutique-cluster", "late": True}], [], 1, "balancers: x"),
     "the machines": ([NODES | {"type": "Microsoft.Compute/virtualMachineScaleSets"}], [], 1, "2 CPUs in spaincentral"),
+    "a disk": ([NODES | {"type": "Microsoft.Compute/disks", "late": True}], [], 1, "disks: x, in boutique-nodes"),
     "the registry": ([NODES | {"type": "Microsoft.ContainerRegistry/registries", "resourceGroup": "boutique-registry"}], [], 1, "0.15 €"),
     "the registry, kept on purpose": (
         [NODES | {"type": "Microsoft.ContainerRegistry/registries", "resourceGroup": "boutique-registry"}], ["--keep", "registry"], 0, "The registry stays"),

@@ -44,7 +44,7 @@ def new(kind, what):
 
 # Who is asked for each kind of thing, without going through the list of the subscription.
 KINDS = {"aks list": "Microsoft.ContainerService/managedClusters", "vmss list": "Microsoft.Compute/virtualMachineScaleSets",
-         "vm list": "Microsoft.Compute/virtualMachines", "disk list": "Microsoft.Compute/disks",
+         "vm list": "Microsoft.Compute/virtualMachines",
          "network public-ip list": "Microsoft.Network/publicIPAddresses", "network lb list": "Microsoft.Network/loadBalancers",
          "network nat gateway list": "Microsoft.Network/natGateways", "acr list": "Microsoft.ContainerRegistry/registries"}
 
@@ -120,6 +120,13 @@ def az(command, o):
         answer = [{"type": kind, "name": name, "resourceGroup": "boutique-state"} for kind, names in (
             ("Microsoft.Storage/storageAccounts", state["accounts"]), ("Microsoft.ManagedIdentity/userAssignedIdentities", state["identities"]))
             for name in names] + [t for t in state["left"] if not t.get("late")]
+    elif command == "rest":
+        # As the API answers: each thing with its identifier, and not with its group.
+        kind = o.pop("--url").split("/providers/")[1].split("?")[0]
+        if o.pop("--method") != "get":
+            sys.exit("the fake az only reads with az rest")
+        answer = {"value": [{"name": t["name"], "id": f"/subscriptions/{ACCOUNT['id']}/resourceGroups/{t['resourceGroup']}/providers/{kind}/{t['name']}"}
+                            for t in state["left"] if t["type"] == kind]}
     elif command in KINDS:
         answer = [t for t in state["left"] if t["type"] == KINDS[command]]
     elif command == "vm list-skus":

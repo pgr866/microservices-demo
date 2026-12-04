@@ -46,7 +46,8 @@ PAID = {
     "the cluster": (["aks", "list"], "0.40 € an hour, with its machines", "cluster"),
     "sets of machines": (["vmss", "list"], "0.12 to 0.15 € an hour for each machine", "cluster"),
     "machines": (["vm", "list"], "0.12 to 0.15 € an hour each", "cluster"),
-    "disks": (["disk", "list"], "some euros a month each, also when nobody uses them", "cluster"),
+    # az disk list only looks at one group, which would have to be known: this is the same question to who it asks.
+    "disks": (["rest", "--method", "get", "--url", "/subscriptions/{subscriptionId}/providers/Microsoft.Compute/disks?api-version=2024-03-02"], "some euros a month each, also when nobody uses them", "cluster"),
     "public addresses": (["network", "public-ip", "list"], "0.005 € an hour each", "cluster"),
     "balancers": (["network", "lb", "list"], "0.02 € an hour each", "cluster"),
     "ways out to the internet": (["network", "nat", "gateway", "list"], "0.04 € an hour each", "cluster"),
@@ -63,7 +64,8 @@ def az(*command):
                           env=os.environ | {"AZURE_CORE_ONLY_SHOW_ERRORS": "true"})
     if done.returncode:
         raise Unknown(f"az {' '.join(command)}: {(done.stderr.strip().splitlines() or ['no reason'])[0]}")
-    return json.loads(done.stdout or "null")
+    answer = json.loads(done.stdout or "null")
+    return answer["value"] if command[0] == "rest" else answer
 
 
 def regions():
@@ -98,14 +100,14 @@ def look(keep):
     for name, (_, costs, folder) in PAID.items():
         for thing in found[name]:
             if not (keep and folder == "registry"):
-                left[f"{name}: {thing['name']}, in {thing['resourceGroup']}"] = (costs, folder)
+                left[f"{name}: {thing['name']}, in {thing.get('resourceGroup') or thing['id'].split('/')[4]}"] = (costs, folder)
     for name in (n for n in found if " in " in n and n not in PAID):
         wanted = "cores" if name.startswith("CPUs") else "PublicIPAddresses"
         for usage in found[name]:
             if usage["name"]["value"] == wanted and int(usage["currentValue"]):
                 left[f"{usage['currentValue']} {name}, used"] = ("Azure counts them, whoever has them", "cluster")
     if keep and len(found["registries"]) != 1:
-        left[f"{len(found['registries'])} registries, and one was to be kept"] = ("the images of the next session are in it", "registry")
+        left[f"{len(found['registries'])} registries, and one was to be kept"] = ("the images of the next session were in it", None)
     return left, f"{len(found['groups'])} groups, {len(found['resources'])} things in them, {len(PAID)} kinds of what is paid for, and the use of " \
                  f"{len(regions())} regions"
 
@@ -133,10 +135,13 @@ def main():
         for what, (why, folder) in left.items():
             print(f"STILL THERE: {what} ({why})")
         if left:
-            folders = sorted({folder for _, folder in left.values()})
-            print("What to do: " + "; ".join(f"terraform -chdir=terraform/{f} destroy" for f in folders) + ". If it says that there is nothing to destroy, "
-                  "Terraform doesn't remember it: az resource delete --resource-group <its group> --name <its name> --resource-type <its type>. "
-                  "Never the group: the permissions of terraform/bootstrap.sh are in it. Then, ask again.")
+            folders = sorted({folder for _, folder in left.values() if folder})
+            if folders:
+                print("What to do: " + "; ".join(f"terraform -chdir=terraform/{f} destroy" for f in folders) + ". If it says that there is nothing to "
+                      "destroy, Terraform doesn't remember it: az resource delete --resource-group <its group> --name <its name> --resource-type <its type>. "
+                      "Never the group: the permissions of terraform/bootstrap.sh are in it. Then, ask again.")
+            if len(folders) < len({folder for _, folder in left.values()}):
+                print("What to do: nothing costs, and nothing is lost but time: step 3 again, before the next session (terraform/README.md).")
         else:
             print(f"Nothing is left. Looked at: {looked}." + (" The registry stays, at 0.15 € a day." if args.keep else ""))
             print("Now, az logout, and tomorrow the cost in the portal, which arrives 8 to 24 hours late.")

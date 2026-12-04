@@ -143,12 +143,18 @@ def public(value):
 
 # The session
 
+def stop(why):
+    """It couldn't begin: nothing has been asked."""
+    print(why, file=sys.stderr)
+    sys.exit(2)
+
+
 def only(context):
     """kubectl, here and in everything that is started from here, with this cluster and no other."""
     done = subprocess.run(["kubectl", "config", "view", "--raw", "--flatten", "--minify", "--context", context],
                           capture_output=True, text=True)
     if done.returncode:
-        sys.exit(f"kubectl doesn't know the context {context}: {done.stderr.strip()} (for AKS, terraform/README.md, step 4)")
+        stop(f"kubectl doesn't know the context {context}: {done.stderr.strip()} (for AKS, terraform/README.md, step 4)")
     handle, path = tempfile.mkstemp(prefix="kubeconfig-")
     os.write(handle, done.stdout.encode())
     os.close(handle)
@@ -969,7 +975,7 @@ def ask_all(s, wanted):
         missing = [n for n in CHECKS[name].needs if n in asked and asked[n]["answer"] != "yes" and asked[n].get("stops", True)]
         if missing:
             new = {"at": iso(time.time()), "question": CHECKS[name].question, "answer": "not looked at", "seconds": 0,
-                   "said": f"without {', '.join(missing)} it has no sense"}
+                   "said": f"it has no sense without {', '.join(missing)}"}
         else:
             try:
                 new = answer(s, name)
@@ -980,7 +986,13 @@ def ask_all(s, wanted):
         asked[name] = new
         write(s, name, new)
         show(name, new)
-        if name == "cluster" and "images" in wanted and new["answer"] == "yes":
+        if name == "cluster" and new["answer"] != "yes":
+            rest = wanted[1:]
+            for n in rest:
+                write(s, n, {"at": iso(time.time()), "question": CHECKS[n].question, "answer": "not looked at", "seconds": 0, "said": "it isn't the cluster"})
+            say(f"nothing else is asked: {len(rest)} not looked at")
+            return
+        if name == "cluster" and "images" in wanted:
             s.pull()        # while the others are asked
 
 
@@ -1002,7 +1014,7 @@ def end(s, wanted):
         print(f"Not asked yet: {', '.join(never)}.")
     if not (redo or mend or blind or never):
         print("Everything has been answered. " + ("Destroy it now: terraform/README.md, and then python3 azure/left.py" if s.plan["euros_an_hour"] else ""))
-    if s.plan["euros_an_hour"]:
+    if s.plan["euros_an_hour"] and answers["cluster"]["answer"] == "yes":
         hours = (time.time() - min(when(n["metadata"]["creationTimestamp"]) for n in get("nodes")["items"])) / 3600
         print(f"The machines have been on for {hours:.1f} h: ~{hours * s.plan['euros_an_hour']:.2f} €, and it goes on.")
     return 0 if count["yes"] == len(wanted) else 1
@@ -1010,7 +1022,7 @@ def end(s, wanted):
 
 def run(args):
     if unknown := set(args.checks) - CHECKS.keys():
-        sys.exit(f"there is no question {', '.join(sorted(unknown))}: python3 azure/check.py list")
+        stop(f"there is no question {', '.join(sorted(unknown))}: python3 azure/check.py list")
     name = args.name or f"{args.what}-{datetime.date.today()}"
     only(tomllib.loads((HERE / f"{args.what}.toml").read_text())["context"])
     s = Session(args.what, name)
@@ -1019,7 +1031,7 @@ def run(args):
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        sys.exit(f"{name} is already being asked, by another process")
+        stop(f"{name} is already being asked, by another process")
     # Alone or with the others, first of all whether it is the one.
     wanted = [n for n in CHECKS if n in args.checks or n == "cluster" or not args.checks]
     say(f"{len(wanted)} questions to the cluster {args.what} ({s.plan['context']}), ~{sum(CHECKS[n].minutes for n in wanted):.0f} min")
