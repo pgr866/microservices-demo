@@ -443,6 +443,7 @@ Pendiente de la tarea:
 - **Hasta dónde llega:** cuatro `AppProject` (`argocd/projects.yaml`): la tienda solo puede escribir en `boutique-*` y sin objetos de clúster, cada herramienta en su namespace, y nada en el proyecto por defecto. Un overlay que hacía administrador a `frontend` se rechazó entero. Lo respeta Argo CD, no Kubernetes (su cuenta de servicio puede todo): protege de un error, no de quien pueda hacer push a `main`. Por eso los proyectos no van en lo que él sincroniza (va a limitaciones).
 - **Nunca en lo que sincroniza:** los experimentos de `chaos/` (Argo CD ni mira sus clases, `resourceExclusionsAdditional`) y los Jobs de k6. No toca la anotación de Chaos Mesh, que está en git, ni los `podnetworkchaos`, que no son suyos.
 - **Las imágenes en AKS:** un componente con las 11 de ACR por digest que añade el `ApplicationSet` (Tarea 8).
+- **Protección de `main`: hecha** (un *ruleset* de GitHub, `main`, sin excepciones, tampoco para el administrador). Solo se entra por PR, con el check `ci` en verde, 0 aprobaciones (nadie puede aprobar su propia PR) y *merge commit*; nadie la borra ni reescribe su historia. Es el límite de verdad de lo que despliega Argo CD. El CD tendrá que contar con ella (Tarea 10).
 
 **Coste en `kind`:** Argo CD, ~200 MiB sin nada que desplegar y 600-690 MiB con todo (dos tercios, su controlador, que guarda en memoria las definiciones de las herramientas), y 0,035 CPU mientras mide una ejecución. Con él y Kyverno, dos escenarios a la vez dejan 1,3-2 GiB libres: caben, justos. Ojo con el API server de `kind`: cada sesión crea y borra 37 CRDs, y tras cuatro en una hora pasó de ~1,1 a ~2,4 GiB sin devolverlos; la máquina se quedó sin memoria y la mediana pasó de 28 a 50 ms sin un solo error. Reiniciarlo lo arregla (`kind/README.md`), y `campaign/campaign.py` lo hace solo entre dos ejecuciones si queda poca memoria; solo desplegar escenarios lo engorda menos (en el piloto, 47 despliegues y nunca pasó de 1,6 GiB).
 
@@ -450,7 +451,6 @@ Pendiente de la tarea:
 
 **Pendiente:**
 - **AKS:** instalarlo con Terraform (Tarea 7), los parámetros que cambian allí y el componente de imágenes (Tarea 10).
-- **Protección de `main`: hecha** (un *ruleset* de GitHub, `main`, sin excepciones, tampoco para el administrador). Solo se entra por PR, con el check `ci` en verde, 0 aprobaciones (nadie puede aprobar su propia PR) y *merge commit*; nadie la borra ni reescribe su historia. Es el límite de verdad de lo que despliega Argo CD. El CD tendrá que contar con ella (Tarea 10).
 
 La carpeta `helm-chart/` no se usa.
 
