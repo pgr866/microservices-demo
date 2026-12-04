@@ -271,7 +271,8 @@ jobs:
           # To run a failed job again gives the same name.
           overwrite: true
 
-  # The ten images are built once, all in this machine. e2e/compose.yaml says how, and the CD will build them with it to push them.
+  # The ten images are built once, all in this machine: those that are tried are those that are scanned, and
+  # nothing has to be moved. e2e/compose.yaml says how, and the CD will build them with it to push them.
   shop:
     name: shop
     runs-on: ubuntu-24.04
@@ -292,11 +293,47 @@ jobs:
           if ! docker compose --progress plain -f e2e/compose.yaml build 2>&1 | tee "$RUNNER_TEMP/build.log"; then
             failed=$(grep -oE '^target [a-z]+: failed' "$RUNNER_TEMP/build.log" | sed -E 's/^target (.*): failed/\1/' | paste -sd ' ')
             why=$(sed -n '/^ > \[/,$p' "$RUNNER_TEMP/build.log" | grep -iE '\.go:[0-9]+:[0-9]+: |error' | sed -e '1!d' -e 's/^[0-9. ]*//' -e 's/%/%25/g' || true)
-            echo "::error title=shop: images::The image of ${failed:-one of them} can't be built, so none has been scanned. ${why:-The log is in this step.}"
-            echo "❌ The image of ${failed:-one of them} can't be built: none has been scanned." > "$RUNNER_TEMP/row/shop/1-tests.md"
+            echo "::error title=shop: images::The image of ${failed:-one of them} can't be built, so nothing has been tried. ${why:-The log is in this step.}"
+            echo "❌ The image of ${failed:-one of them} can't be built: nothing has been tried nor scanned." > "$RUNNER_TEMP/row/shop/1-tests.md"
             exit 1
           fi
 
+      - name: Try the shop
+        id: e2e
+        run: |
+          if BUILD=0 e2e/run.sh 2>&1 | tee "$RUNNER_TEMP/e2e.log"; then
+            result=0
+          else
+            result=1
+            test=$(sed -n 's/ failed$//p' e2e/logs/tests 2>/dev/null || true)
+            # The checks of k6 that failed, without their counters.
+            checks=$(sed -n 's/^ *✗ \([^'"'"'].*\)$/\1/p' "$RUNNER_TEMP/e2e.log" | sort -u | paste -sd ';' | sed 's/;/; /g')
+            echo "::error title=shop: ${test:-it did not start}::${checks:-It failed before any check. The log of this step says where.} The log of each service: in the artifact shop-logs."
+          fi
+          {
+            echo "| Test | |"
+            echo "|---|---|"
+            for script in smoke.js cart-concurrent.js load.js payment-hung.js redis-down.js; do
+              case "$(grep "^$script " e2e/logs/tests 2>/dev/null)" in
+                *passed) echo "| $script | ✅ |" ;;
+                *failed) echo "| $script | ❌ ${checks:-} |" ;;
+                *) echo "| $script | – it didn't run |" ;;
+              esac
+            done
+            echo
+          } > "$RUNNER_TEMP/row/shop/1-tests.md"
+          exit $result
+
+      - name: The log of each service
+        if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shop-logs
+          path: e2e/logs
+          retention-days: 7
+          overwrite: true
+
+      # Also when the shop fails: the images are there. It only informs.
       - name: Scan the images (only informs)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 ci/images.py --out "$RUNNER_TEMP/row/shop"
@@ -342,7 +379,7 @@ jobs:
             cat rows/services/*.md || true
             echo
             echo "## The shop"
-            echo "The ten images, built once and scanned. An image that can't be built blocks. Trivy only informs: what it finds can be published on any day."
+            echo "The ten images, built once, tried together and scanned. An image that can't be built and a test that fails block. Trivy only informs: what it finds can be published on any day."
             echo
             cat rows/shop/*.md || echo "Its job gave nothing."
           } | tee -a "$GITHUB_STEP_SUMMARY"

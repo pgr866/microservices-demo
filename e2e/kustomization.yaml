@@ -14,3 +14,4 @@ configMapGenerator:
       - smoke.js
       - cart-concurrent.js
       - lib/shop.js
+      - lib/whole.js

@@ -133,6 +133,7 @@ services:
     read_only: true
     volumes:
       - ./:/e2e:ro
+      - ../k6:/k6:ro
     working_dir: /e2e
     environment:
       BASE_URL: "http://frontend:8082"

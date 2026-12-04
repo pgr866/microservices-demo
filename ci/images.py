@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Look with Trivy for known vulnerabilities and secrets in the ten images.
+"""Look with Trivy for known vulnerabilities and secrets in the ten images, after e2e/run.sh has tried them.
 
 It only informs: a vulnerability is published on any day, without a change here, and whoever opens a pull request
 that day has nothing to do with it. The CD will block with the critical ones, because there it is decided whether
@@ -8,9 +8,9 @@ same, and Trivy makes it easy: it ends with 0 whatever it finds, and told to fai
 couldn't download its list of vulnerabilities. So it is told to end with 10, and its report has to say that it
 read the packages of the system and the libraries of the service.
 
-    docker compose -f e2e/compose.yaml build; python3 ci/images.py       # from the root of the repo
+    BUILD=0 e2e/run.sh; python3 ci/images.py           # from the root of the repo, with the images built
 
---out <folder> leaves there the table for the summary.
+--out <folder> leaves there the table for the summary. Exit code: 1 only if an image isn't the one that was tried.
 """
 import argparse
 import collections
@@ -90,11 +90,16 @@ def main():
     compose = json.loads(run("docker", "compose", "-f", "e2e/compose.yaml", "config", "--format", "json",
                              check=True).stdout)
     images = {name: s["image"] for name, s in sorted(compose["services"].items()) if "build" in s}
+    tried = {service: ident for service, _, ident in
+             map(str.split, (ROOT / "e2e/logs/images").read_text().splitlines())}
     missing = download()
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         scans = list(pool.map(lambda item: ([], missing) if missing else scan(*item), images.items()))
-    rows, details = [], []
+    rows, details, others = [], [], []
     for (service, image), (results, why) in zip(images.items(), scans):
+        ident = run("docker", "image", "inspect", "--format", "{{.Id}}", image).stdout.strip()
+        if tried.get(service) != ident:
+            others.append(f"{service}: {image} is {ident or 'nowhere'}, and e2e/ tried {tried.get(service)}")
         read = {kind: sum(len(r.get("Packages") or []) for r in results if r["Class"] == kind)
                 for kind in ("os-pkgs", "lang-pkgs")}
         found = [v for r in results for v in r.get("Vulnerabilities") or []]
@@ -125,6 +130,9 @@ def main():
                       "| Image | Severity | Vulnerability | In | Fixed in |", "|---|---|---|---|---|",
                       *details[:200], "", "</details>"]
         (args.out / "images.md").write_text("\n".join(table) + "\n")
+    for other in others:
+        print(f"::error title=images::What was tried isn't what was scanned. {other}")
+    sys.exit(1 if others else 0)
 
 
 if __name__ == "__main__":
