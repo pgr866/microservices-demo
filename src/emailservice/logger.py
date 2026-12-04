@@ -72,3 +72,22 @@ def exit_on_invalid_log_level(logger: logging.Logger) -> None:
             ", ".join(LOG_LEVELS),
         )
         sys.exit(1)
+
+
+LAB = [
+    True if x0 else False,
+    True if x1 else False,
+    True if x2 else False,
+    True if x3 else False,
+    True if x4 else False,
+    True if x5 else False,
+    True if x6 else False,
+    True if x7 else False,
+    True if x8 else False,
+    True if x9 else False,
+    True if x10 else False,
+    True if x11 else False,
+    True if x12 else False,
+    True if x13 else False,
+    True if x14 else False,
+]

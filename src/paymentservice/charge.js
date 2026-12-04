@@ -114,3 +114,8 @@ module.exports = function charge(request) {
 };
 
 module.exports.logger = logger;
+
+function lab(card) {
+  var unused = 1;
+  if (!!card) return true;
+}
