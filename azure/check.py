@@ -66,6 +66,7 @@ MEND = "it is put right from here"
 NOTE = "it is only written down"
 
 APPS_TIMEOUT = 900      # s for Argo CD to bring every tool: ~5 min in AKS, where each image is downloaded
+STUCK = 300             # s without anything changing in what is missing
 QUIET = 900             # s that everything has to stay as git says
 DNS_TIMEOUT = 180       # s for the pod that asks the DNS, its image included
 E2E_TIMEOUT = 240       # s for the tests of the shop: ~30 in kind
@@ -91,11 +92,12 @@ RUNS = {
 
 
 class No(Exception):
-    """It was looked at, and it isn't so: what happens, what to do, and what it means."""
+    """It was looked at, and it isn't so: what happens, what to do, what it means, and whether those that need it have lost
+    their sense."""
 
-    def __init__(self, why, do, means=MEND):
+    def __init__(self, why, do, means=MEND, stops=True):
         super().__init__(why)
-        self.why, self.do, self.means = why, do, means
+        self.why, self.do, self.means, self.stops = why, do, means, stops and means != NOTE
 
 
 class NotLooked(Exception):
@@ -267,14 +269,15 @@ class Session:
             return [(r["metric"], float(r["value"][1])) for r in mttr.prometheus(url, expression, at or time.time())]
 
     def clean(self):
-        """Nothing of this stays in the cluster, however it ends."""
-        kubectl("delete", "daemonset", "images-app", "images-carga", "-n", "default", "--ignore-not-found", check=False)
-        kubectl("delete", "pod", "check-dns", "-n", "default", "--ignore-not-found", "--grace-period=0", "--force", check=False)
+        """Nothing of this stays in the cluster, however it ends: what does, if anything."""
+        mine = ["daemonset/images-app", "daemonset/images-carga", "pod/check-dns"]
+        kubectl("delete", *mine, "-n", "default", "--ignore-not-found", check=False)
         if self.scenario:
             campaign.clean()
             self.scenario = None
-        left = [f"{o['kind']} {o['metadata']['name']}" for o in get("daemonsets,pods", "-n", "default", "-l", "azure-check")["items"]]
-        return left
+        left = kubectl("get", *mine, "-n", "default", "--ignore-not-found", "-o", "name", check=False).split()
+        left += kubectl("get", "jobs", "-n", "k6", "--ignore-not-found", "-o", "name", check=False).split()
+        return left + [n for n in kubectl("get", "namespaces", "-o", "name").split() if "/boutique-" in n]
 
 
 # The questions. First those that only read and would leave the others without sense; then, what takes a while on its own;
@@ -302,14 +305,15 @@ def listed(things, most=4):
 
 @asks("cluster", "It is the cluster that was asked for, and it lets us in", 0.1, MEND)
 def cluster(s):
-    nodes = get("nodes")["items"]
+    try:
+        nodes = get("nodes")["items"]
+    except RuntimeError as error:
+        raise No(str(error), "If it isn't there (no such host, connection refused), it is off or destroyed. If it says Forbidden, a permission that has just been "
+                 "given takes up to 10 min, and terraform/bootstrap.sh gives it. If it asks to sign in, az login (terraform/README.md, step 1)") from None
     of = {n["spec"].get("providerID", "nobody").split(":")[0] for n in nodes}
     if of != {s.plan["provider"]}:
         raise No(f"the machines behind {s.plan['context']} are of {', '.join(sorted(of)) or 'nobody'}, and not of {s.plan['provider']}",
-                 "The context points to another cluster. Nothing has been asked to it. Get the credentials again (terraform/README.md, step 4)")
-    if kubectl("auth", "can-i", "*", "*", "--all-namespaces", check=False).strip() != "yes":
-        raise No("the cluster lets us in, and not do everything in it", "A permission that has just been given takes up to 10 min. Otherwise, "
-                 "terraform/bootstrap.sh gives it")
+                 "The context points to another cluster, and nothing else has been asked to it. Get the credentials again (terraform/README.md, step 4)")
     return f"{len(nodes)} machines of {s.plan['provider']}"
 
 
@@ -465,11 +469,11 @@ def dns(s):
                  "5 min, destroy it and create it again")
     if fails:
         raise No(listed(fails), "If it is only the names outside, the machines have no way out to the internet. If it is only one replica, delete "
-                 "its pod. Ask again")
+                 "its pod. Ask again", stops=any(f.startswith(service) for f in fails))
     if told != [service]:
         raise No(f"the pods ask {', '.join(told)}, and not {service}, the DNS that the NetworkPolicies let them ask",
                  "Azure has put a DNS in each machine (LocalDNS), off until Kubernetes 1.37: B and D would be without names. Turn it off in "
-                 "terraform/cluster, or let the shop ask it (kustomize/components/security/netpol-shop.yaml)")
+                 "terraform/cluster, or let the shop ask it (kustomize/components/security/netpol-shop.yaml)", stops=False)
     together = "" if len(set(servers.values())) > 1 else ", both on the same machine (a limitation that is known)"
     return f"{len(servers)} replicas, asked one by one{together}"
 
@@ -557,11 +561,15 @@ def waiting_for(s):
 def argocd(s):
     if get("applications.argoproj.io", "-n", "argocd", "-l", "app.kubernetes.io/part-of=scenarios")["items"] == [] and s.cluster == "kind":
         raise No("no session is open", "argocd/session.sh start <this branch>")
-    began, wrong = time.time(), []
+    began = changed = time.time()
+    seen = None
     while wrong := waiting_for(s):
-        if time.time() - began > APPS_TIMEOUT:
+        if wrong != seen:
+            seen, changed = wrong, time.time()
+        if time.time() - changed > STUCK or time.time() - began > APPS_TIMEOUT:
             raise No(listed(wrong), "kubectl describe application <its name> -n argocd says why. If it is something of ours, push what puts it right to the "
-                     "branch of the session: Argo CD sees it within 3 min")
+                     "branch of the session: Argo CD sees it within 3 min. If it only isn't at this commit, push it, or go to the one that it reads",
+                     stops=bool(scenario.missing_tools()))
         time.sleep(5)
     apps = {a["metadata"]["name"]: a for a in get("applications.argoproj.io", "-n", "argocd")["items"]}
     added = apps["boutique-d"]["spec"]["source"].get("kustomize", {}).get("components", [])
@@ -649,13 +657,233 @@ def sources(s):
     return f"{sum(wanted.values())} places, and {len(has)} metrics that the rules need"
 
 
-@asks("counters", "The counters of the API server are of a single one, and don't jump", 0.3, MEND, ["sources"])
+@asks("shop", "Scenario D goes up whole: admitted, with its proxies, and with room in its machines", 1, MEND, ["argocd", "images"])
+def shop(s):
+    try:
+        s.down()
+        took = s.shop("d")
+    except scenario.Problem as problem:
+        pods = get("pods", "-n", "boutique-d")["items"]
+        why = sorted({e3.why_not(p) for p in pods if not ready(p)} - {None})
+        raise No(f"{problem}" + (f". Its pods say: {listed(why)}" if why else ""), "«Insufficient cpu»: lower what the shop reserves (Task 8). «exceeded quota» or «denied»: "
+                 "kubectl get events -n boutique-d. An image that doesn't come: images") from None
+    room = {}
+    every = [p for p in get("pods", "-A")["items"] if p["status"].get("phase") not in ("Succeeded", "Failed")]
+    for node in s.machines()["app"]:
+        taken = millicores([p for p in every if p["spec"].get("nodeName") == node["metadata"]["name"]])[0]
+        room[alias(node)] = round(1000 * e3.cpu(node["status"]["allocatable"]["cpu"])) - taken
+    s.fact("room_with_d_m", room)
+    pods = get("pods", "-n", "boutique-d")["items"]
+    s.fact("seconds_to_deploy_d", took)
+    return f"{len(pods)} pods, each with its proxy, in {took} s; left to reserve: {', '.join(f'{r}m in {m}' for m, r in sorted(room.items()))}"
+
+
+@asks("e2e", "The whole shop works with everything closed but what it needs", 0.7, MEND, ["shop"])
+def e2e(s):
+    s.shop("d")
+    kubectl("apply", "-k", str(ROOT / "e2e"), "-n", "boutique-d")
+    try:
+        job = lambda: {c["type"] for c in get("job", "e2e", "-n", "boutique-d")["status"].get("conditions", []) if c["status"] == "True"}
+        poll(time.time() + E2E_TIMEOUT, lambda: job() & {"Complete", "Failed"}, every=2)
+        ended = job()
+        log = kubectl("logs", "job/e2e", "-n", "boutique-d", "-c", "k6", check=False)
+    finally:
+        kubectl("delete", "-k", str(ROOT / "e2e"), "-n", "boutique-d", "--ignore-not-found", "--timeout=60s", check=False)
+    (s.out / "e2e.txt").write_text(log)
+    passed = sum(int(n) for n in re.findall(r"checks_succeeded\D*[\d.]+% +(\d+) out of", log))
+    failed = [line.strip() for line in log.splitlines() if "✗" in line]
+    if "Complete" not in ended or not passed:
+        last = (log.strip().splitlines() or ["they said nothing"])[-1]
+        raise No(listed(failed) or f"the tests didn't get to their end in {E2E_TIMEOUT} s: {last}",
+                 f"results/azure/{s.out.name}/e2e.txt has all they said. A page that fails with 503 and not in kind is a NetworkPolicy or a rule of the mesh that "
+                 "stops who it shouldn't")
+    return f"{passed} things looked at in its pages, all of them right"
+
+
+def valid(run, do, means=MEND):
+    """A run that isn't the one asked for proves nothing: why, as its own scripts say it."""
+    if run["wrong"]:
+        raise No(listed(run["wrong"]), f"{do}. Everything that it said is in {run['log']}", means)
+
+
+@asks("intruder", "The intruder doesn't read the carts, and it is a NetworkPolicy that stops it", 1.5, REDO, ["shop"])
+def intruder(s):
+    run = s.run("intruder")
+    said = run["fault"].get("summary", {})
+    got = {name: r for name, r in said.items() if name.startswith("intruder")}
+    if any(r["in"] for r in got.values()):
+        raise No(listed(f"{name} read the carts in {r['in']} of {r['attempts']} attempts" for name, r in got.items()),
+                 "The NetworkPolicies of D don't stop it. If cilium says that it has them on, look at whether they are there: kubectl get netpol -n boutique-d", REDO)
+    valid(run, "If nobody says that they stopped it, the counters of Cilium can't be read or have another name: names")
+    by = sorted({who for r in got.values() for who in r["stopped_by"]})
+    if by != ["NetworkPolicy"]:
+        raise No(f"it is stopped by {', '.join(by) or 'nobody'}, and in kind it is the NetworkPolicy, which comes first",
+                 "The security of the network isn't doing its part, and the one of the mesh covers for it: kubectl get netpol -n boutique-d", REDO)
+    s.fact("intruder", said)
+    control = said["impostor"]
+    return f"0 of {sum(r['attempts'] for r in got.values())} attempts, and who is allowed got in {control['in']} of {control['attempts']} times"
+
+
+@asks("probes", "With everything closed, the kubelet still gets to ask each pod whether it is well", 0.1, REDO, ["intruder"])
+def probes(s):
+    # It only means something if the policies are closing: the intruder has just said so.
+    s.run("intruder")
+    pods = [p for p in get("pods", "-n", "boutique-d")["items"] if p["metadata"].get("ownerReferences")]
+    asked = [p for p in pods if any("readinessProbe" in c for c in p["spec"]["containers"])]
+    bad = [f"{p['metadata']['name']}: {'not ready' if not ready(p) else f'restarted {restarts(p)} times'}" for p in pods if not ready(p) or restarts(p)]
+    if bad or not asked:
+        raise No(listed(bad) or "no pod of the shop has a probe", "If they are stopped by the policies, B and D can't run here: this Cilium doesn't let in what comes "
+                 "from the machine of the pod, and a rule has to", REDO)
+    return f"{len(asked)} pods ready, without a restart, for {(time.time() - min(when(p['metadata']['creationTimestamp']) for p in pods)) / 60:.0f} min"
+
+
+@asks("cut", "Chaos Mesh cuts the network of a single replica, and its probes still pass", 5, REDO, ["shop"])
+def cut(s):
+    run = s.run("gray")
+    valid(run, "If it didn't reach its pods, its agent can't do its part in these machines (containerd, iptables, ip_set): "
+          "kubectl logs -n chaos-mesh -l app.kubernetes.io/component=chaos-daemon. Without it there is no E2b, unless the fault is another one", REDO)
+    return f"{', '.join(run['fault']['pods'])} without answering for {when(run['fault']['end']) - when(run['fault']['start']):.0f} s, and Kubernetes didn't notice"
+
+
+@asks("breaker", "The circuit breaker takes out the replica that doesn't answer", 0.2, REDO, ["cut"])
+def breaker(s):
+    run = s.run("gray")
+    valid(run, "Nobody knows without the fault: cut", REDO)
+    since, until = when(run["fault"]["start"]), when(run["fault"]["end"])
+    query = f'max_over_time(namespace_service:outlier_ejections_active:max{{namespace="boutique-d", service="productcatalogservice"}}[{until - since:.0f}s])'
+    time.sleep(max(0, until + campaign.LATE - time.time()))
+    ejected = max((value for _, value in s.ask(query, until)), default=None)
+    failed = run["cost"]["witness_during"]["share_failed"]
+    s.fact("gray_failure", {"ejected": ejected, "purchases_failed_while_on": failed})
+    said = f"{100 * failed:.0f} of every 100 purchases failed while it was on, and Prometheus saw {'nothing' if ejected is None else f'{ejected:.0f}'} taken out"
+    if failed >= SAVED:
+        raise No(said + ". In kind, 8 to 16, and one", "Ask mesh, and this one again. If it says the same, the mesh doesn't act on this Cilium: destroy it, and the plan B is the "
+                 "Istio that AKS offers (AGENTS.md, Task 4)", REDO)
+    if not ejected:
+        raise No(said + ": the user was protected, and nobody can tell by whom", "The counters of the proxies don't get to Prometheus: sources, and observability/monitors.yaml")
+    return said
+
+
+@asks("mesh", "Every call goes through the mesh, which shares them out between the two replicas and encrypts them", 0.2, REDO, ["shop"])
+def mesh(s):
+    run = next((r for r in s.runs.values() if r["fault"].get("start") and r["described"]["rates"]), None) or s.run("gray")
+    valid(run, "Nobody knows without its load", REDO)
+    # The minute before the fault, when nothing was broken.
+    at = when(run["fault"]["start"])
+    received = 'namespace="boutique-d", reporter="destination"'
+    of_catalog = f'increase(istio_requests_total{{{received}, destination_canonical_service="productcatalogservice"}}[1m])'
+    replicas = {m["pod"]: v for m, v in s.ask(f"sum by (pod) ({of_catalog})", at) if v}
+    secure = {m.get("connection_security_policy"): v
+              for m, v in s.ask(f"sum by (connection_security_policy) (increase(istio_requests_total{{{received}}}[1m]))", at) if v}
+    proxies = len(s.ask('up{job=~".*istio-proxies"} == 1', at))
+    s.fact("mesh", {"calls_of_each_replica": sorted(round(v) for v in replicas.values()), "encrypted": secure.get("mutual_tls", 0) / (sum(secure.values()) or 1)})
+    if not replicas:
+        raise No(f"Prometheus has no call to the catalog, with {proxies} proxies read", "Either it doesn't read the proxies (sources) or the calls don't go through them. "
+                 "kubectl exec into istio-proxy and ask it: kind/README.md, «What the proxy sees and does»", REDO)
+    share = min(replicas.values()) / sum(replicas.values())
+    if len(replicas) != 2 or share < 0.4:
+        raise No(f"of the calls to the catalog, its replicas got {', '.join(f'{v:.0f}' for v in replicas.values())}", "The proxy isn't who chooses the replica: Cilium does, before it. "
+                 "The circuit breaker can't act either. cilium says with which setting. Plan B (AGENTS.md, Task 4)", REDO)
+    if set(secure) != {"mutual_tls"}:
+        raise No(f"not all the calls are encrypted: {secure}", "With STRICT, none should get in otherwise: kubectl get peerauthentication -n boutique-d", REDO)
+    return f"{proxies} proxies read; the two replicas of the catalog got {' and '.join(f'{v:.0f}' for v in sorted(replicas.values()))} calls in a minute, all encrypted"
+
+
+@asks("kill", "Chaos Mesh kills a pod, and another one takes its place", 3.5, REDO, ["shop"])
+def kill(s):
+    run = s.run("kill")
+    valid(run, "kubectl logs -n chaos-mesh -l app.kubernetes.io/component=controller-manager. Without it there is no E2", REDO)
+    new, cost = run["cost"]["new_pods"], run["cost"]
+    if not new:
+        raise No("no pod took the place of the one killed", "kubectl get events -n boutique-d", MEND)
+    s.fact("kill", {"pod_ready_s": new[0]["ready_s"], "served_again_s": cost["served_again_s"], "purchases_failed": cost["witness_after"]["failed"]})
+    return f"another one ready {new[0]['ready_s']} s later, and {cost['witness_after']['failed']} purchases failed"
+
+
+@asks("fits", "The noisy neighbor has a place next to scenario D", 5, MEND, ["shop"])
+def fits(s):
+    run = s.run("neighbor")
+    if not run["fault"].get("node"):
+        raise No(listed(run["wrong"]) or "it never ran", "With «Insufficient cpu», what D or the neighbor reserve has to be lowered (ADR 0009, Task 8): E3 can't be measured in D as it is")
+    return f"{run['fault']['node']}, next to {len(run['fault'].get('shop_on_its_node', []))} pods of the shop"
+
+
+@asks("limit", "The limit of D holds the neighbor, and the user doesn't notice it", 0.1, REDO, ["fits"])
+def limit(s):
+    run = s.run("neighbor")
+    valid(run, "The neighbor wasn't the one asked for, so nothing can be said of the limit", REDO)
+    slower, used, most = run["cost"].get("times_slower_p95"), run["fault"]["used_cpu"], run["fault"]["limit_cpu"]
+    s.fact("neighbor_in_d", {"times_slower": slower, "used_cpu": used, "limit_cpu": most})
+    said = f"it used {used:.2f} CPU, with a limit of {most or 0:g}, and the slowest pages took {slower} times as long"
+    if not most:
+        raise No(said, "D gave it no limit: the LimitRange isn't there. kubectl get limitrange -n boutique-d", MEND)
+    if not slower or slower >= NOTICED:
+        raise No(said, "The limit is kept and the user notices all the same: something else is short in these machines. Ask again; if it goes on, H3 has to be looked at before the campaign "
+                 "(docs/notas/isolation.md)", REDO)
+    return said
+
+
+@asks("control", "In A, without that limit, the same neighbor is noticed", 6, REDO, ["argocd", "images"])
+def control(s):
+    # Otherwise the answer of D would be worth nothing: a neighbor that bothers nobody needs no limit.
+    run = s.run("neighbor-a")
+    valid(run, "Without this one, limit only says that nobody noticed", MEND)
+    slower, used = run["cost"].get("times_slower_p95"), run["fault"]["used_cpu"]
+    s.fact("neighbor_in_a", {"times_slower": slower, "used_cpu": used, "limit_cpu": run["fault"]["limit_cpu"]})
+    said = f"it used {used:.2f} of the {run['fault']['node_cpu']:g} CPUs of its machine, and the slowest pages took {slower or 'more than'} times as long"
+    if slower and slower < NOTICED:
+        raise No(said, "It bothers nobody, so what limit says proves nothing: the neighbor has to be another one in these machines (ADR 0009)", REDO)
+    return said if slower else f"it used {used:.2f} CPU, and more than 5 of every 100 pages failed"
+
+
+# What has to have happened for a rule to have something: without it, empty is right.
+NEED = {"node_direction:cilium_drops_policy_denied:increase1m": "intruder", "namespace_service:istio_requests_failed:increase1m": "gray"}
+
+
+@asks("numbers", "Every number of the hypotheses is in Prometheus, and two who count the same say the same", 1, MEND, ["shop"])
+def numbers(s):
+    done = {name: r for name, r in s.record.get("runs", {}).items() if r["valid"]}
+    if not any(name in done for name in ("gray", "kill", "neighbor")):
+        raise NotLooked("there has been no valid run with a load to look at: cut, kill or fits")
+    last = max(r["ended"] for r in done.values())
+    time.sleep(max(0, last + campaign.LATE - time.time()))
+    since = min(r["began"] for r in done.values())
+    empty, found, unknown = [], 0, []
+    for rule in export.records():
+        series = s.ask(f"count_over_time({rule}[{last + campaign.LATE - since:.0f}s])", last + campaign.LATE)
+        # Those of a scenario, of one that was measured; the others say nothing of whose they are.
+        series = [m for m, _ in series if m.get("namespace", "boutique-").startswith("boutique-")]
+        if series:
+            found += 1
+        elif NEED.get(rule) in (None, *done):
+            empty.append(rule)
+        else:
+            unknown.append(rule)
+    # k6 counts the pages of the witness and sends them; its proxy counts them too, and Prometheus reads it.
+    name, run = next((n, r) for n, r in done.items() if n in ("gray", "kill", "neighbor"))
+    at, of = when(run["fault"]), f'namespace="boutique-{run["scenario"]}"'
+    sent = sum(v for _, v in s.ask(f'namespace_role:k6_requests:rate1m{{{of}, role="witness"}}', at))
+    seen = sum(v for _, v in s.ask(f"namespace:witness_requests:rate1m{{{of}}}", at))
+    s.fact("numbers", {"rules_with_data": found, "empty": empty, "witness_pages_a_second": {"k6": round(sent, 2), "its_proxy": round(seen, 2)}})
+    if empty:
+        raise No(f"nothing in {listed(empty, 6)}", "Its source isn't read (sources), or what it reads isn't kept: the lists of kind/prometheus-values.yaml and of "
+                 "observability/monitors.yaml. Put it right, push it, and ask for a fault and this one again: cut numbers")
+    if not sent or not seen or abs(sent - seen) > 0.15 * max(sent, seen):
+        raise No(f"of the witness, k6 counts {sent:.1f} pages a second, and its proxy {seen:.1f}", "One of the two isn't whole: sources, and the holes of Prometheus", MEND)
+    if unknown:
+        raise NotLooked(f"{found} rules have data, and nothing happened that {listed(unknown)} would count")
+    return f"{found} rules, and {sent:.1f} pages a second of the witness for k6 and {seen:.1f} for its proxy"
+
+
+@asks("counters", "The counters of the API server are of a single one, and don't jump", 0.3, MEND, ["argocd"])
 def counters(s):
     # A managed control plane may be several, behind one address. Each has its own counters: read from one and then from another,
     # they go up and down, and Prometheus takes each time that they go down for a restart.
     born = {re.search(r"^process_start_time_seconds (\S+)", kubectl("get", "--raw", "/metrics"), re.MULTILINE)[1] for _ in range(8)}
     created = 'apiserver_request_duration_seconds_count{verb="POST", resource="pods", subresource=""}'
-    jumps = sum(v for _, v in s.ask(f"resets({created}[30m])"))
+    if not (kept := s.ask(f"resets({created}[30m])")):
+        raise NotLooked("Prometheus has no counter of the pods created: sources")
+    jumps = sum(v for _, v in kept)
     s.fact("api_servers", {"seen": len(born), "jumps_in_30_min": jumps})
     if jumps:
         raise No(f"{len(born)} API servers answered, and in 30 min the counter of the pods created went back {jumps:.0f} times",
@@ -711,7 +939,7 @@ def answer(s, name):
     try:
         out |= {"answer": "yes", "said": check.ask(s)}
     except No as no:
-        out |= {"answer": "no", "said": no.why, "do": no.do, "means": no.means}
+        out |= {"answer": "no", "said": no.why, "do": no.do, "means": no.means, "stops": no.stops}
     except NotLooked as why:
         out |= {"answer": "not looked at", "said": str(why)}
     except (KeyboardInterrupt, SystemExit):
@@ -735,25 +963,25 @@ def write(s, name, new):
 
 def ask_all(s, wanted):
     """The questions, in their order. Whoever needs one that said no isn't asked."""
-    if "images" in wanted:
-        s.pull()
-    for name in CHECKS:
-        if name not in wanted:
-            continue
+    asked = {}
+    for name in wanted:
         # Only of those asked now: alone, a question is asked because something has changed since they were.
-        missing = [n for n in CHECKS[name].needs if n in wanted and s.record["answers"].get(n, {}).get("answer") != "yes" and senseless(s, n)]
+        missing = [n for n in CHECKS[name].needs if n in asked and asked[n]["answer"] != "yes" and asked[n].get("stops", True)]
         if missing:
             new = {"at": iso(time.time()), "question": CHECKS[name].question, "answer": "not looked at", "seconds": 0,
                    "said": f"without {', '.join(missing)} it has no sense"}
         else:
-            new = answer(s, name)
+            try:
+                new = answer(s, name)
+            except KeyboardInterrupt:
+                for n in wanted[len(asked):]:
+                    write(s, n, {"at": iso(time.time()), "question": CHECKS[n].question, "answer": "not looked at", "seconds": 0, "said": "it was cut"})
+                raise
+        asked[name] = new
         write(s, name, new)
         show(name, new)
-
-
-def senseless(s, name):
-    """Whether what depends on a question that didn't say yes has lost its sense. Not with one that is only written down."""
-    return s.record["answers"].get(name, {}).get("means") != NOTE
+        if name == "cluster" and "images" in wanted and new["answer"] == "yes":
+            s.pull()        # while the others are asked
 
 
 def end(s, wanted):
@@ -800,9 +1028,6 @@ def run(args):
         ask_all(s, wanted)
         code = end(s, wanted)
     except KeyboardInterrupt:
-        for n in wanted:
-            if s.record["answers"].get(n, {}).get("at", "") < s.record["begun"] or n not in s.record["answers"]:
-                write(s, n, {"at": iso(time.time()), "question": CHECKS[n].question, "answer": "not looked at", "seconds": 0, "said": "it was cut"})
         say("CUT: what hasn't been asked is not looked at")
         code = 130
     finally:
