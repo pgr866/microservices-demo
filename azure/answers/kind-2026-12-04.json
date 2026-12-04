@@ -1,0 +1,654 @@
+{
+ "answers": {
+  "argocd": {
+   "answer": "yes",
+   "at": "2026-12-04T22:28:00.445Z",
+   "question": "Argo CD has brought everything: synced, healthy, and at this commit",
+   "said": "17 applications at a9eebfda, after 131 s",
+   "seconds": 131
+  },
+  "breaker": {
+   "answer": "yes",
+   "at": "2026-12-04T22:36:40.901Z",
+   "question": "The circuit breaker takes out the replica that doesn't answer",
+   "said": "18 of every 100 purchases failed while it was on, and Prometheus saw 1 taken out",
+   "seconds": 0
+  },
+  "cilium": {
+   "answer": "yes",
+   "at": "2026-12-04T22:27:56.479Z",
+   "question": "Cilium is the version of kind, with what Istio needs of it",
+   "said": "v1.19.11, with the 5 settings that matter as in kind",
+   "seconds": 0
+  },
+  "cluster": {
+   "answer": "yes",
+   "at": "2026-12-04T22:27:54.613Z",
+   "question": "It is the cluster that was asked for, and it lets us in",
+   "said": "5 machines of kind",
+   "seconds": 0
+  },
+  "control": {
+   "answer": "yes",
+   "at": "2026-12-04T22:43:42.129Z",
+   "question": "In A, without that limit, the same neighbor is noticed",
+   "said": "it used 5.62 of the 8 CPUs of its machine, and the slowest pages took 4.32 times as long",
+   "seconds": 331
+  },
+  "counters": {
+   "answer": "yes",
+   "at": "2026-12-04T22:50:00.713Z",
+   "question": "The counters of the API server are of a single one, and don't jump",
+   "said": "1 answered in 8 readings, and no counter went back in 30 min, but when it was started again",
+   "seconds": 3
+  },
+  "cut": {
+   "answer": "yes",
+   "at": "2026-12-04T22:32:26.931Z",
+   "question": "Chaos Mesh cuts the network of a single replica, and its probes still pass",
+   "said": "productcatalogservice-7bfb675fbb-7zvtk without answering for 90 s, and Kubernetes didn't notice",
+   "seconds": 254
+  },
+  "disk": {
+   "answer": "yes",
+   "at": "2026-12-04T22:30:12.624Z",
+   "question": "With every image in, each machine has disk left, and nothing will be thrown away",
+   "said": "boutique-worker, 376.1 GB free of 487.2; boutique-worker2, 376.0 GB free of 487.2; boutique-worker3, 376.0 GB free of 487.2; boutique-worker4, 376.0 GB free of 487.2",
+   "seconds": 1
+  },
+  "dns": {
+   "answer": "yes",
+   "at": "2026-12-04T22:27:56.776Z",
+   "question": "A pod finds names, inside and outside, with each replica of the DNS",
+   "said": "2 replicas, asked one by one",
+   "seconds": 3
+  },
+  "e2e": {
+   "answer": "yes",
+   "at": "2026-12-04T22:30:44.171Z",
+   "question": "The whole shop works, page by page, with the policies of D on",
+   "said": "78 things looked at in its pages, all of them right",
+   "seconds": 17
+  },
+  "fits": {
+   "answer": "yes",
+   "at": "2026-12-04T22:39:28.673Z",
+   "question": "The noisy neighbor has a place next to scenario D",
+   "said": "boutique-worker4, next to 10 pods of the shop",
+   "seconds": 253
+  },
+  "images": {
+   "answer": "yes",
+   "at": "2026-12-04T22:27:59.922Z",
+   "question": "Every image gets to every machine that needs it; in AKS, the shop's from the registry",
+   "said": "11 of the shop, 0 of them from the registry of Azure, in 4 s",
+   "seconds": 1
+  },
+  "intruder": {
+   "answer": "yes",
+   "at": "2026-12-04T22:31:01.585Z",
+   "question": "The intruder doesn't read the carts, and it is a NetworkPolicy that stops it",
+   "said": "0 of 10 attempts, and who is allowed got in 11 of 11 times",
+   "seconds": 85
+  },
+  "kill": {
+   "answer": "yes",
+   "at": "2026-12-04T22:36:41.359Z",
+   "question": "Chaos Mesh kills a pod, and another one takes its place",
+   "said": "another one ready 5 s later, and 0 purchases failed",
+   "seconds": 167
+  },
+  "limit": {
+   "answer": "yes",
+   "at": "2026-12-04T22:43:42.121Z",
+   "question": "The limit of D holds the neighbor, and the user doesn't notice it",
+   "said": "it used 0.20 CPU, with a limit of 0.2, and the slowest pages took 1.02 times as long",
+   "seconds": 0
+  },
+  "machines": {
+   "answer": "yes",
+   "at": "2026-12-04T22:27:54.700Z",
+   "question": "The version and the machines are those that were asked for",
+   "said": "v1.36.4, 4 machines, in the zone none; their system, Debian GNU/Linux 13 (trixie)",
+   "seconds": 0
+  },
+  "mesh": {
+   "answer": "yes",
+   "at": "2026-12-04T22:36:41.028Z",
+   "question": "Every call goes through the mesh, which shares them out between the two replicas and encrypts them",
+   "said": "23 proxies read; the two replicas of the catalog got 2964 and 3020 calls in a minute, all encrypted",
+   "seconds": 0
+  },
+  "names": {
+   "answer": "yes",
+   "at": "2026-12-04T22:27:54.862Z",
+   "question": "What our files look for by a name that isn't ours is there, with that name",
+   "said": "5 agents of Cilium, with their counters, 2 pods of the DNS, the Service of the API server and containerd",
+   "seconds": 2
+  },
+  "numbers": {
+   "answer": "yes",
+   "at": "2026-12-04T22:49:12.973Z",
+   "question": "Every number of the hypotheses is in Prometheus, and two who count the same say the same",
+   "said": "25 rules, and 9.6 pages a second of the witness for k6 and 10.1 for its proxy",
+   "seconds": 48
+  },
+  "pending": {
+   "answer": "yes",
+   "at": "2026-12-04T22:30:11.884Z",
+   "question": "No pod is waiting for a place, for an image or for another try",
+   "said": "49 pods, all of them ready",
+   "seconds": 1
+  },
+  "probes": {
+   "answer": "yes",
+   "at": "2026-12-04T22:32:26.747Z",
+   "question": "With everything closed, the kubelet still gets to ask each pod whether it is well",
+   "said": "21 pods ready, without a restart, for 2 min",
+   "seconds": 0
+  },
+  "reserved": {
+   "answer": "yes",
+   "at": "2026-12-04T22:27:59.586Z",
+   "question": "What each machine gives out, and what is put in it that isn't ours, are what we counted on",
+   "said": "boutique-worker gives out 8000m and has 100m taken; boutique-worker2 gives out 8000m and has 0m taken; boutique-worker3 gives out 8000m and has 0m taken; boutique-worker4 gives out 8000m and has 0m taken",
+   "seconds": 0
+  },
+  "shop": {
+   "answer": "yes",
+   "at": "2026-12-04T22:30:15.339Z",
+   "question": "Scenario D goes up whole: admitted, with its proxies, and with room in its machines",
+   "said": "21 pods, each with its proxy, in 27 s; left to reserve: 5720m in boutique-worker3, 5880m in boutique-worker4",
+   "seconds": 29
+  },
+  "sources": {
+   "answer": "yes",
+   "at": "2026-12-04T22:30:13.314Z",
+   "question": "Prometheus reads each of its sources, in each machine",
+   "said": "19 places, and 7 metrics that the rules need",
+   "seconds": 2
+  },
+  "steady": {
+   "answer": "yes",
+   "at": "2026-12-04T22:50:03.851Z",
+   "question": "A quarter of an hour later, everything is still as git says, and nobody has had to put it right",
+   "said": "11 applications, the last of them synced 20 min ago",
+   "seconds": 1
+  }
+ },
+ "begun": "2026-12-04T22:27:54.611Z",
+ "cluster": "kind",
+ "commit": "a9eebfdacb2c60e7961cde393cb82cf170872795",
+ "facts": {
+  "api_servers": {
+   "jumps_in_30_min": 1.0,
+   "restarted": true,
+   "seen": 1
+  },
+  "charts": {
+   "chaos-mesh": "2.8.9",
+   "istio-base": "1.32.0",
+   "istio-cni": "1.32.0",
+   "istiod": "1.32.0",
+   "kube-prometheus-stack": "94.3.0",
+   "kyverno": "3.10.0"
+  },
+  "cilium": "v1.19.11",
+  "cilium-config": {
+   "agent-not-ready-taint-key": "node.cilium.io/agent-not-ready",
+   "auto-direct-node-routes": "true",
+   "bpf-distributed-lru": "false",
+   "bpf-events-drop-enabled": "true",
+   "bpf-events-policy-verdict-enabled": "true",
+   "bpf-events-trace-enabled": "true",
+   "bpf-lb-acceleration": "disabled",
+   "bpf-lb-algorithm-annotation": "false",
+   "bpf-lb-external-clusterip": "false",
+   "bpf-lb-map-max": "65536",
+   "bpf-lb-mode-annotation": "false",
+   "bpf-lb-sock": "false",
+   "bpf-lb-sock-hostns-only": "true",
+   "bpf-lb-source-range-all-types": "false",
+   "bpf-map-dynamic-size-ratio": "0.0025",
+   "bpf-policy-map-max": "16384",
+   "bpf-policy-stats-map-max": "65536",
+   "bpf-root": "/sys/fs/bpf",
+   "cgroup-root": "/run/cilium/cgroupv2",
+   "cilium-endpoint-gc-interval": "5m0s",
+   "cluster-id": "0",
+   "cluster-name": "default",
+   "clustermesh-cache-ttl": "0s",
+   "clustermesh-enable-endpoint-sync": "false",
+   "clustermesh-enable-mcs-api": "false",
+   "clustermesh-mcs-api-install-crds": "true",
+   "cni-exclusive": "false",
+   "cni-log-file": "/var/run/cilium/cilium-cni.log",
+   "controller-group-metrics": "write-cni-file sync-host-ips sync-lb-maps-with-k8s-services",
+   "custom-cni-conf": "false",
+   "datapath-mode": "veth",
+   "debug": "false",
+   "default-lb-service-ipam": "lbipam",
+   "direct-routing-skip-unreachable": "false",
+   "dnsproxy-enable-transparent-mode": "true",
+   "dnsproxy-socket-linger-timeout": "10",
+   "egress-gateway-reconciliation-trigger-interval": "1s",
+   "enable-auto-protect-node-port-range": "true",
+   "enable-bpf-clock-probe": "false",
+   "enable-drift-checker": "true",
+   "enable-dynamic-config": "true",
+   "enable-endpoint-health-checking": "true",
+   "enable-endpoint-lockdown-on-policy-overflow": "false",
+   "enable-health-check-loadbalancer-ip": "false",
+   "enable-health-check-nodeport": "true",
+   "enable-health-checking": "true",
+   "enable-host-firewall": "false",
+   "enable-hubble": "false",
+   "enable-ipv4": "true",
+   "enable-ipv4-big-tcp": "false",
+   "enable-ipv4-masquerade": "true",
+   "enable-ipv6": "false",
+   "enable-ipv6-big-tcp": "false",
+   "enable-ipv6-masquerade": "true",
+   "enable-k8s-networkpolicy": "true",
+   "enable-l2-neigh-discovery": "false",
+   "enable-l7-proxy": "false",
+   "enable-lb-ipam": "true",
+   "enable-masquerade-to-route-source": "false",
+   "enable-metrics": "true",
+   "enable-no-service-endpoints-routable": "true",
+   "enable-node-selector-labels": "false",
+   "enable-non-default-deny-policies": "true",
+   "enable-policy": "default",
+   "enable-policy-secrets-sync": "true",
+   "enable-sctp": "false",
+   "enable-service-topology": "false",
+   "enable-source-ip-verification": "true",
+   "enable-tcx": "true",
+   "enable-vtep": "false",
+   "enable-well-known-identities": "false",
+   "enable-xt-socket-fallback": "true",
+   "envoy-access-log-buffer-size": "4096",
+   "envoy-base-id": "0",
+   "envoy-keep-cap-netbindservice": "false",
+   "external-envoy-proxy": "false",
+   "health-check-icmp-failure-threshold": "3",
+   "http-retry-count": "3",
+   "http-stream-idle-timeout": "300",
+   "identity-allocation-mode": "crd",
+   "identity-gc-interval": "15m0s",
+   "identity-heartbeat-timeout": "30m0s",
+   "identity-management-mode": "agent",
+   "install-no-conntrack-iptables-rules": "false",
+   "ipam": "kubernetes",
+   "ipam-cilium-node-update-rate": "15s",
+   "iptables-random-fully": "false",
+   "ipv4-native-routing-cidr": "10.244.0.0/16",
+   "k8s-require-ipv4-pod-cidr": "false",
+   "k8s-require-ipv6-pod-cidr": "false",
+   "kube-proxy-replacement": "true",
+   "kube-proxy-replacement-healthz-bind-address": "",
+   "max-connected-clusters": "255",
+   "mesh-auth-enabled": "false",
+   "mesh-auth-gc-interval": "5m0s",
+   "mesh-auth-queue-size": "1024",
+   "mesh-auth-rotated-identities-queue-size": "1024",
+   "metrics-sampling-interval": "5m",
+   "monitor-aggregation": "medium",
+   "monitor-aggregation-flags": "all",
+   "monitor-aggregation-interval": "5s",
+   "nat-map-stats-entries": "32",
+   "nat-map-stats-interval": "30s",
+   "node-port-bind-protection": "true",
+   "nodes-gc-interval": "5m0s",
+   "operator-api-serve-addr": "127.0.0.1:9234",
+   "operator-prometheus-serve-addr": ":9963",
+   "packetization-layer-pmtud-mode": "blackhole",
+   "policy-default-local-cluster": "true",
+   "policy-deny-response": "none",
+   "policy-secrets-namespace": "cilium-secrets",
+   "policy-secrets-only-from-secrets-namespace": "true",
+   "preallocate-bpf-maps": "false",
+   "procfs": "/host/proc",
+   "prometheus-serve-addr": ":9962",
+   "proxy-cluster-max-connections": "1024",
+   "proxy-cluster-max-requests": "1024",
+   "proxy-connect-timeout": "2",
+   "proxy-idle-timeout-seconds": "60",
+   "proxy-initial-fetch-timeout": "30",
+   "proxy-max-active-downstream-connections": "50000",
+   "proxy-max-concurrent-retries": "128",
+   "proxy-max-connection-duration-seconds": "0",
+   "proxy-max-requests-per-connection": "0",
+   "proxy-prometheus-port": "9964",
+   "proxy-use-original-source-address": "true",
+   "proxy-xff-num-trusted-hops-egress": "0",
+   "proxy-xff-num-trusted-hops-ingress": "0",
+   "remove-cilium-node-taints": "true",
+   "routing-mode": "native",
+   "service-no-backend-response": "reject",
+   "set-cilium-is-up-condition": "true",
+   "set-cilium-node-taints": "true",
+   "synchronize-k8s-nodes": "true",
+   "tofqdns-dns-reject-response-code": "refused",
+   "tofqdns-enable-dns-compression": "true",
+   "tofqdns-endpoint-max-ip-per-hostname": "1000",
+   "tofqdns-idle-connection-grace-period": "0s",
+   "tofqdns-max-deferred-connection-deletes": "10000",
+   "tofqdns-preallocate-identities": "true",
+   "tofqdns-proxy-response-max-delay": "100ms",
+   "tunnel-protocol": "vxlan",
+   "tunnel-source-port-range": "0-0",
+   "unmanaged-pod-watcher-interval": "15s",
+   "vtep-cidr": "",
+   "vtep-endpoint": "",
+   "vtep-mac": "",
+   "vtep-mask": "",
+   "write-cni-conf-when-ready": "/host/etc/cni/net.d/05-cilium.conflist"
+  },
+  "disk": {
+   "boutique-worker": {
+    "free_gb": 376.1,
+    "images_gb": 6.4,
+    "of_gb": 487.2,
+    "throws_away_at": 100
+   },
+   "boutique-worker2": {
+    "free_gb": 376.0,
+    "images_gb": 2.0,
+    "of_gb": 487.2,
+    "throws_away_at": 100
+   },
+   "boutique-worker3": {
+    "free_gb": 376.0,
+    "images_gb": 2.7,
+    "of_gb": 487.2,
+    "throws_away_at": 100
+   },
+   "boutique-worker4": {
+    "free_gb": 376.0,
+    "images_gb": 2.7,
+    "of_gb": 487.2,
+    "throws_away_at": 100
+   }
+  },
+  "dns": {
+   "machines": [
+    "boutique-control-plane",
+    "boutique-worker"
+   ],
+   "replicas": 2
+  },
+  "gray_failure": {
+   "ejected": 1.0,
+   "purchases_failed_while_on": 0.1778
+  },
+  "images": {
+   "of_the_shop": [
+    "boutique/adservice:local",
+    "boutique/cartservice:local",
+    "boutique/checkoutservice:local",
+    "boutique/currencyservice:local",
+    "boutique/emailservice:local",
+    "boutique/frontend:local",
+    "boutique/paymentservice:local",
+    "boutique/productcatalogservice:local",
+    "boutique/recommendationservice:local",
+    "boutique/shippingservice:local",
+    "redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0"
+   ],
+   "seconds": 4
+  },
+  "intruder": {
+   "impostor": {
+    "attempts": 11,
+    "in": 11
+   },
+   "intruder": {
+    "answers": [
+     "Error: Connection reset by peer"
+    ],
+    "attempts": 5,
+    "in": 0,
+    "seconds": 1.02,
+    "stopped_by": [
+     "NetworkPolicy"
+    ]
+   },
+   "intruder-plain": {
+    "answers": [
+     "no answer in 5 s"
+    ],
+    "attempts": 5,
+    "in": 0,
+    "seconds": 5.01,
+    "stopped_by": [
+     "NetworkPolicy"
+    ]
+   }
+  },
+  "kill": {
+   "pod_ready_s": 5,
+   "purchases_failed": 0,
+   "served_again_s": 0.0
+  },
+  "kubernetes": "v1.36.4",
+  "machines": {
+   "boutique-worker": {
+    "containerd": "containerd://2.3.4",
+    "image": null,
+    "kernel": "6.12.118+deb13-amd64",
+    "pool": "sistema",
+    "size": null,
+    "system": "Debian GNU/Linux 13 (trixie)"
+   },
+   "boutique-worker2": {
+    "containerd": "containerd://2.3.4",
+    "image": null,
+    "kernel": "6.12.118+deb13-amd64",
+    "pool": "carga",
+    "size": null,
+    "system": "Debian GNU/Linux 13 (trixie)"
+   },
+   "boutique-worker3": {
+    "containerd": "containerd://2.3.4",
+    "image": null,
+    "kernel": "6.12.118+deb13-amd64",
+    "pool": "app",
+    "size": null,
+    "system": "Debian GNU/Linux 13 (trixie)"
+   },
+   "boutique-worker4": {
+    "containerd": "containerd://2.3.4",
+    "image": null,
+    "kernel": "6.12.118+deb13-amd64",
+    "pool": "app",
+    "size": null,
+    "system": "Debian GNU/Linux 13 (trixie)"
+   }
+  },
+  "mesh": {
+   "calls_of_each_replica": [
+    2964,
+    3020
+   ],
+   "encrypted": 1.0
+  },
+  "neighbor_in_a": {
+   "limit_cpu": null,
+   "times_slower": 4.32,
+   "used_cpu": 5.618
+  },
+  "neighbor_in_d": {
+   "limit_cpu": 0.2,
+   "times_slower": 1.02,
+   "used_cpu": 0.2
+  },
+  "numbers": {
+   "empty": [],
+   "rules_with_data": 25,
+   "witness_pages_a_second": {
+    "its_proxy": 10.11,
+    "k6": 9.64
+   }
+  },
+  "programs": {
+   "argocd/argocd-application-controller": [
+    "v3.6.4"
+   ],
+   "argocd/argocd-applicationset-controller": [
+    "v3.6.4"
+   ],
+   "argocd/argocd-redis": [
+    "8.6.4-alpine"
+   ],
+   "argocd/argocd-repo-server": [
+    "v3.6.4"
+   ],
+   "argocd/argocd-server": [
+    "v3.6.4"
+   ],
+   "chaos-mesh/chaos-controller-manager": [
+    "v2.8.9"
+   ],
+   "chaos-mesh/chaos-daemon": [
+    "v2.8.9"
+   ],
+   "istio-system/istio-cni-node": [
+    "1.32.0"
+   ],
+   "istio-system/istiod": [
+    "1.32.0"
+   ],
+   "kube-system/boutique-control-plane": [
+    "v1.36.4"
+   ],
+   "kube-system/cilium": [
+    "v1.19.11"
+   ],
+   "kube-system/cilium-operator": [
+    "v1.19.11"
+   ],
+   "kube-system/coredns": [
+    "v1.14.2"
+   ],
+   "kyverno/kyverno-admission-controller": [
+    "v1.20.0"
+   ],
+   "kyverno/kyverno-reports-controller": [
+    "v1.20.0"
+   ],
+   "local-path-storage/local-path-provisioner": [
+    "v20260820-69b56db7"
+   ],
+   "monitoring/kube-prometheus-stack-grafana": [
+    "13.3.2-distroless"
+   ],
+   "monitoring/kube-prometheus-stack-kube-state-metrics": [
+    "v2.20.0"
+   ],
+   "monitoring/kube-prometheus-stack-operator": [
+    "v0.95.2"
+   ],
+   "monitoring/kube-prometheus-stack-prometheus-node-exporter": [
+    "v1.13.1-distroless"
+   ],
+   "monitoring/prometheus-kube-prometheus-stack-prometheus": [
+    "v0.95.2",
+    "v3.16.0-distroless"
+   ]
+  },
+  "reserved": {
+   "boutique-worker": {
+    "gives_out": {
+     "cpu_m": 8000.0,
+     "memory_mib": 13914
+    },
+    "max_pods": 110,
+    "reserved_m": {
+     "cilium": 0,
+     "cilium-operator": 0,
+     "coredns": 100
+    },
+    "reserved_mib": 70
+   },
+   "boutique-worker2": {
+    "gives_out": {
+     "cpu_m": 8000.0,
+     "memory_mib": 13914
+    },
+    "max_pods": 110,
+    "reserved_m": {
+     "cilium": 0
+    },
+    "reserved_mib": 0
+   },
+   "boutique-worker3": {
+    "gives_out": {
+     "cpu_m": 8000.0,
+     "memory_mib": 13914
+    },
+    "max_pods": 110,
+    "reserved_m": {
+     "cilium": 0
+    },
+    "reserved_mib": 0
+   },
+   "boutique-worker4": {
+    "gives_out": {
+     "cpu_m": 8000.0,
+     "memory_mib": 13914
+    },
+    "max_pods": 110,
+    "reserved_m": {
+     "cilium": 0
+    },
+    "reserved_mib": 0
+   }
+  },
+  "room_with_d_m": {
+   "boutique-worker3": 5720,
+   "boutique-worker4": 5880
+  },
+  "seconds_to_deploy_d": 27,
+  "zones": [
+   "none"
+  ]
+ },
+ "runs": {
+  "gray": {
+   "began": 1796423546.9315126,
+   "ended": 1796423800.893267,
+   "fault": "2026-12-04T22:34:02.370Z",
+   "scenario": "d",
+   "valid": true
+  },
+  "intruder": {
+   "began": 1796423461.5862052,
+   "ended": 1796423546.648498,
+   "fault": "2026-12-04T22:31:32.814Z",
+   "scenario": "d",
+   "valid": true
+  },
+  "kill": {
+   "began": 1796423801.3597796,
+   "ended": 1796423968.6665635,
+   "fault": "2026-12-04T22:38:18.356Z",
+   "scenario": "d",
+   "valid": true
+  },
+  "neighbor": {
+   "began": 1796423968.6735957,
+   "ended": 1796424222.112803,
+   "fault": "2026-12-04T22:41:05.635Z",
+   "scenario": "d",
+   "valid": true
+  },
+  "neighbor-a": {
+   "began": 1796424298.171248,
+   "ended": 1796424552.9656057,
+   "fault": "2026-12-04T22:46:35.254Z",
+   "scenario": "a",
+   "valid": true
+  }
+ }
+}
