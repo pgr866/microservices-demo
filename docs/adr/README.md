@@ -17,6 +17,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0011](0011-order-and-repetition-of-the-runs.md) | The order of the runs of the campaign, and when one is repeated: never for its number |
 | [0012](0012-what-e1-compares.md) | What E1 compares: the slowest pages at the rate of the campaign, between scenarios that differ in one thing (H1) |
 | [0013](0013-the-warm-up.md) | The warm-up is 3 min, and what a CPU limit has to leave room for |
+| [0014](0014-the-ci-of-the-services.md) | The CI of the services: the stages of their Dockerfile check, the workflow only reads, and one check sums it up |
 
 ## Template
 

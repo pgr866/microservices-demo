@@ -38,27 +38,19 @@ docker exec paymentservice grpcurl -plaintext -import-path /protos -proto demo.p
 - `LOG_LEVEL`: `debug`, `info` (default), `warn` or `error`; per-request logs are `debug`, and `compose.yaml` sets `debug` for development.
 - `PORT`: port to listen on (default `50052`).
 
-## Testing
+## Testing and coverage
 
-Use `dorny/test-reporter` action (`java-junit`, via `jest-junit`). **Blocking**: the CI fails if any test fails.
+Runs the tests once and leaves in `reports/` what came out: the report of the tests (`test/`), the coverage (`coverage.txt`, in % of the statements, the first column of Jest) and the output (`test.log`). **Blocking**: the CI fails if a test fails, if none runs or if the coverage is under **70 %**.
 
 ```bash
 docker build -f Dockerfile.dev --target test --output type=local,dest=. .
 ```
 
-## Coverage
-
-Use `ArtiomTr/jest-coverage-report-action` action. **Blocking**: the CI fails if coverage drops below the configured threshold.
-
-```bash
-docker build -f Dockerfile.dev --target coverage --output type=local,dest=. .
-```
-
 ## Linting
 
-Use `reviewdog/action-eslint` action, which annotates the PR inline. **Non-blocking**: informative only, never fails the CI.
+Runs ESLint. **Non-blocking**: the CI shows what it finds as warnings next to the code, and never fails for it.
 
-It reports **one intentional finding**, left on purpose to show that the linter works in CI: `no-extra-boolean-cast` (redundant `!!`) in the card expiry check of `charge.js`. Do not fix it.
+It reports **one intentional finding**, left on purpose to show that the linter works in CI, which warns if it isn't there: `no-extra-boolean-cast` (redundant `!!`) in the card expiry check of `charge.js`. Do not fix it.
 
 ```bash
 docker build -f Dockerfile.dev --target lint .

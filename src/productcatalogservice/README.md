@@ -36,27 +36,27 @@ docker exec productcatalogservice grpcurl -plaintext -import-path /protos -proto
 - `PORT`: port to listen on (default `3550`).
 - `EXTRA_LATENCY`: Go duration (e.g. `200ms`) added to every request, to simulate a slow service (default none).
 
-## Testing
+## Testing and coverage
 
-Use `dorny/test-reporter` action (`golang-json`). **Blocking**: the CI fails if any test fails.
+Runs the tests once and leaves in `reports/` what came out: the report of the tests (`test/`), the coverage (`coverage.txt`, in % of the statements, without `genproto/`) and the output (`test.log`). **Blocking**: the CI fails if a test fails, if none runs or if the coverage is under **50 %**.
 
 ```bash
 docker build -f Dockerfile.dev --target test --output type=local,dest=. .
 ```
 
-## Coverage
+## Data races
 
-Use `gwatts/go-coverage-action` action. **Blocking**: the CI fails if coverage drops below the configured threshold.
+Runs the tests with Go's race detector, which finds two goroutines that use the same memory at once. Only the code that the tests run is looked at. **Blocking**: the CI fails if it finds one.
 
 ```bash
-docker build -f Dockerfile.dev --target coverage --output type=local,dest=. .
+docker build -f Dockerfile.dev --target race .
 ```
 
 ## Linting
 
-Use `golangci/golangci-lint-action`, which runs the linter itself and annotates the PR natively (no separate report file needed). **Non-blocking**: informative only, never fails the CI.
+Runs `golangci-lint`. **Non-blocking**: the CI shows what it finds as warnings next to the code, and never fails for it.
 
-It reports **one intentional finding**, left on purpose to show that the linter works in CI: `S1002` (redundant comparison with a boolean) in the `PORT` check of `main()` (`server.go`). Do not fix it.
+It reports **one intentional finding**, left on purpose to show that the linter works in CI, which warns if it isn't there: `S1002` (redundant comparison with a boolean) in the `PORT` check of `main()` (`server.go`). Do not fix it.
 
 ```bash
 docker build -f Dockerfile.dev --target lint .

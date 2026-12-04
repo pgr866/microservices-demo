@@ -19,7 +19,7 @@ docker compose up --build
 
 ## Work on a single service
 
-Each service's README (`src/<service>/README.md`) lists its commands. Tests, coverage, linter, formatting, dependency updates and code generation are stages of its `Dockerfile.dev`:
+Each service's README (`src/<service>/README.md`) lists its commands. Tests with their coverage, linter, formatting, dependency updates and code generation are stages of its `Dockerfile.dev`, the same ones that the CI runs in every pull request ([how](notas/ci.md)):
 
 ```sh
 cd src/<service>

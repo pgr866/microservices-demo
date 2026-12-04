@@ -1,6 +1,6 @@
 # Notes
 
-One short note per block of Tasks 4, 8, 12, 13 and 14: what the topic is, how it fails and how it is measured. The faults provoked in each block are in the [fault catalog](../fault-catalog.md).
+One short note per block of Tasks 4, 6, 8, 12, 13 and 14: what the topic is, how it fails and how it is measured. The faults provoked in each block are in the [fault catalog](../fault-catalog.md).
 
 | Note | Block |
 |---|---|
@@ -20,3 +20,4 @@ One short note per block of Tasks 4, 8, 12, 13 and 14: what the topic is, how it
 | [argocd.md](argocd.md) | GitOps with Argo CD: what an application, an app-of-apps and an ApplicationSet are, what Synced and Healthy say and what they don't, what it undoes, deletes and misses, how far it reaches, why the tools follow git by themselves and the scenarios don't, a Prometheus with only what is read, and what it costs |
 | [isolation.md](isolation.md) | The isolation of the experiment (E3): lateral movement and how a "no" is checked, how the kernel shares the CPU of a node, what requests, limits, a `LimitRange` and a quota do with a noisy neighbor, the neighbor designed by measuring, the number that says what it cost, and where it fails without a word |
 | [pilot.md](pilot.md) | The pilot: the whole campaign in small, why a run is repeated and in which order, when one doesn't count, E1 and the price of each thing, how much a number varies and how many rounds that asks for, what the hours do, and the faults of the method it found |
+| [ci.md](ci.md) | The CI of the ten services: one shape for five languages, what blocks a pull request and what informs, the cache once measured, the last check, and where a CI is green without having checked anything |

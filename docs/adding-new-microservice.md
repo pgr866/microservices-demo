@@ -49,7 +49,11 @@ Add your newly created service to the Helm chart templates and default values.
 
 The chart is available here: https://github.com/GoogleCloudPlatform/microservices-demo/tree/main/helm-chart
 
-## 8. Update the documentation
+## 8. Add it to the CI
+
+The stages of its `Dockerfile.dev` have to leave the same files as those of the others, and the service goes in the matrix of [`.github/workflows/ci.yaml`](/.github/workflows/ci.yaml), with the coverage that it may not go under. [How the CI works](notas/ci.md) says which files. A directory of `src/` that isn't in the matrix makes the CI fail.
+
+## 9. Update the documentation
 
 Finally, update the project's documentation to reflect the addition of your new microservice. This may include:
 
