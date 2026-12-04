@@ -175,7 +175,7 @@ class Session:
         self.file, self.out = HERE / "answers" / f"{name}.json", ROOT / "results/azure" / name
         self.record = json.loads(self.file.read_text()) if self.file.exists() else {
             "cluster": cluster, "begun": iso(time.time()), "facts": {}, "answers": {}}
-        self.scenario, self.runs, self.pulling = None, {}, None
+        self.scenario, self.dirty, self.runs, self.pulling = None, False, {}, None
 
     @functools.cached_property
     def head(self):
@@ -216,10 +216,11 @@ class Session:
 
     def shop(self, which):
         """The scenario that a question needs, and no other: on the machines of the shop only one D fits."""
-        if self.scenario == which:
+        if self.scenario == which and not self.dirty:
             return None
-        if self.scenario is None:
-            campaign.clean()
+        if self.scenario is None or self.dirty:
+            campaign.clean()        # also an experiment that Chaos Mesh can't undo, which would stop the runs after it
+            self.dirty = False
         else:
             self.down()
         began = time.time()
@@ -266,6 +267,8 @@ class Session:
         # What Prometheus has of them is asked for at the end, and maybe alone.
         self.record.setdefault("runs", {})[name] = {"scenario": which, "began": began, "ended": run["ended"], "valid": not run["wrong"],
                                                     "fault": run["fault"].get("start")}
+        # What it left may be anything: the next one gets a scenario of its own.
+        self.dirty = bool(run["wrong"])
         self.runs[name] = run
         return run
 
@@ -276,14 +279,17 @@ class Session:
 
     def clean(self):
         """Nothing of this stays in the cluster, however it ends: what does, if anything."""
-        mine = ["daemonset/images-app", "daemonset/images-carga", "pod/check-dns"]
+        mine, wrong = ["daemonset/images-app", "daemonset/images-carga", "pod/check-dns"], []
         kubectl("delete", *mine, "-n", "default", "--ignore-not-found", check=False)
         if self.scenario:
-            campaign.clean()
-            self.scenario = None
-        left = kubectl("get", *mine, "-n", "default", "--ignore-not-found", "-o", "name", check=False).split()
+            try:
+                campaign.clean()
+                self.scenario = None
+            except (RuntimeError, scenario.Problem) as error:
+                wrong = [str(error)]
+        left = wrong + kubectl("get", *mine, "-n", "default", "--ignore-not-found", "-o", "name", check=False).split()
         left += kubectl("get", "jobs", "-n", "k6", "--ignore-not-found", "-o", "name", check=False).split()
-        return left + [n for n in kubectl("get", "namespaces", "-o", "name").split() if "/boutique-" in n]
+        return left + [n for n in kubectl("get", "namespaces", "-o", "name", check=False).split() if "/boutique-" in n]
 
 
 # The questions. First those that only read and would leave the others without sense; then, what takes a while on its own;
@@ -684,7 +690,7 @@ def shop(s):
     return f"{len(pods)} pods, each with its proxy, in {took} s; left to reserve: {', '.join(f'{r}m in {m}' for m, r in sorted(room.items()))}"
 
 
-@asks("e2e", "The whole shop works with everything closed but what it needs", 0.7, MEND, ["shop"])
+@asks("e2e", "The whole shop works, page by page, with the policies of D on", 0.7, MEND, ["shop"])
 def e2e(s):
     s.shop("d")
     kubectl("apply", "-k", str(ROOT / "e2e"), "-n", "boutique-d")
@@ -717,6 +723,10 @@ def intruder(s):
     run = s.run("intruder")
     said = run["fault"].get("summary", {})
     got = {name: r for name, r in said.items() if name.startswith("intruder")}
+    there = {p["metadata"]["name"] for p in get("networkpolicies", "-n", "boutique-d")["items"]}
+    if run["wrong"] and "deny-all" not in there:
+        raise No(f"{listed(run['wrong'], 1)}. And D has {len(there)} NetworkPolicies, without the one that closes everything",
+                 "It isn't the cluster, it is what was deployed: kustomize/components/security")
     if any(r["in"] for r in got.values()):
         raise No(listed(f"{name} read the carts in {r['in']} of {r['attempts']} attempts" for name, r in got.items()),
                  "The NetworkPolicies of D don't stop it. If cilium says that it has them on, look at whether they are there: kubectl get netpol -n boutique-d", REDO)
@@ -762,6 +772,8 @@ def breaker(s):
     failed = run["cost"]["witness_during"]["share_failed"]
     s.fact("gray_failure", {"ejected": ejected, "purchases_failed_while_on": failed})
     said = f"{100 * failed:.0f} of every 100 purchases failed while it was on, and Prometheus saw {'nothing' if ejected is None else f'{ejected:.0f}'} taken out"
+    if failed >= SAVED and not scenario.get("destinationrule.networking.istio.io", "productcatalogservice", "-n", "boutique-d"):
+        raise No(said + ", and D has no circuit breaker", "It isn't the cluster, it is what was deployed: kustomize/components/resilience/circuit-breaker.yaml")
     if failed >= SAVED:
         raise No(said + ". In kind, 8 to 16, and one", "Ask mesh, and this one again. If it says the same, the mesh doesn't act on this Cilium: destroy it, and the plan B is the "
                  "Istio that AKS offers (AGENTS.md, Task 4)", REDO)

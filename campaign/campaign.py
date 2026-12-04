@@ -255,8 +255,14 @@ def clean():
         kubectl("delete", "job", job["metadata"]["name"], "-n", "k6", "--timeout=120s")
     for left in experiments():
         kind, name = left.split()
+        where, name = name.split("/")
         say(f"left by a run that was cut: {left}, deleted")
-        kubectl("delete", kind, name.split("/")[1], "-n", name.split("/")[0], "--timeout=120s")
+        kubectl("delete", f"{kind}.chaos-mesh.org", name, "-n", where, "--timeout=60s", check=False)
+        # Chaos Mesh doesn't let go of one until it has undone it in every pod. If its agent can't, it never will, and the
+        # namespace would never go either. The pods that it touched do, right below, and what it did to them with them.
+        if kubectl("get", f"{kind}.chaos-mesh.org", name, "-n", where, "--ignore-not-found", "-o", "name"):
+            say(f"Chaos Mesh can't undo it: {left} is taken off by force, and its pods go with their scenario")
+            kubectl("patch", f"{kind}.chaos-mesh.org", name, "-n", where, "--type", "merge", "-p", '{"metadata":{"finalizers":null}}')
     for s in sorted(SCENARIOS):
         if scenario.get("namespace", f"boutique-{s}"):
             say(f"left from before: boutique-{s}, taken down")
