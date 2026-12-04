@@ -7,7 +7,7 @@ here: who deploys, breaks and measures are the scripts of the experiment (argocd
 This one puts them in order and judges what they say.
 
     python3 azure/check.py list                       # the questions, in order, how long each takes and what a «no» means
-    python3 azure/check.py aks                        # all of them, ~35 min
+    python3 azure/check.py aks                        # all of them, ~30 min
     python3 azure/check.py aks breaker                # only this one (several); what it needs from the others, it does
     python3 azure/check.py compare one.json other.json      # what changed between two sessions
 
@@ -75,7 +75,7 @@ MARGIN = 600            # s past its length after which a run is stuck
 NOTICED = 1.5           # times slower the slowest pages have to be for the neighbor to have been noticed. In kind, 1.0 with its
                         # limit and from 3.9 to 8.5 without it (AGENTS.md, H3)
 SAVED = 0.5             # the most purchases that may fail while a replica doesn't answer, with the circuit breaker. In kind, 8 to
-                        # 16 of every 100 with it, and 81 to 88 without it (ADR 0007)
+                        # 18 of every 100 with it, and 81 to 88 without it (ADR 0007)
 OURS = re.compile(r"argocd|boutique.*|chaos-mesh|default|istio-system|k6|kyverno|monitoring")       # namespaces; the others, of who runs the cluster
 
 # The load of these runs: half of that of kind, since the limits of the shop aren't sized for these machines yet, and what
@@ -707,7 +707,7 @@ def shop(s):
     return f"{len(pods)} pods, each with its proxy, in {took} s; left to reserve: {', '.join(f'{r}m in {m}' for m, r in sorted(room.items()))}"
 
 
-@asks("e2e", "The whole shop works, page by page, with the policies of D on", 0.7, MEND, ["shop"])
+@asks("e2e", "The whole shop works, page by page, with the policies of D on", 0.5, MEND, ["shop"])
 def e2e(s):
     s.shop("d")
     kubectl("apply", "-k", str(ROOT / "e2e"), "-n", "boutique-d")
@@ -725,7 +725,7 @@ def e2e(s):
         last = (log.strip().splitlines() or ["they said nothing"])[-1]
         raise No(listed(failed) or f"the tests didn't get to their end in {E2E_TIMEOUT} s: {last}",
                  f"results/azure/{s.out.name}/e2e.txt has all they said. A page that fails with 503 and not in kind is a NetworkPolicy or a rule of the mesh that "
-                 "stops who it shouldn't")
+                 "stops who it shouldn't. If none works, the calls may be skipping the mesh, and D only takes those that come through it: cilium")
     return f"{passed} things looked at in its pages, all of them right"
 
 
@@ -733,6 +733,14 @@ def valid(run, do, means=MEND):
     """A run that isn't the one asked for proves nothing: why, as its own scripts say it."""
     if run["wrong"]:
         raise No(listed(run["wrong"]), f"{do}. Everything that it said is in {run['log']}", means)
+
+
+def serving(run):
+    """The shop worked before anything was done to it. Otherwise what failed while it was on proves nothing of it."""
+    before = run["cost"].get("before") or {}
+    worked = run["cost"].get("baseline", 1 - before["failed"] / before["pages"] if before else 1)
+    if worked < 0.9:
+        raise NotLooked(f"only {100 * worked:.0f} of every 100 pages worked before anything was done to the shop: e2e says which")
 
 
 @asks("intruder", "The intruder doesn't read the carts, and it is a NetworkPolicy that stops it", 1.5, REDO, ["shop"])
@@ -770,7 +778,7 @@ def probes(s):
     return f"{len(asked)} pods ready, without a restart, for {(time.time() - min(when(p['metadata']['creationTimestamp']) for p in pods)) / 60:.0f} min"
 
 
-@asks("cut", "Chaos Mesh cuts the network of a single replica, and its probes still pass", 5, REDO, ["shop"])
+@asks("cut", "Chaos Mesh cuts the network of a single replica, and its probes still pass", 4.5, REDO, ["shop"])
 def cut(s):
     run = s.run("gray")
     valid(run, "If it didn't reach its pods, its agent can't do its part in these machines (containerd, iptables, ip_set): "
@@ -782,6 +790,7 @@ def cut(s):
 def breaker(s):
     run = s.run("gray")
     valid(run, "Nobody knows without the fault: cut", REDO)
+    serving(run)
     since, until = when(run["fault"]["start"]), when(run["fault"]["end"])
     query = f'max_over_time(namespace_service:outlier_ejections_active:max{{namespace="boutique-d", service="productcatalogservice"}}[{until - since:.0f}s])'
     time.sleep(max(0, until + campaign.LATE - time.time()))
@@ -792,7 +801,7 @@ def breaker(s):
     if failed >= SAVED and not scenario.get("destinationrule.networking.istio.io", "productcatalogservice", "-n", "boutique-d"):
         raise No(said + ", and D has no circuit breaker", "It isn't the cluster, it is what was deployed: kustomize/components/resilience/circuit-breaker.yaml")
     if failed >= SAVED:
-        raise No(said + ". In kind, 8 to 16, and one", "Ask mesh, and this one again. If it says the same, the mesh doesn't act on this Cilium: destroy it, and the plan B is the "
+        raise No(said + ". In kind, 8 to 18, and one", "Ask mesh, and this one again. If it says the same, the mesh doesn't act on this Cilium: destroy it, and the plan B is the "
                  "Istio that AKS offers (AGENTS.md, Task 4)", REDO)
     if not ejected:
         raise No(said + ": the user was protected, and nobody can tell by whom", "The counters of the proxies don't get to Prometheus: sources, and observability/monitors.yaml")
@@ -813,8 +822,9 @@ def mesh(s):
     proxies = len(s.ask('up{job=~".*istio-proxies"} == 1', at))
     s.fact("mesh", {"calls_of_each_replica": sorted(round(v) for v in replicas.values()), "encrypted": secure.get("mutual_tls", 0) / (sum(secure.values()) or 1)})
     if not replicas:
-        raise No(f"Prometheus has no call to the catalog, with {proxies} proxies read", "Either it doesn't read the proxies (sources) or the calls don't go through them. "
-                 "kubectl exec into istio-proxy and ask it: kind/README.md, «What the proxy sees and does»", REDO)
+        raise No(f"Prometheus has no call to the catalog, with {proxies} proxies read", "If no page works either (e2e), the calls don't go through the proxies, and with STRICT "
+                 "nobody takes them: cilium says with which setting. Otherwise, it doesn't read the proxies (sources), or they don't see the calls: kind/README.md, «What the "
+                 "proxy sees and does»", REDO)
     share = min(replicas.values()) / sum(replicas.values())
     if len(replicas) != 2 or share < 0.4:
         raise No(f"of the calls to the catalog, its replicas got {', '.join(f'{v:.0f}' for v in replicas.values())}", "The proxy isn't who chooses the replica: Cilium does, before it. "
@@ -824,10 +834,11 @@ def mesh(s):
     return f"{proxies} proxies read; the two replicas of the catalog got {' and '.join(f'{v:.0f}' for v in sorted(replicas.values()))} calls in a minute, all encrypted"
 
 
-@asks("kill", "Chaos Mesh kills a pod, and another one takes its place", 3.5, REDO, ["shop"])
+@asks("kill", "Chaos Mesh kills a pod, and another one takes its place", 3, REDO, ["shop"])
 def kill(s):
     run = s.run("kill")
     valid(run, "kubectl logs -n chaos-mesh -l app.kubernetes.io/component=controller-manager. Without it there is no E2", REDO)
+    serving(run)
     new, cost = run["cost"]["new_pods"], run["cost"]
     if not new:
         raise No("no pod took the place of the one killed", "kubectl get events -n boutique-d", MEND)
@@ -835,7 +846,7 @@ def kill(s):
     return f"another one ready {new[0]['ready_s']} s later, and {cost['witness_after']['failed']} purchases failed"
 
 
-@asks("fits", "The noisy neighbor has a place next to scenario D", 5, MEND, ["shop"])
+@asks("fits", "The noisy neighbor has a place next to scenario D", 4.5, MEND, ["shop"])
 def fits(s):
     run = s.run("neighbor")
     if not run["fault"].get("node"):
@@ -847,6 +858,7 @@ def fits(s):
 def limit(s):
     run = s.run("neighbor")
     valid(run, "The neighbor wasn't the one asked for, so nothing can be said of the limit", REDO)
+    serving(run)
     slower, used, most = run["cost"].get("times_slower_p95"), run["fault"]["used_cpu"], run["fault"]["limit_cpu"]
     s.fact("neighbor_in_d", {"times_slower": slower, "used_cpu": used, "limit_cpu": most})
     said = f"it used {used:.2f} CPU, with a limit of {most or 0:g}, and the slowest pages took {slower} times as long"
@@ -858,11 +870,12 @@ def limit(s):
     return said
 
 
-@asks("control", "In A, without that limit, the same neighbor is noticed", 6, REDO, ["argocd", "images"])
+@asks("control", "In A, without that limit, the same neighbor is noticed", 5.5, REDO, ["argocd", "images"])
 def control(s):
     # Otherwise the answer of D would be worth nothing: a neighbor that bothers nobody needs no limit.
     run = s.run("neighbor-a")
     valid(run, "Without this one, limit only says that nobody noticed", MEND)
+    serving(run)
     slower, used = run["cost"].get("times_slower_p95"), run["fault"]["used_cpu"]
     s.fact("neighbor_in_a", {"times_slower": slower, "used_cpu": used, "limit_cpu": run["fault"]["limit_cpu"]})
     said = f"it used {used:.2f} of the {run['fault']['node_cpu']:g} CPUs of its machine, and the slowest pages took {slower or 'more than'} times as long"
@@ -928,7 +941,7 @@ def counters(s):
     return f"{len(born)} answered in 8 readings, and no counter went back in 30 min" + (", but when it was started again" if restarted else "")
 
 
-@asks("steady", "A quarter of an hour later, everything is still as git says, and nobody has had to put it right", 3, MEND, ["argocd"])
+@asks("steady", "A quarter of an hour later, everything is still as git says, and nobody has had to put it right", 0.1, MEND, ["argocd"])
 def steady(s):
     # AKS changes things by itself. If Argo CD puts one back, it syncs again, and again, and at any moment it may say Synced.
     rest = max(at for at, _ in syncs().values()) + QUIET - time.time()
