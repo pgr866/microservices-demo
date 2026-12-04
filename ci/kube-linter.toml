@@ -23,11 +23,6 @@ found = { a0 = 11, a = 11, b = 11, c = 11, c-prime = 11, d = 11 }
 why = "One or two, by design. The check is on because it finds something in every scenario: B has nothing else, and nothing found looks the same as nothing looked at."
 
 [[expected]]
-checks = ["pdb-unhealthy-pod-eviction-policy"]
-found = { c = 10, c-prime = 10, d = 10 }
-why = "To be decided. Without unhealthyPodEvictionPolicy: AlwaysAllow, a pod that is already broken can stop the drain of its node. It changes C and D, though nothing that is measured."
-
-[[expected]]
 checks = ["unset-cpu-requirements"]
 found = { runs = 3 }
 why = "The three pods of the intruder say nothing: in B and D the LimitRange fills it in, and none of them does any work."

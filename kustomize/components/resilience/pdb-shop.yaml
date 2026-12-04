@@ -3,12 +3,17 @@
 # replicas of stateless.yaml: over a single replica, a budget stops the drain of its node for good
 # (fault 9). Never on redis-cart, which stays at one. A kill is not an eviction: E2's pod-kill
 # doesn't ask them. See kind/README.md#the-resilience-factor-by-hand.
+#
+# AlwaysAllow: a pod that isn't ready can always be evicted. By default, with both replicas broken there is
+# no ready pod to spare, the budget refuses to evict either of them, and the drain of their nodes waits for a
+# service that was serving no one. A ready pod is still protected as before.
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: adservice
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app: adservice
@@ -19,6 +24,7 @@ metadata:
   name: cartservice
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app: cartservice
@@ -29,6 +35,7 @@ metadata:
   name: checkoutservice
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app: checkoutservice
@@ -39,6 +46,7 @@ metadata:
   name: currencyservice
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app: currencyservice
@@ -49,6 +57,7 @@ metadata:
   name: emailservice
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app: emailservice
@@ -59,6 +68,7 @@ metadata:
   name: frontend
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app: frontend
@@ -69,6 +79,7 @@ metadata:
   name: paymentservice
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app: paymentservice
@@ -79,6 +90,7 @@ metadata:
   name: productcatalogservice
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app: productcatalogservice
@@ -89,6 +101,7 @@ metadata:
   name: recommendationservice
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app: recommendationservice
@@ -99,6 +112,7 @@ metadata:
   name: shippingservice
 spec:
   minAvailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app: shippingservice
