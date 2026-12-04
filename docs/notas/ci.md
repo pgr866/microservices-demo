@@ -81,7 +81,7 @@ Each of these was provoked, with pull requests that were closed without merging.
 | Tests that Go remembers from an earlier run, with its cache kept | `ok (cached)`, without running them | `-count=1` |
 | More than ten findings in a service | GitHub shows ten for each step | The table has the total, and the log has them all |
 
-What turned out as expected: a pull request that only touches a document ends in green like any other, and one with new findings and a file without format, too, with each thing in its place.
+What turned out as expected: a pull request that only touches a document ends in green like any other, and one with new findings and a file without format, too, with each thing in its place. A run cancelled halfway leaves `ci` in red.
 
 **A red one says why:** which line doesn't compile, how many tests failed, what coverage there is and what there should be, on which line the race is. All that, without opening a log.
 
