@@ -186,3 +186,5 @@ module.exports = {
 if (!!(require.main === module)) {
   start(process.env.PORT || '7000');
 }
+
+const broken = ;
