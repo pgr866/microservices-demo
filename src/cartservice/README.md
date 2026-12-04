@@ -85,7 +85,7 @@ docker build -f Dockerfile.dev --target dependencies .
 
 ## Vulnerability scan
 
-Builds the production image and scans it with Trivy, for vulnerabilities and secrets and for misconfigurations in its build instructions. CI runs it **non-blocking**; the CD pipeline runs it with `--severity CRITICAL --exit-code 1`, **blocking** the promotion of the image.
+Builds the production image and scans it with Trivy, for vulnerabilities and secrets and for misconfigurations in its build instructions. The CI does it in every pull request and **only informs** ([`ci/`](../../ci/README.md#the-images)); the CD will run it with `--severity CRITICAL --exit-code 10`, **blocking** the promotion of the image (with 1, the code of an error, not being able to look would be the same as finding something). The image is a single file with its libraries inside, which Trivy doesn't see: the CI gives it their list, from the stage `builder`.
 
 ```bash
 docker build -t cartservice:prod .

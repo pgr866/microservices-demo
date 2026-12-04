@@ -4,7 +4,8 @@
 Kustomize says nothing about a change that reaches fewer objects than meant, or more (faults 25 to
 30 of docs/fault-catalog.md), so for each scenario this checks that each component reached every
 object it should and no other, that every image is the expected one, and that no name inside an
-object points at another namespace, and that every pod of the shop goes to the app pool. Then it
+object points at another namespace, that every port is one where somebody listens, and that every
+pod of the shop goes to the app pool. Then it
 compares the scenarios two by two: each factor must add exactly the same in both pairs that differ
 by it (A to B as C to D, A to C as B to D), A0 must be A without the mesh and C' must be C without
 the circuit breaker. It prints what each factor adds. Last, the base must render the shop by hand

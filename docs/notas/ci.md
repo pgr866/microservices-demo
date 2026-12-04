@@ -1,6 +1,6 @@
 # The CI of the ten services
 
-The first half of Task 6: every pull request says by itself whether the ten services are still fine. Here, how it is organized so that five languages don't need five pipelines, what blocks a pull request and what only informs, what a cache saves once measured, and where a CI is green without having checked anything. The workflow is [`ci.yaml`](../../.github/workflows/ci.yaml); the decisions and the actions that were left out, in [ADR 0014](../adr/0014-the-ci-of-the-services.md). Images, manifests, `e2e/` and scanners are the second half.
+The first half of Task 6: every pull request says by itself whether the ten services are still fine. Here, how it is organized so that five languages don't need five pipelines, what blocks a pull request and what only informs, what a cache saves once measured, and where a CI is green without having checked anything. The workflow is [`ci.yaml`](../../.github/workflows/ci.yaml); the decisions and the actions that were left out, in [ADR 0014](../adr/0014-the-ci-of-the-services.md). The images, the whole shop and the manifests are the second half, in [ci-platform.md](ci-platform.md).
 
 ## What it is
 
@@ -17,8 +17,8 @@ The first half of Task 6: every pull request says by itself whether the ten serv
 |---|---|
 | `test/` | The report of the tests, in the format of the language |
 | `coverage.txt` | The coverage, one number |
-| `test.log`, `lint.log`, `format-check.log`, `race.log` | What each command printed |
-| `test.exit`, `lint.exit`, `format-check.exit`, `race.exit` | Its exit code |
+| `test.log`, `lint.log`, `format-check.log`, `race.log`, `vulncheck.log` | What each command printed |
+| `test.exit`, `lint.exit`, `format-check.exit`, `race.exit`, `vulncheck.exit` | Its exit code |
 
 A service of a sixth language would be those files and an entry in the matrix.
 
@@ -38,7 +38,7 @@ A service of a sixth language would be those files and an entry in the matrix.
 | Not one test run | A file without format |
 | The coverage under the minimum of the service | |
 | A data race in Go: two goroutines that use the same memory at once | |
-| A service of `src/` that nobody checked | |
+| A service of `src/` that nobody checked | A known vulnerability that the code in Go reaches |
 
 **The race detector** is the tests again with `-race`, in a stage of their own. It needs a C compiler, which the Alpine image doesn't bring. It works on Alpine: it was checked with a race made on purpose, which the normal tests pass.
 
@@ -94,8 +94,8 @@ Four lessons come out of it:
 
 ## What it doesn't see
 
-- **The workflows that are still apart** (Kustomize, Kubevious, Helm and Terraform) only run when their files change, so `ci` can't wait for them. They go into this workflow in the second half.
-- **A new job that nobody puts in the `needs` of `ci`** runs, and blocks nothing. Nothing watches that.
+- **The two workflows that are still apart** (Helm and Terraform, inherited from Google) only run when their files change, so `ci` can't wait for them. They go with what they check.
+- **Whether the ten work together.** Each one is tried alone, with copies of the contracts of the others: that is the second half.
 - **A minimum of coverage that is lowered** in the same pull request that needs it, or a test that is deleted. That is for whoever reviews it.
 
 ## The actions, by their SHA
@@ -106,5 +106,4 @@ A fixed SHA gets old by itself, so somebody has to update it. Renovate, a bot th
 
 ## Pending
 
-- **The second half of the CI:** images and Trivy, `govulncheck`, `e2e/`, the render of the manifests, the plan of the campaign and `actionlint`.
 - **Renovate.** Before installing it: the configuration that it inherits merges by itself the minor updates whose checks pass, and here what is in `main` is deployed. It can't read the header of the `requirements.txt` of the two Python services either (the option `-o`).
