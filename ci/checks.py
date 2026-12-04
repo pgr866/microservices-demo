@@ -753,6 +753,9 @@ DIFFERENT = {
     "a pod without a place": ("pending", "has no place", lambda c: [c.pod("big", None, {"cpu": 9000, "memory": 1}, namespace="default")["status"].update(
         phase="Pending", conditions=[{"type": "PodScheduled", "status": "False", "message": "Insufficient cpu"}])]),
     "a disk almost full": ("disk", "deletes images", lambda c: [setattr(c, "used", 0.8)]),
+    "two API servers behind an address": ("counters", "2 API servers answered", lambda c: [setattr(c, "born", [1e9, 1.1e9]), setattr(c, "jumps", 3)]),
+    "two API servers, started a while ago": ("counters", "went back 1 times", lambda c: [setattr(c, "born", [time.time() - 60, 1e9]), setattr(c, "jumps", 1)]),
+    "an API server that was started again": (None, "", lambda c: [setattr(c, "born", [time.time() - 600]), setattr(c, "jumps", 1)]),
 }
 # What a session could leave behind, what azure/left.py is told to keep, its exit code, and a word of what it says.
 NODES = {"resourceGroup": "boutique-nodes", "name": "x"}
@@ -791,11 +794,12 @@ def check_session():
         wrong.append(f"terraform/cluster doesn't call {plan['context']} to its context, as azure/aks.toml does")
     # The questions that only read. No waiting: nothing here changes by itself.
     check.SETTLE = 0
-    reading = ("cluster", "machines", "names", "cilium", "reserved", "pending", "disk")
+    reading = ("cluster", "machines", "names", "cilium", "reserved", "pending", "disk", "counters")
     for what, (which, word, change) in {"as it was planned": (None, "", lambda c: None), **DIFFERENT}.items():
         aks = fake_aks.Cluster(plan, capacity, f"v{KUBERNETES}")
         change(aks)
         check.get, check.kubectl, session = aks.get, aks.kubectl, check.Session("aks", "ci")
+        session.ask = aks.ask
         answers = {name: check.answer(session, name) for name in reading}
         for name, a in answers.items():
             # One thing different may be noticed by others too, and as it was planned, by nobody.
@@ -825,7 +829,8 @@ def check_session():
     memory.write_text(json.dumps(before))
     if wrong:
         raise Failed(*wrong)
-    return f"{len(DIFFERENT)} differences noticed in a cluster, and {len(LEFT) + 1} ends of a session"
+    noticed = sum(which is not None for which, *_ in DIFFERENT.values())
+    return f"{noticed} differences noticed in a cluster, and {len(LEFT) + 1} ends of a session"
 
 
 def quantity(text):

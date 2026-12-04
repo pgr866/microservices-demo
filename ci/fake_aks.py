@@ -23,6 +23,7 @@ class Cluster:
     def __init__(self, plan, capacity, version):
         self.version, self.config, self.counters = version, dict(CILIUM_CONFIG), "cilium_forward_count_total 1\n"
         self.nodes, self.pods, self.used = [], [], 0.4
+        self.born, self.jumps = [1e9], 0            # each API server behind the address, and how often a counter went back
         for pool, p in plan["pools"].items():
             for i in range(p["machines"]):
                 self.node(pool, i, p, capacity)
@@ -78,12 +79,18 @@ class Cluster:
                               and wanted.items() <= p["metadata"]["labels"].items()]}
         raise RuntimeError(f"the fake AKS doesn't know: get {kind} {' '.join(words)}")
 
+    def ask(self, expression, at=None):
+        return [({}, self.jumps)]
+
     def kubectl(self, *words, check=True):
         said = " ".join(words)
         if said.startswith("version"):
             return json.dumps({"serverVersion": {"gitVersion": self.version}})
         if re.search(r"pods/cilium-\d+:9962/proxy/metrics$", said):
             return self.counters
+        if said == "get --raw /metrics":            # one of them answers, and the next time, another one
+            self.born = self.born[1:] + self.born[:1]
+            return f"process_start_time_seconds {self.born[0]}\n"
         if said.endswith("/stats/summary"):
             size = 48e9
             return json.dumps({"node": {"runtime": {"imageFs": {"availableBytes": size * (1 - self.used), "capacityBytes": size, "usedBytes": 9e9}}}})

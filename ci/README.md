@@ -23,6 +23,7 @@ From the root of the repository. The first time it downloads the charts, the sch
 | `identifiers` | No number of a subscription, a directory or somebody is in what is public |
 | `scanner` | `trivy config` finds in `terraform/` what `terraform.toml` says, and nothing else |
 | `bootstrap` | `terraform/bootstrap.sh`, twice, with [an `az` and a `gh` that only remember](fake_azure.py): it gives the permissions of `terraform.toml` and no others, and the second time it creates nothing |
+| `session` | The questions of a session in Azure ([`azure/`](../azure/README.md)), to [an AKS](fake_aks.py) and [an Azure](fake_azure.py) that aren't there: yes to what Terraform plans, and no to each thing that is different or that is left |
 | `capacity` | What is reserved fits in the three machines of AKS, with what Azure puts in them ([`capacity.toml`](capacity.toml)) |
 | `queries` | The rules of Prometheus, the queries of the dashboards, and whether what they read is kept |
 | `k6` | Each script of k6 loads |

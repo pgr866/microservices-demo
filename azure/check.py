@@ -913,18 +913,19 @@ def numbers(s):
 @asks("counters", "The counters of the API server are of a single one, and don't jump", 0.3, MEND, ["argocd"])
 def counters(s):
     # A managed control plane may be several, behind one address. Each has its own counters: read from one and then from another,
-    # they go up and down, and Prometheus takes each time that they go down for a restart.
+    # they go up and down, and Prometheus takes each time that they go down for a restart. A single one that was started again
+    # is no harm: it goes down once, and that is what Prometheus expects.
     born = {re.search(r"^process_start_time_seconds (\S+)", kubectl("get", "--raw", "/metrics"), re.MULTILINE)[1] for _ in range(8)}
     created = 'apiserver_request_duration_seconds_count{verb="POST", resource="pods", subresource=""}'
     if not (kept := s.ask(f"resets({created}[30m])")):
         raise NotLooked("Prometheus has no counter of the pods created: sources")
-    jumps = sum(v for _, v in kept)
-    s.fact("api_servers", {"seen": len(born), "jumps_in_30_min": jumps})
-    if jumps:
+    jumps, restarted = max(v for _, v in kept), any(time.time() - float(b) < 1800 for b in born)
+    s.fact("api_servers", {"seen": len(born), "jumps_in_30_min": jumps, "restarted": restarted})
+    if jumps > int(restarted and len(born) == 1):
         raise No(f"{len(born)} API servers answered, and in 30 min the counter of the pods created went back {jumps:.0f} times",
                  "The time of the admission (H4b) can't come from here: it comes from Kyverno and from istiod, which are ours (kyverno_admission_review_duration_seconds). "
                  "observability/rules.yaml, boutique.admission")
-    return f"{len(born)} answered in 8 readings, and no counter went back in 30 min"
+    return f"{len(born)} answered in 8 readings, and no counter went back in 30 min" + (", but when it was started again" if restarted else "")
 
 
 @asks("steady", "A quarter of an hour later, everything is still as git says, and nobody has had to put it right", 3, MEND, ["argocd"])
@@ -954,7 +955,8 @@ def show(name, answer):
     """An answer, to be read."""
     check = CHECKS[name]
     wrap = lambda text, first: textwrap.fill(public(str(text)), 130, initial_indent=first, subsequent_indent=" " * 16, break_long_words=False)
-    print(f"{datetime.datetime.now():%H:%M:%S}  {answer['answer'].upper() if answer['answer'] != 'yes' else 'yes'}: {check.question}", flush=True)
+    said = answer["answer"].upper() if answer["answer"] != "yes" else "yes"
+    print(f"{datetime.datetime.now():%H:%M:%S}  {said}, {name}: {check.question}", flush=True)
     print(wrap(answer["said"], "                "), flush=True)
     if answer["answer"] == "no":
         print(wrap(f"What to do: {answer['do']}.".replace("..", "."), "                "), flush=True)
