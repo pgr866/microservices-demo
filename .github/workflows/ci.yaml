@@ -131,12 +131,13 @@ jobs:
             if [ "${FAILED:-0}" != 0 ]; then
               echo "::error title=$SERVICE: tests::$FAILED failed and $PASSED passed. Which ones and why: in the summary of the run."
             else
-              echo "::error title=$SERVICE: tests::The tests couldn't run. Does the service compile? The log is in the summary of the run."
+              why=$(grep -m 1 -iE '\.go:[0-9]+:[0-9]+: |error|no tests' reports/test.log | sed 's/%/%25/g' || true)
+              echo "::error title=$SERVICE: tests::No test could run: it doesn't compile, or it has none. ${why:-The log is in the summary of the run.}"
               { echo "### $SERVICE: the tests couldn't run"; echo '```'; tail -n 40 reports/test.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             fi
             exit 1
           fi
-          # Go, Java and .NET don't fail without tests.
+          # Without tests, go test, Gradle and dotnet test say that everything is fine.
           if [ "${PASSED:-0}" = 0 ]; then
             echo "::error title=$SERVICE: tests::Not one test ran."
             exit 1
@@ -159,7 +160,8 @@ jobs:
 
       - name: Data races
         id: races
-        if: ${{ !cancelled() && steps.checks.outcome == 'success' && matrix.language.name == 'go' }}
+        # With a test that fails, this run fails too, and for the same reason.
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.language.name == 'go' }}
         run: |
           cat reports/race.log
           if [ "$(cat reports/race.exit)" != 0 ]; then
