@@ -1,0 +1,19 @@
+# kind create cluster --config terraform/kind/cluster.yaml
+#
+# One node, that stands for the machine of AKS with everything that isn't the shop (../cluster/main.tf): its label, no
+# taint, and the CPU that can be reserved there. The machine has 2 CPUs, and Azure keeps 100m and puts in pods of its own
+# that reserve ~834m (ci/capacity.toml): 1066m are left. Here what kind puts in reserves 950m, so the node offers
+# 2016m: of the 8 CPUs of this computer, 5984m are out of reach. It limits what is reserved, not what is used.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: terraform
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    labels:
+      pool: carga
+    kubeadmConfigPatches:
+      - |
+        kind: KubeletConfiguration
+        systemReserved:
+          cpu: 5984m

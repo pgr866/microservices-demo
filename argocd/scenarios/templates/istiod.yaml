@@ -20,6 +20,9 @@ spec:
         releaseName: istiod
         valueFiles:
           - $values/kind/istiod-values.yaml
+          {{- if .Values.aks }}
+          - $values/aks/istiod-values.yaml
+          {{- end }}
     - repoURL: https://github.com/pgr866/microservices-demo.git
       targetRevision: {{ .Values.revision }}
       ref: values

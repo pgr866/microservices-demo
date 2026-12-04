@@ -81,7 +81,7 @@ In kind the number means nothing: the five nodes share one machine, and the shop
 
 ## Security
 
-The namespace `k6` has the labels of the mesh and of restricted Pod Security. Each pod runs as a user that isn't root, with no capability, no token of the API and a read-only filesystem, on the `carga` pool, with requests equal to its limits. Its NetworkPolicy lets it reach the DNS, `istiod` (for its proxy), the frontend of the shop by hand and of each scenario on 8082, and Prometheus on 9090 (remote write); in, only Prometheus, to read its proxy on 15090 (fault 33). In B and D, mTLS `STRICT` and the `AuthorizationPolicy` let any identity of the mesh reach `frontend`, k6's included.
+The namespace `k6` has the labels of the mesh and of restricted Pod Security. Each pod runs as a user that isn't root, with no capability, no token of the API and a read-only filesystem, on the `carga` pool, with a CPU limit of 1 for the load and 250m for the witness, and 250m and 100m reserved: more than it ever used, and what it is sure to have where it shares its machine, in AKS ([ADR 0017](../docs/adr/0017-three-machines-in-aks.md)). Its NetworkPolicy lets it reach the DNS, `istiod` (for its proxy), the frontend of the shop by hand and of each scenario on 8082, and Prometheus on 9090 (remote write); in, only Prometheus, to read its proxy on 15090 (fault 33). In B and D, mTLS `STRICT` and the `AuthorizationPolicy` let any identity of the mesh reach `frontend`, k6's included.
 
 ## Lab tools apart
 

@@ -8,7 +8,7 @@ Kubernetes and Cilium follow AKS, not the latest upstream release:
 
 | | Version | Why |
 |---|---|---|
-| Kubernetes | 1.36.4 (`kindest/node`, by digest) | GA in AKS until June 2027, past the end of the experiment; the AKS cluster uses the same minor. Istio 1.32 supports it. |
+| Kubernetes | 1.36.4 (`kindest/node`, by digest) | GA in AKS until June 2027, past the end of the experiment; the AKS cluster uses the same, with its patch (`terraform/cluster`). Istio 1.32 supports it. |
 | Cilium | 1.19.11 (Helm chart) | The minor that AKS runs on Kubernetes 1.36. Upstream tests 1.19 up to Kubernetes 1.35; Microsoft supports it on 1.36. |
 
 They change by hand, together, and only when the AKS cluster changes ([ADR 0001](../docs/adr/0001-kubernetes-and-cilium-versions.md)). Renovate leaves the node image alone: each one is built for a kind release.
@@ -275,7 +275,7 @@ Each plugin scores each node from 0 to 100, times its weight: 3 for taints (only
 
 ## Node pools
 
-The AKS cluster will have three node pools (Task 7), and kind has them too ([`cluster.yaml`](cluster.yaml)), each worker labeled with its pool, and tainted on the two pools of the experiment as it joins:
+kind has three node pools ([`cluster.yaml`](cluster.yaml)), each worker labeled with its pool, and tainted on the two pools of the experiment as it joins:
 
 | Node | Pool | Taint | What runs there |
 |---|---|---|---|
@@ -292,7 +292,9 @@ A `NoSchedule` taint keeps new pods that don't tolerate it off the node, and lea
 
 The DaemonSets that must run on every node tolerate every `NoSchedule` taint: Cilium, `istio-cni` and node-exporter. A DaemonSet that doesn't counts as desired only the nodes it can run on, and reports itself complete (`kubectl get ds`: 1 desired, 1 ready, with five nodes).
 
-In kind the pools separate where each pod goes, not the CPU: the five nodes are containers of the same machine and share its 8 CPU. The isolation of the measurement, a VM per pool, only comes in AKS.
+In kind the pools separate where each pod goes, not the CPU: the five nodes are containers of the same machine and share its 8 CPU. The isolation of the measurement, machines of its own for the shop, only comes in AKS.
+
+**AKS has two of them,** `app`, the same, and `carga`, a single machine without a taint where `sistema` goes too: the subscription gives 6 CPUs ([ADR 0017](../docs/adr/0017-three-machines-in-aks.md)). Nothing asks for `sistema`, and the toleration that k6 has for `carga` changes nothing where there is no taint, so the same files work in both.
 
 ## Drain a node
 

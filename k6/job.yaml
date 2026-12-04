@@ -98,11 +98,12 @@ spec:
             capabilities:
               drop:
                 - ALL
-          # Fixed, and the same whatever the scenario (run.sh sets them per role): requests equal to
-          # limits, so that k6 always has its CPU and isn't the first thing to slow down.
+          # Fixed, and the same whatever the scenario (run.sh sets them per role). It may use the same CPU as
+          # always, and reserves more than it has ever used, not all that it may: in AKS its machine has
+          # 2 CPUs and the tools are on it too (ADR 0017). What is reserved is what it gets if the CPU runs out.
           resources:
             requests:
-              cpu: ${CPU}
+              cpu: ${RESERVED}
               memory: ${MEMORY}
             limits:
               cpu: ${CPU}

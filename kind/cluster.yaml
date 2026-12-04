@@ -1,6 +1,6 @@
-# Local cluster: 1 control plane and 4 workers, each a Docker container, in the three node pools of
-# the AKS cluster (Task 7): one worker for sistema, one for carga and two for app. Same Kubernetes
-# minor as the AKS cluster (see README.md).
+# Local cluster: 1 control plane and 4 workers, each a Docker container, in three node pools: one
+# worker for sistema, one for carga and two for app. In AKS the first two are one machine
+# (terraform/cluster). Same Kubernetes as the AKS cluster (see README.md).
 #
 # A pool is a label on each of its nodes, pool=<name>, and for carga and app also a taint with the
 # same key and value: a pod lands there only if it tolerates the taint, and goes there only if it

@@ -3,8 +3,7 @@
 .gradle/
 .idea/
 .project
-.terraform.lock.hcl
-.terraform/*
+.terraform/
 .venv/
 .vs/
 .vscode/
@@ -18,8 +17,8 @@
 .ruff_cache/
 __pycache__/
 htmlcov/
+*.tfplan
 *.tfstate*
-*.tfvars
 *~
 coverage.html
 node_modules/
@@ -44,3 +43,6 @@ node_modules/
 
 # The last run of e2e/run.sh.
 /e2e/logs/
+
+# Where the state of Terraform is, written by terraform/bootstrap.sh: each subscription has its own.
+/terraform/state.tfbackend

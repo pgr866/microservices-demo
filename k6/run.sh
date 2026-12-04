@@ -51,18 +51,19 @@ seconds() { # 1m30s -> 90
 }
 
 # What each role runs, at which rate, with which resources: fixed, the same for every scenario. At
-# 50 page loads a second the load used 0.06 CPU and ~0.7 MiB per VU created up front (lib/run.js):
-# 1 GiB holds the VUs of a stall up to ~180 page loads a second (fault 36).
+# 50 page loads a second the load used 0.06 CPU, at 220, 0.19, and ~0.7 MiB per VU created up front
+# (lib/run.js): 1 GiB holds the VUs of a stall up to ~180 page loads a second (fault 36). CPU is the most it may
+# use, and RESERVED what it is sure to have.
 role() {
   case $1 in
-    load) SCRIPT=load.js RATE=$LOAD_RATE CPU=1 MEMORY=1Gi ;;
-    witness) SCRIPT=witness.js RATE=$WITNESS_RATE CPU=250m MEMORY=256Mi ;;
-    calibration) SCRIPT=calibrate.js RATE=$LOAD_RATE CPU=1 MEMORY=1Gi ;;
-    fixed-vus) SCRIPT=lab/fixed-vus.js RATE=$LOAD_RATE CPU=1 MEMORY=1Gi ;;
+    load) SCRIPT=load.js RATE=$LOAD_RATE CPU=1 RESERVED=250m MEMORY=1Gi ;;
+    witness) SCRIPT=witness.js RATE=$WITNESS_RATE CPU=250m RESERVED=100m MEMORY=256Mi ;;
+    calibration) SCRIPT=calibrate.js RATE=$LOAD_RATE CPU=1 RESERVED=250m MEMORY=1Gi ;;
+    fixed-vus) SCRIPT=lab/fixed-vus.js RATE=$LOAD_RATE CPU=1 RESERVED=250m MEMORY=1Gi ;;
     *) echo "unknown role: $1" >&2 && exit 2 ;;
   esac
-  CPU=${K6_CPU:-$CPU}
-  export ROLE=$1 SCRIPT RATE CPU MEMORY
+  [[ -z $K6_CPU ]] || CPU=$K6_CPU RESERVED=$K6_CPU
+  export ROLE=$1 SCRIPT RATE CPU RESERVED MEMORY
 }
 
 kubectl get namespace "$TARGET" >/dev/null
@@ -115,7 +116,7 @@ for r in "${ROLES[@]}"; do
   role "$r"
   SENT="$SENT\"$ROLE\": $RATE, "
   kubectl delete job -n k6 "$ROLE-$RUN" --ignore-not-found --wait >/dev/null
-  envsubst '$ROLE $RUN $TARGET $SCRIPT $RATE $WARMUP $DURATION $MAX_VUS $RATES $STEP $STOP $CPU $MEMORY' <"$DIR/job.yaml" |
+  envsubst '$ROLE $RUN $TARGET $SCRIPT $RATE $WARMUP $DURATION $MAX_VUS $RATES $STEP $STOP $CPU $RESERVED $MEMORY' <"$DIR/job.yaml" |
     kubectl create -n k6 -f - >/dev/null
   if [[ $ROLE == calibration ]]; then
     echo "$ROLE: $SCRIPT against $TARGET, $WARMUP + steps of ${STEP:-2m} at ${RATES:-20,40...300} a second"

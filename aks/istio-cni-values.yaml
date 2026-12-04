@@ -1,0 +1,8 @@
+# istio-cni in AKS, where it runs with the values of its chart but for this one.
+#
+# It is on every machine, also on the two of the shop, and reserves 100m on each. With that, scenario D with the noisy
+# neighbor doesn't fit (ci/capacity.toml). In kind it used 9m at most.
+resources:
+  requests:
+    cpu: 10m
+    memory: 100Mi
