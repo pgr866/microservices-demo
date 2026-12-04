@@ -1,0 +1,32 @@
+# The same for the cluster of kind, where the session is rehearsed: the same questions, and what is different there.
+context = "kind-boutique"
+provider = "kind"
+euros_an_hour = 0
+components = []                 # the images are already in the nodes
+
+[pools.app]
+machines = 2
+taint = "pool=app:NoSchedule"
+
+[pools.carga]
+machines = 1
+taint = "pool=carga:NoSchedule"
+
+[pools.sistema]
+machines = 1
+taint = ""
+
+# As ci/capacity.toml, for what kind puts in its nodes: it keeps nothing for itself, and each one says that it has the 8
+# CPUs of the computer. The other replica of the DNS is on the control plane, which AKS doesn't show.
+[capacity.kept]
+cpu = { 8 = 0 }
+memory_for_each_pod = 0
+memory = 0
+eviction = 0
+
+[capacity.everywhere]
+cilium = { cpu = 0, memory = 0 }
+
+[capacity.sistema]
+cilium-operator = { cpu = 0, memory = 0 }
+coredns = { cpu = 100, memory = 70 }

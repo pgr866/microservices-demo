@@ -1,0 +1,16 @@
+# What has to be true of the cluster of AKS, for check.py. The sizes, how many, the labels and the taints are those of
+# terraform/cluster: the CI compares them. What Azure keeps and puts in each machine is in ci/capacity.toml.
+context = "boutique-aks"        # the name that terraform/cluster gives it in the kubeconfig
+provider = "azure"              # what each machine says of itself (spec.providerID)
+euros_an_hour = 0.40            # with everything on (terraform/README.md)
+components = ["../../components/images-acr"]    # what Argo CD adds to each scenario: the images of the registry
+
+[pools.app]
+machines = 2
+size = "Standard_D2ds_v4"
+taint = "pool=app:NoSchedule"
+
+[pools.carga]
+machines = 1
+size = "Standard_E2ds_v4"
+taint = ""
