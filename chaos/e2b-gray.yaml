@@ -39,4 +39,4 @@ spec:
   # Counted from the creation of the object. It is the controller that ends it: if it is gone by then,
   # the fault stays until it is back (fault 42). Here, and not in the script that creates it: if the
   # script dies, the fault still ends.
-  duration: 90s
+  durationn: 90s

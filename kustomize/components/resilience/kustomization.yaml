@@ -19,6 +19,6 @@ patches:
 - path: stateless.yaml
   target:
     kind: Deployment
-    labelSelector: app!=redis-cart
+    labelSelector: tier!=redis-cart,tier
 # One patch per service, each naming its own.
 - path: startup.yaml

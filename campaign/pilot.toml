@@ -41,7 +41,7 @@ fault = "chaos/e2-pod-kill.yaml"
 
 # H4c: a replica of the catalog that is ready and doesn't answer, for 90 s.
 [experiments.e2b]
-scenarios = ["a", "b", "c", "d", "c-prime"]
+scenarios = ["a", "b", "c", "d", "c-second"]
 fault = "chaos/e2b-gray.yaml"
 
 # H2: an intruder that tries to read the carts.
