@@ -24,17 +24,17 @@ jobs:
       fail-fast: false
       matrix:
         # coverage: the least that it may have, in %. language: the formats of its reports, the one
-        # of the tests for test-reporter and the one of the linter for reviewdog.
+        # of the tests for test-reporter and the one of the linter for reviewdog, and if it has cache.
         include:
           - service: adservice
             coverage: 50
-            language: { name: java, tests: java-junit, linter: '-efm=[ant:checkstyle] [%t%*[A-Z]] %f:%l:%c: %m' }
+            language: { name: java, cache: true, tests: java-junit, linter: '-efm=[ant:checkstyle] [%t%*[A-Z]] %f:%l:%c: %m' }
           - service: cartservice
             coverage: 70
             language: { name: csharp, tests: dotnet-trx, linter: -f=dotnet }
           - service: checkoutservice
             coverage: 70
-            language: &go { name: go, tests: golang-json, linter: -f=golangci-lint }
+            language: &go { name: go, cache: true, tests: golang-json, linter: -f=golangci-lint }
           - service: currencyservice
             coverage: 70
             language: &node { name: node, tests: java-junit, linter: -f=eslint }
@@ -68,7 +68,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # What Go compiles and Gradle downloads: the cache mounts of the Dockerfile, which are lost with
+      # the runner. In Go it takes away half of the time; in Java, a download that is sometimes refused
+      # (429). In the others it costs what it saves. The key changes with the dependencies: the same
+      # cache is never saved twice. A pull request finds that of main, never that of another one.
+      - name: Cache
+        id: cache
+        if: matrix.language.cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache-mounts
+          key: ${{ matrix.service }}-${{ hashFiles(format('src/{0}/Dockerfile.dev', matrix.service), format('src/{0}/go.sum', matrix.service), format('src/{0}/build.gradle', matrix.service), format('src/{0}/gradle/**', matrix.service)) }}
+          restore-keys: ${{ matrix.service }}-
+
+      - name: Cache into Docker
+        if: matrix.language.cache
+        uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
+        with:
+          dockerfile: src/${{ matrix.service }}/Dockerfile.dev
+          cache-dir: cache-mounts
+          skip-extraction: ${{ steps.cache.outputs.cache-hit }}
+          utility-image: busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
 
       # Every check at once. It only fails if the checks couldn't run: what each of them found is
       # in reports/, and it is the following steps that read it and decide.
