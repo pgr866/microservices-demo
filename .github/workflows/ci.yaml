@@ -131,9 +131,9 @@ jobs:
             if [ "${FAILED:-0}" != 0 ]; then
               echo "::error title=$SERVICE: tests::$FAILED failed and $PASSED passed. Which ones and why: in the summary of the run."
             else
-              why=$(grep -m 1 -iE '\.go:[0-9]+:[0-9]+: |error|no tests' reports/test.log | sed 's/%/%25/g' || true)
-              echo "::error title=$SERVICE: tests::No test could run: it doesn't compile, or it has none. ${why:-The log is in the summary of the run.}"
-              { echo "### $SERVICE: the tests couldn't run"; echo '```'; tail -n 40 reports/test.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+              why=$(grep -m 1 -iE '\.go:[0-9]+:[0-9]+: |error|no tests' reports/test.log | sed -e 's/%/%25/g' -e 's/=\{3,\}//g' || true)
+              echo "::error title=$SERVICE: tests::Not every test could run: something doesn't compile, or there are none. ${why:-The log is in the summary of the run.}"
+              { echo "### $SERVICE: not every test could run"; echo '```'; tail -n 40 reports/test.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             fi
             exit 1
           fi
@@ -234,9 +234,10 @@ jobs:
           FILES: ${{ steps.format.outputs.files }}
         run: |
           icon() { case "$1" in success) echo "✅" ;; failure) echo "❌" ;; *) echo "–" ;; esac; }
-          warn() { case "$1" in '') echo "–" ;; 0) echo "✅" ;; *) echo "⚠️ $1" ;; esac; }
+          # $2: what it means that there is nothing. A linter that finds nothing didn't run.
+          warn() { case "$1" in '') echo "–" ;; 0) echo "$2" ;; *) echo "⚠️ $1" ;; esac; }
           mkdir -p "$RUNNER_TEMP/row"
-          echo "| $SERVICE | $(icon "$TESTS") ${PASSED:-0} passed, ${FAILED:-0} failed | $(icon "$COVERAGE_OK") ${COVERAGE:-?} % (at least $MINIMUM %) | $(icon "$RACES") | $(warn "$FINDINGS") | $(warn "$FILES") |" |
+          echo "| $SERVICE | $(icon "$TESTS") ${PASSED:-0} passed, ${FAILED:-0} failed | $(icon "$COVERAGE_OK") ${COVERAGE:-?} % (at least $MINIMUM %) | $(icon "$RACES") | $(warn "$FINDINGS" "❔ 0") | $(warn "$FILES" "✅") |" |
             tee "$RUNNER_TEMP/row/$SERVICE.md"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
