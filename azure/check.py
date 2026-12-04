@@ -550,8 +550,9 @@ def images(s):
     if isinstance(error, subprocess.CalledProcessError):
         raise NotLooked(f"kubectl: {error.stderr}")
     if error:
-        refused = re.search(r"401|403|unauthorized|denied", str(error), re.IGNORECASE)
-        raise No(str(error), "The registry doesn't let the machines in: the permission that terraform/cluster gives them (AcrPull) takes up to 10 min. "
+        refused = re.search(r"\b40[13]\b|unauthorized|denied|authorization", str(error), re.IGNORECASE)
+        raise No(str(error), "Docker Hub gives so many downloads to each address, and this one has had them. It is over by itself in some hours: the rest of the "
+                 "questions, if what is missing isn't of the shop, go on alone" if "toomanyrequests" in str(error) else "The registry doesn't let the machines in: the permission that terraform/cluster gives them (AcrPull) takes up to 10 min. "
                  "Ask again; if it goes on, it isn't there" if refused else
                  "The image isn't where it is asked for: terraform/push-images.sh, and its commit in the branch of the session")
     shop = {which: campaign.deployed(which, s.plan["components"]) for which in sorted({which for which, *_ in RUNS.values()})}
@@ -579,8 +580,9 @@ def waiting_for(s):
 
 @asks("argocd", "Argo CD has brought everything: synced, healthy, and at this commit", 5, MEND, ["dns"])
 def argocd(s):
-    if get("applications.argoproj.io", "-n", "argocd", "-l", "app.kubernetes.io/part-of=scenarios")["items"] == [] and s.cluster == "kind":
-        raise No("no session is open", "argocd/session.sh start <this branch>")
+    if not scenario.get("application.argoproj.io", "scenarios", "-n", "argocd"):
+        raise No("no session is open: the application that holds Istio, Kyverno and the scenarios isn't there",
+                 "In AKS, terraform/argocd (terraform/README.md, step 5). In kind, argocd/session.sh start <this branch>")
     began = changed = time.time()
     seen = None
     while wrong := waiting_for(s):
