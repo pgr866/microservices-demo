@@ -17,7 +17,7 @@
 
 **An application** is an object of the API that says: this path of this repository, at this revision, in this namespace. Argo CD renders it (Kustomize or Helm) and gives two answers: whether the cluster has what git says (`Synced`, `OutOfSync`) and whether what there is works (`Healthy`, `Progressing`, `Degraded`, `Missing`). One doesn't imply the other, and neither says that the shop works.
 
-**An app-of-apps** is an application whose objects are other applications: applying one brings the rest. `tools` and `scenarios` are two, each a directory of applications with a single blank, the revision, which they take from the one that holds them: it is a Helm chart only for that.
+**An app-of-apps** is an application whose objects are other applications: applying one brings the rest. `tools` and `scenarios` are two, each a directory of applications with two blanks, the revision and whether the cluster is that of AKS, which they take from the one that holds them: it is a Helm chart only for that.
 
 **An ApplicationSet** writes applications from one template and a list: the six scenarios differ in their overlay, and here in one word.
 
@@ -96,9 +96,22 @@ What that is worth: an overlay with a role of cluster admin was refused whole, a
 
 It leaves alone what it didn't create: the Jobs in `k6`, the test pods in a scenario, the objects that Chaos Mesh keeps for each pod it touched. It knows its own by an annotation (`argocd.argoproj.io/tracking-id`).
 
-## The images in AKS
+## In AKS
 
-Decided, for Task 10: a component with the eleven images of ACR by digest, which the ApplicationSet adds to every scenario, in one line of its template:
+Terraform installs Argo CD and gives it the same three files, with one parameter more in `tools` and in `scenarios`, `aks` ([`terraform/modules/argocd`](../terraform/modules/argocd/main.tf)). They pass it on, and with it:
+
+- **The values of [`aks/`](../aks) go over those of [`kind/`](../kind)** in four tools: what istiod, its agent and Kyverno reserve, so that everything that isn't the shop fits in one machine of 2 CPUs ([ADR 0017](../docs/adr/0017-three-machines-in-aks.md)); three replicas of Kyverno; and more memory for Prometheus.
+- **The images come from the registry of Azure:** a component with them by digest, which the ApplicationSet adds to every scenario.
+
+Without it, what comes out is what kind has always had, byte by byte.
+
+```sh
+helm template scenarios argocd/scenarios --set aks=true        # what changes
+```
+
+### The images in AKS
+
+The component is `kustomize/components/images-acr`, and it isn't in `main`: the CD will write it there (Task 10), and for the first session [`terraform/push-images.sh`](../terraform/push-images.sh) writes it in a branch. In the template of the ApplicationSet:
 
 ```yaml
       source:
@@ -107,7 +120,7 @@ Decided, for Task 10: a component with the eleven images of ACR by digest, which
           components: [../../components/images-acr]
 ```
 
-Argo CD adds it to the list of components of each overlay before rendering it. Tried with made-up digests on D and C′: the eleven images changed, with their pull policy, and nothing else (C′ still without the circuit breaker). Against one more overlay per scenario on top of each, there is one place that says it, and the CD pipeline changes one file, the component. What `kubectl kustomize` renders from an overlay is then the scenario of kind: CI has to render it with the component as well, since an entry that matches no image says nothing (fault 25).
+Argo CD adds it to the list of components of each overlay before rendering it. Tried with the ten images of the shop in a registry of this computer, on the six scenarios: the ten changed, with their pull policy, and nothing else. `redis-cart` comes from Docker Hub by digest, until the CD brings it too. Against one more overlay per scenario on top of each, there is one place that says it, and the CD pipeline changes one file, the component. What `kubectl kustomize` renders from an overlay is then the scenario of kind: CI has to render it with the component as well, since an entry that matches no image says nothing (fault 25).
 
 ## Lab
 

@@ -1,6 +1,6 @@
 # Notes
 
-One short note per block of Tasks 4, 6, 8, 12, 13 and 14: what the topic is, how it fails and how it is measured. The faults provoked in each block are in the [fault catalog](../fault-catalog.md).
+One short note per block of Tasks 4 to 8 and 12 to 14: what the topic is, how it fails and how it is measured. The faults provoked in each block are in the [fault catalog](../fault-catalog.md).
 
 | Note | Block |
 |---|---|
@@ -22,3 +22,4 @@ One short note per block of Tasks 4, 6, 8, 12, 13 and 14: what the topic is, how
 | [pilot.md](pilot.md) | The pilot: the whole campaign in small, why a run is repeated and in which order, when one doesn't count, E1 and the price of each thing, how much a number varies and how many rounds that asks for, what the hours do, and the faults of the method it found |
 | [ci.md](ci.md) | The CI of the ten services: one shape for five languages, what blocks a pull request and what informs, the cache once measured, the last check, and where a CI is green without having checked anything |
 | [ci-platform.md](ci-platform.md) | The CI of everything else: the ten images built once, tried and scanned, what a CI does with vulnerabilities, what can be known of Kubernetes without a cluster and what can't, and where each tool is green without having looked |
+| [terraform.md](terraform.md) | The infrastructure in Azure, without creating it: how Terraform thinks and what its state is, what a cluster of AKS is inside and what is paid for, how GitHub gets in without a password, what can be known before anything exists and what can't, what nobody noticed when it was broken, and where it fails without a word |

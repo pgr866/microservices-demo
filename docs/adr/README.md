@@ -20,6 +20,8 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0014](0014-the-ci-of-the-services.md) | The CI of the services: the stages of their Dockerfile check, the workflow only reads, and one check sums it up |
 | [0015](0015-what-blocks-a-pull-request.md) | What blocks a pull request: what only it can change; and the images, built once to be tried and scanned |
 | [0016](0016-the-manifests-without-a-cluster.md) | The manifests without a cluster: one image with the tools, the schemas of what is installed, and exceptions that have to be found |
+| [0017](0017-three-machines-in-aks.md) | Three machines in AKS, two for the shop and one for everything else, and what each tool reserves for it to fit |
+| [0018](0018-terraform-by-what-lives-together.md) | Terraform: a folder for what lives and dies together, GitHub without a password, and no plan in the pull requests |
 
 ## Template
 

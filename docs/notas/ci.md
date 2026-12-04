@@ -94,7 +94,7 @@ Four lessons come out of it:
 
 ## What it doesn't see
 
-- **The two workflows that are still apart** (Helm and Terraform, inherited from Google) only run when their files change, so `ci` can't wait for them. They go with what they check.
+- **The workflow that is still apart** (Helm, inherited from Google) only runs when its files change, so `ci` can't wait for it. It goes with what it checks, as that of Terraform did.
 - **Whether the ten work together.** Each one is tried alone, with copies of the contracts of the others: that is the second half.
 - **A minimum of coverage that is lowered** in the same pull request that needs it, or a test that is deleted. That is for whoever reviews it.
 

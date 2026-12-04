@@ -9,16 +9,21 @@ docker build --tag ci ci
 docker run --rm --volume "$PWD:/repo:ro" ci
 ```
 
-From the root of the repository. The first time it downloads the charts and the schemas; with `--volume "$HOME/.cache/ci:/cache" --user "$(id -u):$(id -g)"` and that folder created, they stay for the next one. With names after `ci`, only those checks:
+From the root of the repository. The first time it downloads the charts, the schemas and the provider of Azure (280 MB); with `--volume "$HOME/.cache/ci:/cache" --user "$(id -u):$(id -g)"` and that folder created, they stay for the next one. With names after `ci`, only those checks:
 
 | Check | What it looks at |
 |---|---|
 | `render` | Every folder of Kustomize renders, no file is left out of them, and each scenario holds what its factors say ([`check_render.py`](../kustomize/tests/check_render.py)) |
 | `argocd` | Each application is within its project, the ApplicationSet has every scenario, and each chart gives the same twice |
-| `values` | Each value of `kind/*-values.yaml` is one that its chart has |
+| `values` | Each value of `kind/*-values.yaml` and `aks/*-values.yaml` is one that its chart has |
 | `schemas` | Each field of each object, with the schemas of the versions installed |
 | `linter` | `kube-linter` finds what [`kube-linter.toml`](kube-linter.toml) says, and nothing else |
 | `kyverno` | The policies of `kustomize/policies` over each scenario, and over [a bad pod](refused-pod.yaml) |
+| `terraform` | Each folder of [`terraform/`](../terraform/README.md) is valid for its provider, with its version fixed, passes its tests with an Azure that isn't there, creates what [`terraform.toml`](terraform.toml) says, and is like kind where it has to be |
+| `identifiers` | No number of a subscription, a directory or somebody is in what is public |
+| `scanner` | `trivy config` finds in `terraform/` what `terraform.toml` says, and nothing else |
+| `bootstrap` | `terraform/bootstrap.sh`, twice, with [an `az` and a `gh` that only remember](fake_azure.py): it gives the permissions of `terraform.toml` and no others, and the second time it creates nothing |
+| `capacity` | What is reserved fits in the three machines of AKS, with what Azure puts in them ([`capacity.toml`](capacity.toml)) |
 | `queries` | The rules of Prometheus, the queries of the dashboards, and whether what they read is kept |
 | `k6` | Each script of k6 loads |
 | `plans` | Each plan of `campaign/` can be read |
@@ -27,7 +32,9 @@ From the root of the repository. The first time it downloads the charts and the 
 
 **A new finding of `kube-linter`** is fixed, or goes in `kube-linter.toml` with how many there are, in which scenarios, and why. One that isn't there any more leaves the file.
 
-**A new version of a tool** goes in [`Dockerfile`](Dockerfile), with its digest. Three follow something else: `kubectl`, the cluster; Helm, the one inside of Argo CD; the command line of Kyverno, Kyverno.
+**A new resource or permission in Azure** goes in `terraform.toml`, with what it is for: the question is whether it has to disappear at the end of each session. **A finding of Trivy,** the same, with its reason.
+
+**A new version of a tool** goes in [`Dockerfile`](Dockerfile), with its digest. Four follow something else: `kubectl`, the cluster; Helm, the one inside of Argo CD; the command line of Kyverno, Kyverno; Terraform, the one that writes the state (`terraform/*/versions.tf`).
 
 ## The images
 
