@@ -3,3 +3,25 @@
 
 # Vulnerabilities, on its own: images.py runs it against the Docker of the machine.
 FROM aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb AS trivy
+
+FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS helm
+# The version that Argo CD 3.6.4 brings: it is the one that renders the charts in the cluster.
+ADD --checksum=sha256:d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983 \
+    https://get.helm.sh/helm-v4.3.2-linux-amd64.tar.gz /tmp/helm.tar.gz
+RUN tar -xzf /tmp/helm.tar.gz -C /usr/local/bin --strip-components 1 linux-amd64/helm
+
+FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS platform
+# Renders Kustomize, and turns YAML into JSON. The version of the cluster (kind/cluster.yaml).
+COPY --from=registry.k8s.io/kubectl:v1.36.4@sha256:b8d523e7b8cdc5e3caa0f8891ee9f504abf137dec786e6e0ddd33e4f272c2f13 /bin/kubectl /usr/local/bin/
+COPY --from=helm /usr/local/bin/helm /usr/local/bin/
+# Each field of each object against the schema of its kind.
+COPY --from=ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e /kubeconform /usr/local/bin/
+# Bad practices in the manifests.
+COPY --from=stackrox/kube-linter:v0.8.3@sha256:f2bfce7879206d32f69ab6572c376f916643f54ca291ac38cf7d01ef591ff3f9 /kube-linter /usr/local/bin/
+# The policies of Kyverno, without Kyverno. The version of argocd/scenarios/templates/kyverno.yaml.
+COPY --from=ghcr.io/kyverno/kyverno-cli:v1.20.0@sha256:bd2b8b7c9d550ecf04e0bacaf351adce2f82ce67fd3f291075edcee7f8ab4ab4 /ko-app/kubectl-kyverno /usr/local/bin/kyverno
+COPY checks.py kube-linter.toml refused-pod.yaml /ci/
+# HOME: whoever runs it isn't in /etc/passwd (--user), and helm and kubectl keep files there.
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp KUBECONFIG=/dev/null
+WORKDIR /repo
+ENTRYPOINT ["python3", "/ci/checks.py"]
