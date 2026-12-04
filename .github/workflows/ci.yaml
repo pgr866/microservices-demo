@@ -163,10 +163,11 @@ jobs:
         run: |
           cat reports/lint.log
           # nofilter: by default it only shows what is in the lines that the pull request changes.
+          # The last sed: what the linter calls an error would show in red.
           sed 's|/app/||' reports/lint.log |
             reviewdog "$FORMAT" -name="$SERVICE: linter" -reporter=github-annotations -filter-mode=nofilter -level=warning |
-            tee reports/lint.annotations
-          findings=$(grep -c '^::warning' reports/lint.annotations || true)
+            sed 's/^::error /::warning /' | tee reports/lint.annotations
+          findings=$(grep -c '^::warning ' reports/lint.annotations || true)
           echo "$findings finding(s)"
           # Every service has one on purpose, so none at all is a linter that didn't work.
           if [ "$findings" = 0 ]; then
