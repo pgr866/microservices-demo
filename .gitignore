@@ -41,3 +41,6 @@ node_modules/
 # Results of k6 and of observability/export.py, written by k6/run.sh: those of the campaign are
 # kept as artifacts of the experiment pipeline (Task 12), not in git.
 /results/
+
+# The last run of e2e/run.sh.
+/e2e/logs/

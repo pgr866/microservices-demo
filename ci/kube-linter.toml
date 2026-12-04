@@ -1,0 +1,43 @@
+# What kube-linter finds in the manifests and has to find, with the reason. checks.py fails with one more, which
+# nobody has looked at, and with one less: either it didn't look, or an exception is left over and would hide the
+# next one. Its exceptions, with their annotations in the objects or with a check turned off, only do the first.
+#
+# The scenarios by their name in kustomize/overlays, and runs: the Jobs of k6 and e2e, and the pods of isolation/.
+
+# Besides those that it has on by default.
+also = ["dangling-networkpolicy", "dangling-networkpolicypeer-podselector", "minimum-three-replicas"]
+
+[[expected]]
+checks = ["unset-cpu-requirements", "unset-memory-requirements"]
+found = { a0 = 11, a = 11, c = 11, c-prime = 11 }
+why = "It is the experiment: without the security factor the shop has no requests nor limits, and a noisy neighbor can take its CPU."
+
+[[expected]]
+checks = ["no-anti-affinity"]
+found = { c = 10, c-prime = 10, d = 10 }
+why = "The two replicas are spread by topologySpreadConstraints, which kube-linter doesn't count. With anti-affinity, a rollout with as many replicas as nodes doesn't go on (fault 10)."
+
+[[expected]]
+checks = ["minimum-three-replicas"]
+found = { a0 = 11, a = 11, b = 11, c = 11, c-prime = 11, d = 11 }
+why = "One or two, by design. The check is on because it finds something in every scenario: B has nothing else, and nothing found looks the same as nothing looked at."
+
+[[expected]]
+checks = ["pdb-unhealthy-pod-eviction-policy"]
+found = { c = 10, c-prime = 10, d = 10 }
+why = "To be decided. Without unhealthyPodEvictionPolicy: AlwaysAllow, a pod that is already broken can stop the drain of its node. It changes C and D, though nothing that is measured."
+
+[[expected]]
+checks = ["unset-cpu-requirements"]
+found = { runs = 3 }
+why = "The three pods of the intruder say nothing: in B and D the LimitRange fills it in, and none of them does any work."
+
+[[expected]]
+checks = ["unset-memory-requirements"]
+found = { runs = 4 }
+why = "The same three, and the noisy neighbor, which says what it reserves and not its limit: that is what is tried (ADR 0009)."
+
+[[expected]]
+checks = ["non-existent-service-account", "dangling-networkpolicypeer-podselector"]
+found = { runs = 1 }
+why = "They name something of the shop, which is deployed apart: the impostor, the ServiceAccount of cartservice; the policy of the Job of e2e, the pods of frontend."

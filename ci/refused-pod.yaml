@@ -1,0 +1,12 @@
+# A pod that breaks every policy of kustomize/policies: an image by its tag, which can change, no requests nor
+# limits, and the token of its ServiceAccount, which a pod mounts unless it says otherwise. It is never
+# applied: checks.py checks with it that each policy does refuse something.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: refused
+  namespace: refused
+spec:
+  containers:
+    - name: refused
+      image: nginx:1.29
