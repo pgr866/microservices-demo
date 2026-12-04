@@ -96,6 +96,8 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         scans = list(pool.map(lambda item: ([], missing) if missing else scan(*item), images.items()))
     rows, details, others = [], [], []
+    if missing:
+        print(f"::warning title=images: not scanned::Nobody has looked at any of the ten: {missing}")
     for (service, image), (results, why) in zip(images.items(), scans):
         ident = run("docker", "image", "inspect", "--format", "{{.Id}}", image).stdout.strip()
         if tried.get(service) != ident:
@@ -110,7 +112,8 @@ def main():
                          + [f"{secrets} secrets"] * bool(secrets) + [f"{config} in how it is built"] * bool(config))
         fixed = sum(bool(v.get("FixedVersion")) for v in found)
         if why:
-            print(f"::warning title={service}: not scanned::Nobody has looked at all of this image. {why}")
+            if not missing:
+                print(f"::warning title={service}: not scanned::Nobody has looked at all of this image. {why}")
             state = f"❔ not scanned: {why}" + (f" (so far, {text})" if text else "")
         elif text:
             print(f"::warning title={service}: vulnerabilities::{text}; {fixed} of them have a version that fixes "
