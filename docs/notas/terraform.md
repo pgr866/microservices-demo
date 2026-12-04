@@ -1,6 +1,6 @@
 # Terraform and Azure, without creating anything
 
-The infrastructure of the experiment, written, reviewed and tried as far as it can be without an account (Tasks 5 and 7). Here, how Terraform thinks, what a cluster of AKS is inside and who does what in it, how GitHub gets into Azure without a password, what can be known of an infrastructure before it exists and what can't, and where it fails without a word. Why it is so, in ADR [0017](../adr/0017-three-machines-in-aks.md) and [0018](../adr/0018-terraform-by-what-lives-together.md); how it is used, with the steps of the first session, in [`terraform/README.md`](../../terraform/README.md).
+The infrastructure of the experiment, written, reviewed and tried as far as it can be without an account (Tasks 5 and 7), and then against the real one, [without spending its credit](#and-then-with-the-account). Here, how Terraform thinks, what a cluster of AKS is inside and who does what in it, how GitHub gets into Azure without a password, what can be known of an infrastructure before it exists and what can't, and where it fails without a word. Why it is so, in ADR [0017](../adr/0017-three-machines-in-aks.md) and [0018](../adr/0018-terraform-by-what-lives-together.md); how it is used, with the steps of the first session, in [`terraform/README.md`](../../terraform/README.md).
 
 ## How Terraform thinks
 
@@ -89,12 +89,21 @@ What it found, and no test had seen:
 
 And with a real scheduler and two machines made up for it, scenario D and the noisy neighbor fit in the two of the shop with 30m to spare, the same that the sum says.
 
+## And then, with the account
+
+On 4 December 2026, with the author signed in and the second factor. The bootstrap and the warning of what is spent, which cost cents, were created; the rest was only asked.
+
+- **The bootstrap worked the first time,** in 8 min, and created nothing the second, in one. The Azure that only remembers had said so.
+- **The disk fits:** the cache of both machines is 50 GB exactly, and both are offered in the three zones, in both regions.
+- **Three public addresses,** and two are needed.
+- **The warning is accepted,** and its second plan was empty.
+- **The real plan:** 7 to add in the cluster and 1 in the registry, whose name is free.
+- **The warning was in the wrong currency.** It said 91, which is the credit in dollars, and Azure counts what is spent in euros, 83. It would have warned at 55 and at 88 %. No test could have told: for an Azure that isn't there, 91 is a number like any other.
+
 ## What isn't known until something is created
 
-- **If there are machines free that day.** The limit says how many may be had, not that there are any. In which zones they are offered, and how big their cache is, the bootstrap asks before.
-- **If the permissions are enough,** above all those of the identity of GitHub.
-- **How many public addresses this account may have.** The bootstrap says it. The cluster needs one.
-- **If the account takes the warning of what is spent.** If not, nothing else notices.
+- **If there are machines free that day.** The limit says how many may be had, not that there are any.
+- **If the permissions are enough,** above all those of the identity of GitHub, which hasn't got in yet.
 - **The system of the machines.** It is the newest that Azure has that day, and it can't be chosen. Between the two sessions of the campaign it can change, and with it the kernel: it is written down in each one.
 - **How its Cilium behaves,** which is the reason for the first session (Task 7).
 - **What Azure's pods reserve.** It is taken from others' clusters.
@@ -125,7 +134,7 @@ Over a copy, and five of them in a pull request that was closed. The eight that 
 
 **And what nobody notices:**
 
-- **A disk that doesn't fit in the machine.** Only Azure knows it, and the 50 GB of the cache aren't in its documentation any more: they come from what is known of those machines. The bootstrap asks for it, before anything is created.
+- **A disk that doesn't fit in the machine.** Only Azure knows it. The bootstrap asks for it, before any machine is created.
 - **A number of `ci/capacity.toml` that has changed.** If Microsoft puts in one more pod, the sum will go on being right, and false.
 - **A limit of the subscription that has changed,** for the same reason.
 - **The second mistake of a folder.** When Terraform refuses something, it plans no further: the rest comes out once the first is fixed.

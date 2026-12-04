@@ -6,8 +6,9 @@ resource "azurerm_consumption_budget_subscription" "credit" {
   name            = "credit"
   subscription_id = data.azurerm_subscription.this.id
 
-  # All the credit, in dollars, as the account has it. By year and not by month: it doesn't come back. The years are those
-  # of the calendar, so on 1 January it counts from 0 again, without what was spent in December: a euro or two.
+  # All the credit, in euros: Azure gives it in dollars, 91, and counts what is spent in the currency of the account. By
+  # year and not by month: it doesn't come back. The years are those of the calendar, so on 1 January it counts from 0
+  # again, without what was spent in December: a euro or two.
   amount     = var.credit
   time_grain = "Annually"
   time_period {

@@ -1,7 +1,7 @@
 variable "credit" {
-  description = "The credit of the account, in its currency, on the day that the warning is created."
+  description = "The credit of the account, in euros. Not in dollars, as the portal shows it: the warnings would come late."
   type        = number
-  default     = 91
+  default     = 83
 }
 
 variable "start" {
