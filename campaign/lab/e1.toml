@@ -1,0 +1,24 @@
+# Lab: E1 alone, with more steps than the pilot, where the cost of each scenario begins to show and from which
+# rate the limits of B are what is measured (ADR 0012).
+name = "e1-lab"
+sessions = [1]
+seed = "lab"
+attempts = 3
+
+[load]
+rate = 20
+witness = 2
+warmup = "1m"
+duration = "5m"
+fault_at = "2m"
+
+[experiments.e1]
+scenarios = ["a0", "a", "b"]
+steps = [10, 20, 30, 40, 50, 60]
+step = "2m"
+
+[machine]
+desktop_cpu = 1.0
+free_mib = 1500
+before_mib = 3500
+control_plane = "boutique-control-plane"

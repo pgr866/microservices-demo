@@ -1,8 +1,8 @@
 # Fault catalog
 
-Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Tasks 8, 12, 13 and 14. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
+Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Tasks 8, 12, 13 and 14, the last ones with the [pilot](notas/pilot.md) of the campaign. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; in faults 35 to 42 and 49 to 52, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34; 43 to 48, [Argo CD](../argocd/README.md) in Task 13, and what it added to fault 31) and 2026-12-03 (49 to 52, the [isolation](../isolation/README.md) of Task 12, and what it added to faults 6, 8 and 34): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 to 44, 48 and 50 to 52, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; in faults 35 to 42, 49 to 52, 57 and 58, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34; 43 to 48, [Argo CD](../argocd/README.md) in Task 13, and what it added to fault 31) and 2026-12-03 (49 to 52, the [isolation](../isolation/README.md) of Task 12, and what it added to faults 6, 8 and 34; 53 to 58, the [pilot](../campaign/README.md) of Task 12, into 2026-12-04): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 to 44, 48 and 50 to 52, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -25,7 +25,7 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 17 | [Pod Security Admission rejects the pods of a Deployment](#17-pod-security-admission-rejects-the-pods-of-a-deployment) | Security | Done |
 | 18 | [The policy engine is down](#18-the-policy-engine-is-down) | Security | Done; `verifyImages`, in week 8 |
 | 19 | [Retries that hide a failing replica](#19-retries-that-hide-a-failing-replica) | Mesh | Done |
-| 20 | [The proxy only counts what it gives up on](#20-the-proxy-only-counts-what-it-gives-up-on) | Mesh | Done; at the rate of the campaign, in the pilot |
+| 20 | [The proxy only counts what it gives up on](#20-the-proxy-only-counts-what-it-gives-up-on) | Mesh | Done; at the rate of the campaign, in AKS |
 | 21 | [The sidecar refused by the admission](#21-the-sidecar-refused-by-the-admission) | Mesh with security | Done |
 | 22 | [The proxy cut off from `istiod`](#22-the-proxy-cut-off-from-istiod) | Mesh with security | Done; the rule for Prometheus, fault 33 |
 | 23 | [A DestinationRule that turns mTLS off](#23-a-destinationrule-that-turns-mtls-off) | Mesh with security | Done |
@@ -37,7 +37,7 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 29 | [A service left out of the requests and limits](#29-a-service-left-out-of-the-requests-and-limits) | Scenarios | Done |
 | 30 | [Two replicas of the carts' database](#30-two-replicas-of-the-carts-database) | Scenarios | Done |
 | 31 | [A field that leaves git and stays in the cluster](#31-a-field-that-leaves-git-and-stays-in-the-cluster) | Scenarios | Done; with Argo CD, also 43 |
-| 32 | [A pod that tolerates a pool but isn't sent there](#32-a-pod-that-tolerates-a-pool-but-isnt-sent-there) | Observability | Done; the agent of Chaos Mesh, in fault 39; the DaemonSet of the pre-pull, in its block |
+| 32 | [A pod that tolerates a pool but isn't sent there](#32-a-pod-that-tolerates-a-pool-but-isnt-sent-there) | Observability | Done; the agent of Chaos Mesh, in fault 39; that of the images of the campaign, in fault 56 |
 | 33 | [A target Prometheus can't read](#33-a-target-prometheus-cant-read) | Observability | Done; k6 in its own namespace, in Task 12 (done) |
 | 34 | [A query that comes back empty or too low](#34-a-query-that-comes-back-empty-or-too-low) | Observability | Done |
 | 35 | [A load with fixed users that misses the worst moments](#35-a-load-with-fixed-users-that-misses-the-worst-moments) | Load | Done |
@@ -58,6 +58,12 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 50 | [A noisy neighbor that bothers no one](#50-a-noisy-neighbor-that-bothers-no-one) | Isolation | Done |
 | 51 | [A noisy neighbor that isn't let in](#51-a-noisy-neighbor-that-isnt-let-in) | Isolation | Done |
 | 52 | [A noisy neighbor outside the cluster](#52-a-noisy-neighbor-outside-the-cluster) | Isolation | Done; only in kind |
+| 53 | [A load that goes on without its run](#53-a-load-that-goes-on-without-its-run) | Pilot | Done |
+| 54 | [A run that nobody misses, and one that is another's](#54-a-run-that-nobody-misses-and-one-that-is-anothers) | Pilot | Done |
+| 55 | [A good run repeated because of whoever reads it](#55-a-good-run-repeated-because-of-whoever-reads-it) | Pilot | Done |
+| 56 | [An image that isn't on every node](#56-an-image-that-isnt-on-every-node) | Pilot | Done |
+| 57 | [A service that stops after its ten thousandth call](#57-a-service-that-stops-after-its-ten-thousandth-call) | Pilot | Done; its limit, in Task 8 |
+| 58 | [A limit taken for the cost of the security](#58-a-limit-taken-for-the-cost-of-the-security) | Pilot | Done; the limits of the campaign, in Task 8 |
 
 ## 1. CrashLoopBackOff
 
@@ -783,7 +789,7 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 
 **Signals:** `upstream_rq_timeout` and `upstream_cx_connect_timeout` in the proxy of the client; in `frontend`'s logs, `upstream request timeout` (the proxy gave up) against `context deadline exceeded` (`frontend` did).
 
-**Fix (decided):** 1 s to open a connection in the whole mesh (`connectTimeout`, 10 s by default; a connection inside the cluster opens in about a millisecond), and 1 s for each call to `productcatalogservice` in a `VirtualService`, the same in the four scenarios: a successful call took ~1 ms, 22 ms the slowest in a hundred and 38 ms the slowest in a thousand, at 20 page loads a second. To check at the rate of the campaign in the pilot, where the latencies will be higher. Chaos Mesh's partition drops (its block, fault 15), so without these deadlines E2b would measure this race.
+**Fix (decided):** 1 s to open a connection in the whole mesh (`connectTimeout`, 10 s by default; a connection inside the cluster opens in about a millisecond), and 1 s for each call to `productcatalogservice` in a `VirtualService`, the same in the four scenarios: a successful call took ~1 ms, 22 ms the slowest in a hundred and 38 ms the slowest in a thousand, at 20 page loads a second. To check in AKS at the rate of the campaign, where the latencies will be higher. Chaos Mesh's partition drops (its block, fault 15), so without these deadlines E2b would measure this race.
 
 ## 21. The sidecar refused by the admission
 
@@ -952,7 +958,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** `kubectl get pods -o wide` against the label of each node (`kubectl get nodes -L pool`); a DaemonSet's desired count against the number of nodes; `count(up{job="node-exporter"})` against `count(kube_node_info)`.
 
-**Fix (decided):** every pod of the shop takes both, the toleration of `app` with its value and a `nodeSelector` on `pool: app` (a toleration with `operator: Exists` would let it onto `carga` too): in each file of `kubernetes-manifests/`, and in the base of the six overlays as one patch for every Deployment, which [`check_render.py`](../kustomize/tests/check_render.py) checks in each overlay, along with the base rendering the shop by hand. The k6 pods (watch, load, e2e) take those of `carga`. A DaemonSet that must run on every node tolerates every `NoSchedule` taint, as node-exporter, Cilium and `istio-cni` do. The agent of Chaos Mesh only goes to `app`, where the pods to break are, with its toleration and its `nodeSelector` ([`chaos-mesh-values.yaml`](../kind/chaos-mesh-values.yaml)); without them it said 1 of 1 from `sistema`, and no network fault reached the shop (fault 39). The DaemonSet of the pre-pull is checked in its block.
+**Fix (decided):** every pod of the shop takes both, the toleration of `app` with its value and a `nodeSelector` on `pool: app` (a toleration with `operator: Exists` would let it onto `carga` too): in each file of `kubernetes-manifests/`, and in the base of the six overlays as one patch for every Deployment, which [`check_render.py`](../kustomize/tests/check_render.py) checks in each overlay, along with the base rendering the shop by hand. The k6 pods (watch, load, e2e) take those of `carga`. A DaemonSet that must run on every node tolerates every `NoSchedule` taint, as node-exporter, Cilium and `istio-cni` do. The agent of Chaos Mesh only goes to `app`, where the pods to break are, with its toleration and its `nodeSelector` ([`chaos-mesh-values.yaml`](../kind/chaos-mesh-values.yaml)); without them it said 1 of 1 from `sistema`, and no network fault reached the shop (fault 39). The one that has every image on its node before a campaign begins carries both too, with the pool of each (fault 56).
 
 **With the pools, CoreDNS has two candidate nodes:** the control plane and `sistema`. `kubectl rollout restart` put both new replicas on `sistema`: the old ones, still terminating on the control plane, counted for the anti-affinity, a preference only. [`up.sh`](../kind/up.sh) now deletes one of two replicas that share a node: its replacement is placed while the other one is there, and goes to the other node.
 
@@ -1234,3 +1240,86 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 **Signals:** the slowest pages before the neighbor, against those of other runs of the same scenario; the CPU of the machine that isn't of any pod (`node_cpu_seconds_total` less that of the containers: 0.5 to 1 in a quiet run, 2 to 3.7 in that one); `free -m`; the failed probes of pods that have nothing to do with each other (`kubectl get events -A`).
 
 **Fix (decided):** in kind, nothing else on the machine while it measures, the memory looked at before (the API server restarted if it has grown, [`kind/README.md`](../kind/README.md#argo-cd)), and each run twice. In AKS each node is a machine of its own, and no one else is on it.
+
+## 53. A load that goes on without its run
+
+**Provoked:** a batch of short runs ([`campaign/lab/short.toml`](../campaign/lab/short.toml)) cut in the middle of one, twice: with a SIGTERM, what Ctrl+C or a cancelled pipeline send, and with a SIGKILL of the batch and everything below it, which is what a power cut or a killed runner are for the cluster.
+
+- **With the SIGTERM,** the load and the fault stopped with it. The run stayed in its directory as `cut`.
+- **With the SIGKILL,** the two Jobs of k6 went on by themselves. They are objects of the cluster, and don't know who created them. The scenario was what git says, in every check: nobody had touched it.
+- **The next run** would have had two loads, its own and what was left of the other.
+
+**What it would cost:** a shop that looks slower, or a CPU limit that is reached when it wouldn't be, in the run that came after each cut. Nothing would fail.
+
+**Signals:** Jobs in the namespace `k6` with no one waiting for them; twice the requests that k6 says it sent in the proxy of `frontend`.
+
+**Fix (decided):** [`k6/run.sh`](../k6/run.sh) refuses to start next to another run, and says which one. [`campaign.py`](../campaign/campaign.py) deletes, before each run, the Jobs, the experiments and the scenarios that are left. And a run without its `done.json` is `cut`, whoever cut it: it counts as one of its three attempts, so that cutting a run that looks bad isn't a way to have it again for free (ADR 0011).
+
+## 54. A run that nobody misses, and one that is another's
+
+**Provoked:** with the batch finished, the directory of a run deleted; the files of the run of A copied into that of C; and a directory that isn't in the plan.
+
+- **Looking at what there is, nothing is wrong.** The files that are left are good, and any script that goes through them gives its averages with one run less. With few rounds, one scenario has a run less than the others and no number says so.
+- **The files of A in the place of C** are those of a good run, with another name.
+
+**What it would cost:** a comparison between five runs and four, or between A and A.
+
+**Signals:** none in the data. Only against a list of what there had to be.
+
+**Fix (decided):** the index ([`results.py`](../campaign/results.py)) isn't a log of what was done, but what there is against the plan. The deleted run has its row, `missing`, and the command exits with 1. Each run has to say of itself what its directory says, in its own files: its name, its scenario, its rate, its fault, its commit, and witness pages of its own time. The copied ones said `boutique-a` where `boutique-c` was expected, and the run wasn't valid. The third directory is `not in the plan`.
+
+## 55. A good run repeated because of whoever reads it
+
+**Provoked:** not on purpose, twice, in the first short batch.
+
+- **The script that read the number failed:** it looked for 2 min of witness before the fault, and the short plan had 1. The run was good. The batch took the error for a run that didn't count, and measured it again.
+- **A rule was applied where it made no sense:** that Prometheus has readings of nine tenths of the run. The intruder goes without a load, for half a minute, and has none. Two good runs were repeated.
+
+**What it would cost:** three tries of a number, of which only the last is kept. If what fails is the reader, and it fails more with some numbers than with others, the batch repeats until it likes what it sees, and nobody has cheated.
+
+**Signals:** several attempts of the same run, with the same reason; files that are complete in an attempt that doesn't count.
+
+**Fix (decided):** whether a run counts and what its number is are two questions, in that order, and the second one can't change the first. A number that can't be read leaves the run valid, with a note in the index, and the command exits with 1: it is the script that is put right, and the number is read again from the same files. Written in ADR 0011 as one more thing that isn't a reason to repeat.
+
+## 56. An image that isn't on every node
+
+**Provoked:** the image of a service removed from one of the two nodes of the shop (`crictl rmi`), with the cluster at rest.
+
+- **The cluster has nothing to say.** An image that no pod uses isn't missed by anyone, and the node is `Ready`.
+- **The pod that lands there,** which the scheduler decides anew with each deployment, doesn't start in kind (`ErrImageNeverPull`), and in AKS it downloads the image then.
+
+**What it would cost:** in AKS, the download of an image inside the time that a pod takes to be ready. The recovery of E2 would be that of the registry, in some runs and not in others.
+
+**Signals:** `Pulling` in the events of a pod, for whoever looks; `ErrImageNeverPull`.
+
+**Fix (decided):** before the first run, the batch puts a DaemonSet in each pool whose pod mounts every image that its pods may need as a volume. The kubelet has to have them, or fetch them, before it starts, and nothing of them is run, so it works with images that don't even have a shell. Here it stopped after 4 s, saying the node and the image.
+
+## 57. A service that stops after its ten thousandth call
+
+**Provoked:** not on purpose: it was in every run of the pilot in B and D. Afterwards, `currencyservice` alone in a container, with the limit it has in B, and 110 calls a second.
+
+- **In B, for 2 to 4 s, 26 to 30 s into the measurement,** several pages in a row took more than 100 ms, and some half a second. In the six runs with a witness, at the same moment. **In D, at 110 to 114 s,** also in the six. In A and C, never.
+- **It is the number of calls, not the time.** D has two replicas, and each one gets half of them: from the beginning of the load, 88 s in B and 172 s in D.
+- **The engine of Node.js compiles what runs a lot,** and for that it counts calls. Everything that a request to this service goes through has been called the same number of times, so it all gets there at once. It is work of another thread, next to the service, but the CPU limit is of the container: the compiler used up the 20 ms of each 100, and the service didn't run.
+- **Alone, after ~10,400 calls, it stopped for 1 s** in which 220 calls took more than 60 ms. The more CPU it may use, the less it is noticed: with 300m, the slowest of all took 203 ms; with 500m, 90; with 1 CPU, or no limit, none over 60. It isn't the garbage collector, which worked all along for 3 ms every 12 s.
+
+**What it would cost:** the cost of the security, made of a moment that happens once. In E1 it fell in the step that is compared, in B, and in the next one in D. In E3, within the 2 min before the neighbor, in B: the pages were slower before it than while it was on, and the neighbor seemed to make the shop faster (0.85 times, in both rounds).
+
+**Signals:** slow pages all together, at the same moment of every run of a scenario; none in the scenarios without limits. The share of periods stopped by the limit, as an average, hardly shows it (2 %).
+
+**Fix (decided):** the warm-up is 3 min instead of 1, and that of E1 goes at the rate of its last step, so that it is over before anything is measured (ADR 0013). In the six runs that checked it, the stop was over before the measurement, and the neighbor in B gave 0.97 instead of 0.85. That doesn't take the limit out of the results: the limits of the campaign are still to be sized (Task 8), and this service needs more room than its average says.
+
+## 58. A limit taken for the cost of the security
+
+**Provoked:** E1 in A and B up to 60 page loads a second, with the limits that B has today, and again in B with that of `frontend` at 1 CPU instead of 200m, and nothing else changed.
+
+- **At 20 a second, B is like A:** 39.9 and 38.0 ms the slowest pages. At 60, 233 and 45.
+- **It grows from 30 on,** which is where `frontend` begins to be stopped by its limit: 7 % of the periods at 30, 71 % at 40, all of them at 50.
+- **With that limit at 1 CPU, at 60, 57 ms.** NetworkPolicies, mTLS `STRICT`, identities and admission were the same.
+- **The witness counts too.** In the rest of the experiments it loads 8 pages a second more, and its purchases are dearer than the average page. There, at 28 a second, `frontend` was stopped in 18 to 26 % of the periods in B, and the slowest pages of the witness took 64 ms instead of the 45 of A.
+
+**What it would cost:** H1 rejected because of a number that someone wrote in a file months before.
+
+**Signals:** a difference that grows with the rate; the share of periods stopped by the limit ([ADR 0003](adr/0003-metric-throttled-periods.md)), next to each result.
+
+**Fix (decided):** E1 is compared at the rate of the campaign and not at the highest one, and no container of B and D may be stopped by its limit in more than 5 % of its periods, neither at the last step of E1 (ADR 0012) nor with the witness (ADR 0013). Sizing them is for Task 8, with the rate of AKS.

@@ -274,7 +274,9 @@ spec:
     # The circuit breaker of the mesh (H4c): the replicas of a service that each client's proxy
     # has ejected, from the counters that kind/istiod-values.yaml keeps. A custom metric (ADR
     # 0004). namespace is that of the client, the scenario; service, that of the outbound cluster
-    # (outbound|3550||productcatalogservice.<namespace>.svc.cluster.local).
+    # (outbound|3550||productcatalogservice.<namespace>.svc.cluster.local). Envoy only has these
+    # counters for a service with a circuit breaker, so A, B and C′ alone would have nothing here, and
+    # nothing can't be told from a reading that was lost: the services that are called get 0.
     - name: boutique.circuit-breaker
       rules:
         - record: namespace_service:outlier_ejections_active:max
@@ -282,11 +284,15 @@ spec:
             max by (namespace, service) (label_replace(
               envoy_cluster_outlier_detection_ejections_active{cluster_name=~"outbound\\|.*"},
             "service", "$1", "cluster_name", "outbound\\|[0-9]+\\|[^|]*\\|([^.]+)\\..*"))
+            or
+            namespace_service:istio_requests:rate1m * 0
         - record: namespace_service:outlier_ejections_enforced:increase1m
           expr: |
             sum by (namespace, service) (label_replace(
               increase(envoy_cluster_outlier_detection_ejections_enforced_total{cluster_name=~"outbound\\|.*"}[1m]),
             "service", "$1", "cluster_name", "outbound\\|[0-9]+\\|[^|]*\\|([^.]+)\\..*"))
+            or
+            namespace_service:istio_requests:rate1m * 0
 
     # The packets that a NetworkPolicy dropped, from the agent of Cilium on each node (H2, as a
     # sign: the evidence of H2 is whether the intruder got in). Per node and direction, with no

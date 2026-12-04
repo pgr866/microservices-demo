@@ -1,0 +1,28 @@
+# Lab: is a warm-up of 3 min enough (ADR 0013)? E1 in the four scenarios and the neighbor where there are CPU limits,
+# once each, ~70 min: the same runs as the pilot's, which had 1 min.
+name = "warmup"
+sessions = [1]
+seed = "lab"
+attempts = 3
+
+[load]
+rate = 20
+witness = 2
+warmup = "3m"
+duration = "5m"
+fault_at = "2m"
+
+[experiments.e1]
+scenarios = ["a", "b", "c", "d"]
+steps = [10, 20, 30]
+step = "2m"
+
+[experiments.e3n]
+scenarios = ["b", "d"]
+fault = "isolation/e3-neighbor.yaml"
+
+[machine]
+desktop_cpu = 1.0
+free_mib = 1500
+before_mib = 3500
+control_plane = "boutique-control-plane"

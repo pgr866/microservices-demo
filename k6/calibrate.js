@@ -1,11 +1,18 @@
-// The calibration of the campaign: the load of load.js at a rate that goes up in steps, against
-// scenario A, until the shop saturates; the rate of the campaign is 60 % of the last step it held.
-// See README.md and ADR 0006.
+// The load of load.js at a rate that goes up in steps. Two uses:
 //
-// RATES: the steps, page loads a second (20, 40... 300). STEP: how long each lasts (2m), of which
-// the first SETTLE (30s) is left out, while the shop adjusts to the new rate. STOP (true): end the
-// run at the first step that fails, instead of loading a saturated shop for nothing; false runs
-// every step (E1, a load in steps without faults).
+// - The calibration of the campaign (ADR 0006), against scenario A until the shop saturates: the rate
+//   of the campaign is 60 % of the last step it held.
+// - E1, the cost of each scenario without a fault (ADR 0012), the same steps against each one, every
+//   one of them (STOP=false).
+//
+// RATES: the steps, page loads a second (20, 40... 300). WARMUP: before the first one (3m): a shop just
+// deployed is slower, and the first step is what the others are compared with. STEP: how long each
+// lasts (2m), of which the first SETTLE (30s) is left out, while the shop adjusts to the new rate. STOP
+// (true): end the run at the first step that fails, instead of loading a saturated shop for nothing.
+//
+// The warm-up goes at the rate of the first step, or, if every step is run (STOP=false), of the last
+// one: what a shop does after so many calls has to have happened before the first step, and at a low
+// rate it happens in the middle of one (ADR 0013).
 //
 // A step holds if, after its first 30 s:
 //   1. Less than 1 % of the requests failed.
@@ -14,7 +21,7 @@
 //   3. k6 sent the rate asked: no iteration dropped. Otherwise, with the shop answering, the step
 //      measured k6, not the shop, and the calibration isn't valid: give k6 more CPU (fault 36).
 import { page } from './lib/mix.js';
-import { baseOptions, submetrics } from './lib/run.js';
+import { WARMUP, baseOptions, submetrics } from './lib/run.js';
 
 const RATES = (__ENV.RATES || '20,40,60,80,100,120,140,160,180,200,220,240,260,280,300').split(',').map(Number);
 const seconds = (text) => {
@@ -23,6 +30,7 @@ const seconds = (text) => {
 };
 const STEP = seconds(__ENV.STEP || '2m');
 const SETTLE = seconds(__ENV.SETTLE || '30s');
+const FIRST = seconds(WARMUP); // when the first step starts
 const STOP = (__ENV.STOP || 'true') === 'true';
 
 const FAILED = 0.01;
@@ -36,11 +44,12 @@ const name = (i) => `s${String(i + 1).padStart(2, '0')}`;
 // frontend's deadline, as in load.js. k6 creates up front the VUs of its largest step, and those
 // of 300 page loads a second for 5 s, ~1.5 GiB, got it killed for lack of memory before it sent a
 // single request (fault 36).
-const scenarios = {};
+const shapeOf = (rate) => ({ executor: 'constant-arrival-rate', rate, timeUnit: '1s', preAllocatedVUs: rate, maxVUs: 2 * rate });
+const scenarios = { warmup: { ...shapeOf(STOP ? RATES[0] : Math.max(...RATES)), duration: WARMUP } };
 RATES.forEach((rate, i) => {
-  const shape = { executor: 'constant-arrival-rate', rate, timeUnit: '1s', preAllocatedVUs: rate, maxVUs: 2 * rate };
-  scenarios[`${name(i)}_settle`] = { ...shape, startTime: `${i * STEP}s`, duration: `${SETTLE}s` };
-  scenarios[name(i)] = { ...shape, startTime: `${i * STEP + SETTLE}s`, duration: `${STEP - SETTLE}s` };
+  const shape = shapeOf(rate);
+  scenarios[`${name(i)}_settle`] = { ...shape, startTime: `${FIRST + i * STEP}s`, duration: `${SETTLE}s` };
+  scenarios[name(i)] = { ...shape, startTime: `${FIRST + i * STEP + SETTLE}s`, duration: `${STEP - SETTLE}s` };
 });
 
 // Every step in the summary; and, with STOP, the run ends at a step past saturation beyond doubt:
@@ -86,7 +95,7 @@ export function handleSummary(data) {
     if (!duration || duration.count === 0) break; // not reached
     const iterations = m(`iterations{scenario:${s}}`)?.count ?? 0;
     // The seconds the step was measured: all of them, but the last one if the run stopped there.
-    const measured = Math.min(STEP - SETTLE, data.state.testRunDurationMs / 1000 - (i * STEP + SETTLE));
+    const measured = Math.min(STEP - SETTLE, data.state.testRunDurationMs / 1000 - (FIRST + i * STEP + SETTLE));
     steps.push({
       step: s,
       rate,
