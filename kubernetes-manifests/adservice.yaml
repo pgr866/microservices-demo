@@ -50,7 +50,7 @@ spec:
             drop:
               - ALL
           privileged: false
-          readOnlyRootFilesystem: true
+          readOnlyRootFilesystem: false
         # Built and loaded into the nodes by kind/load-images.sh: never pulled.
         image: boutique/adservice:local
         imagePullPolicy: Never

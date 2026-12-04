@@ -41,7 +41,7 @@ spec:
             drop:
               - ALL
           privileged: false
-          readOnlyRootFilesystem: true
+          readOnlyRootFilesystem: false
         # Tag or digest set for the four scenarios in kustomization.yaml (images). In kind, loaded
         # into the nodes by kind/load-images.sh, never pulled.
         image: boutique/adservice
