@@ -23,23 +23,24 @@ jobs:
       # By default, the first service that fails cancels the other nine.
       fail-fast: false
       matrix:
-        # coverage: the least that it may have, in %. language: the format of its test report.
+        # coverage: the least that it may have, in %. language: the formats of its reports, the one
+        # of the tests for test-reporter and the one of the linter for reviewdog.
         include:
           - service: adservice
             coverage: 50
-            language: &java { name: java, tests: java-junit }
+            language: { name: java, tests: java-junit, linter: '-efm=[ant:checkstyle] [%t%*[A-Z]] %f:%l:%c: %m' }
           - service: cartservice
             coverage: 70
-            language: &csharp { name: csharp, tests: dotnet-trx }
+            language: { name: csharp, tests: dotnet-trx, linter: -f=dotnet }
           - service: checkoutservice
             coverage: 70
-            language: &go { name: go, tests: golang-json }
+            language: &go { name: go, tests: golang-json, linter: -f=golangci-lint }
           - service: currencyservice
             coverage: 70
-            language: &node { name: node, tests: java-junit }
+            language: &node { name: node, tests: java-junit, linter: -f=eslint }
           - service: emailservice
             coverage: 70
-            language: &python { name: python, tests: java-junit }
+            language: &python { name: python, tests: java-junit, linter: '-efm=%f:%l:%c: %m' }
           - service: frontend
             coverage: 70
             language: *go
@@ -147,4 +148,42 @@ jobs:
               echo "::error title=$SERVICE: data races::The tests fail with -race too, and not for a data race."
             fi
             exit 1
+          fi
+
+      # From here on, only warnings: they go next to the code and the job stays green.
+      - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
+        if: ${{ !cancelled() && steps.checks.outcome == 'success' }}
+        with:
+          reviewdog_version: v0.21.3
+
+      - name: Linter (only informs)
+        if: ${{ !cancelled() && steps.checks.outcome == 'success' }}
+        env:
+          FORMAT: ${{ matrix.language.linter }}
+        run: |
+          cat reports/lint.log
+          # nofilter: by default it only shows what is in the lines that the pull request changes.
+          sed 's|/app/||' reports/lint.log |
+            reviewdog "$FORMAT" -name="$SERVICE: linter" -reporter=github-annotations -filter-mode=nofilter -level=warning |
+            tee reports/lint.annotations
+          findings=$(grep -c '^::warning' reports/lint.annotations || true)
+          echo "$findings finding(s)"
+          # Every service has one on purpose, so none at all is a linter that didn't work.
+          if [ "$findings" = 0 ]; then
+            echo "::warning title=$SERVICE: linter::It found nothing, not even the finding left on purpose. Did it run? Its log is in this step."
+          fi
+
+      - name: Format (only informs)
+        # cartservice: its linter checks the format too.
+        if: ${{ !cancelled() && steps.checks.outcome == 'success' && matrix.language.name != 'csharp' }}
+        run: |
+          cat reports/format-check.log
+          if [ "$(cat reports/format-check.exit)" != 0 ]; then
+            files=$(grep -oE '[[:alnum:]_./-]+\.(go|java|js|py)\b' reports/format-check.log | sort -u || true)
+            for file in $files; do
+              echo "::warning file=src/$SERVICE/$file,line=1,title=$SERVICE: format::Not formatted. To format it: the stage format of Dockerfile.dev, as its README says."
+            done
+            if [ -z "$files" ]; then
+              echo "::warning title=$SERVICE: format::It couldn't be checked. Its log is in this step."
+            fi
           fi

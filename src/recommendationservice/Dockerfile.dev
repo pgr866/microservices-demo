@@ -32,7 +32,7 @@ FROM scratch AS test
 COPY --from=test-verdict /reports/ /reports/
 
 FROM source AS lint-run
-RUN check lint ruff check .
+RUN check lint ruff check --output-format=concise .
 FROM lint-run AS lint
 RUN cat /reports/lint.log; exit $(cat /reports/lint.exit)
 
@@ -43,7 +43,7 @@ FROM scratch AS format
 COPY --from=format-run /out/ /
 
 FROM source AS format-check-run
-RUN check format-check ruff format --check .
+RUN check format-check ruff format --check --output-format=concise .
 FROM format-check-run AS format-check
 RUN cat /reports/format-check.log; exit $(cat /reports/format-check.exit)
 

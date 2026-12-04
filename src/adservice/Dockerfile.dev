@@ -48,7 +48,7 @@ FROM scratch AS test
 COPY --from=test-verdict /reports/ /reports/
 
 FROM source AS lint-run
-RUN --mount=type=cache,id=gradle,target=/root/.gradle,sharing=locked check lint ./gradlew checkstyleMain checkstyleTest --continue --no-daemon
+RUN --mount=type=cache,id=gradle,target=/root/.gradle,sharing=locked check lint ./gradlew checkstyleMain checkstyleTest --continue --no-daemon --warn
 FROM lint-run AS lint
 RUN cat /reports/lint.log; exit $(cat /reports/lint.exit)
 
