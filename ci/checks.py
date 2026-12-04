@@ -349,7 +349,7 @@ def closed(schema):
 def job():
     """The Job of k6 as k6/run.sh creates it, with any values."""
     values = {"ROLE": "load", "RUN": "ci-1", "TARGET": "boutique-a", "SCRIPT": "load.js", "RATE": "20",
-              "WARMUP": "3m", "DURATION": "5m", "CPU": "1", "MEMORY": "1Gi"}
+              "WARMUP": "3m", "DURATION": "5m", "CPU": "1", "RESERVED": "250m", "MEMORY": "1Gi"}
     text = (REPO / "k6/job.yaml").read_text()
     for blank in re.search(r"envsubst '([^']+)'", (REPO / "k6/run.sh").read_text())[1].split():
         text = text.replace("${%s}" % blank.strip("$"), values.get(blank.strip("$"), ""))
