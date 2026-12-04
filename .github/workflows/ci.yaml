@@ -406,6 +406,11 @@ jobs:
           retention-days: 1
           overwrite: true
 
+  forgotten:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: exit 1
+
   # The only check that a pull request requires. Every other job of this workflow goes in needs.
   ci:
     name: ci

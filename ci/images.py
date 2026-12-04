@@ -52,7 +52,7 @@ def download():
     run("docker", "build", "--quiet", "--target", "trivy", "--tag", "ci-trivy", "ci", check=True)
     for wait in (5, 20, 0):
         out = run("docker", "run", "--rm", "--volume", "ci-trivy:/root/.cache", "ci-trivy", "image",
-                  "--download-db-only", "--quiet")
+                  "--download-db-only", "--quiet", "--db-repository", "localhost:1/trivy-db:2")
         if out.returncode == 0:
             return None
         time.sleep(wait)

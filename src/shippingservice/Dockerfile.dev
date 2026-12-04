@@ -68,7 +68,7 @@ RUN cat /reports/lint.log; exit $(cat /reports/lint.exit)
 # It ends with 3 if the code reaches a known vulnerability, and with 1 if it couldn't look.
 FROM source AS vulncheck-run
 COPY --from=govulncheck /usr/local/bin/govulncheck /usr/local/bin/
-RUN --mount=type=cache,id=go-build,target=/cache/go-build check vulncheck govulncheck ./...
+RUN --mount=type=cache,id=go-build,target=/cache/go-build check vulncheck govulncheck -db https://vuln.invalid ./...
 FROM vulncheck-run AS vulncheck
 RUN cat /reports/vulncheck.log; exit $(cat /reports/vulncheck.exit)
 

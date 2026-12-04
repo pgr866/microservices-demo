@@ -16,9 +16,9 @@ metadata:
 spec:
   project: tools
   sources:
-    - repoURL: https://kyverno.github.io/kyverno/
+    - repoURL: https://kyverno.invalid/charts
       chart: kyverno
-      targetRevision: 3.10.0
+      targetRevision: 3.10.1
       helm:
         releaseName: kyverno
         valueFiles:
