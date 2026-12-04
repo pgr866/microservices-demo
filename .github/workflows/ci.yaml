@@ -253,7 +253,6 @@ jobs:
     name: ci
     needs: [services]
     # Without it, a failure before this job would skip it, and GitHub takes a skipped one as passed.
-    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
