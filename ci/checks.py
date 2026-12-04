@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check, without a cluster, everything that is deployed in it or run against it.
+"""Check, without a cluster nor an account, everything that is deployed, run against it or created in Azure.
 
 Each check says what it looked at, and fails if that is less than what there is: a validator that knows no
 schema, a policy that reaches no pod or a linter that reads no file end well and have checked nothing. What each
@@ -10,8 +10,8 @@ one sees and what only a cluster can say are in docs/notas/ci-platform.md.
     docker run --rm --volume "$PWD:/repo:ro" ci linter plans        # only these
 
 It runs in the image of ci/Dockerfile, which has its tools. --volume <folder>:/cache keeps what it downloads (the
-charts and the schemas of Kubernetes), and --out <folder> leaves there the table for the summary. Exit code: 0 if
-every check passed, and 1 if one didn't.
+charts, the schemas of Kubernetes and the providers of Terraform), and --out <folder> leaves there the table for the
+summary. Exit code: 0 if every check passed, and 1 if one didn't.
 """
 import argparse
 import collections
@@ -20,6 +20,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -80,19 +81,19 @@ def relative(path):
 def once(function):
     """What several checks need, done once. If it fails, the first of them says why, and the others only that they
     haven't looked at anything."""
-    done = {}
+    results, failures = {}, {}
 
     @functools.wraps(function)
-    def wrapper():
-        if "failed" in done:
-            raise Failed(f"Not looked at: it needs what has already failed ({done['failed']})")
-        if "result" not in done:
+    def wrapper(*args):
+        if args in failures:
+            raise Failed(f"Not looked at: it needs what has already failed ({failures[args]})")
+        if args not in results:
             try:
-                done["result"] = function()
+                results[args] = function(*args)
             except Failed as failure:
-                done["failed"] = failure.messages[0].splitlines()[0][:100]
+                failures[args] = failure.messages[0].splitlines()[0][:100]
                 raise
-        return done["result"]
+        return results[args]
     return wrapper
 
 
@@ -122,13 +123,14 @@ def scenarios():
 
 
 @once
-def applications():
-    """The applications of Argo CD: the files applied by hand, and what the two charts of argocd/ give."""
+def applications(aks=False):
+    """The applications of Argo CD: the files applied by hand, and what the two charts of argocd/ give, in kind or in
+    AKS."""
     found = []
     for path in sorted([*REPO.glob("argocd/*.yaml"), *REPO.glob("argocd/lab/*.yaml")]):
         found += objects(path.read_text())
     for chart in ("tools", "scenarios"):
-        out = run("helm", "template", chart, REPO / "argocd" / chart)
+        out = run("helm", "template", chart, REPO / "argocd" / chart, "--set", f"aks={str(aks).lower()}")
         if out.returncode:
             raise Failed(f"argocd/{chart}: {out.stderr.strip()}")
         found += objects(out.stdout)
@@ -164,11 +166,11 @@ def template(chart, release, namespace, values):
 
 
 @once
-def charts():
-    """What each chart of somebody else gives with the values of this repository, as Argo CD renders it. Argo CD
-    itself goes too: it is installed by hand, with the version of kind/README.md."""
+def charts(aks=False):
+    """What each chart of somebody else gives with the values of this repository, as Argo CD renders it, in kind or in
+    AKS. Argo CD itself goes too: it is installed by hand, with the version of kind/README.md."""
     found = {}
-    for app in applications():
+    for app in applications(aks):
         if app["kind"] != "Application":
             continue
         spec = app["spec"]
@@ -182,6 +184,9 @@ def charts():
     version = re.search(r"helm install argocd argo/argo-cd --version (\S+)", (REPO / "kind/README.md").read_text())
     if not version:
         raise Failed("kind/README.md no longer says the version of the chart of Argo CD")
+    if (terraform := re.search(r'version\s+= "([^"]+)" # as in kind',
+                               (REPO / "terraform/modules/argocd/main.tf").read_text())) is None or terraform[1] != version[1]:
+        raise Failed(f"Argo CD: kind/README.md installs the chart {version[1]}, and terraform/modules/argocd another one")
     chart = pull("https://argoproj.github.io/argo-helm", "argo-cd", version[1])
     found["argocd"] = (chart, "argocd", "argocd", [REPO / "kind/argocd-values.yaml"], None)
     return {app: (template(*how[:4]), *how) for app, how in found.items()}
@@ -315,15 +320,15 @@ def unknown(given, values, path=""):
 
 
 def check_values():
-    """Each value of kind/*-values.yaml is one that its chart has"""
+    """Each value of kind/*-values.yaml and aks/*-values.yaml is one that its chart has"""
     wrong, looked = [], []
-    for _, chart, _, _, files, _ in charts().values():
+    for _, chart, _, _, files, _ in charts(True).values():      # in AKS it takes those of kind, and its own on top
         for file in files:
             looked.append(file)
             # Helm takes one that the chart doesn't have, and does nothing with it.
             wrong += [f"{relative(file)}: the chart has no {value}, and nothing is done with it"
                       for value in unknown(to_dict(file.read_text()), accepted(chart))]
-    if left := set(REPO.glob("kind/*-values.yaml")) - {*looked, REPO / "kind/cilium-values.yaml"}:
+    if left := {*REPO.glob("kind/*-values.yaml"), *REPO.glob("aks/*")} - {*looked, REPO / "kind/cilium-values.yaml"}:
         wrong.append(f"No chart takes {', '.join(sorted(map(relative, left)))}")
     if wrong:
         raise Failed(*wrong)
@@ -384,8 +389,13 @@ def check_schemas():
     sources = {path: (text, len(objects(text))) for path, text in (kustomizations() | alone()).items()}
     sources["argocd"] = written(applications())
     # What the charts give too: a value of ours that the chart takes and Kubernetes doesn't.
-    for app, rendered in charts().items():
-        sources[f"chart {app}"] = written([o for o in objects(rendered[0]) if o["kind"] != "CustomResourceDefinition"])
+    for where in (False, True):
+        for app, rendered in charts(where).items():
+            if where and rendered[0] == charts()[app][0]:
+                continue        # the same as in kind
+            sources[f"chart {app}{' in AKS' if where else ''}"] = written(
+                [o for o in objects(rendered[0]) if o["kind"] != "CustomResourceDefinition"])
+    sources["argocd in AKS"] = written(applications(True))
     wrong, total = [], collections.Counter()
     for source, (text, sent) in sources.items():
         out = run("kubeconform", "-strict", "-summary", "-output", "json", "-kubernetes-version", KUBERNETES,
@@ -506,6 +516,247 @@ def check_kyverno():
     if wrong:
         raise Failed(*wrong)
     return f"{number} policies, {looked} times over a pod, and a bad pod refused by each"
+
+
+TERRAFORM = REPO / "terraform"
+
+
+def terraform(folder, *command):
+    """Terraform in one of the folders of terraform/, without writing in it."""
+    plugins = CACHE / "terraform"
+    plugins.mkdir(parents=True, exist_ok=True)
+    return run("terraform", f"-chdir={TERRAFORM / folder}", *command, env=os.environ | {
+        "TF_DATA_DIR": str(WORK / "terraform" / folder), "TF_PLUGIN_CACHE_DIR": str(plugins), "TF_IN_AUTOMATION": "1",
+        "CHECKPOINT_DISABLE": "1"})
+
+
+def diagnostics(found):
+    """The errors of Terraform, each in a line."""
+    for d in found:
+        if d["severity"] == "error":
+            yield f"{d['summary']}. {d.get('detail', '')}".replace("\n", " ").strip()
+
+
+@once
+def planned():
+    """What each folder of terraform/ would create, with what the first of its tests makes up for what only Azure knows,
+    and what is wrong with them."""
+    plans, wrong = {}, []
+    for folder in sorted({str(p.parent.relative_to(TERRAFORM)) for p in TERRAFORM.glob("**/*.tf")
+                          if ".terraform" not in p.parts}):
+        for wait in (5, 20, 0):
+            # With the versions and the fingerprints that are written down, or not at all.
+            out = terraform(folder, "init", "-backend=false", "-input=false", "-no-color", "-lockfile=readonly")
+            if out.returncode == 0 or "Failed to" not in out.stderr:
+                break
+            time.sleep(wait)
+        if out.returncode:
+            wrong.append(f"terraform/{folder}: {' '.join(re.sub(r'[│╷╵]', '', out.stderr).split())[:400]}")
+            continue
+        lock = TERRAFORM / folder / ".terraform.lock.hcl"
+        for provider, version in re.findall(r'provider "(\S+)".*?constraints = "([^"]+)"', lock.read_text(), re.DOTALL):
+            if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+                wrong.append(f"terraform/{folder}: the version of {provider} is «{version}»: it has to be a single one, or a "
+                             "new one can change a default the day that somebody updates it, and with it what is measured")
+        found = json.loads(terraform(folder, "validate", "-json").stdout)
+        if not found["valid"]:
+            wrong += [f"terraform/{folder}: {d}" for d in diagnostics(found["diagnostics"])]
+            continue
+        if not list((TERRAFORM / folder).glob("tests/*.tftest.hcl")):
+            continue
+        events = [json.loads(line) for line in terraform(folder, "test", "-json", "-verbose").stdout.splitlines()]
+        # What a test asks to be refused is told as an error too, and the test passes.
+        passed = {e["@testrun"] for e in events if e["type"] == "test_run" and e["test_run"].get("status") == "pass"}
+        for event in events:
+            if event["type"] == "diagnostic" and event.get("@testrun") not in passed:
+                wrong += [f"terraform/{folder}: {event.get('@testrun', 'its tests')}: {d}" for d in diagnostics([event["diagnostic"]])]
+        summary = next((e["test_summary"] for e in events if e["type"] == "test_summary"), {"status": "none"})
+        plan = next((e["test_plan"]["resource_changes"] for e in events if e["type"] == "test_plan"), None)
+        if summary["status"] != "pass":
+            wrong.append(f"terraform/{folder}: its tests end with «{summary['status']}»")
+        elif plan is None:
+            wrong.append(f"terraform/{folder}: none of its tests plans anything")
+        else:
+            plans[folder] = ({r["address"]: r["change"]["after"] for r in plan if r["change"]["actions"] == ["create"]},
+                             summary["passed"])
+    return plans, wrong
+
+
+def check_terraform():
+    """Each folder of terraform/ is valid for its provider, passes its tests, and creates what its list says"""
+    plans, wrong = planned()
+    wrong = list(wrong)
+    out = run("terraform", "fmt", "-check", "-recursive", TERRAFORM)
+    wrong += [f"{line.replace(str(REPO) + '/', '')}: not formatted (terraform fmt -recursive terraform)"
+              for line in out.stdout.splitlines()]
+    expected = {k: v for k, v in tomllib.loads((HERE / "terraform.toml").read_text()).items() if isinstance(v, dict)}
+    for folder, (plan, _) in plans.items():
+        if folder not in expected:
+            wrong.append(f"terraform/{folder}: it isn't in ci/terraform.toml")
+            continue
+        for extra in sorted(plan.keys() - set(expected[folder]["creates"])):
+            wrong.append(f"terraform/{folder} creates {extra}, and it isn't on its list. What is in that folder lives "
+                         f"{expected[folder]['lives']}. If it belongs there, it goes in ci/terraform.toml")
+        for missing in sorted(set(expected[folder]["creates"]) - plan.keys()):
+            wrong.append(f"terraform/{folder}: ci/terraform.toml says that it creates {missing}, and it doesn't")
+    if not wrong and (missing := expected.keys() - plans.keys()):
+        wrong.append(f"Nobody has looked at {', '.join(sorted(missing))}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{sum(len(plan) for plan, _ in plans.values())} resources, {sum(n for _, n in plans.values())} tests"
+
+
+def check_scanner():
+    """Trivy finds in terraform/ what it has to find (ci/terraform.toml), and nothing else"""
+    # Only the files of the repository: .terraform, if there is one, has what others wrote.
+    folder = WORK / "scanner"
+    shutil.copytree(TERRAFORM, folder, ignore=shutil.ignore_patterns(".terraform", "*.tfstate*", "tests"))
+    # With the rules of its image: those that it would download change from one day to the next (ADR 0015).
+    out = run("trivy", "config", "--quiet", "--skip-check-update", "--cache-dir", WORK / "trivy", "--format", "json", folder)
+    try:
+        results = json.loads(out.stdout).get("Results") or []
+    except json.JSONDecodeError:
+        raise Failed(f"Trivy didn't run: {out.stderr.strip()}") from None
+    found = {(m["ID"], r["Target"]): f"{m['Title']} ({m['Severity'].lower()})"
+             for r in results for m in r.get("Misconfigurations") or []}
+    expected = {(f["id"], f["where"]) for f in tomllib.loads((HERE / "terraform.toml").read_text())["finding"]}
+    wrong = [f"terraform/{where}: {i}: {found[i, where]}. Either it is fixed, or it goes in ci/terraform.toml with its reason"
+             for i, where in sorted(found.keys() - expected)]
+    wrong += [f"terraform/{where}: {i} isn't found any more. Either it didn't look, or there is one exception too many in "
+              "ci/terraform.toml" for i, where in sorted(expected - found.keys())]
+    if wrong:
+        raise Failed(*wrong)
+    return f"the {len(found)} that were expected"
+
+
+# The two roles that somebody else can be given, by the number that Azure has for them.
+ROLES = {"4d97b98b-1d4f-4787-a291-c67834d212e7": "Network Contributor", "7f951dda-4ed3-4680-a7ca-43fe172d538d": "AcrPull"}
+
+
+def check_bootstrap():
+    """terraform/bootstrap.sh, twice on an Azure that isn't there: only its permissions, and nothing the second time"""
+    folder = WORK / "bootstrap"
+    (folder / "bin").mkdir(parents=True)
+    for name in ("az", "gh"):
+        shutil.copy(HERE / "fake_azure.py", folder / "bin" / name)
+        (folder / "bin" / name).chmod(0o755)
+    shutil.copy(TERRAFORM / "bootstrap.sh", folder)
+    env = os.environ | {"PATH": f"{folder / 'bin'}:{os.environ['PATH']}", "FAKE_AZURE": str(folder / "azure.json")}
+    runs, wrong = [run("bash", folder / "bootstrap.sh", env=env) for _ in range(2)], []
+    for i, out in enumerate(runs, 1):
+        if out.returncode:
+            raise Failed(f"It stops the {'first' if i == 1 else 'second'} time: {out.stderr.strip() or out.stdout[-300:]}")
+        if "00000000-" in out.stdout + out.stderr:
+            wrong.append("It prints an identifier of the account")
+    wrong += [f"Run again, it creates it again: {line.split(maxsplit=1)[1]}"
+              for line in runs[1].stdout.splitlines() if line.startswith("  created")]
+    given = []
+    for p in json.loads((folder / "azure.json").read_text())["permissions"]:
+        who = p["who"], p["roleDefinitionName"], p["scope"].split("/")[-1]
+        condition = p["condition"]
+        roles = {ROLES.get(number, number) for number in re.findall(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", condition)}
+        # Both for what it gives and for what it takes away, and only to machines.
+        if condition and not (condition.count("GuidEquals") == condition.count("{'ServicePrincipal'}") == 2
+                              and "/write'" in condition and "/delete'" in condition):
+            wrong.append(f"{' '.join(who)}: its condition leaves something out: {condition}")
+        given.append((*who, " or ".join(sorted(roles))))
+    expected = [(p["who"], p["role"], p["where"], p.get("may_give", ""))
+                for p in tomllib.loads((HERE / "terraform.toml").read_text())["permission"]]
+    said = lambda p: f"{p[0]}: {p[1]}, in {p[2]}" + (f", to give {p[3]}" if p[3] else "")
+    wrong += [f"It gives a permission that isn't in ci/terraform.toml: {said(p)}" for p in given if p not in expected]
+    wrong += [f"It doesn't give one that is in ci/terraform.toml: {said(p)}" for p in expected if p not in given]
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(given)} permissions, and nothing new the second time"
+
+
+def quantity(text):
+    """What is reserved, in millicores or in MiB."""
+    text = str(text)
+    units = {"m": 1, "Ki": 1 / 1024, "Mi": 1, "Gi": 1024}
+    number, unit = re.fullmatch(r"([\d.]+)([A-Za-z]*)", text).groups()
+    return float(number) * (units[unit] if unit else 1000)
+
+
+def reserved(containers):
+    requests = [c.get("resources", {}).get("requests", {}) for c in containers]
+    return [sum(quantity(r.get(what, 0)) for r in requests) for what in ("cpu", "memory")]
+
+
+def check_capacity():
+    """What is reserved fits in the machines of AKS, with what Azure puts in them (ci/capacity.toml)"""
+    plan = tomllib.loads((HERE / "capacity.toml").read_text())
+    cluster = planned()[0].get("cluster")
+    if not cluster:
+        raise Failed("Not looked at: the machines are in terraform/cluster, which has already failed")
+    app, tools = (cluster[0]["azurerm_kubernetes_cluster_node_pool.app"],
+                  cluster[0]["azurerm_kubernetes_cluster.this"]["default_node_pool"][0])
+    sizes = {s: (int(c), int(m)) for s, c, m in re.findall(r"(Standard_\w+)\s+= \{.*?cpus = (\d+), memory = (\d+)",
+                                                          (TERRAFORM / "cluster/limits.tf").read_text())}
+    room = {}
+    for pool, machine in (("app", app), ("carga", tools)):
+        cpus, memory = sizes[machine["vm_size"]]
+        kept = min(plan["kept"]["memory_for_each_pod"] * machine["max_pods"] + plan["kept"]["memory"], 250 * memory)
+        room[pool] = [1000 * cpus - plan["kept"]["cpu"][str(cpus)],
+                      1024 * memory - kept * 1e6 / 2**20 - plan["kept"]["eviction"]]
+    # Who reserves what: in every machine, in that of the tools, and in those of the shop.
+    of_azure = lambda pool: {name: [r["cpu"], r["memory"]] for name, r in plan[pool].items()}
+    inside = {"app": of_azure("everywhere"), "carga": of_azure("everywhere") | of_azure("carga")}
+    proxy = to_dict((REPO / "kind/istiod-values.yaml").read_text())["global"]["proxy"]["resources"]["requests"]
+    proxy = reserved([{"resources": {"requests": proxy}}])
+    for text, *_ in charts(True).values():
+        for o in objects(text):
+            who, spec = o["metadata"]["name"], o.get("spec", {})
+            if o["kind"] == "Prometheus":       # its operator makes the pod
+                inside["carga"][who] = reserved([spec])
+            if o["kind"] not in ("Deployment", "StatefulSet", "DaemonSet"):
+                continue
+            pod = spec["template"]["spec"]
+            each = reserved(pod["containers"])
+            if o["kind"] != "DaemonSet":
+                inside["carga"][who] = [n * (spec.get("replicas") or 1) for n in each]
+                continue
+            if pod.get("nodeSelector", {}).get("pool") != "app":
+                inside["carga"][who] = each
+            inside["app"][who] = each
+    for role in ("load", "witness"):
+        cpu, memory = re.search(rf"^\s+{role}\) .* RESERVED=(\S+) MEMORY=(\S+)", (REPO / "k6/run.sh").read_text(),
+                                re.MULTILINE).groups()
+        inside["carga"][f"k6 ({role})"] = [a + b for a, b in zip(reserved([{"resources": {"requests": {
+            "cpu": cpu, "memory": memory}}}]), proxy)]
+    neighbor = objects((REPO / "isolation/e3-neighbor.yaml").read_text())[0]["spec"]["containers"]
+    # Each scenario on its two machines, with the neighbor of E3: the pairs, one on each; the others, where there is
+    # more room.
+    fullest = {"carga": ("", inside["carga"])}
+    for scenario, text in scenarios().items():
+        these = objects(text)
+        mesh = any(o["metadata"].get("labels", {}).get("istio-injection") == "enabled" for o in these if o["kind"] == "Namespace")
+        machines, alone = [dict(inside["app"]) for _ in range(app["node_count"])], {"neighbor": reserved(neighbor)}
+        for o in (o for o in these if o["kind"] == "Deployment"):
+            each = reserved(o["spec"]["template"]["spec"]["containers"])
+            each = [a + b for a, b in zip(each, proxy)] if mesh else each
+            if o["spec"].get("replicas", 1) == len(machines):
+                for machine in machines:
+                    machine[o["metadata"]["name"]] = each
+            else:
+                alone[o["metadata"]["name"]] = each
+        for who, each in sorted(alone.items(), key=lambda a: -a[1][0]):
+            min(machines, key=lambda m: sum(r[0] for r in m.values()))[who] = each
+        top = max(machines, key=lambda m: sum(r[0] for r in m.values()))
+        if sum(r[0] for r in top.values()) > sum(r[0] for r in fullest.get("app", ("", {}))[1].values()):
+            fullest["app"] = (f", with scenario {scenario} and the noisy neighbor", top)
+    wrong, said = [], []
+    for pool, (when, these) in sorted(fullest.items()):
+        for i, (what, unit) in enumerate((("CPU", "m"), ("memory", " MiB"))):
+            total = sum(r[i] for r in these.values())
+            said.append(f"{pool}: {total:.0f} of {room[pool][i]:.0f}{unit}")
+            if total > room[pool][i]:
+                most = ", ".join(f"{who} {r[i]:.0f}" for who, r in sorted(these.items(), key=lambda a: -a[1][i])[:6])
+                wrong.append(f"{pool}{when}: {total:.0f}{unit} of {what} reserved, and the machine has {room[pool][i]:.0f}: a pod "
+                             f"would stay Pending. Who reserves the most: {most}")
+    if wrong:
+        raise Failed(*wrong)
+    return ", ".join(said)
 
 
 WORDS = {"and", "bool", "by", "group_left", "group_right", "ignoring", "offset", "on", "or", "unless", "without"}

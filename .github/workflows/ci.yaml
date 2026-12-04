@@ -371,7 +371,7 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  # The manifests, Argo CD, the experiment and the workflows themselves. Every tool is in ci/Dockerfile: here
+  # The manifests, Argo CD, the experiment, Terraform and the workflows themselves. Every tool is in ci/Dockerfile: here
   # nothing is used but Docker.
   platform:
     name: platform
@@ -382,13 +382,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # The charts of the tools, and the schemas of Kubernetes, which come from six places that aren't ours. With
-      # them kept, only a pull request that changes a version needs them to answer.
+      # The charts of the tools, the schemas of Kubernetes and the providers of Terraform, which come from seven places
+      # that aren't ours. With them kept, only a pull request that changes a version needs them to answer.
       - name: Cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ci-cache
-          key: platform-${{ hashFiles('argocd/*/templates/*.yaml', 'kind/README.md', 'kind/cluster.yaml', 'ci/checks.py') }}
+          key: platform-${{ hashFiles('argocd/*/templates/*.yaml', 'kind/README.md', 'kind/cluster.yaml', 'terraform/**/.terraform.lock.hcl', 'ci/checks.py') }}
           restore-keys: platform-
 
       - name: The tools
@@ -431,8 +431,8 @@ jobs:
           merge-multiple: true
 
       # A job that isn't in needs runs, and a failure of it blocks nothing; nor does it with continue-on-error, which
-      # gives the job as passed. A workflow apart can't be waited for: the two here are inherited, and go with what
-      # they check.
+      # gives the job as passed. A workflow apart can't be waited for: the one here is inherited, and goes with what
+      # it checks.
       - name: Every job is waited for
         if: ${{ !cancelled() }}
         run: |
@@ -449,7 +449,7 @@ jobs:
           done
           for file in .github/workflows/*.y*ml; do
             case "${file##*/}" in
-              ci.yaml | helm-chart-ci.yaml | terraform-validate-ci.yaml) ;;
+              ci.yaml | helm-chart-ci.yaml) ;;
               *)
                 if grep -q 'pull_request' "$file"; then
                   echo "::error title=ci::$file runs in the pull requests apart from ci, which can't wait for it: its jobs go in ci.yaml."
@@ -476,7 +476,7 @@ jobs:
             cat rows/shop/*.md || echo "Its job gave nothing."
             echo
             echo "## The platform"
-            echo "What is deployed and run in the cluster, checked without one. All of it blocks."
+            echo "What is deployed and run in the cluster, checked without one, and what is created in Azure, without an account. All of it blocks."
             echo
             echo "| Check | What it says | |"
             echo "|---|---|---|"

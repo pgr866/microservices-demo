@@ -1,0 +1,108 @@
+# What each folder of terraform/ creates, and who the bootstrap lets do what. checks.py compares both with what comes
+# out of them, and fails with one more and with one less: what is in a folder is destroyed with it, and what is
+# left out of it goes on costing.
+
+[budget]
+lives = "always, and it is free"
+creates = ["azurerm_consumption_budget_subscription.credit"]
+
+[registry]
+lives = "from the session that needs the images until the last one, at 0.15 € a day"
+creates = ["azurerm_container_registry.this"]
+
+[cluster]
+lives = "one session, at 0.40 € an hour, and terraform destroy takes all of it"
+creates = [
+    "azurerm_kubernetes_cluster.this",
+    "azurerm_kubernetes_cluster_node_pool.app",
+    "azurerm_role_assignment.images",
+    "azurerm_role_assignment.network",
+    "azurerm_subnet.nodes",
+    "azurerm_user_assigned_identity.cluster",
+    "azurerm_virtual_network.this",
+]
+
+["modules/argocd"]
+lives = "as long as its cluster"
+creates = [
+    "helm_release.applications[\"scenarios\"]",
+    "helm_release.applications[\"tools\"]",
+    "helm_release.argocd",
+    "helm_release.projects",
+    "terraform_data.nothing_left",
+]
+
+# Those of bootstrap.sh, in the order in which it gives them. None is over the whole subscription. may_give: the only role
+# that its owner can give to somebody else, and only to machines.
+
+[[permission]]
+who = "user"
+role = "Storage Blob Data Contributor"
+where = "tfstate"
+why = "To read and write the state. Being the owner of the subscription lets nobody read what is in it."
+
+[[permission]]
+who = "user"
+role = "Azure Kubernetes Service RBAC Cluster Admin"
+where = "boutique-cluster"
+why = "To get into the cluster, which is the same: the owner can delete it and not look inside."
+
+[[permission]]
+who = "github"
+role = "Storage Blob Data Contributor"
+where = "tfstate"
+why = "The same state, from the pipeline of the infrastructure (Task 11)."
+
+[[permission]]
+who = "github"
+role = "Azure Kubernetes Service RBAC Cluster Admin"
+where = "boutique-cluster"
+why = "To install Argo CD, and to run the experiment."
+
+[[permission]]
+who = "github"
+role = "Contributor"
+where = "boutique-cluster"
+why = "To create and destroy what is in terraform/cluster."
+
+[[permission]]
+who = "github"
+role = "Role Based Access Control Administrator"
+where = "boutique-cluster"
+may_give = "Network Contributor"
+why = "azurerm_role_assignment.network: the cluster, over its network."
+
+[[permission]]
+who = "github"
+role = "Role Based Access Control Administrator"
+where = "boutique-registry"
+may_give = "AcrPull"
+why = "azurerm_role_assignment.images: the machines, to download the images."
+
+# What Trivy finds in terraform/ and has to find, as kube-linter in the manifests. With the rules that it has inside, which
+# change with its version and not from one day to the next.
+
+[[finding]]
+id = "AZU-0041"
+where = "cluster/main.tf"
+why = "Who may knock on the door of the cluster, by address: anybody. The machines of GitHub have a different one each time, and the author's too. What lets in is the identity, with nothing else on."
+
+[[finding]]
+id = "AZU-0065"
+where = "cluster/main.tf"
+why = "The same: a door inside of the network, which GitHub couldn't reach."
+
+[[finding]]
+id = "AZU-0040"
+where = "cluster/main.tf"
+why = "The logs of the cluster in Azure Monitor, which are paid for and put one more pod on each machine, next to the shop. What is measured is in our Prometheus."
+
+[[finding]]
+id = "AZU-0066"
+where = "cluster/main.tf"
+why = "The policies of Azure. Those of the experiment are of Kyverno, and only in B and D: these would be in the four scenarios."
+
+[[finding]]
+id = "AZU-0067"
+where = "cluster/main.tf"
+why = "The disks with a key of our own. There is none: the system is in the cache of each machine, and is lost with it."

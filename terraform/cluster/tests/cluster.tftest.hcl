@@ -7,6 +7,10 @@ mock_provider "azurerm" {
   mock_data "azurerm_resource_group" {
     defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/group" }
   }
+  override_data {
+    target = data.azurerm_resource_group.registry
+    values = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/boutique-registry" }
+  }
   mock_resource "azurerm_subnet" {
     defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/group/providers/Microsoft.Network/virtualNetworks/boutique/subnets/nodes" }
   }
@@ -80,6 +84,37 @@ run "who_comes_in" {
   assert {
     condition     = azurerm_kubernetes_cluster.this.azure_active_directory_role_based_access_control[0].admin_group_object_ids == null
     error_message = "Nobody comes in for being in a group of the directory, which is the university's."
+  }
+  assert {
+    condition     = !azurerm_kubernetes_cluster.this.run_command_enabled
+    error_message = "Azure would run any command in the cluster for whoever may change it, around the permissions of the cluster."
+  }
+  assert {
+    condition     = azurerm_kubernetes_cluster_node_pool.app.node_public_ip_enabled != true && azurerm_kubernetes_cluster.this.default_node_pool[0].node_public_ip_enabled != true
+    error_message = "The machines have no address on the internet: each would be one more to pay for, and one of the few that this account has."
+  }
+}
+
+# What the cluster may do in Azure. Applied, and not only planned, so that each scope has a value.
+run "what_the_cluster_may_do" {
+  command = apply
+
+  assert {
+    condition     = azurerm_role_assignment.network.role_definition_name == "Network Contributor" && azurerm_role_assignment.network.scope == azurerm_subnet.nodes.id
+    error_message = "The cluster may change its network, and nothing else."
+  }
+  assert {
+    condition     = azurerm_role_assignment.images.role_definition_name == "AcrPull" && endswith(azurerm_role_assignment.images.scope, "/resourceGroups/boutique-registry")
+    error_message = "The machines may download images from the registry, and nothing else."
+  }
+}
+
+run "the_network_of_kind" {
+  command = plan
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.network_profile[0].network_data_plane == "cilium" && azurerm_kubernetes_cluster.this.network_profile[0].network_policy == "cilium"
+    error_message = "Cilium has to be the one that moves the packets and the one that applies the NetworkPolicies. Without the second, Kubernetes accepts them, nobody applies them, and the intruder gets in also in B and D."
   }
 }
 
