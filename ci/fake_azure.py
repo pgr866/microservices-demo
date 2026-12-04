@@ -19,6 +19,7 @@ ME, GITHUB = NOBODY + "3", {"principalId": NOBODY + "4", "clientId": NOBODY + "5
 state = json.loads(FILE.read_text()) if FILE.exists() else {
     "services": ["Microsoft.Compute"], "made": [], "groups": [], "accounts": [], "locks": [], "identities": [],
     "credentials": [], "permissions": [], "secrets": {}, "environment": None, "branches": []}
+before = json.dumps(state)
 
 
 def parse(words):
@@ -141,4 +142,6 @@ if name == "gh" and words[:2] == ["api", "--method"]:
 said = az(*parse(words)) if name == "az" else gh(words)
 if said:
     print(said)
-FILE.write_text(json.dumps(state))
+# Only if it changed: in a pipe, the az that asks and the gh that takes it run at once.
+if json.dumps(state) != before:
+    FILE.write_text(json.dumps(state))

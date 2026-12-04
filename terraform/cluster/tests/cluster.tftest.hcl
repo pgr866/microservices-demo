@@ -51,6 +51,23 @@ run "the_machines" {
     condition     = azurerm_kubernetes_cluster_node_pool.app.os_disk_type == "Ephemeral" && azurerm_kubernetes_cluster.this.default_node_pool[0].os_disk_type == "Ephemeral"
     error_message = "The system of the machines goes in their own cache: by default it would be a disk apart, slower and paid for."
   }
+  assert {
+    condition     = !azurerm_kubernetes_cluster.this.storage_profile[0].disk_driver_enabled && !azurerm_kubernetes_cluster.this.storage_profile[0].file_driver_enabled && !azurerm_kubernetes_cluster.this.workload_identity_enabled
+    error_message = "What Azure adds and nobody uses is off: ci/capacity.toml counts on it, and with it the noisy neighbor doesn't fit in D."
+  }
+}
+
+run "what_it_costs" {
+  command = plan
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.sku_tier == "Free"
+    error_message = "The cluster itself is free. The next one is 0.09 € an hour more, for a guarantee that nobody here asks for."
+  }
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.network_profile[0].load_balancer_profile[0].managed_outbound_ip_count == 1
+    error_message = "One public address, which is paid for, and this account has few."
+  }
 }
 
 run "nothing_changes_by_itself" {

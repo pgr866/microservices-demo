@@ -537,6 +537,24 @@ def diagnostics(found):
             yield f"{d['summary']}. {d.get('detail', '')}".replace("\n", " ").strip()
 
 
+def declared(folder):
+    """What is wrong in what a folder says of itself: the versions of its providers, and where its state is."""
+    text = "\n".join(p.read_text() for p in sorted((TERRAFORM / folder).glob("*.tf")))
+    # The file of the fingerprints keeps the version also if a range is asked for, until somebody updates it.
+    block = re.search(r"^  required_providers \{\n(.*?)^  \}", text, re.DOTALL | re.MULTILINE)
+    providers = re.findall(r"^    (\w+) = \{(.*?)^    \}", block[1] if block else "", re.DOTALL | re.MULTILINE)
+    if not providers:
+        yield "it doesn't say which providers it needs, nor their versions"
+    for provider, how in providers:
+        version = re.search(r'version\s*=\s*"([^"]*)"', how)
+        if not version or not re.fullmatch(r"\d+\.\d+\.\d+", version[1]):
+            yield (f"the version of {provider} is «{version[1] if version else 'any'}»: it has to be a single one, or a new one "
+                   "can change a default the day that somebody updates it, and with it what is measured")
+    # Two folders with the same one would take each other's things for leftovers, and delete them.
+    if (key := re.search(r'backend "azurerm" \{.*?key\s*=\s*"([^"]*)"', text, re.DOTALL)) and key[1] != f"{folder}.tfstate":
+        yield f"its state is in {key[1]}, which isn't its own: it has to be {folder}.tfstate"
+
+
 @once
 def planned():
     """What each folder of terraform/ would create, with what the first of its tests makes up for what only Azure knows,
@@ -553,11 +571,7 @@ def planned():
         if out.returncode:
             wrong.append(f"terraform/{folder}: {' '.join(re.sub(r'[│╷╵]', '', out.stderr).split())[:400]}")
             continue
-        lock = TERRAFORM / folder / ".terraform.lock.hcl"
-        for provider, version in re.findall(r'provider "(\S+)".*?constraints = "([^"]+)"', lock.read_text(), re.DOTALL):
-            if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-                wrong.append(f"terraform/{folder}: the version of {provider} is «{version}»: it has to be a single one, or a "
-                             "new one can change a default the day that somebody updates it, and with it what is measured")
+        wrong += [f"terraform/{folder}: {w}" for w in declared(folder)]
         found = json.loads(terraform(folder, "validate", "-json").stdout)
         if not found["valid"]:
             wrong += [f"terraform/{folder}: {d}" for d in diagnostics(found["diagnostics"])]
@@ -573,7 +587,8 @@ def planned():
         summary = next((e["test_summary"] for e in events if e["type"] == "test_summary"), {"status": "none"})
         plan = next((e["test_plan"]["resource_changes"] for e in events if e["type"] == "test_plan"), None)
         if summary["status"] != "pass":
-            wrong.append(f"terraform/{folder}: its tests end with «{summary['status']}»")
+            if not any(w.startswith(f"terraform/{folder}: ") for w in wrong):
+                wrong.append(f"terraform/{folder}: its tests end with «{summary['status']}», and don't say why")
         elif plan is None:
             wrong.append(f"terraform/{folder}: none of its tests plans anything")
         else:
@@ -601,9 +616,40 @@ def check_terraform():
             wrong.append(f"terraform/{folder}: ci/terraform.toml says that it creates {missing}, and it doesn't")
     if not wrong and (missing := expected.keys() - plans.keys()):
         wrong.append(f"Nobody has looked at {', '.join(sorted(missing))}")
+    # What is tried in kind has to be what there is in AKS (ADR 0001).
+    if "cluster" in plans:
+        cluster = plans["cluster"][0]["azurerm_kubernetes_cluster.this"]
+        network, kind = cluster["network_profile"][0], (REPO / "kind/cluster.yaml").read_text()
+        for what, here, there in (
+                ("Kubernetes", cluster["kubernetes_version"], KUBERNETES),
+                ("the addresses of the pods", network["pod_cidr"], re.search(r"podSubnet: (\S+)", kind)[1]),
+                ("the addresses of the Services", network["service_cidr"], re.search(r"serviceSubnet: (\S+)", kind)[1])):
+            if here != there:
+                wrong.append(f"terraform/cluster: {what}: {here}, and in kind, {there}")
     if wrong:
         raise Failed(*wrong)
     return f"{sum(len(plan) for plan, _ in plans.values())} resources, {sum(n for _, n in plans.values())} tests"
+
+
+# The two roles that somebody else can be given, by the number that Azure has for them.
+ROLES = {"4d97b98b-1d4f-4787-a291-c67834d212e7": "Network Contributor", "7f951dda-4ed3-4680-a7ca-43fe172d538d": "AcrPull"}
+
+
+def check_identifiers():
+    """No identifier of an account, which Azure writes everywhere, is in what is public"""
+    known, wrong, looked = {*ROLES, "12345678-1234-1234-1234-123456789123"}, [], 0      # the last one, of a test of frontend
+    for folder in ("*", ".github/**/*", "aks/*", "argocd/**/*", "campaign/**/*", "ci/*", "docs/**/*", "kind/**/*", "kustomize/**/*",
+                   "terraform/**/*"):
+        for path in sorted(REPO.glob(folder)):
+            if not path.is_file() or ".terraform" in path.parts or ".tfstate" in path.name or path.suffix in (".png", ".pyc"):
+                continue
+            looked += 1
+            for number in re.findall(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", path.read_text(errors="replace").lower()):
+                if number not in known and not number.startswith("00000000-0000-0000-0000-"):
+                    wrong.append(f"{relative(path)}: {number[:4]}…: it looks like the number of a subscription, a directory or somebody")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{looked} files"
 
 
 def check_scanner():
@@ -629,10 +675,6 @@ def check_scanner():
     return f"the {len(found)} that were expected"
 
 
-# The two roles that somebody else can be given, by the number that Azure has for them.
-ROLES = {"4d97b98b-1d4f-4787-a291-c67834d212e7": "Network Contributor", "7f951dda-4ed3-4680-a7ca-43fe172d538d": "AcrPull"}
-
-
 def check_bootstrap():
     """terraform/bootstrap.sh, twice on an Azure that isn't there: only its permissions, and nothing the second time"""
     folder = WORK / "bootstrap"
@@ -650,8 +692,14 @@ def check_bootstrap():
             wrong.append("It prints an identifier of the account")
     wrong += [f"Run again, it creates it again: {line.split(maxsplit=1)[1]}"
               for line in runs[1].stdout.splitlines() if line.startswith("  created")]
-    given = []
-    for p in json.loads((folder / "azure.json").read_text())["permissions"]:
+    azure, given = json.loads((folder / "azure.json").read_text()), []
+    # Azure believes whatever job of GitHub signs with one of these. The environment is where the author is asked.
+    if azure["credentials"] != ["repo:owner@1/repository@2:environment:azure"] or azure["branches"] != ["main"]:
+        wrong.append(f"It trusts {azure['credentials']}, from {azure['branches']}, and it has to be only the jobs of the "
+                     "environment azure, from main")
+    if azure["locks"] != ["state"]:
+        wrong.append("Nothing stops the state from being deleted: its group has no lock")
+    for p in azure["permissions"]:
         who = p["who"], p["roleDefinitionName"], p["scope"].split("/")[-1]
         condition = p["condition"]
         roles = {ROLES.get(number, number) for number in re.findall(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", condition)}
@@ -696,6 +744,9 @@ def check_capacity():
     room = {}
     for pool, machine in (("app", app), ("carga", tools)):
         cpus, memory = sizes[machine["vm_size"]]
+        if not machine.get("max_pods"):
+            raise Failed(f"{pool}: it doesn't say how many pods it may have (max_pods). Azure would say 250, and keep a quarter "
+                         "of the memory of the machine for them")
         kept = min(plan["kept"]["memory_for_each_pod"] * machine["max_pods"] + plan["kept"]["memory"], 250 * memory)
         room[pool] = [1000 * cpus - plan["kept"]["cpu"][str(cpus)],
                       1024 * memory - kept * 1e6 / 2**20 - plan["kept"]["eviction"]]
