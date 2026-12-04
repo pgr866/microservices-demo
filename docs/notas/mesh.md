@@ -18,7 +18,7 @@ The seventh block of Task 4: Istio in sidecar mode on the kind cluster, without 
 
 **Native sidecars.** The proxy is an init container that keeps running (`restartPolicy: Always`): the kubelet starts it before the app, holds the app until it is ready, and stops it after the app. A Job ends when its app does, proxy included. The kubelet's probes go to the proxy's agent, which checks the app from inside the pod.
 
-**What it needs from Cilium.** The proxy must see the ClusterIP of the Service, not a pod IP that Cilium already chose: then it knows the service and balances each request itself. Cilium resolves Services at the socket only for host-network processes (`socketLB.hostNamespaceOnly`), and lets `istio-cni` add itself to its CNI config (`cni.exclusive: false`), both in [`cilium-values.yaml`](../../kind/cilium-values.yaml) since the first block.
+**What it needs from Cilium.** The proxy must see the ClusterIP of the Service, not a pod IP that Cilium already chose: then it knows the service and balances each request itself. Cilium resolves Services at the socket only for host-network processes (`socketLB.hostNamespaceOnly`), and lets `istio-cni` add itself to its CNI config (`cni.exclusive: false`), both in [`cilium-values.yaml`](../../kind/cilium-values.yaml) since the first block. What happens without the first was tried later, for the cluster of AKS, where it can't be chosen ([azure-session.md](azure-session.md#broken-on-purpose)).
 
 ## How it fails
 

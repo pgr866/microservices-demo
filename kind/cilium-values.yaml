@@ -21,8 +21,10 @@ ipv4NativeRoutingCIDR: 10.244.0.0/16
 # What Istio needs with kube-proxy replaced:
 # - Service resolution at the socket only for host-network processes. In a pod
 #   it would rewrite the Service IP to a pod IP before the sidecar sees the
-#   connection, and the mesh would apply neither its load balancing nor its
-#   circuit breaker, without any error.
+#   connection. The mesh still knows the calls to a service that listens on the
+#   port of its Service, but not those to frontend (80 and 8082): they skip the
+#   proxy, in plain text, and D refuses them, with everything green
+#   (docs/notas/azure-session.md).
 # - Cilium doesn't own the CNI config, so istio-cni can chain onto it.
 socketLB:
   hostNamespaceOnly: true

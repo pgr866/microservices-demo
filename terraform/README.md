@@ -52,7 +52,17 @@ Its node offers the CPU that the third machine of AKS leaves for what is ours ([
 
 ## The first session
 
-An hour or two, and ~1.20 €. It creates everything, checks it and destroys it. **You** are the author, the only one who can enter Azure: a page in the browser, with the second factor. Everything else are commands that Claude or anybody runs, and the three that create or destroy stop to ask.
+Two hours at most, and ~0.60 €. It creates everything, asks it what has to be known and destroys it. **You** are the author, the only one who can enter Azure: a page in the browser, with the second factor. Everything else are commands that anybody runs, and those that create or destroy stop to ask.
+
+| | How long | With the machines on |
+|---|---|---|
+| 1 to 3. Enter, the bootstrap, the registry and the images | ~25 min, most of it building and uploading | No |
+| 4. The cluster | ~10 min | Yes, from the first minute |
+| 5. Argo CD | ~2 min; what it brings goes on meanwhile | Yes |
+| 6. The questions | ~30 min, alone | Yes |
+| 7. Destroy it, and look that nothing is left | ~15 min | Until it ends |
+
+**When to stop.** The machines on for two hours (~0.80 €) is the limit, whatever is left to ask. Before that, if the questions say that something has to be done again, and say it twice: the way out is prepared at home. Nothing is investigated with the cluster on but what one command says.
 
 ### Before that day, for free
 
@@ -72,7 +82,7 @@ az login --use-device-code
 az account get-access-token --query accessToken -o tsv | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | grep -o '"amr":\[[^]]*\]'
 ```
 
-**You:** open the page that it says, type the code, and enter with the account of the university and its second factor. Choose the subscription if it asks.
+**You:** open the page, type the code, which lasts 15 min, and enter with the account of the university and its second factor. If the page that it says takes you to personal accounts, the same code in <https://login.microsoftonline.com/common/oauth2/deviceauth>. It asks whether you are entering in Azure CLI: *Continue*, since the other button refuses it. A warning about another directory doesn't matter. Choose the subscription if it asks.
 
 The second command has to say `mfa`. **Don't go on without it:** a policy of the university lets create without the second factor, and refuses to delete. The cluster would be there, costing, and `destroy` would be denied.
 
@@ -110,6 +120,7 @@ The images come from this computer because there is no CD yet. Those of the tool
 terraform -chdir=terraform/cluster init -backend-config=../state.tfbackend
 terraform -chdir=terraform/cluster apply
 eval "$(terraform -chdir=terraform/cluster output -raw credentials)"
+kubectl config use-context kind-boutique             # az has just left kubectl on the new one
 kubectl --context boutique-aks get nodes -L pool
 ```
 
@@ -122,15 +133,28 @@ Three nodes, two of `app` and one of `carga`. If there are no machines free (`Al
 ```sh
 terraform -chdir=terraform/argocd init -backend-config=../state.tfbackend
 terraform -chdir=terraform/argocd apply -var revision=session/1
-kubectl config use-context boutique-aks              # the scripts of the experiment use the one that is on
-kubectl get applications -n argocd -w
 ```
 
-**You:** `yes` to 5 to add. In ~5 min, `tools`, `scenarios` and the nine that they hold have to be `Synced` and `Healthy`; the six of the scenarios, `OutOfSync` and `Missing`, until one is asked for.
+**You:** `yes` to 5 to add. What it brings takes ~5 min more, and nobody has to wait for it: the next step does, while the machines download the images.
 
-### 6. The checks
+`kubectl` stays on kind, so that nothing done by hand goes to the wrong cluster. To look at this one, `--context boutique-aks`.
 
-The script of the next branch: [what it needs](#what-the-script-of-the-checks-needs).
+### 6. The questions
+
+```sh
+python3 azure/check.py aks
+```
+
+The checkout has to be on `session/1`, pushed. It asks 25 questions in ~30 min, without anybody, and writes the answers in `azure/answers/`. What each one is, and what each answer means: [`azure/README.md`](../azure/README.md). At the end it says what to do, and what the machines have cost so far.
+
+| What it says at the end | What to do |
+|---|---|
+| Everything has been answered | Step 7, now |
+| To be put right | If it is a push to `session/1`, that; 3 min, and only those questions again: `python3 azure/check.py aks <question>...`. One try each |
+| Something has to be done again | Only that question, once more. If it says the same, step 7 |
+| Nobody knows | What stopped it comes first. A question that nobody has answered isn't a yes |
+
+**In the first two minutes** it says whether the cluster is the one that was asked for, and what it is like. If that is a «no», Ctrl+C and step 7: the rest isn't going to be worth its time. Ctrl+C leaves nothing of the questions in the cluster.
 
 ### 7. Destroy it
 
@@ -138,20 +162,25 @@ The script of the next branch: [what it needs](#what-the-script-of-the-checks-ne
 terraform -chdir=terraform/argocd destroy -var revision=session/1      # if it takes more than 5 min, Ctrl+C and go on
 terraform -chdir=terraform/cluster destroy
 terraform -chdir=terraform/registry destroy
-git push origin --delete session/1; git switch main; git branch -D session/1
-kubectl config use-context kind-boutique; kubectl config delete-context boutique-aks
 ```
 
 **You:** say yes to each one. What it deletes has to be what it created: 5, 7 and 1.
 
-**And look that nothing is left.** `Destroy complete!` speaks of what is in the state, and of nothing else:
+**And look that nothing is left.** `Destroy complete!` speaks of what is in the state, and of nothing else. This one asks Azure:
 
 ```sh
-for group in boutique-cluster boutique-registry; do az resource list --resource-group $group --query "[].type" -o tsv; done      # nothing
-az group exists --name boutique-nodes                                                                                             # false
-az resource list --query "[].{type: type, group: resourceGroup}" -o table                                                         # only those of boutique-state
-az logout
+python3 azure/left.py          # «Nothing is left»: the session is over
 ```
+
+If something is, it says what, what it costs and how to delete it, and it is asked again. `NOBODY KNOWS` isn't a yes. Only then, the rest:
+
+```sh
+az logout && az account clear
+git push origin --delete session/1; git switch main; git branch -D session/1
+kubectl config delete-context boutique-aks
+```
+
+The answers, in `azure/answers/`, aren't in any commit yet, and stay when the branch changes: they go into `main` with the next branch.
 
 **You:** the next day, look at the cost in the portal (Cost Management, by resource). It arrives 8 to 24 hours late.
 
@@ -166,14 +195,3 @@ az logout
 | The state is lost | The version before: in the portal, `boutique-state`, the container `tfstate`. Otherwise, delete by hand what there is in `boutique-cluster`; `boutique-nodes` goes with the cluster |
 | `destroy` is refused (`RequestDisallowedByPolicy`) | The session didn't have the second factor: `az logout`, and step 1 again |
 | Argo CD doesn't go | `destroy` the cluster, which takes it. In the next session, `apply` sees that it isn't there and installs it |
-
-## What the script of the checks needs
-
-It comes in the next branch, rehearsed in kind. From this one, it has:
-
-- **The names:** the context `boutique-aks`; the groups `boutique-cluster`, `boutique-registry`, `boutique-state` and `boutique-nodes` (the one that Azure makes); the labels `pool=app` and `pool=carga`.
-- **What has to be true of what Azure decides,** which no plan says: the version of Kubernetes and that of Cilium (ADR 0001); the image of the system of the machines, to write it down, since it can't be fixed; that `kubectl describe node` gives out what [`ci/capacity.toml`](../ci/capacity.toml) says, and that Azure's pods reserve that; how much of the 50 GB of the system is free with every image in; and that nothing is `Pending`.
-- **What was already asked of it** in AGENTS.md (Task 7): the metrics of Cilium, the circuit breaker, the DNS, the probes with a NetworkPolicy, the agent of Chaos Mesh and the neighbor of E3.
-- **That AKS doesn't fight with Argo CD:** it changes by itself the programs that look at each pod, and everything has to stay `Synced`, a quarter of an hour later too.
-- **The images of the session:** `campaign/campaign.py` takes those of the overlays, as they are in kind, to see whether they are in each node. In AKS it has to take them with the component.
-- **That nothing is left at the end,** with the commands of step 7: it is the only check that costs money if it fails.
