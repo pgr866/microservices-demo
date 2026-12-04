@@ -144,16 +144,33 @@ def same_campaign(out, path, plan, head, why):
 # Before each run
 
 def session_at(head):
-    """The session is open, and what Argo CD reads is the commit of this checkout."""
+    """The session is open, and all that Argo CD reads from git is at the commit of this checkout: one that hadn't
+    read the last push yet would sync it in the middle of the first run, which wouldn't count."""
+    git = scenario.application("tools")["spec"]["source"]["repoURL"]
+
+    def behind():
+        """Those that aren't there yet, with where they are."""
+        late = []
+        for app in get("applications.argoproj.io", "-n", scenario.ARGOCD)["items"]:
+            name, spec, sync = app["metadata"]["name"], app["spec"], app.get("status", {}).get("sync", {})
+            if not any(s["repoURL"] == git for s in spec.get("sources") or [spec["source"]]):
+                continue
+            at = sync.get("revisions") or [sync.get("revision", "")]
+            # The scenarios are only synced when one is brought up.
+            if head not in at or (not name.startswith("boutique-") and (sync.get("status") != "Synced" or "operation" in app)):
+                late.append(f"{name} ({sync.get('status', 'Unknown')}, at {', '.join(r[:8] for r in at)})")
+        return late
+
+    if behind():
+        say(f"waiting for Argo CD to read {head[:8]}")
+        for app in get("applications.argoproj.io", "-n", scenario.ARGOCD)["items"]:
+            scenario.patch(app["metadata"]["name"], {"metadata": {"annotations": {"argocd.argoproj.io/refresh": "normal"}}})
+        scenario.poll(180, lambda: not behind(), every=5)
+    if late := behind():
+        raise Stop(f"this checkout is {head[:8]}, and these applications aren't: {'; '.join(late)}. Push it, or have them read "
+                   "this branch (argocd/README.md)")
     if problems := scenario.missing_tools():
         raise Stop("the session isn't ready (argocd/session.sh start): " + "; ".join(problems))
-    for name in ("tools", "scenarios"):
-        scenario.patch(name, {"metadata": {"annotations": {"argocd.argoproj.io/refresh": "normal"}}})
-        revision = lambda: scenario.state(scenario.application(name))[2] == head
-        if not scenario.poll(90, revision, every=2):
-            app = scenario.application(name)
-            raise Stop(f"the application {name} reads {app['spec']['source']['targetRevision']}, at {scenario.state(app)[2][:8]}, and "
-                       f"this checkout is {head[:8]}: push it, or point it there (argocd/README.md)")
 
 
 def images(plan):
@@ -318,7 +335,10 @@ def attempt(out, plan, cell, number, head):
     deploy(namespace, head)
     where = out / name
     where.mkdir(parents=True)
-    about = {**cell, "run": name, "attempt": number, "commit": head, "deploy": iso(began), "deploy_s": round(time.time() - began)}
+    # On which node each pod landed: the first thing to look at when the same scenario gives two numbers.
+    nodes = {p["metadata"]["name"]: p["spec"]["nodeName"] for p in get("pods", "-n", namespace)["items"]}
+    about = {**cell, "run": name, "attempt": number, "commit": head, "deploy": iso(began), "deploy_s": round(time.time() - began),
+             "nodes": nodes}
     (where / "attempt.json").write_text(json.dumps(about, indent=1) + "\n")
 
     load = plan["load"]
