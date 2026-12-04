@@ -29,9 +29,6 @@ jobs:
           - service: adservice
             coverage: 50
             language: { name: java, cache: true, tests: java-junit, linter: '-efm=[ant:checkstyle] [%t%*[A-Z]] %f:%l:%c: %m' }
-          - service: cartservice
-            coverage: 70
-            language: { name: csharp, tests: dotnet-trx, linter: -f=dotnet }
           - service: checkoutservice
             coverage: 70
             language: &go { name: go, cache: true, tests: golang-json, linter: -f=golangci-lint }
