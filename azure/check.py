@@ -767,8 +767,11 @@ def intruder(s):
 
 @asks("probes", "With everything closed, the kubelet still gets to ask each pod whether it is well", 0.1, REDO, ["intruder"])
 def probes(s):
-    # It only means something if the policies are closing: the intruder has just said so.
-    s.run("intruder")
+    # It only means something if the policies are closing, which is what the intruder says. Also when this is asked alone.
+    run = s.run("intruder")
+    stopped = {who for name, r in run["fault"].get("summary", {}).items() if name.startswith("intruder") for who in r["stopped_by"]}
+    if run["wrong"] or "NetworkPolicy" not in stopped:
+        raise NotLooked("no policy has stopped anybody, so there may be nothing closed: intruder")
     pods = [p for p in get("pods", "-n", "boutique-d")["items"] if p["metadata"].get("ownerReferences")]
     asked = [p for p in pods if any("readinessProbe" in c for c in p["spec"]["containers"])]
     bad = [f"{p['metadata']['name']}: {'not ready' if not ready(p) else f'restarted {restarts(p)} times'}" for p in pods if not ready(p) or restarts(p)]

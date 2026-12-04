@@ -6,7 +6,7 @@ The cluster of AKS will be on for an hour or two, at 0.40 € an hour, and what 
 
 Kubernetes 1.36.4 is the same program in both. What is around it isn't, and it is what this experiment stands on:
 
-- **The network.** AKS also brings Cilium 1.19, but another patch of it and with its own settings, which can't be changed. Three of them matter to Istio. If Cilium chose the replica itself, before the proxy of the mesh sees the call, the calls wouldn't be shared out by the mesh; if it took out of each pod what isn't its own, no call would go through the proxy.
+- **The network.** AKS also brings Cilium 1.19, but another patch of it and with its own settings, which can't be changed. Three of them matter to Istio. If Cilium chose the pod itself, before the proxy of the mesh sees the call, some calls would skip the mesh ([below](#broken-on-purpose), what happens then); if it took out of each pod what isn't its own, no call would go through the proxy.
 - **The head.** In kind it is a container that one can enter. In AKS it isn't seen at all, and it may be several copies behind one address. Each copy counts what it does, so whoever reads a counter twice may be reading two.
 - **What is already in the machines.** Pods of Microsoft, which reserve CPU: 240m of the 1,900m of each machine of the shop. And the system of the machine, with its kernel, which is the newest there is that day. Chaos Mesh cuts the network of a pod with parts of the kernel that have to be there.
 - **The names.** Prometheus finds the agent of Cilium by a label and by the name of a port; the policies let the shop ask the DNS by a label. Microsoft puts both. With another name there is no error: Prometheus reads nothing, and the shop finds nobody.
@@ -90,6 +90,7 @@ One thing at a time in kind, each question asked alone, and then put back:
 - **A false yes.** Prometheus goes on giving the last value of a metric for five minutes after it stops being kept. Asked right after a change, everything was fine. Now only what was read in the last minute counts, once Prometheus has what it has to read.
 - **A «no» that would have taken the rest with it.** If the agent of Chaos Mesh can't put a fault on, it can't take it off either. The experiment stayed there, with a note that doesn't let it go, and so did its namespace. Every question after it would have been refused, with the cluster on. Now it is taken off by force, with the pods that it touched, also in the campaign.
 - **To blame who hadn't done it,** twice. Without the circuit breaker, the answer was to prepare the plan B: now it looks first at whether the rule is there. And with that Cilium, 100 of every 100 purchases failed while a replica didn't answer, and it was put down to the circuit breaker. They were failing from before. This note was going to say so too, until the pages were looked at.
+- **A yes that leaned on another one.** The probes only mean something if the policies are closing, and asked alone, nobody looked. Now it doesn't know unless a policy has stopped the intruder.
 - **What an Azure that isn't there couldn't say.** The command that lists the disks wants to know the group, and the one that pretended to be it didn't. It was seen the first time that the real one was asked.
 
 **What nobody notices:**

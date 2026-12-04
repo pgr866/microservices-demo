@@ -989,7 +989,7 @@ The reasons are in [`cilium-values.yaml`](cilium-values.yaml). In short:
 
 - **kube-proxy replacement**, as in AKS: Cilium resolves Services with eBPF. The agent reaches the API server at the control plane container, since without kube-proxy the `kubernetes` Service doesn't work until Cilium is up.
 - **Native routing**, no tunnel, as in AKS. Each node routes the pod range of the others (`docker exec boutique-worker ip route`).
-- **Ready for the Istio sidecars:** socket load balancing only for host-network processes (`socketLB.hostNamespaceOnly`) and a CNI config that `istio-cni` can chain onto (`cni.exclusive: false`). Without the first, the sidecar only sees pod IPs, and the calls to `frontend` skip the mesh, without any error: B and D refuse them.
+- **Ready for the Istio sidecars:** socket load balancing only for host-network processes (`socketLB.hostNamespaceOnly`) and a CNI config that `istio-cni` can chain onto (`cni.exclusive: false`). Without the first, the sidecar only sees pod IPs, and the calls to `frontend` skip the mesh, without any error: D refuses them, as B would.
 - **No Hubble and no L7 policies:** in AKS both come with ACNS, which isn't used. L7 is Istio's job.
 - **The agent's metrics on 9962**, for Prometheus: the packets dropped by reason and direction, per node.
 
