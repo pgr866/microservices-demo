@@ -2,6 +2,7 @@
 // answers.
 import { check } from 'k6';
 import { SUNGLASSES, addToCart, cart, checkout } from './lib/shop.js';
+import { whole } from './lib/whole.js';
 
 export const options = {
   vus: 1,
@@ -9,7 +10,7 @@ export const options = {
   thresholds: { checks: ['rate==1'] },
 };
 
-export default function () {
+export default whole(() => {
   addToCart(SUNGLASSES, 1);
 
   check(checkout(), {
@@ -23,4 +24,4 @@ export default function () {
   check(cart(), {
     'the cart is kept for a later try': (r) => r.body.includes('Sunglasses'),
   });
-}
+});

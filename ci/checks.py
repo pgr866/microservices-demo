@@ -22,6 +22,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import tomllib
@@ -76,9 +77,26 @@ def relative(path):
     return str(path.relative_to(REPO))
 
 
-# What is rendered is rendered once, whoever asks for it.
+def once(function):
+    """What several checks need, done once. If it fails, the first of them says why, and the others only that they
+    haven't looked at anything."""
+    done = {}
 
-@functools.cache
+    @functools.wraps(function)
+    def wrapper():
+        if "failed" in done:
+            raise Failed(f"Not looked at: it needs what has already failed ({done['failed']})")
+        if "result" not in done:
+            try:
+                done["result"] = function()
+            except Failed as failure:
+                done["failed"] = failure.messages[0].splitlines()[0][:100]
+                raise
+        return done["result"]
+    return wrapper
+
+
+@once
 def kustomizations():
     """Every folder that kubectl apply -k or Argo CD take, with what it renders. Those of kind/lab are broken on
     purpose, and a Component only renders inside of something else."""
@@ -98,12 +116,12 @@ def kustomizations():
     return rendered
 
 
-@functools.cache
+@once
 def scenarios():
     return {p.name: kustomizations()[relative(p)] for p in sorted(OVERLAYS.iterdir())}
 
 
-@functools.cache
+@once
 def applications():
     """The applications of Argo CD: the files applied by hand, and what the two charts of argocd/ give."""
     found = []
@@ -145,7 +163,7 @@ def template(chart, release, namespace, values):
     return out.stdout
 
 
-@functools.cache
+@once
 def charts():
     """What each chart of somebody else gives with the values of this repository, as Argo CD renders it. Argo CD
     itself goes too: it is installed by hand, with the version of kind/README.md."""
@@ -242,6 +260,74 @@ def check_argocd():
     if wrong:
         raise Failed(*wrong)
     return f"{len(apps)} applications, {len(charts()) - 1} charts rendered twice"
+
+
+# Where a chart takes whatever it is given, to write it as it is in a file of its tool or in a selector: what is
+# wrong in them, only the tool can say.
+ANYTHING = {"cm", "grafana.ini", "matchLabels", "meshConfig", "params"}
+
+
+def to_dict(values):
+    """The text of a file of values as a dict. Helm is the YAML parser: a chart that only prints its values."""
+    with tempfile.TemporaryDirectory() as folder:
+        chart = pathlib.Path(folder)
+        (chart / "templates").mkdir()
+        (chart / "Chart.yaml").write_text("apiVersion: v2\nname: values\nversion: 0.0.0\n")
+        (chart / "templates/values.yaml").write_text("values: {{ .Values | toJson | quote }}\n")
+        (chart / "given.yaml").write_text(values)
+        out = run("helm", "template", "values", chart, "--values", chart / "given.yaml")
+    if out.returncode:
+        raise Failed(out.stderr.strip())
+    return json.loads(json.loads(re.search(r'^values: (".*")$', out.stdout, re.MULTILINE)[1]))
+
+
+def merge(into, values):
+    for key, value in values.items():
+        if isinstance(value, dict) and isinstance(into.get(key), dict):
+            merge(into[key], value)
+        else:
+            into.setdefault(key, value)
+
+
+def accepted(chart):
+    """The values that a chart has, with those of the charts inside of it, each under its name."""
+    values = {}
+    with tarfile.open(chart) as files:
+        for file in sorted((f for f in files.getnames() if f.endswith("/values.yaml")), key=len):
+            mine = to_dict(files.extractfile(file).read().decode())
+            if "_internal_defaults_do_not_set" in mine:     # istiod, which also takes them under pilot, as before
+                mine = mine["_internal_defaults_do_not_set"]
+                mine["pilot"] = dict(mine)
+            for parent in reversed(file.split("/")[2:-1:2]):
+                mine = {parent: mine}
+            merge(values, mine)
+    return values
+
+
+def unknown(given, values, path=""):
+    for key, value in given.items():
+        if key in ANYTHING:
+            continue
+        if key not in values:
+            yield f"{path}{key}"
+        elif isinstance(value, dict) and isinstance(values[key], dict) and values[key]:
+            yield from unknown(value, values[key], f"{path}{key}.")
+
+
+def check_values():
+    """Each value of kind/*-values.yaml is one that its chart has"""
+    wrong, looked = [], []
+    for _, chart, _, _, files, _ in charts().values():
+        for file in files:
+            looked.append(file)
+            # Helm takes one that the chart doesn't have, and does nothing with it.
+            wrong += [f"{relative(file)}: the chart has no {value}, and nothing is done with it"
+                      for value in unknown(to_dict(file.read_text()), accepted(chart))]
+    if left := set(REPO.glob("kind/*-values.yaml")) - {*looked, REPO / "kind/cilium-values.yaml"}:
+        wrong.append(f"No chart takes {', '.join(sorted(map(relative, left)))}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(looked)} files"
 
 
 def closed(schema):
@@ -392,6 +478,13 @@ def check_kyverno():
     policies = WORK / "policies.yaml"
     policies.write_text(kustomizations()["kustomize/policies"])
     number, wrong, looked = len(objects(policies.read_text())), [], 0
+    # Without a cluster, one that only warns and one that refuses look the same. And if Kyverno doesn't answer, a
+    # policy with Ignore lets everything in.
+    for policy in objects(policies.read_text()):
+        how = policy["spec"].get("validationActions"), policy["spec"].get("failurePolicy")
+        if how != (["Deny"], "Fail"):
+            wrong.append(f"{name(policy)}: its actions are {how[0]} and its failurePolicy {how[1]}: it refuses nothing, "
+                         "or not always")
     for scenario, text in scenarios().items():
         these = objects(text)
         namespaces = [o for o in these if o["kind"] == "Namespace"]

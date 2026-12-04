@@ -47,6 +47,7 @@ else
 fi
 run smoke.js
 run cart-concurrent.js --no-deps
+run load.js --no-deps
 
 # --no-deps from here: `ready` would wait for the service taken down.
 docker compose pause paymentservice

@@ -141,6 +141,35 @@ def check_scenario(name, objects, factors):
         check(svc["spec"].get("selector") == {"app": svc_name}, name,
               f"Service {svc_name}: selector {svc['spec'].get('selector')} (fault 27)")
 
+    # Each port is one where the pod listens: that of a Service, those of a NetworkPolicy, which are the ports of
+    # the pods and not of the Services (fault 13), and those of the addresses that the services are given. A wrong
+    # one is a valid number, and only whoever calls notices.
+    ports = {d: {p["containerPort"] for c in containers(dep) for p in c.get("ports", [])}
+             for d, dep in deployments.items()}
+    services = of_kind(objects, "Service")
+    for svc_name, svc in services.items():
+        for port in svc["spec"]["ports"]:
+            target = port.get("targetPort", port["port"])
+            check(target in ports.get(svc_name, ()), name,
+                  f"Service {svc_name}: nothing listens on {target} in its pods")
+    for dep_name, dep in deployments.items():
+        for env in (e for c in containers(dep) for e in c.get("env", [])):
+            host, _, port = env.get("value", "").partition(":")
+            if host in DEPLOYMENTS or env["name"].endswith("_ADDR"):
+                there = services.get(host, {"spec": {"ports": []}})["spec"]["ports"]
+                check(port in [str(p["port"]) for p in there], name,
+                      f"{dep_name}: {env['name']} is {env.get('value')}, and no Service is there")
+    for pol_name, policy in of_kind(objects, "NetworkPolicy").items():
+        spec = policy["spec"]
+        mine = spec["podSelector"].get("matchLabels", {}).get("app")
+        rules = [(mine, r) for r in spec.get("ingress", [])]
+        rules += [(to.get("podSelector", {}).get("matchLabels", {}).get("app"), r)
+                  for r in spec.get("egress", []) for to in r.get("to", []) if "namespaceSelector" not in to]
+        for app, rule in rules:
+            for port in rule.get("ports", []) if app else []:
+                check(port["port"] in ports.get(app, ()), name,
+                      f"NetworkPolicy {pol_name}: {app} doesn't listen on {port['port']} (fault 13)")
+
     # The only way in from outside the cluster will be the Gateway (Task 10), and k6 goes to the
     # ClusterIP of frontend. In kind, a Service that asks for a load balancer never gets one, and
     # Argo CD never gives the scenario as healthy (fault 43).

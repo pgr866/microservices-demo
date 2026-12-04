@@ -336,7 +336,7 @@ jobs:
           {
             echo "| Test | |"
             echo "|---|---|"
-            for script in smoke.js cart-concurrent.js payment-hung.js redis-down.js; do
+            for script in smoke.js cart-concurrent.js load.js payment-hung.js redis-down.js; do
               case "$(grep "^$script " e2e/logs/tests 2>/dev/null)" in
                 *passed) echo "| $script | ✅ |" ;;
                 *failed) echo "| $script | ❌ ${checks:-} |" ;;

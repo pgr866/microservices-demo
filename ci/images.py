@@ -14,11 +14,12 @@ read the packages of the system and the libraries of the service.
 """
 import argparse
 import collections
+import concurrent.futures
 import json
-import os
 import pathlib
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
@@ -35,14 +36,27 @@ def run(*command, **kwargs):
 def trivy(*args, volumes=()):
     """The exit code of Trivy, its report and, if there is none, why."""
     mounts = [m for v in ("ci-trivy:/root/.cache", *volumes) for m in ("--volume", v)]
+    # With the list that download() left, and nothing kept between images: that is what lets them go at once.
     out = run("docker", "run", "--rm", *mounts, "ci-trivy", *args, "--quiet", "--format", "json", "--list-all-pkgs",
-              "--exit-code", str(FOUND))
+              "--exit-code", str(FOUND), "--skip-db-update", "--skip-check-update", "--cache-backend", "memory")
     try:
         report = json.loads(out.stdout) if out.returncode in (0, FOUND) else None
     except json.JSONDecodeError:
         report = None
     why = (out.stderr.strip().splitlines() or ["no report"])[-1]
     return out.returncode, report, why
+
+
+def download():
+    """The list of vulnerabilities, of today; or why there is none. Never with an older one that was there."""
+    run("docker", "build", "--quiet", "--target", "trivy", "--tag", "ci-trivy", "ci", check=True)
+    for wait in (5, 20, 0):
+        out = run("docker", "run", "--rm", "--volume", "ci-trivy:/root/.cache", "ci-trivy", "image",
+                  "--download-db-only", "--quiet")
+        if out.returncode == 0:
+            return None
+        time.sleep(wait)
+    return "the list of vulnerabilities couldn't be downloaded: " + (out.stderr.strip().splitlines() or ["?"])[-1]
 
 
 def scan(service, image):
@@ -78,17 +92,14 @@ def main():
     images = {name: s["image"] for name, s in sorted(compose["services"].items()) if "build" in s}
     tried = {service: ident for service, _, ident in
              map(str.split, (ROOT / "e2e/logs/images").read_text().splitlines())}
-    run("docker", "build", "--quiet", "--target", "trivy", "--tag", "ci-trivy", "ci", check=True)
-    downloaded = run("docker", "run", "--rm", "--volume", "ci-trivy:/root/.cache", "ci-trivy", "image",
-                     "--download-db-only", "--quiet")
-    if downloaded.returncode:
-        print(downloaded.stderr)
+    missing = download()
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        scans = list(pool.map(lambda item: ([], missing) if missing else scan(*item), images.items()))
     rows, details, others = [], [], []
-    for service, image in images.items():
+    for (service, image), (results, why) in zip(images.items(), scans):
         ident = run("docker", "image", "inspect", "--format", "{{.Id}}", image).stdout.strip()
         if tried.get(service) != ident:
             others.append(f"{service}: {image} is {ident or 'nowhere'}, and e2e/ tried {tried.get(service)}")
-        results, why = scan(service, image)
         read = {kind: sum(len(r.get("Packages") or []) for r in results if r["Class"] == kind)
                 for kind in ("os-pkgs", "lang-pkgs")}
         found = [v for r in results for v in r.get("Vulnerabilities") or []]
@@ -125,5 +136,4 @@ def main():
 
 
 if __name__ == "__main__":
-    os.environ.setdefault("DOCKER_CLI_HINTS", "false")
     main()
