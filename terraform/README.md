@@ -2,7 +2,7 @@
 
 Everything that is created in Azure, as code: the network, the cluster of AKS with its three machines, the registry of images, the warning of what is spent, and Argo CD, which brings the rest from git. How it is designed, what can be known of it without an account and where it fails without a word: [the note](../docs/notas/terraform.md). Why three machines, and why these folders: ADR [0017](../docs/adr/0017-three-machines-in-aks.md) and [0018](../docs/adr/0018-terraform-by-what-lives-together.md).
 
-**Nothing of it has been created yet.** It has been planned with an Azure that isn't there, and the part of Argo CD has been applied and destroyed on kind.
+**What there is in Azure, since 4 December 2026:** the bootstrap and the warning of what is spent, which are for cents a month. Neither the registry nor the cluster has been created: both have been planned against the account, with 1 and 7 resources to add, and the part of Argo CD has been applied and destroyed on kind.
 
 | | What it is | Lives | Costs |
 |---|---|---|---|
@@ -83,15 +83,15 @@ terraform/bootstrap.sh
 export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 ```
 
-**You:** say yes to it, the first time. A few minutes. At the end it says what this account may have, which until then can't be asked: at least 6 CPUs, 4 of each of the two families, and **one public address**. With none there is no cluster, because its machines couldn't download anything. A second one isn't needed yet. And the two machines, each with a `1` among its zones and a cache of 53687091200 bytes, the 50 GB that their system takes: with another zone, `-var zone` in step 4; with less cache, [`cluster/limits.tf`](cluster/limits.tf).
+**Done on 4 December 2026:** 8 min, almost all of it waiting for the services to be turned on, and nothing to create when it was repeated, in one. That day it is run again, to see that nothing has changed, and it leaves `state.tfbackend` on a computer that doesn't have it. At the end it says what this account may have, and it has to be the same as then: 6 CPUs, 4 of each of the two families, and **3 public addresses**, of which the cluster takes one and the entry from outside will take another. And the two machines, each with a `1` among its zones and a cache of 53687091200 bytes, the 50 GB that their system takes: with another zone, `-var zone` in step 4; with less cache, [`cluster/limits.tf`](cluster/limits.tf).
 
-The permissions take up to 10 min to count. A `403` in the next step is that: wait and repeat it.
+A permission that has just been given takes up to 10 min to count. A `403` in the next step is that: wait and repeat it.
 
 ### 3. The warning, the registry and the images
 
 ```sh
 terraform -chdir=terraform/budget init -backend-config=../state.tfbackend
-terraform -chdir=terraform/budget apply              # if it is refused, go on: it has nothing to do with the rest
+terraform -chdir=terraform/budget apply              # nothing to change: it is there since 4 December 2026
 terraform -chdir=terraform/registry init -backend-config=../state.tfbackend
 terraform -chdir=terraform/registry apply
 az acr login --name "$(terraform -chdir=terraform/registry output -raw name)"
@@ -100,7 +100,7 @@ terraform/push-images.sh "$(terraform -chdir=terraform/registry output -raw logi
 git add kustomize/components/images-acr && git commit -m "The images of the first session" && git push -u origin session/1
 ```
 
-**You:** look at what each `apply` says that it will create, one resource each, and answer `yes`. From here on, 0.15 € a day.
+**You:** the registry says that it will create one resource; answer `yes`. From here on, 0.15 € a day.
 
 The images come from this computer because there is no CD yet. Those of the tools come from where they do in kind. `session/1` is never merged: `main` gets its images from the CD (Task 10).
 
