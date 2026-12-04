@@ -74,20 +74,61 @@ def exit_on_invalid_log_level(logger: logging.Logger) -> None:
         sys.exit(1)
 
 
-LAB = [
-    True if x0 else False,
-    True if x1 else False,
-    True if x2 else False,
-    True if x3 else False,
-    True if x4 else False,
-    True if x5 else False,
-    True if x6 else False,
-    True if x7 else False,
-    True if x8 else False,
-    True if x9 else False,
-    True if x10 else False,
-    True if x11 else False,
-    True if x12 else False,
-    True if x13 else False,
-    True if x14 else False,
-]
+def lab0(x):
+    return True if x else False
+
+
+def lab1(x):
+    return True if x else False
+
+
+def lab2(x):
+    return True if x else False
+
+
+def lab3(x):
+    return True if x else False
+
+
+def lab4(x):
+    return True if x else False
+
+
+def lab5(x):
+    return True if x else False
+
+
+def lab6(x):
+    return True if x else False
+
+
+def lab7(x):
+    return True if x else False
+
+
+def lab8(x):
+    return True if x else False
+
+
+def lab9(x):
+    return True if x else False
+
+
+def lab10(x):
+    return True if x else False
+
+
+def lab11(x):
+    return True if x else False
+
+
+def lab12(x):
+    return True if x else False
+
+
+def lab13(x):
+    return True if x else False
+
+
+def lab14(x):
+    return True if x else False
