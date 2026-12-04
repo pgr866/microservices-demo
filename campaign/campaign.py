@@ -30,6 +30,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tomllib
@@ -48,6 +49,7 @@ PATIENCE = 1800         # s that it waits for the machine to be quiet
 LATE = 45               # s until the last readings of a run are in Prometheus (observability/rules.yaml)
 OVERHEAD = 75           # s around each run: the machine looked at, the scenario up and down, the checks, the export
 MARGIN = 600            # s past its length after which a run is stuck
+PULLING = 300           # s that an image may be refused by its registry before giving up: it is asked for again and again
 PAUSE = "registry.k8s.io/pause:3.10"
 
 
@@ -143,37 +145,55 @@ def same_campaign(out, path, plan, head, why):
 
 # Before each run
 
+def behind(head):
+    """The applications that Argo CD reads from this repository and aren't at a commit yet, with where they are."""
+    git, late = scenario.application("tools")["spec"]["source"]["repoURL"], []
+    for app in get("applications.argoproj.io", "-n", scenario.ARGOCD)["items"]:
+        name, spec, sync = app["metadata"]["name"], app["spec"], app.get("status", {}).get("sync", {})
+        if not any(s["repoURL"] == git for s in spec.get("sources") or [spec["source"]]):
+            continue
+        at = sync.get("revisions") or [sync.get("revision", "")]
+        # The scenarios are only synced when one is brought up.
+        if head not in at or (not name.startswith("boutique-") and (sync.get("status") != "Synced" or "operation" in app)):
+            late.append(f"{name} ({sync.get('status', 'Unknown')}, at {', '.join(r[:8] for r in at)})")
+    return late
+
+
 def session_at(head):
     """The session is open, and all that Argo CD reads from git is at the commit of this checkout: one that hadn't
     read the last push yet would sync it in the middle of the first run, which wouldn't count."""
-    git = scenario.application("tools")["spec"]["source"]["repoURL"]
-
-    def behind():
-        """Those that aren't there yet, with where they are."""
-        late = []
-        for app in get("applications.argoproj.io", "-n", scenario.ARGOCD)["items"]:
-            name, spec, sync = app["metadata"]["name"], app["spec"], app.get("status", {}).get("sync", {})
-            if not any(s["repoURL"] == git for s in spec.get("sources") or [spec["source"]]):
-                continue
-            at = sync.get("revisions") or [sync.get("revision", "")]
-            # The scenarios are only synced when one is brought up.
-            if head not in at or (not name.startswith("boutique-") and (sync.get("status") != "Synced" or "operation" in app)):
-                late.append(f"{name} ({sync.get('status', 'Unknown')}, at {', '.join(r[:8] for r in at)})")
-        return late
-
-    if behind():
+    if behind(head):
         say(f"waiting for Argo CD to read {head[:8]}")
         for app in get("applications.argoproj.io", "-n", scenario.ARGOCD)["items"]:
             scenario.patch(app["metadata"]["name"], {"metadata": {"annotations": {"argocd.argoproj.io/refresh": "normal"}}})
-        scenario.poll(180, lambda: not behind(), every=5)
-    if late := behind():
+        scenario.poll(180, lambda: not behind(head), every=5)
+    if late := behind(head):
         raise Stop(f"this checkout is {head[:8]}, and these applications aren't: {'; '.join(late)}. Push it, or have them read "
                    "this branch (argocd/README.md)")
     if problems := scenario.missing_tools():
         raise Stop("the session isn't ready (argocd/session.sh start): " + "; ".join(problems))
 
 
-def images(plan):
+def deployed(name, components=None):
+    """A scenario as Argo CD deploys it: its overlay and, in AKS, what is added to it there, the images of the registry
+    (argocd/scenarios). Without components, those that its application has in this cluster."""
+    overlay = ROOT / "kustomize/overlays" / name
+    if components is None:
+        components = scenario.application(f"boutique-{name}")["spec"]["source"].get("kustomize", {}).get("components", [])
+    if not components:
+        return kubectl("kustomize", str(overlay))
+    if missing := [c for c in components if not (overlay / c / "kustomization.yaml").exists()]:
+        raise Stop(f"{', '.join(missing)} isn't in this checkout, and Argo CD adds it to each scenario: the images of the session "
+                   "are in its branch (terraform/README.md)")
+    with tempfile.TemporaryDirectory() as folder:
+        # kustomize takes relative paths only.
+        to = lambda path: os.path.relpath(path.resolve(), pathlib.Path(folder).resolve())
+        written = {"resources": [to(overlay)], "components": [to(overlay / c) for c in components]}
+        (pathlib.Path(folder) / "kustomization.yaml").write_text(json.dumps(written))
+        return kubectl("kustomize", folder)
+
+
+def images(plan, components=None):
     """Every image that a run needs, on every node that may need it: one that is missing would be downloaded in
     the middle of a run, and its time would be put down to the scenario (or, in kind, its pod never start).
 
@@ -181,7 +201,7 @@ def images(plan):
     before the pod starts, and nothing of it is run, so it works with images without a shell."""
     read = lambda *files: "\n".join((ROOT / f).read_text() for f in files)
     used = {s for e in plan["experiments"].values() for s in e["scenarios"]}
-    shop = "\n".join(kubectl("kustomize", str(ROOT / "kustomize/overlays" / s)) for s in sorted(used))
+    shop = "\n".join(deployed(s, components) for s in sorted(used))
     faults = {e["fault"] for e in plan["experiments"].values() if e.get("fault", "").startswith("isolation/")}
     proxy = read("kind/istiod-values.yaml")
     pools = {"app": shop + proxy + read(*sorted(faults)), "carga": proxy + read("k6/job.yaml")}
@@ -204,11 +224,19 @@ def images(plan):
         for pool, name in zip(pools, names):
             nodes = len(get("nodes", "-l", f"pool={pool}")["items"])
 
+            refused = {}
+
             def missing():
+                """Why one will never get there: it has to be in the node already, or its registry says no and goes on saying it."""
                 pods = get("pods", "-n", "default", "-l", f"app.kubernetes.io/name={name}")["items"]
-                waiting = [(p["spec"]["nodeName"], c["state"]["waiting"]) for p in pods for c in p["status"].get("containerStatuses", [])
+                waiting = [(p["spec"].get("nodeName"), c["state"]["waiting"]) for p in pods for c in p["status"].get("containerStatuses", [])
                            if "waiting" in c["state"]]
-                return next((f"{node}: {w['message']}" for node, w in waiting if w["reason"] == "ErrImageNeverPull"), None)
+                for node, w in waiting:
+                    if w["reason"] == "ErrImageNeverPull":
+                        return f"{node}: {w['message']}"
+                    if w["reason"] in ("ErrImagePull", "ImagePullBackOff") and time.time() - refused.setdefault(node, time.time()) > PULLING:
+                        return f"{node}: {w.get('message', w['reason'])}"
+                return None
 
             ready = lambda: get("daemonset", name, "-n", "default")["status"].get("numberReady", 0) == nodes > 0
             scenario.poll(900, lambda: ready() or missing(), every=2)
