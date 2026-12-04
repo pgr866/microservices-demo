@@ -351,7 +351,7 @@ Pendiente:
 - **Lo que cambia en AKS entra con un parámetro, `aks`,** de `tools` y `scenarios`: los valores de `aks/` sobre los de `kind/` (lo que reservan istiod, `istio-cni` y Kyverno, 3 réplicas del *admission controller*, el límite de memoria de Prometheus y una anotación para que AKS y Argo CD no se peleen por el webhook de Istio) y el componente de imágenes. Sin él, lo que sale para `kind` es igual, byte a byte.
 - **Las imágenes de la sesión 1,** desde el ordenador al registro (`terraform/push-images.sh`), que escribe el componente `images-acr` por digest en una rama de la sesión: el mismo camino que hará la CD. Probado con un registro local y los 6 escenarios.
 - **Variables:** lo no secreto son sus valores por defecto, en git; la suscripción, por `ARM_SUBSCRIPTION_ID`. Ningún identificador en git (lo mira el CI) ni el correo: el aviso de gasto va al rol *Owner*. `.terraform.lock.hcl` está en git.
-- **Roto a propósito, 33 cosas** (nota): las pedidas se ven y dicen por qué; nueve no las notaba nadie y tienen ya su comprobación. Solo Azure puede decir que un disco no cabe, o que sus límites o sus pods han cambiado.
+- **Roto a propósito, 33 cosas** (nota): las pedidas se ven y dicen por qué; nueve no las notaba nadie y tienen ya su comprobación. Solo Azure puede decir que un disco no cabe (el arranque le pregunta cuánta caché tiene cada máquina), o que sus límites o sus pods han cambiado.
 
 Pendiente (sesión 1): crear y destruir todo, con doble verificación desde el principio (sin ella la cuenta deja crear y no borrar).
 

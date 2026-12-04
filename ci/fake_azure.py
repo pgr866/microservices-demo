@@ -101,6 +101,10 @@ def az(command, o):
     elif command in ("vm list-usage", "network list-usages"):
         o.pop("--location")
         answer = [{"name": {"value": "cores", "localizedValue": "Total Regional vCPUs"}, "currentValue": 0, "limit": 6}]
+    elif command == "vm list-skus":
+        o.pop("--location"), o.pop("--resource-type")
+        answer = [{"name": "Standard_D2ds_v4", "locationInfo": [{"zones": ["1", "2", "3"]}],
+                   "capabilities": [{"name": "vCPUs", "value": "2"}, {"name": "CachedDiskBytes", "value": "53687091200"}]}]
     else:
         sys.exit(f"the fake az doesn't know: {command}")
     if o:

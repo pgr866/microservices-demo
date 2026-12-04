@@ -91,7 +91,7 @@ And with a real scheduler and two machines made up for it, scenario D and the no
 
 ## What isn't known until something is created
 
-- **If there are machines free that day.** The limit says how many may be had, not that there are any.
+- **If there are machines free that day.** The limit says how many may be had, not that there are any. In which zones they are offered, and how big their cache is, the bootstrap asks before.
 - **If the permissions are enough,** above all those of the identity of GitHub.
 - **How many public addresses this account may have.** The bootstrap says it. The cluster needs one.
 - **If the account takes the warning of what is spent.** If not, nothing else notices.
@@ -125,7 +125,7 @@ Over a copy, and five of them in a pull request that was closed. The eight that 
 
 **And what nobody notices:**
 
-- **A disk that doesn't fit in the machine.** Only Azure knows it. The 50 GB come from its documentation, and are believed.
+- **A disk that doesn't fit in the machine.** Only Azure knows it, and the 50 GB of the cache aren't in its documentation any more: they come from what is known of those machines. The bootstrap asks for it, before anything is created.
 - **A number of `ci/capacity.toml` that has changed.** If Microsoft puts in one more pod, the sum will go on being right, and false.
 - **A limit of the subscription that has changed,** for the same reason.
 - **The second mistake of a folder.** When Terraform refuses something, it plans no further: the rest comes out once the first is fixed.

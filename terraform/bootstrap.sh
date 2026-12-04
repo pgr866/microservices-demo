@@ -159,3 +159,8 @@ az vm list-usage --location "$LOCATION" \
   --query "[?name.value=='cores' || name.value=='standardDDSv4Family' || name.value=='standardEDSv4Family'].[name.localizedValue, currentValue, limit]"
 az network list-usages --location "$LOCATION" \
   --query "[?contains(name.value, 'PublicIPAddresses')].[name.localizedValue, currentValue, limit]"
+# The zones where this account is offered each machine, and the bytes of its cache: cluster/ asks for zone 1, and for a
+# system of 50 GB that has to fit in it. No plan says whether it does.
+echo "Machines (zones, cache):"
+az vm list-skus --location "$LOCATION" --resource-type virtualMachines \
+  --query "[?name=='Standard_D2ds_v4' || name=='Standard_E2ds_v4'].[name, join(' ', locationInfo[0].zones), (capabilities[?name=='CachedDiskBytes'].value) | [0]]"

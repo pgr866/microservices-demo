@@ -83,7 +83,7 @@ terraform/bootstrap.sh
 export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 ```
 
-**You:** say yes to it, the first time. A few minutes. At the end it says what this account may have, which until then can't be asked: at least 6 CPUs, 4 of each of the two families, and **one public address**. With none there is no cluster, because its machines couldn't download anything. A second one isn't needed yet.
+**You:** say yes to it, the first time. A few minutes. At the end it says what this account may have, which until then can't be asked: at least 6 CPUs, 4 of each of the two families, and **one public address**. With none there is no cluster, because its machines couldn't download anything. A second one isn't needed yet. And the two machines, each with a `1` among its zones and a cache of 53687091200 bytes, the 50 GB that their system takes: with another zone, `-var zone` in step 4; with less cache, [`cluster/limits.tf`](cluster/limits.tf).
 
 The permissions take up to 10 min to count. A `403` in the next step is that: wait and repeat it.
 
