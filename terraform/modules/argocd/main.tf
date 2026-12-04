@@ -42,6 +42,10 @@ resource "helm_release" "projects" {
   chart     = "${path.module}/objects"
   namespace = helm_release.argocd.namespace
   values    = [yamlencode({ objects = local.projects })]
+
+  # Argo CD writes one of the four by itself when it starts, the default one, which lets an application do anything. Helm
+  # doesn't touch what it didn't create, and the file of the repository has to win.
+  take_ownership = true
 }
 
 # The end. An application that is deleted stays until Argo CD has deleted what it deployed, and Argo CD has to be there to

@@ -16,3 +16,8 @@ output "login_server" {
   description = "The name that the images start with. ../push-images.sh asks for it."
   value       = azurerm_container_registry.this.login_server
 }
+
+output "name" {
+  description = "For az acr login, which lets docker in with who is in Azure."
+  value       = azurerm_container_registry.this.name
+}
