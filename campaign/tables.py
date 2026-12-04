@@ -22,7 +22,6 @@ its pod is gone. It isn't the analysis of the campaign (ranks, intervals): only 
 Only the standard library of Python. Exit code: 1 if a check doesn't agree.
 """
 import argparse
-import csv
 import math
 import pathlib
 import random

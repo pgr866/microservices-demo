@@ -148,6 +148,7 @@ if [[ " ${ROLES[*]} " == *" calibration "* ]]; then # every step, at most (calib
 fi
 deadline=$(($(date +%s) + length + 300))
 for r in "${ROLES[@]}"; do
+  # shellcheck disable=SC2337 # kubectl writes one line and ends: grep can't leave it halfway
   until kubectl get job -n k6 "$r-$RUN" -o jsonpath='{.status.conditions[*].type}' | grep -qE 'Complete|Failed'; do
     if (($(date +%s) > deadline)); then
       echo "$r-$RUN still running after the time of the run" >&2

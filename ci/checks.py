@@ -7,7 +7,7 @@ one sees and what only a cluster can say are in docs/notas/ci-platform.md.
 
     docker build --tag ci ci
     docker run --rm --volume "$PWD:/repo:ro" ci                     # every check, from the root of the repo
-    docker run --rm --volume "$PWD:/repo:ro" ci linter schemas      # only these
+    docker run --rm --volume "$PWD:/repo:ro" ci linter plans        # only these
 
 It runs in the image of ci/Dockerfile, which has its tools. --volume <folder>:/cache keeps what it downloads (the
 charts and the schemas of Kubernetes), and --out <folder> leaves there the table for the summary. Exit code: 0 if
@@ -22,6 +22,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import tomllib
@@ -210,6 +211,125 @@ def check_render():
     return f"{len(rendered)} folders, {len(scenarios())} scenarios"
 
 
+def without(obj, rules):
+    """The object without what Argo CD is told to ignore when it compares it (ignoreDifferences)."""
+    group = obj["apiVersion"].rpartition("/")[0]
+    for rule in rules:
+        if rule["kind"] != obj["kind"] or rule.get("group", "") != group:
+            continue
+        for pointer in rule.get("jsonPointers", []):
+            *parents, last = pointer.strip("/").split("/")
+            here = functools.reduce(lambda value, key: value.get(key, {}), parents, obj)
+            here.pop(last, None)
+        for path in rule.get("jqPathExpressions", []):
+            obj = json.loads(run("jq", f"del({path})", input=json.dumps(obj), check=True).stdout)
+    return obj
+
+
+def check_argocd():
+    """Each application of Argo CD is within its project, and each chart gives the same twice"""
+    wrong, projects = [], {p["metadata"]["name"]: p["spec"] for p in applications() if p["kind"] == "AppProject"}
+    apps = [a for a in applications() if a["kind"] == "Application"]
+    for app in apps:
+        spec, who = app["spec"], app["metadata"]["name"]
+        project = projects.get(spec["project"], {"sourceRepos": [], "destinations": []})
+        for source in spec.get("sources", [spec.get("source", {})]):
+            if source["repoURL"] not in project["sourceRepos"]:
+                wrong.append(f"{who}: its project, {spec['project']}, doesn't let it read {source['repoURL']}")
+            if "path" in source and not (REPO / source["path"]).is_dir():
+                wrong.append(f"{who}: there is no {source['path']}")
+        to = spec["destination"]["namespace"]
+        if not any(re.fullmatch(d["namespace"].replace("*", ".*"), to) for d in project["destinations"]):
+            wrong.append(f"{who}: its project, {spec['project']}, doesn't let it write in {to}")
+    for group in (a for a in applications() if a["kind"] == "ApplicationSet"):
+        listed = {e["overlay"] for e in group["spec"]["generators"][0]["list"]["elements"]}
+        if listed != set(scenarios()):
+            wrong.append(f"The ApplicationSet and kustomize/overlays differ: {listed ^ set(scenarios())}")
+    # Argo CD renders each chart again with every commit. One that gives something else each time, as a
+    # certificate or a password made up on the spot, restarts its tool with a commit that changes a README
+    # (fault 45). Argo CD itself is out of it: it is installed by hand, once.
+    for app, (first, *how, ignored) in charts().items():
+        if ignored is None:
+            continue
+        twice = [{name(o): without(o, ignored) for o in objects(text) if o["kind"] != "CustomResourceDefinition"}
+                 for text in (first, template(*how))]
+        for key in sorted(twice[0].keys() | twice[1].keys()):
+            if twice[0].get(key) != twice[1].get(key):
+                wrong.append(f"{app}: {key} is different each time that the chart is rendered, and nothing tells "
+                             "Argo CD to ignore it (fault 45)")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(apps)} applications, {len(charts()) - 1} charts rendered twice"
+
+
+# Where a chart takes whatever it is given, to write it as it is in a file of its tool or in a selector: what is
+# wrong in them, only the tool can say.
+ANYTHING = {"cm", "grafana.ini", "matchLabels", "meshConfig", "params"}
+
+
+def to_dict(values):
+    """The text of a file of values as a dict. Helm is the YAML parser: a chart that only prints its values."""
+    with tempfile.TemporaryDirectory() as folder:
+        chart = pathlib.Path(folder)
+        (chart / "templates").mkdir()
+        (chart / "Chart.yaml").write_text("apiVersion: v2\nname: values\nversion: 0.0.0\n")
+        (chart / "templates/values.yaml").write_text("values: {{ .Values | toJson | quote }}\n")
+        (chart / "given.yaml").write_text(values)
+        out = run("helm", "template", "values", chart, "--values", chart / "given.yaml")
+    if out.returncode:
+        raise Failed(out.stderr.strip())
+    return json.loads(json.loads(re.search(r'^values: (".*")$', out.stdout, re.MULTILINE)[1]))
+
+
+def merge(into, values):
+    for key, value in values.items():
+        if isinstance(value, dict) and isinstance(into.get(key), dict):
+            merge(into[key], value)
+        else:
+            into.setdefault(key, value)
+
+
+def accepted(chart):
+    """The values that a chart has, with those of the charts inside of it, each under its name."""
+    values = {}
+    with tarfile.open(chart) as files:
+        for file in sorted((f for f in files.getnames() if f.endswith("/values.yaml")), key=len):
+            mine = to_dict(files.extractfile(file).read().decode())
+            if "_internal_defaults_do_not_set" in mine:     # istiod, which also takes them under pilot, as before
+                mine = mine["_internal_defaults_do_not_set"]
+                mine["pilot"] = dict(mine)
+            for parent in reversed(file.split("/")[2:-1:2]):
+                mine = {parent: mine}
+            merge(values, mine)
+    return values
+
+
+def unknown(given, values, path=""):
+    for key, value in given.items():
+        if key in ANYTHING:
+            continue
+        if key not in values:
+            yield f"{path}{key}"
+        elif isinstance(value, dict) and isinstance(values[key], dict) and values[key]:
+            yield from unknown(value, values[key], f"{path}{key}.")
+
+
+def check_values():
+    """Each value of kind/*-values.yaml is one that its chart has"""
+    wrong, looked = [], []
+    for _, chart, _, _, files, _ in charts().values():
+        for file in files:
+            looked.append(file)
+            # Helm takes one that the chart doesn't have, and does nothing with it.
+            wrong += [f"{relative(file)}: the chart has no {value}, and nothing is done with it"
+                      for value in unknown(to_dict(file.read_text()), accepted(chart))]
+    if left := set(REPO.glob("kind/*-values.yaml")) - {*looked, REPO / "kind/cilium-values.yaml"}:
+        wrong.append(f"No chart takes {', '.join(sorted(map(relative, left)))}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(looked)} files"
+
+
 def closed(schema):
     """The schema of a definition (CRD) with no other fields than those that it names. A definition doesn't say so,
     and without it a misspelled field would be one more."""
@@ -386,6 +506,123 @@ def check_kyverno():
     if wrong:
         raise Failed(*wrong)
     return f"{number} policies, {looked} times over a pod, and a bad pod refused by each"
+
+
+WORDS = {"and", "bool", "by", "group_left", "group_right", "ignoring", "offset", "on", "or", "unless", "without"}
+
+
+def metrics(query):
+    """The metrics that a query of Prometheus reads."""
+    for what in (r'"[^"]*"', r"\{[^}]*\}", r"\[[^\]]*\]",
+                 r"\b(by|on|without|ignoring|group_left|group_right)\s*\([^)]*\)"):
+        query = re.sub(what, "", query)
+    return set(re.findall(r"(?<![\w:.$])([a-zA-Z_:][\w:]*)\b(?!\s*\()", query)) - WORDS
+
+
+def kept():
+    """Of which metrics something is kept, as functions that say whether one is. Prometheus keeps only what is on
+    the list of its source (kind/prometheus-values.yaml, observability/monitors.yaml)."""
+    tests = [lambda m: m.startswith("k6_")]     # k6 sends its own, and all of them are kept
+    everything = objects(kustomizations()["observability"]) + objects(charts()["kube-prometheus-stack"][0])
+    for monitor in everything:
+        for endpoint in monitor["spec"].get("endpoints", []) + monitor["spec"].get("podMetricsEndpoints", []) \
+                if monitor["kind"] in ("ServiceMonitor", "PodMonitor") else []:
+            for rule in endpoint.get("metricRelabelings", []):
+                if rule.get("action") == "keep" and rule["sourceLabels"][0] == "__name__":
+                    # With a second label after the name, any value of it that the list may ask for.
+                    ends = [""] if len(rule["sourceLabels"]) == 1 else [";pods", ";server"]
+                    tests.append(lambda m, r=rule["regex"], e=ends: any(re.fullmatch(r, m + x) for x in e))
+        # kube-state-metrics has its list in the arguments of its container.
+        if monitor["kind"] == "Deployment" and "kube-state-metrics" in monitor["metadata"]["name"]:
+            for argument in monitor["spec"]["template"]["spec"]["containers"][0]["args"]:
+                if argument.startswith("--metric-allowlist="):
+                    allowed = argument.partition("=")[2].split(",")
+                    tests.append(lambda m, a=allowed: m in a)
+    return tests
+
+
+def check_queries():
+    """The rules of Prometheus and the queries of the dashboards are right, and what they read is kept"""
+    rules = next(o for o in objects(kustomizations()["observability"]) if o["kind"] == "PrometheusRule")["spec"]
+    recorded = {r["record"]: r["expr"] for g in rules["groups"] for r in g["rules"]}
+    panels, wrong = {}, []
+    for path in sorted(REPO.glob("observability/dashboards/*.json")):
+        for panel in json.loads(path.read_text())["panels"]:
+            for target in panel.get("targets", []):
+                # What Grafana fills in, with anything.
+                query = re.sub(r"\$\{[^}]*\}", "1", target["expr"]).replace("$namespace", "x")
+                panels[f"{path.name}: {panel['title']}: {target['refId']}"] = query
+    both = {"groups": [*rules["groups"], {"name": "panels", "rules": [
+        {"record": f"panel_{i}", "expr": query} for i, query in enumerate(panels.values())]}]}
+    out = run("promtool", "check", "rules", "--lint=none", input=json.dumps(both))
+    if out.returncode:
+        wrong += [line.strip() for line in (out.stdout + out.stderr).splitlines() if "error" in line.lower()]
+    # A query about a metric that isn't there is empty, without an error (fault 33).
+    tests = kept()
+    for who, query in [*(("rule " + r, q) for r, q in recorded.items()), *panels.items()]:
+        for metric in sorted(metrics(query)):
+            if ":" in metric and metric not in recorded:
+                wrong.append(f"{who}: no rule records {metric}")
+            elif ":" not in metric and not any(test(metric) for test in tests):
+                wrong.append(f"{who}: Prometheus doesn't keep {metric}: it isn't on the list of any source")
+    # The scripts of the experiment ask for the rules by name too.
+    for path in sorted(p for folder in ("k6", "campaign", "isolation", "chaos") for p in REPO.glob(f"{folder}/*.py")):
+        for metric in set(re.findall(r"\b[a-z_]+:[a-z0-9_]+:[a-z0-9_]+\b", path.read_text())) - recorded.keys():
+            wrong.append(f"{relative(path)}: no rule records {metric}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(recorded)} rules, {len(panels)} queries of the dashboards"
+
+
+def check_k6():
+    """Each script of k6 loads: its syntax, what it imports and its options"""
+    scripts = [p for folder in ("k6", "k6/lab", "e2e", "kind/load", "kind/watch") for p in REPO.glob(f"{folder}/*.js")]
+    wrong = []
+    for script in sorted(scripts):
+        out = run("k6", "inspect", script)
+        if out.returncode:
+            wrong.append(f"{relative(script)}: {out.stderr.strip().splitlines()[0]}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(scripts)} scripts"
+
+
+def check_plans():
+    """Each plan of the campaign can be read, with scenarios and faults that exist"""
+    plans, wrong = sorted(REPO.glob("campaign/**/*.toml")), []
+    for plan in plans:
+        out = run("python3", REPO / "campaign/campaign.py", "plan", plan)
+        if out.returncode:
+            wrong.append(f"{relative(plan)}: {(out.stderr.strip() or out.stdout.strip()).splitlines()[-1]}")
+        else:
+            print(f"{relative(plan)}: {out.stdout.strip().splitlines()[-1]}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(plans)} plans"
+
+
+def check_workflows():
+    """The workflows of GitHub Actions, with the scripts that they have inside"""
+    files = sorted(REPO.glob(".github/workflows/*.yaml"))
+    out = run("actionlint", "-no-color", "-oneline", *files)
+    if out.returncode:
+        raise Failed(*(out.stdout or out.stderr).strip().replace(str(REPO) + "/", "").splitlines())
+    return f"{len(files)} workflows"
+
+
+def check_scripts():
+    """The shell scripts, and those in Python of the experiment: what would fail halfway through a run"""
+    shell = sorted(REPO.glob("**/*.sh"))
+    out = run("shellcheck", "--severity", "warning", "--format", "gcc", *shell)
+    wrong = out.stdout.replace(str(REPO) + "/", "").strip().splitlines()
+    python = sorted(p for p in REPO.glob("**/*.py") if "src" not in p.relative_to(REPO).parts)
+    # Only what is wrong for sure: syntax, names that don't exist, imports that nobody uses.
+    out = run("ruff", "check", "--no-cache", "--isolated", "--select", "E9,F", "--output-format", "concise", *python)
+    if out.returncode:
+        wrong += [line for line in (out.stdout or out.stderr).replace(str(REPO) + "/", "").splitlines() if ":" in line]
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(shell)} in shell, {len(python)} in Python"
 
 
 CHECKS = {key.removeprefix("check_"): value for key, value in globals().items() if key.startswith("check_")}
