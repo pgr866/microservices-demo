@@ -175,7 +175,6 @@ resource "azurerm_kubernetes_cluster_node_pool" "app" {
   vnet_subnet_id        = azurerm_subnet.nodes.id
   zones                 = [var.zone]
   node_labels           = { pool = "app" }
-  node_taints           = ["pool=app:NoSchedule"]
 
   # Azure takes 20 MB of each machine for each pod that it may have, up to a quarter of its memory: with the 250 of its
   # default, 2 of these 8 GB, and with 50, 1.
@@ -199,4 +198,11 @@ output "credentials" {
     az aks get-credentials --resource-group ${data.azurerm_resource_group.cluster.name} --name ${azurerm_kubernetes_cluster.this.name} --context boutique-aks --overwrite-existing
     kubelogin convert-kubeconfig --login azurecli --context boutique-aks
   EOT
+}
+
+resource "azurerm_container_registry" "this" {
+  name                = "boutique"
+  resource_group_name = "boutique-cluster"
+  location            = var.location
+  sku                 = "Basic"
 }

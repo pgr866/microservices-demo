@@ -55,7 +55,7 @@ variable "app_count" {
 variable "tools_size" {
   description = "The machine of the tools and the load."
   type        = string
-  default     = "Standard_E2ds_v4"
+  default     = "Standard_D2ds_v4"
 
   validation {
     condition     = contains(keys(local.sizes), var.tools_size)

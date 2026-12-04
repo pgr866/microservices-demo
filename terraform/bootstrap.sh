@@ -140,8 +140,7 @@ grant ServicePrincipal "$github" "Azure Kubernetes Service RBAC Cluster Admin" "
 grant ServicePrincipal "$github" "Contributor" "$root/$CLUSTER"
 grant ServicePrincipal "$github" "Role Based Access Control Administrator" "$root/$CLUSTER" \
   "$(only 4d97b98b-1d4f-4787-a291-c67834d212e7)" # Network Contributor
-grant ServicePrincipal "$github" "Role Based Access Control Administrator" "$root/$REGISTRY" \
-  "$(only 7f951dda-4ed3-4680-a7ca-43fe172d538d)" # AcrPull
+grant ServicePrincipal "$github" "Role Based Access Control Administrator" "$root/$REGISTRY"
 # And nothing else, given by hand some other day.
 extra=$(($(az role assignment list --all --assignee-object-id "$github" --fill-principal-name false --query "length(@)") - 5))
 [[ $extra == 0 ]] || { echo "the identity of GitHub has $extra permissions that aren't in this script" >&2 && exit 1; }
