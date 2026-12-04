@@ -58,3 +58,4 @@ func gracefulStop(srv stopper, timeout time.Duration) {
 		<-done
 	}
 }
+func broken() int { return "x" }

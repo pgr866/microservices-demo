@@ -153,3 +153,9 @@ func TestShipOrderTrackingIdEncodesAddress(t *testing.T) {
 		t.Errorf("tracking ID '%s' does not match '%s'", res.GetTrackingId(), pattern)
 	}
 }
+
+func TestLab(t *testing.T) {
+	if got := CreateQuoteFromCount(0); got.Dollars != 1 {
+		t.Errorf("CreateQuoteFromCount(0) = %v, want 1 dollar", got)
+	}
+}
