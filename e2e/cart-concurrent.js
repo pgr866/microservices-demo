@@ -10,6 +10,7 @@ import {
   home,
   sessionCookie,
 } from './lib/shop.js';
+import { whole } from './lib/whole.js';
 
 const USERS = 50;
 
@@ -33,17 +34,17 @@ export function setup() {
   return session;
 }
 
-export default function (session) {
+export default whole((session) => {
   useSession(session);
   check(addToCart(SUNGLASSES, 1), {
     'every addition is 200': (r) => r.status === 200,
   });
-}
+});
 
-export function teardown(session) {
+export const teardown = whole((session) => {
   useSession(session);
   check(cart(), {
     [`the cart has all ${USERS} units`]: (r) =>
       r.body.includes(`Quantity: ${USERS}`),
   });
-}
+});

@@ -1,0 +1,669 @@
+#!/usr/bin/env python3
+"""Check, without a cluster, everything that is deployed in it or run against it.
+
+Each check says what it looked at, and fails if that is less than what there is: a validator that knows no
+schema, a policy that reaches no pod or a linter that reads no file end well and have checked nothing. What each
+one sees and what only a cluster can say are in docs/notas/ci-platform.md.
+
+    docker build --tag ci ci
+    docker run --rm --volume "$PWD:/repo:ro" ci                     # every check, from the root of the repo
+    docker run --rm --volume "$PWD:/repo:ro" ci linter plans        # only these
+
+It runs in the image of ci/Dockerfile, which has its tools. --volume <folder>:/cache keeps what it downloads (the
+charts and the schemas of Kubernetes), and --out <folder> leaves there the table for the summary. Exit code: 0 if
+every check passed, and 1 if one didn't.
+"""
+import argparse
+import collections
+import functools
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import tomllib
+
+REPO = pathlib.Path.cwd()
+HERE = pathlib.Path(__file__).resolve().parent
+CACHE = pathlib.Path("/cache") if os.path.isdir("/cache") else pathlib.Path(tempfile.mkdtemp())
+WORK = pathlib.Path(tempfile.mkdtemp())
+OVERLAYS = REPO / "kustomize/overlays"
+# The version of the cluster: that of its nodes.
+KUBERNETES = re.search(r"kindest/node:v([\d.]+)", (REPO / "kind/cluster.yaml").read_text())[1]
+# The schemas of Kubernetes, made from its API by the authors of kubeconform. By commit, not by branch.
+SCHEMAS = ("https://raw.githubusercontent.com/yannh/kubernetes-json-schema/"
+           "e62c03bd5a52fd34ff6ac28d083e2a300e0ae7c1/{{.NormalizedKubernetesVersion}}-standalone-strict/"
+           "{{.ResourceKind}}{{.KindSuffix}}.json")
+
+
+class Failed(Exception):
+    """What is wrong, a line for each thing."""
+
+    def __init__(self, *messages):
+        super().__init__("\n".join(messages))
+        self.messages = messages
+
+
+def run(*command, **kwargs):
+    return subprocess.run([str(c) for c in command], capture_output=True, text=True, **kwargs)
+
+
+def objects(text):
+    """The objects of a YAML file, as dicts. kubectl is the YAML parser: it takes a label that isn't there from
+    each object, which changes nothing, and writes them as JSON."""
+    if not re.search(r"^kind:", text, re.MULTILINE):
+        return []
+    out = run("kubectl", "label", "--local", "-f", "-", "ci-", "-o", "json", input=text)
+    if out.returncode:
+        raise Failed(out.stderr.strip())
+    found, decoder, i = [], json.JSONDecoder(), 0
+    while i < len(out.stdout.rstrip()):
+        obj, i = decoder.raw_decode(out.stdout, i)
+        found.append(obj)
+        while i < len(out.stdout) and out.stdout[i].isspace():
+            i += 1
+    return found
+
+
+def name(obj):
+    return f"{obj['kind']} {obj['metadata'].get('name')}"
+
+
+def relative(path):
+    return str(path.relative_to(REPO))
+
+
+def once(function):
+    """What several checks need, done once. If it fails, the first of them says why, and the others only that they
+    haven't looked at anything."""
+    done = {}
+
+    @functools.wraps(function)
+    def wrapper():
+        if "failed" in done:
+            raise Failed(f"Not looked at: it needs what has already failed ({done['failed']})")
+        if "result" not in done:
+            try:
+                done["result"] = function()
+            except Failed as failure:
+                done["failed"] = failure.messages[0].splitlines()[0][:100]
+                raise
+        return done["result"]
+    return wrapper
+
+
+@once
+def kustomizations():
+    """Every folder that kubectl apply -k or Argo CD take, with what it renders. Those of kind/lab are broken on
+    purpose, and a Component only renders inside of something else."""
+    rendered, wrong = {}, []
+    for path in sorted(REPO.glob("**/kustomization.yaml")):
+        if "kind/lab" in str(path) or "kind: Component" in path.read_text():
+            continue
+        out = run("kubectl", "kustomize", path.parent)
+        if out.returncode:
+            wrong.append(f"{relative(path.parent)} doesn't render: {out.stderr.strip()}")
+        elif not out.stdout.strip():
+            wrong.append(f"{relative(path.parent)} renders nothing")
+        else:
+            rendered[relative(path.parent)] = out.stdout
+    if wrong:
+        raise Failed(*wrong)
+    return rendered
+
+
+@once
+def scenarios():
+    return {p.name: kustomizations()[relative(p)] for p in sorted(OVERLAYS.iterdir())}
+
+
+@once
+def applications():
+    """The applications of Argo CD: the files applied by hand, and what the two charts of argocd/ give."""
+    found = []
+    for path in sorted([*REPO.glob("argocd/*.yaml"), *REPO.glob("argocd/lab/*.yaml")]):
+        found += objects(path.read_text())
+    for chart in ("tools", "scenarios"):
+        out = run("helm", "template", chart, REPO / "argocd" / chart)
+        if out.returncode:
+            raise Failed(f"argocd/{chart}: {out.stderr.strip()}")
+        found += objects(out.stdout)
+    return found
+
+
+def pull(repo, chart, version):
+    """A chart from the repository of its authors, or from the cache: a version never changes."""
+    path = CACHE / "charts" / f"{chart}-{version}.tgz"
+    if path.exists():
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for wait in (5, 20, 0):
+        # Into a folder of its own first: a download cut halfway never gets into the cache.
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            out = run("helm", "pull", chart, "--repo", repo, "--version", version, "--destination", folder)
+            if out.returncode == 0:
+                next(pathlib.Path(folder).glob("*.tgz")).rename(path)
+                return path
+        time.sleep(wait)
+    raise Failed(f"The chart {chart} {version} couldn't be downloaded from {repo}, so nobody has looked at it. "
+                 f"If it isn't a version that doesn't exist, run the job again. {out.stderr.strip()[-200:]}")
+
+
+def template(chart, release, namespace, values):
+    flags = [flag for v in values for flag in ("--values", v)]
+    out = run("helm", "template", release, chart, "--namespace", namespace, "--include-crds",
+              "--kube-version", KUBERNETES, *flags)
+    if out.returncode:
+        raise Failed(f"{release}: the chart doesn't render with {', '.join(map(str, values)) or 'its values'}: "
+                     f"{out.stderr.strip()}")
+    return out.stdout
+
+
+@once
+def charts():
+    """What each chart of somebody else gives with the values of this repository, as Argo CD renders it. Argo CD
+    itself goes too: it is installed by hand, with the version of kind/README.md."""
+    found = {}
+    for app in applications():
+        if app["kind"] != "Application":
+            continue
+        spec = app["spec"]
+        for source in spec.get("sources", [spec.get("source", {})]):
+            if "chart" in source:
+                helm = source.get("helm", {})
+                values = [REPO / v.removeprefix("$values/") for v in helm.get("valueFiles", [])]
+                chart = pull(source["repoURL"], source["chart"], source["targetRevision"])
+                found[app["metadata"]["name"]] = (chart, helm["releaseName"], spec["destination"]["namespace"],
+                                                  values, spec.get("ignoreDifferences", []))
+    version = re.search(r"helm install argocd argo/argo-cd --version (\S+)", (REPO / "kind/README.md").read_text())
+    if not version:
+        raise Failed("kind/README.md no longer says the version of the chart of Argo CD")
+    chart = pull("https://argoproj.github.io/argo-helm", "argo-cd", version[1])
+    found["argocd"] = (chart, "argocd", "argocd", [REPO / "kind/argocd-values.yaml"], None)
+    return {app: (template(*how[:4]), *how) for app, how in found.items()}
+
+
+# The checks. Each one gives what it looked at, or fails with what is wrong.
+
+def check_render():
+    """Every folder of Kustomize renders, and each scenario holds what its factors say"""
+    rendered = kustomizations()
+    # A file that no kustomization.yaml names is never applied, and nothing says so.
+    forgotten = []
+    for path in sorted(REPO.glob("**/kustomization.yaml")):
+        text = path.read_text()
+        for file in path.parent.glob("*.yaml"):
+            if file != path and "kind/lab" not in str(path) and "\nkind: " in file.read_text() and not re.search(
+                    rf"^\s*-\s+(path:\s+)?{re.escape(file.name)}\s*$", text, re.MULTILINE):
+                forgotten.append(relative(file))
+    # The Job of k6: k6/run.sh fills it in and creates it, once for each role.
+    forgotten.remove("k6/job.yaml")
+    if forgotten:
+        raise Failed(*(f"{f}: no kustomization.yaml includes it, so it is never applied" for f in forgotten))
+    out = run("python3", REPO / "kustomize/tests/check_render.py")
+    print(out.stdout)
+    if out.returncode:
+        raise Failed(*(out.stdout.partition("FAILED:\n")[2] or out.stderr).strip().splitlines())
+    return f"{len(rendered)} folders, {len(scenarios())} scenarios"
+
+
+def without(obj, rules):
+    """The object without what Argo CD is told to ignore when it compares it (ignoreDifferences)."""
+    group = obj["apiVersion"].rpartition("/")[0]
+    for rule in rules:
+        if rule["kind"] != obj["kind"] or rule.get("group", "") != group:
+            continue
+        for pointer in rule.get("jsonPointers", []):
+            *parents, last = pointer.strip("/").split("/")
+            here = functools.reduce(lambda value, key: value.get(key, {}), parents, obj)
+            here.pop(last, None)
+        for path in rule.get("jqPathExpressions", []):
+            obj = json.loads(run("jq", f"del({path})", input=json.dumps(obj), check=True).stdout)
+    return obj
+
+
+def check_argocd():
+    """Each application of Argo CD is within its project, and each chart gives the same twice"""
+    wrong, projects = [], {p["metadata"]["name"]: p["spec"] for p in applications() if p["kind"] == "AppProject"}
+    apps = [a for a in applications() if a["kind"] == "Application"]
+    for app in apps:
+        spec, who = app["spec"], app["metadata"]["name"]
+        project = projects.get(spec["project"], {"sourceRepos": [], "destinations": []})
+        for source in spec.get("sources", [spec.get("source", {})]):
+            if source["repoURL"] not in project["sourceRepos"]:
+                wrong.append(f"{who}: its project, {spec['project']}, doesn't let it read {source['repoURL']}")
+            if "path" in source and not (REPO / source["path"]).is_dir():
+                wrong.append(f"{who}: there is no {source['path']}")
+        to = spec["destination"]["namespace"]
+        if not any(re.fullmatch(d["namespace"].replace("*", ".*"), to) for d in project["destinations"]):
+            wrong.append(f"{who}: its project, {spec['project']}, doesn't let it write in {to}")
+    for group in (a for a in applications() if a["kind"] == "ApplicationSet"):
+        listed = {e["overlay"] for e in group["spec"]["generators"][0]["list"]["elements"]}
+        if listed != set(scenarios()):
+            wrong.append(f"The ApplicationSet and kustomize/overlays differ: {listed ^ set(scenarios())}")
+    # Argo CD renders each chart again with every commit. One that gives something else each time, as a
+    # certificate or a password made up on the spot, restarts its tool with a commit that changes a README
+    # (fault 45). Argo CD itself is out of it: it is installed by hand, once.
+    for app, (first, *how, ignored) in charts().items():
+        if ignored is None:
+            continue
+        twice = [{name(o): without(o, ignored) for o in objects(text) if o["kind"] != "CustomResourceDefinition"}
+                 for text in (first, template(*how))]
+        for key in sorted(twice[0].keys() | twice[1].keys()):
+            if twice[0].get(key) != twice[1].get(key):
+                wrong.append(f"{app}: {key} is different each time that the chart is rendered, and nothing tells "
+                             "Argo CD to ignore it (fault 45)")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(apps)} applications, {len(charts()) - 1} charts rendered twice"
+
+
+# Where a chart takes whatever it is given, to write it as it is in a file of its tool or in a selector: what is
+# wrong in them, only the tool can say.
+ANYTHING = {"cm", "grafana.ini", "matchLabels", "meshConfig", "params"}
+
+
+def to_dict(values):
+    """The text of a file of values as a dict. Helm is the YAML parser: a chart that only prints its values."""
+    with tempfile.TemporaryDirectory() as folder:
+        chart = pathlib.Path(folder)
+        (chart / "templates").mkdir()
+        (chart / "Chart.yaml").write_text("apiVersion: v2\nname: values\nversion: 0.0.0\n")
+        (chart / "templates/values.yaml").write_text("values: {{ .Values | toJson | quote }}\n")
+        (chart / "given.yaml").write_text(values)
+        out = run("helm", "template", "values", chart, "--values", chart / "given.yaml")
+    if out.returncode:
+        raise Failed(out.stderr.strip())
+    return json.loads(json.loads(re.search(r'^values: (".*")$', out.stdout, re.MULTILINE)[1]))
+
+
+def merge(into, values):
+    for key, value in values.items():
+        if isinstance(value, dict) and isinstance(into.get(key), dict):
+            merge(into[key], value)
+        else:
+            into.setdefault(key, value)
+
+
+def accepted(chart):
+    """The values that a chart has, with those of the charts inside of it, each under its name."""
+    values = {}
+    with tarfile.open(chart) as files:
+        for file in sorted((f for f in files.getnames() if f.endswith("/values.yaml")), key=len):
+            mine = to_dict(files.extractfile(file).read().decode())
+            if "_internal_defaults_do_not_set" in mine:     # istiod, which also takes them under pilot, as before
+                mine = mine["_internal_defaults_do_not_set"]
+                mine["pilot"] = dict(mine)
+            for parent in reversed(file.split("/")[2:-1:2]):
+                mine = {parent: mine}
+            merge(values, mine)
+    return values
+
+
+def unknown(given, values, path=""):
+    for key, value in given.items():
+        if key in ANYTHING:
+            continue
+        if key not in values:
+            yield f"{path}{key}"
+        elif isinstance(value, dict) and isinstance(values[key], dict) and values[key]:
+            yield from unknown(value, values[key], f"{path}{key}.")
+
+
+def check_values():
+    """Each value of kind/*-values.yaml is one that its chart has"""
+    wrong, looked = [], []
+    for _, chart, _, _, files, _ in charts().values():
+        for file in files:
+            looked.append(file)
+            # Helm takes one that the chart doesn't have, and does nothing with it.
+            wrong += [f"{relative(file)}: the chart has no {value}, and nothing is done with it"
+                      for value in unknown(to_dict(file.read_text()), accepted(chart))]
+    if left := set(REPO.glob("kind/*-values.yaml")) - {*looked, REPO / "kind/cilium-values.yaml"}:
+        wrong.append(f"No chart takes {', '.join(sorted(map(relative, left)))}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(looked)} files"
+
+
+def closed(schema):
+    """The schema of a definition (CRD) with no other fields than those that it names. A definition doesn't say so,
+    and without it a misspelled field would be one more."""
+    if isinstance(schema, list):
+        return [closed(s) for s in schema]
+    if not isinstance(schema, dict):
+        return schema
+    schema = {key: {k: closed(v) for k, v in value.items()} if key == "properties" else closed(value)
+              for key, value in schema.items()}
+    if schema.get("x-kubernetes-int-or-string"):
+        return {"type": ["string", "integer"]}
+    if "properties" in schema and not schema.get("x-kubernetes-preserve-unknown-fields"):
+        schema.setdefault("additionalProperties", False)
+    return schema
+
+
+def job():
+    """The Job of k6 as k6/run.sh creates it, with any values."""
+    values = {"ROLE": "load", "RUN": "ci-1", "TARGET": "boutique-a", "SCRIPT": "load.js", "RATE": "20",
+              "WARMUP": "3m", "DURATION": "5m", "CPU": "1", "MEMORY": "1Gi"}
+    text = (REPO / "k6/job.yaml").read_text()
+    for blank in re.search(r"envsubst '([^']+)'", (REPO / "k6/run.sh").read_text())[1].split():
+        text = text.replace("${%s}" % blank.strip("$"), values.get(blank.strip("$"), ""))
+    if left := re.findall(r"\$\{\w+\}", text):
+        raise Failed(f"k6/job.yaml: k6/run.sh doesn't fill in {', '.join(left)}")
+    return text
+
+
+def alone():
+    """What is created apart from any kustomization: the Jobs, and the pods and experiments of each run."""
+    files = [*REPO.glob("isolation/*.yaml"), *REPO.glob("chaos/*.yaml"), *REPO.glob("chaos/lab/*.yaml")]
+    return {"k6/job.yaml": job()} | {relative(f): f.read_text() for f in sorted(files)}
+
+
+def check_schemas():
+    """Each field of each object is one that its kind has, with a value that it takes"""
+    folder, known = WORK / "schemas", set()
+    for rendered, *_ in charts().values():
+        for crd in objects(rendered):
+            if crd["kind"] != "CustomResourceDefinition":
+                continue
+            group, kind = crd["spec"]["group"], crd["spec"]["names"]["kind"]
+            (folder / group).mkdir(parents=True, exist_ok=True)
+            for version in crd["spec"]["versions"]:
+                schema = closed(version["schema"]["openAPIV3Schema"])
+                # Those of every object, which a definition doesn't repeat.
+                schema["properties"] |= {"apiVersion": {"type": "string"}, "kind": {"type": "string"},
+                                         "metadata": {"type": "object"}}
+                (folder / group / f"{kind.lower()}_{version['name']}.json").write_text(json.dumps(schema))
+                known.add((group, kind))
+    # Each text with how many objects it has.
+    sources = {path: (text, len(objects(text))) for path, text in (kustomizations() | alone()).items()}
+    sources["argocd"] = written(applications())
+    # What the charts give too: a value of ours that the chart takes and Kubernetes doesn't.
+    for app, rendered in charts().items():
+        sources[f"chart {app}"] = written([o for o in objects(rendered[0]) if o["kind"] != "CustomResourceDefinition"])
+    wrong, total = [], collections.Counter()
+    for source, (text, sent) in sources.items():
+        out = run("kubeconform", "-strict", "-summary", "-output", "json", "-kubernetes-version", KUBERNETES,
+                  "-cache", cache_of_schemas(), "-schema-location", SCHEMAS,
+                  "-schema-location", f"{folder}/{{{{.Group}}}}/{{{{.ResourceKind}}}}_{{{{.ResourceAPIVersion}}}}.json",
+                  "-", input=text)
+        try:
+            report = json.loads(out.stdout)
+        except json.JSONDecodeError:
+            raise Failed(f"{source}: {out.stderr.strip() or out.stdout.strip()}") from None
+        for r in report.get("resources") or []:
+            details = "; ".join(f"{e['path']}: {e['msg']}" for e in r.get("validationErrors") or []) or r["msg"]
+            wrong.append(f"{source}: {r['kind']} {r['name']}: {details}")
+        # Every one of them, and none skipped: what it doesn't know, it hasn't looked at.
+        summary = report["summary"]
+        total["valid"] += summary["valid"]
+        if summary["skipped"] or sum(summary.values()) != sent:
+            wrong.append(f"{source}: it has {sent} objects and kubeconform says {summary}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{total['valid']} objects, {len(known)} kinds of the tools"
+
+
+def written(these):
+    return "\n---\n".join(map(json.dumps, these)), len(these)
+
+
+def cache_of_schemas():
+    folder = CACHE / "schemas"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def check_linter():
+    """kube-linter finds what it has to find (ci/kube-linter.toml), and nothing else"""
+    plan = tomllib.loads((HERE / "kube-linter.toml").read_text())
+    folder = WORK / "linter"
+    folder.mkdir()
+    for scenario, text in scenarios().items():
+        (folder / f"{scenario}.yaml").write_text(text)
+    e2e = kustomizations()["e2e"]
+    (folder / "runs.yaml").write_text("\n---\n".join([e2e, *(t for f, t in alone().items() if "chaos" not in f)]))
+    out = run("kube-linter", "lint", folder, "--format", "json", "--include", ",".join(plan["also"]))
+    try:
+        reports = json.loads(out.stdout)["Reports"] or []
+    except json.JSONDecodeError:
+        raise Failed(f"kube-linter didn't run: {out.stderr.strip()}") from None
+    found = collections.defaultdict(list)
+    for r in reports:
+        where, what = pathlib.Path(r["Object"]["Metadata"]["FilePath"]).stem, r["Object"]["K8sObject"]
+        found[r["Check"], where].append(f"{what['GroupVersionKind']['Kind']} {what['Name']}: "
+                                        f"{r['Diagnostic']['Message']}")
+    expected = {(check, where): number for e in plan["expected"] for check in e["checks"]
+                for where, number in e["found"].items()}
+    wrong = []
+    for key in sorted(found.keys() | expected.keys()):
+        (check, where), number = key, len(found.get(key, []))
+        if number > expected.get(key, 0):
+            these = "; ".join(found[key][:3]) + ("..." if number > 3 else "")
+            wrong.append(f"{where}: {check}: {number} found and {expected.get(key, 0)} expected: {these}. Either it "
+                         "is fixed, or it goes in ci/kube-linter.toml with its reason")
+        elif number < expected[key]:
+            wrong.append(f"{where}: {check}: {number} found and {expected[key]} expected. Either it didn't look, or "
+                         "there is one exception too many in ci/kube-linter.toml")
+    if wrong:
+        raise Failed(*wrong)
+    each = collections.Counter()
+    for (_, where), these in found.items():
+        each[where] += len(these)
+    return "what was expected: " + ", ".join(f"{where} {each[where]}" for where in sorted(each))
+
+
+def kyverno(policies, resources, namespaces):
+    """How many pass and how many fail, of the policies over the pod of each object."""
+    values = WORK / "namespaces.yaml"
+    values.write_text(json.dumps({"apiVersion": "cli.kyverno.io/v1alpha1", "kind": "Values", "namespaceSelector": [
+        {"name": n["metadata"]["name"], "labels": n["metadata"].get("labels", {})} for n in namespaces]}))
+    file = WORK / "kyverno.yaml"
+    file.write_text(resources)
+    out = run("kyverno", "apply", policies, "--resource", file, "--values-file", values)
+    numbers = re.search(r"pass: (\d+), fail: (\d+), warn: (\d+), error: (\d+), skip: (\d+)", out.stdout)
+    if not numbers:
+        raise Failed(f"Kyverno didn't run: {out.stderr.strip() or out.stdout.strip()}")
+    passed, failed, _, errors, _ = map(int, numbers.groups())
+    return passed, failed + errors, out.stdout.strip()
+
+
+def check_kyverno():
+    """The policies of Kyverno let in each pod of B and D, look at none of the others, and refuse a bad one"""
+    policies = WORK / "policies.yaml"
+    policies.write_text(kustomizations()["kustomize/policies"])
+    number, wrong, looked = len(objects(policies.read_text())), [], 0
+    # Without a cluster, one that only warns and one that refuses look the same. And if Kyverno doesn't answer, a
+    # policy with Ignore lets everything in.
+    for policy in objects(policies.read_text()):
+        how = policy["spec"].get("validationActions"), policy["spec"].get("failurePolicy")
+        if how != (["Deny"], "Fail"):
+            wrong.append(f"{name(policy)}: its actions are {how[0]} and its failurePolicy {how[1]}: it refuses nothing, "
+                         "or not always")
+    for scenario, text in scenarios().items():
+        these = objects(text)
+        namespaces = [o for o in these if o["kind"] == "Namespace"]
+        on = any(n["metadata"]["labels"].get("security") == "on" for n in namespaces)
+        expected = number * sum(o["kind"] == "Deployment" for o in these) if on else 0
+        passed, failed, said = kyverno(policies, text, namespaces)
+        looked += passed
+        if failed:
+            wrong.append(f"{scenario}: Kyverno would refuse it: " + " ".join(
+                line for line in said.splitlines() if line.startswith(("policy", "1 -"))))
+        elif passed != expected:
+            wrong.append(f"{scenario}: {passed} checks of the policies over its pods and there should be {expected}")
+    # Without it, a policy that lets everything in would be the best of all.
+    bad = (HERE / "refused-pod.yaml").read_text()
+    namespace = {"metadata": {"name": "refused", "labels": {"security": "on"}}}
+    passed, failed, said = kyverno(policies, bad, [namespace])
+    if (passed, failed) != (0, number):
+        wrong.append(f"ci/refused-pod.yaml breaks the {number} policies, and {failed} refuse it: {said}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{number} policies, {looked} times over a pod, and a bad pod refused by each"
+
+
+WORDS = {"and", "bool", "by", "group_left", "group_right", "ignoring", "offset", "on", "or", "unless", "without"}
+
+
+def metrics(query):
+    """The metrics that a query of Prometheus reads."""
+    for what in (r'"[^"]*"', r"\{[^}]*\}", r"\[[^\]]*\]",
+                 r"\b(by|on|without|ignoring|group_left|group_right)\s*\([^)]*\)"):
+        query = re.sub(what, "", query)
+    return set(re.findall(r"(?<![\w:.$])([a-zA-Z_:][\w:]*)\b(?!\s*\()", query)) - WORDS
+
+
+def kept():
+    """Of which metrics something is kept, as functions that say whether one is. Prometheus keeps only what is on
+    the list of its source (kind/prometheus-values.yaml, observability/monitors.yaml)."""
+    tests = [lambda m: m.startswith("k6_")]     # k6 sends its own, and all of them are kept
+    everything = objects(kustomizations()["observability"]) + objects(charts()["kube-prometheus-stack"][0])
+    for monitor in everything:
+        for endpoint in monitor["spec"].get("endpoints", []) + monitor["spec"].get("podMetricsEndpoints", []) \
+                if monitor["kind"] in ("ServiceMonitor", "PodMonitor") else []:
+            for rule in endpoint.get("metricRelabelings", []):
+                if rule.get("action") == "keep" and rule["sourceLabels"][0] == "__name__":
+                    # With a second label after the name, any value of it that the list may ask for.
+                    ends = [""] if len(rule["sourceLabels"]) == 1 else [";pods", ";server"]
+                    tests.append(lambda m, r=rule["regex"], e=ends: any(re.fullmatch(r, m + x) for x in e))
+        # kube-state-metrics has its list in the arguments of its container.
+        if monitor["kind"] == "Deployment" and "kube-state-metrics" in monitor["metadata"]["name"]:
+            for argument in monitor["spec"]["template"]["spec"]["containers"][0]["args"]:
+                if argument.startswith("--metric-allowlist="):
+                    allowed = argument.partition("=")[2].split(",")
+                    tests.append(lambda m, a=allowed: m in a)
+    return tests
+
+
+def check_queries():
+    """The rules of Prometheus and the queries of the dashboards are right, and what they read is kept"""
+    rules = next(o for o in objects(kustomizations()["observability"]) if o["kind"] == "PrometheusRule")["spec"]
+    recorded = {r["record"]: r["expr"] for g in rules["groups"] for r in g["rules"]}
+    panels, wrong = {}, []
+    for path in sorted(REPO.glob("observability/dashboards/*.json")):
+        for panel in json.loads(path.read_text())["panels"]:
+            for target in panel.get("targets", []):
+                # What Grafana fills in, with anything.
+                query = re.sub(r"\$\{[^}]*\}", "1", target["expr"]).replace("$namespace", "x")
+                panels[f"{path.name}: {panel['title']}: {target['refId']}"] = query
+    both = {"groups": [*rules["groups"], {"name": "panels", "rules": [
+        {"record": f"panel_{i}", "expr": query} for i, query in enumerate(panels.values())]}]}
+    out = run("promtool", "check", "rules", "--lint=none", input=json.dumps(both))
+    if out.returncode:
+        wrong += [line.strip() for line in (out.stdout + out.stderr).splitlines() if "error" in line.lower()]
+    # A query about a metric that isn't there is empty, without an error (fault 33).
+    tests = kept()
+    for who, query in [*(("rule " + r, q) for r, q in recorded.items()), *panels.items()]:
+        for metric in sorted(metrics(query)):
+            if ":" in metric and metric not in recorded:
+                wrong.append(f"{who}: no rule records {metric}")
+            elif ":" not in metric and not any(test(metric) for test in tests):
+                wrong.append(f"{who}: Prometheus doesn't keep {metric}: it isn't on the list of any source")
+    # The scripts of the experiment ask for the rules by name too.
+    for path in sorted(p for folder in ("k6", "campaign", "isolation", "chaos") for p in REPO.glob(f"{folder}/*.py")):
+        for metric in set(re.findall(r"\b[a-z_]+:[a-z0-9_]+:[a-z0-9_]+\b", path.read_text())) - recorded.keys():
+            wrong.append(f"{relative(path)}: no rule records {metric}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(recorded)} rules, {len(panels)} queries of the dashboards"
+
+
+def check_k6():
+    """Each script of k6 loads: its syntax, what it imports and its options"""
+    scripts = [p for folder in ("k6", "k6/lab", "e2e", "kind/load", "kind/watch") for p in REPO.glob(f"{folder}/*.js")]
+    wrong = []
+    for script in sorted(scripts):
+        out = run("k6", "inspect", script)
+        if out.returncode:
+            wrong.append(f"{relative(script)}: {out.stderr.strip().splitlines()[0]}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(scripts)} scripts"
+
+
+def check_plans():
+    """Each plan of the campaign can be read, with scenarios and faults that exist"""
+    plans, wrong = sorted(REPO.glob("campaign/**/*.toml")), []
+    for plan in plans:
+        out = run("python3", REPO / "campaign/campaign.py", "plan", plan)
+        if out.returncode:
+            wrong.append(f"{relative(plan)}: {(out.stderr.strip() or out.stdout.strip()).splitlines()[-1]}")
+        else:
+            print(f"{relative(plan)}: {out.stdout.strip().splitlines()[-1]}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(plans)} plans"
+
+
+def check_workflows():
+    """The workflows of GitHub Actions, with the scripts that they have inside"""
+    files = sorted(REPO.glob(".github/workflows/*.yaml"))
+    out = run("actionlint", "-no-color", "-oneline", *files)
+    if out.returncode:
+        raise Failed(*(out.stdout or out.stderr).strip().replace(str(REPO) + "/", "").splitlines())
+    return f"{len(files)} workflows"
+
+
+def check_scripts():
+    """The shell scripts, and those in Python of the experiment: what would fail halfway through a run"""
+    shell = sorted(REPO.glob("**/*.sh"))
+    out = run("shellcheck", "--severity", "warning", "--format", "gcc", *shell)
+    wrong = out.stdout.replace(str(REPO) + "/", "").strip().splitlines()
+    python = sorted(p for p in REPO.glob("**/*.py") if "src" not in p.relative_to(REPO).parts)
+    # Only what is wrong for sure: syntax, names that don't exist, imports that nobody uses.
+    out = run("ruff", "check", "--no-cache", "--isolated", "--select", "E9,F", "--output-format", "concise", *python)
+    if out.returncode:
+        wrong += [line for line in (out.stdout or out.stderr).replace(str(REPO) + "/", "").splitlines() if ":" in line]
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(shell)} in shell, {len(python)} in Python"
+
+
+CHECKS = {key.removeprefix("check_"): value for key, value in globals().items() if key.startswith("check_")}
+
+
+def escape(text):
+    """A message as GitHub wants it in an annotation."""
+    return text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("checks", nargs="*", metavar="check", help=f"all by default: {', '.join(CHECKS)}")
+    parser.add_argument("--out", type=pathlib.Path, help="a folder for the table of the summary")
+    args = parser.parse_args()
+    if unknown := set(args.checks) - CHECKS.keys():
+        parser.error(f"there is no check {', '.join(sorted(unknown))}; there are {', '.join(CHECKS)}")
+    actions = "GITHUB_ACTIONS" in os.environ
+    rows, failures = [], 0
+    for key in args.checks or CHECKS:
+        what, start = CHECKS[key].__doc__, time.monotonic()
+        print(f"::group::{key}: {what}" if actions else f"\n== {key}: {what}")
+        try:
+            result, messages = CHECKS[key](), []
+        except Failed as failure:
+            result, messages = "", failure.messages
+        print(*messages or [result], sep="\n")
+        if actions:
+            print("::endgroup::")
+        print(f"{'FAILED' if messages else 'passed'}  {key} ({time.monotonic() - start:.0f} s)")
+        failures += bool(messages)
+        # GitHub shows ten errors for each step: the last one says how many more there are in the log.
+        if actions and messages:
+            shown = "\n".join(messages[:5]) + (f"\nand {len(messages) - 5} more, in the log" if messages[5:] else "")
+            print(f"::error title=platform: {key}::{escape(shown)}")
+        why = "<br>".join(m.replace("|", "\\|").replace("\n", " ")[:300] for m in messages[:5])
+        rows.append(f"| {key} | {what} | {'❌ ' + why if messages else '✅ ' + result} |")
+    if args.out:
+        (args.out / "platform.md").write_text("\n".join(rows) + "\n")
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()

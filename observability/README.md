@@ -57,7 +57,7 @@ Every query of the experiment is a recording rule in [`rules.yaml`](rules.yaml),
 
 What makes a query lie without an error, and how these avoid it (faults 33 and 34 of the [fault catalog](../docs/fault-catalog.md)):
 
-- **A metric that never arrives** gives an empty result, not an error: a target Prometheus can't reach, a monitor that matches no pod, a name misspelled, a metric that isn't in the list of those kept. Check that each source has its targets up (below), and that the export lists no query with 0 series where the scenario had some.
+- **A metric that never arrives** gives an empty result, not an error: a target Prometheus can't reach, a monitor that matches no pod, a name misspelled, a metric that isn't in the list of those kept. Check that each source has its targets up (below), and that the export lists no query with 0 series where the scenario had some. The CI sees part of it, without a cluster: that every metric of a rule or a panel is on the list of its source, and that every rule that a panel or a script names exists ([`ci/`](../ci/README.md)).
 - **A window shorter than two scrapes** is empty: every rate here uses 1 min, four scrapes.
 - **A series born during a failure** carries every failure in its first sample, and `rate()` or `increase()` only see what it grows afterwards: the failures and the drops are counted as the value now minus the value a minute ago, a missing series counting as 0.
 - **A source that sends late** is missing its last seconds when a rule looks at this very moment: the rules of k6 are evaluated 15 s in the past (`query_offset`) and those of the containers (CPU, throttling, waiting and memory) 30 s, and their curves end that much later than the others.

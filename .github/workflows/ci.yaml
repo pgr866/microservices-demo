@@ -1,4 +1,6 @@
-# Checks the ten services in every pull request: docs/notas/ci.md tells how and why.
+# What every pull request has to pass: the ten services, one by one (services), the shop made of their images
+# (shop) and what is deployed and run in the cluster, without one (platform). docs/notas/ci.md and
+# docs/notas/ci-platform.md tell how and why.
 name: CI
 on:
   # With no filter of paths: a required check that doesn't run leaves the pull request waiting.
@@ -219,6 +221,25 @@ jobs:
           fi
           echo "files=$(wc -w <<< "$files")" >> "$GITHUB_OUTPUT"
 
+      # Whether the code reaches a known vulnerability, which can be published on any day. It ends with 3
+      # if it does, and with any other thing if it couldn't look.
+      - name: Vulnerabilities (Go, only informs)
+        id: vulnerabilities
+        if: ${{ !cancelled() && steps.checks.outcome == 'success' && matrix.language.name == 'go' }}
+        run: |
+          cat reports/vulncheck.log
+          exit=$(cat reports/vulncheck.exit)
+          found=0
+          if [ "$exit" = 3 ]; then
+            found=$(grep -c '^Vulnerability #' reports/vulncheck.log || true)
+            which=$(grep -oE '^Vulnerability #[0-9]+: GO-[0-9-]+' reports/vulncheck.log | sed 's/.*: //' | paste -sd ' ')
+            echo "::warning title=$SERVICE: vulnerabilities::Its code reaches $found known ones: $which. Where, and what fixes them: in the log of this step."
+          elif [ "$exit" != 0 ]; then
+            found='?'
+            echo "::warning title=$SERVICE: vulnerabilities::govulncheck couldn't look, so nobody knows. Its log is in this step."
+          fi
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+
       # The row of this service in the table of the job ci, which also takes it as the proof that the
       # service was checked.
       - name: Row of the table
@@ -233,13 +254,14 @@ jobs:
           RACES: ${{ steps.races.outcome }}
           FINDINGS: ${{ steps.linter.outputs.findings }}
           FILES: ${{ steps.format.outputs.files }}
+          VULNERABILITIES: ${{ steps.vulnerabilities.outputs.found }}
         run: |
           icon() { case "$1" in success) echo "✅" ;; failure) echo "❌" ;; *) echo "–" ;; esac; }
           # $2: what it means that there is nothing. A linter that finds nothing didn't run.
-          warn() { case "$1" in '') echo "–" ;; 0) echo "$2" ;; *) echo "⚠️ $1" ;; esac; }
-          mkdir -p "$RUNNER_TEMP/row"
-          echo "| $SERVICE | $(icon "$TESTS") ${PASSED:-0} passed, ${FAILED:-0} failed | $(icon "$COVERAGE_OK") ${COVERAGE:-?} % (at least $MINIMUM %) | $(icon "$RACES") | $(warn "$FINDINGS" "❔ 0") | $(warn "$FILES" "✅") |" |
-            tee "$RUNNER_TEMP/row/$SERVICE.md"
+          warn() { case "$1" in '') echo "–" ;; 0) echo "$2" ;; '?') echo "❔ not looked at" ;; *) echo "⚠️ $1" ;; esac; }
+          mkdir -p "$RUNNER_TEMP/row/services"
+          echo "| $SERVICE | $(icon "$TESTS") ${PASSED:-0} passed, ${FAILED:-0} failed | $(icon "$COVERAGE_OK") ${COVERAGE:-?} % (at least $MINIMUM %) | $(icon "$RACES") | $(warn "$FINDINGS" "❔ 0") | $(warn "$FILES" "✅") | $(warn "$VULNERABILITIES" "✅") |" |
+            tee "$RUNNER_TEMP/row/services/$SERVICE.md"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
@@ -250,10 +272,146 @@ jobs:
           # To run a failed job again gives the same name.
           overwrite: true
 
+  # The ten images are built once, all in this machine: those that are tried are those that are scanned, and
+  # nothing has to be moved. e2e/compose.yaml says how, and the CD will build them with it to push them.
+  shop:
+    name: shop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        # With pipefail: a failure isn't lost in a pipe.
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # As in the services, and for the same two reasons: the four in Go compile the same libraries, and Gradle's
+      # download is sometimes refused. Apart from theirs, which are compiled with other options.
+      - name: Cache
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache-mounts
+          key: shop-${{ hashFiles('src/*/Dockerfile', 'src/*/go.sum', 'src/adservice/build.gradle', 'src/adservice/gradle/**') }}
+          restore-keys: shop-
+
+      - name: Cache into Docker
+        uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
+        with:
+          cache-map: |
+            {
+              "cache-mounts/go-build": { "target": "/root/.cache/go-build", "id": "go-build" },
+              "cache-mounts/gradle": { "target": "/root/.gradle", "id": "gradle" }
+            }
+          skip-extraction: ${{ steps.cache.outputs.cache-hit }}
+          # It only copies files: Renovate does not update it.
+          utility-image: busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+
+      - name: Build the ten images
+        id: build
+        run: |
+          mkdir -p "$RUNNER_TEMP/row/shop"
+          if ! docker compose --progress plain -f e2e/compose.yaml build 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            failed=$(grep -oE '^target [a-z]+: failed' "$RUNNER_TEMP/build.log" | sed -E 's/^target (.*): failed/\1/' | paste -sd ' ')
+            why=$(sed -n '/^ > \[/,$p' "$RUNNER_TEMP/build.log" | grep -iE '\.go:[0-9]+:[0-9]+: |error' | sed -e '1!d' -e 's/^[0-9][0-9.]* //' || true)
+            # A COPY of something that isn't there has no line of error of its own.
+            why=${why:-$(sed -n 's/^target .*: failed to solve: //p' "$RUNNER_TEMP/build.log")}
+            echo "::error title=shop: images::The image of ${failed:-one of them} can't be built, so nothing has been tried. ${why//%/%25}"
+            echo "❌ The image of ${failed:-one of them} can't be built: nothing has been tried nor scanned." > "$RUNNER_TEMP/row/shop/1-tests.md"
+            exit 1
+          fi
+
+      - name: Try the shop
+        id: e2e
+        run: |
+          if BUILD=0 e2e/run.sh 2>&1 | tee "$RUNNER_TEMP/e2e.log"; then
+            result=0
+          else
+            result=1
+            test=$(sed -n 's/ failed$//p' e2e/logs/tests 2>/dev/null || true)
+            # The checks of k6 that failed, without their counters.
+            checks=$(sed -n 's/^ *✗ \([^'"'"'].*\)$/\1/p' "$RUNNER_TEMP/e2e.log" | sort -u | paste -sd ';' | sed 's/;/; /g')
+            echo "::error title=shop: ${test:-it did not start}::${checks:-It failed before any check. The log of this step says where.} The log of each service: in the artifact shop-logs."
+          fi
+          {
+            echo "| Test | |"
+            echo "|---|---|"
+            for script in smoke.js cart-concurrent.js load.js payment-hung.js redis-down.js; do
+              case "$(grep "^$script " e2e/logs/tests 2>/dev/null)" in
+                *passed) echo "| $script | ✅ |" ;;
+                *failed) echo "| $script | ❌ ${checks:-} |" ;;
+                *) echo "| $script | – it didn't run |" ;;
+              esac
+            done
+            echo
+          } > "$RUNNER_TEMP/row/shop/1-tests.md"
+          exit $result
+
+      - name: The log of each service
+        if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shop-logs
+          path: e2e/logs
+          retention-days: 7
+          overwrite: true
+
+      # Also when the shop fails: the images are there. It only informs.
+      - name: Scan the images (only informs)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 ci/images.py --out "$RUNNER_TEMP/row/shop"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: row-shop
+          path: ${{ runner.temp }}/row
+          retention-days: 1
+          overwrite: true
+
+  # The manifests, Argo CD, the experiment and the workflows themselves. Every tool is in ci/Dockerfile: here
+  # nothing is used but Docker.
+  platform:
+    name: platform
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The charts of the tools, and the schemas of Kubernetes, which come from six places that aren't ours. With
+      # them kept, only a pull request that changes a version needs them to answer.
+      - name: Cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ci-cache
+          key: platform-${{ hashFiles('argocd/*/templates/*.yaml', 'kind/README.md', 'kind/cluster.yaml', 'ci/checks.py') }}
+          restore-keys: platform-
+
+      - name: The tools
+        run: docker build --target platform --tag ci ci
+
+      - name: Run the checks
+        run: |
+          mkdir -p ci-cache "$RUNNER_TEMP/row/platform"
+          docker run --rm --user "$(id -u):$(id -g)" --env GITHUB_ACTIONS --volume "$PWD:/repo:ro" \
+            --volume "$PWD/ci-cache:/cache" --volume "$RUNNER_TEMP/row/platform:/out" ci --out /out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: row-platform
+          path: ${{ runner.temp }}/row
+          retention-days: 1
+          overwrite: true
+
   # The only check that a pull request requires. Every other job of this workflow goes in needs.
   ci:
     name: ci
-    needs: [services]
+    needs: [services, shop, platform]
     # Without it, a failure before this job would skip it, and GitHub takes a skipped one as passed.
     if: always()
     runs-on: ubuntu-24.04
@@ -262,7 +420,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: src
+          sparse-checkout: |
+            src
+            .github/workflows
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -270,15 +430,57 @@ jobs:
           path: rows
           merge-multiple: true
 
+      # A job that isn't in needs runs, and a failure of it blocks nothing; nor does it with continue-on-error, which
+      # gives the job as passed. A workflow apart can't be waited for: the two here are inherited, and go with what
+      # they check.
+      - name: Every job is waited for
+        if: ${{ !cancelled() }}
+        run: |
+          wrong=0
+          out=$(yq '((.jobs | keys) - ["ci"]) - .jobs.ci.needs | .[]' .github/workflows/ci.yaml)
+          for job in $out; do
+            echo "::error title=ci::Nobody waits for the job $job: it has to be in the needs of ci, or it blocks nothing."
+            wrong=1
+          done
+          out=$(yq '.jobs | to_entries | .[] | select(.value["continue-on-error"]) | .key' .github/workflows/ci.yaml)
+          for job in $out; do
+            echo "::error title=ci::The job $job has continue-on-error, so it is given as passed whatever happens in it."
+            wrong=1
+          done
+          for file in .github/workflows/*.y*ml; do
+            case "${file##*/}" in
+              ci.yaml | helm-chart-ci.yaml | terraform-validate-ci.yaml) ;;
+              *)
+                if grep -q 'pull_request' "$file"; then
+                  echo "::error title=ci::$file runs in the pull requests apart from ci, which can't wait for it: its jobs go in ci.yaml."
+                  wrong=1
+                fi
+                ;;
+            esac
+          done
+          exit $wrong
+
       - name: Table
         run: |
           {
             echo "## The services"
             echo "Tests, coverage and data races block. The linter and the format only inform: each service has a finding of the linter left on purpose."
             echo
-            echo "| Service | Tests | Coverage | Data races (Go) | Linter | Files to format |"
-            echo "|---|---|---|---|---|---|"
-            cat rows/*.md
+            echo "| Service | Tests | Coverage | Data races (Go) | Linter | Files to format | Vulnerabilities reached (Go) |"
+            echo "|---|---|---|---|---|---|---|"
+            cat rows/services/*.md || true
+            echo
+            echo "## The shop"
+            echo "The ten images, built once, tried together and scanned. An image that can't be built and a test that fails block. Trivy only informs: what it finds can be published on any day."
+            echo
+            cat rows/shop/*.md || echo "Its job gave nothing."
+            echo
+            echo "## The platform"
+            echo "What is deployed and run in the cluster, checked without one. All of it blocks."
+            echo
+            echo "| Check | What it says | |"
+            echo "|---|---|---|"
+            cat rows/platform/*.md || true
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       # It looks at what there is in src/ and at what came back, and not at the matrix.
@@ -288,7 +490,7 @@ jobs:
           missing=0
           for dir in src/*/; do
             service=$(basename "$dir")
-            if [ ! -f "rows/$service.md" ]; then
+            if [ ! -f "rows/services/$service.md" ]; then
               echo "::error title=$service::Nobody checked it: it is in src/ and it isn't in the matrix of ci.yaml, or its job gave nothing."
               missing=1
             fi

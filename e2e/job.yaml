@@ -66,6 +66,8 @@ spec:
                 path: cart-concurrent.js
               - key: shop.js
                 path: lib/shop.js
+              - key: whole.js
+                path: lib/whole.js
 ---
 # For the hardened scenario's deny-all; harmless without it.
 apiVersion: networking.k8s.io/v1

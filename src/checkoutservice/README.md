@@ -102,7 +102,7 @@ docker build -f Dockerfile.dev --target codegen --build-context protos=../../pro
 
 ## Vulnerability scan
 
-Builds the production image and scans it with Trivy, for vulnerabilities and secrets and for misconfigurations in its build instructions, and the Go modules with `govulncheck`. CI runs both **non-blocking**; the CD pipeline runs Trivy with `--severity CRITICAL --exit-code 1`, **blocking** the promotion of the image.
+Builds the production image and scans it with Trivy, for vulnerabilities and secrets and for misconfigurations in its build instructions, and the Go modules with `govulncheck`. The CI does it in every pull request and **only informs** ([`ci/`](../../ci/README.md#the-images)); the CD will run Trivy with `--severity CRITICAL --exit-code 10`, **blocking** the promotion of the image (with 1, the code of an error, not being able to look would be the same as finding something).
 
 ```bash
 docker build -t checkoutservice:prod .
@@ -111,5 +111,5 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.
 ```
 
 ```bash
-docker build -f Dockerfile.dev --target vulncheck .
+docker build -f Dockerfile.dev --no-cache-filter vulncheck-run --target vulncheck .
 ```

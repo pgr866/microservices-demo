@@ -4,7 +4,8 @@
 Kustomize says nothing about a change that reaches fewer objects than meant, or more (faults 25 to
 30 of docs/fault-catalog.md), so for each scenario this checks that each component reached every
 object it should and no other, that every image is the expected one, and that no name inside an
-object points at another namespace, and that every pod of the shop goes to the app pool. Then it
+object points at another namespace, that every port is one where somebody listens, and that every
+pod of the shop goes to the app pool. Then it
 compares the scenarios two by two: each factor must add exactly the same in both pairs that differ
 by it (A to B as C to D, A to C as B to D), A0 must be A without the mesh and C' must be C without
 the circuit breaker. It prints what each factor adds. Last, the base must render the shop by hand
@@ -140,6 +141,35 @@ def check_scenario(name, objects, factors):
     for svc_name, svc in of_kind(objects, "Service").items():
         check(svc["spec"].get("selector") == {"app": svc_name}, name,
               f"Service {svc_name}: selector {svc['spec'].get('selector')} (fault 27)")
+
+    # Each port is one where the pod listens: that of a Service, those of a NetworkPolicy, which are the ports of
+    # the pods and not of the Services (fault 13), and those of the addresses that the services are given. A wrong
+    # one is a valid number, and only whoever calls notices.
+    ports = {d: {p["containerPort"] for c in containers(dep) for p in c.get("ports", [])}
+             for d, dep in deployments.items()}
+    services = of_kind(objects, "Service")
+    for svc_name, svc in services.items():
+        for port in svc["spec"]["ports"]:
+            target = port.get("targetPort", port["port"])
+            check(target in ports.get(svc_name, ()), name,
+                  f"Service {svc_name}: nothing listens on {target} in its pods")
+    for dep_name, dep in deployments.items():
+        for env in (e for c in containers(dep) for e in c.get("env", [])):
+            host, _, port = env.get("value", "").partition(":")
+            if host in DEPLOYMENTS or env["name"].endswith("_ADDR"):
+                there = services.get(host, {"spec": {"ports": []}})["spec"]["ports"]
+                check(port in [str(p["port"]) for p in there], name,
+                      f"{dep_name}: {env['name']} is {env.get('value')}, and no Service is there")
+    for pol_name, policy in of_kind(objects, "NetworkPolicy").items():
+        spec = policy["spec"]
+        mine = spec["podSelector"].get("matchLabels", {}).get("app")
+        rules = [(mine, r) for r in spec.get("ingress", [])]
+        rules += [(to.get("podSelector", {}).get("matchLabels", {}).get("app"), r)
+                  for r in spec.get("egress", []) for to in r.get("to", []) if "namespaceSelector" not in to]
+        for app, rule in rules:
+            for port in rule.get("ports", []) if app else []:
+                check(port["port"] in ports.get(app, ()), name,
+                      f"NetworkPolicy {pol_name}: {app} doesn't listen on {port['port']} (fault 13)")
 
     # The only way in from outside the cluster will be the Gateway (Task 10), and k6 goes to the
     # ClusterIP of frontend. In kind, a Service that asks for a load balancer never gets one, and

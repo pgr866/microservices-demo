@@ -1,4 +1,7 @@
 # End-to-end tests: the production images, hardened as in Kubernetes. See README.md.
+#
+# It is also what says how the ten images are built, for the CI and for whoever pushes them to a registry:
+# IMAGES and TAG are the registry and the tag (boutique and e2e if they aren't set).
 name: online-boutique-e2e
 
 x-hardened: &hardened
@@ -12,36 +15,42 @@ x-hardened: &hardened
 services:
   productcatalogservice:
     <<: *hardened
+    image: ${IMAGES:-boutique}/productcatalogservice:${TAG:-e2e}
     build: ../src/productcatalogservice
     environment:
       PORT: "3550"
 
   shippingservice:
     <<: *hardened
+    image: ${IMAGES:-boutique}/shippingservice:${TAG:-e2e}
     build: ../src/shippingservice
     environment:
       PORT: "50051"
 
   paymentservice:
     <<: *hardened
+    image: ${IMAGES:-boutique}/paymentservice:${TAG:-e2e}
     build: ../src/paymentservice
     environment:
       PORT: "50052"
 
   currencyservice:
     <<: *hardened
+    image: ${IMAGES:-boutique}/currencyservice:${TAG:-e2e}
     build: ../src/currencyservice
     environment:
       PORT: "7000"
 
   emailservice:
     <<: *hardened
+    image: ${IMAGES:-boutique}/emailservice:${TAG:-e2e}
     build: ../src/emailservice
     environment:
       PORT: "8080"
 
   adservice:
     <<: *hardened
+    image: ${IMAGES:-boutique}/adservice:${TAG:-e2e}
     build: ../src/adservice
     environment:
       PORT: "9555"
@@ -55,6 +64,7 @@ services:
 
   cartservice:
     <<: *hardened
+    image: ${IMAGES:-boutique}/cartservice:${TAG:-e2e}
     build: ../src/cartservice
     environment:
       ASPNETCORE_HTTP_PORTS: "7070"
@@ -62,6 +72,7 @@ services:
 
   recommendationservice:
     <<: *hardened
+    image: ${IMAGES:-boutique}/recommendationservice:${TAG:-e2e}
     build: ../src/recommendationservice
     environment:
       PORT: "8081"
@@ -69,6 +80,7 @@ services:
 
   checkoutservice:
     <<: *hardened
+    image: ${IMAGES:-boutique}/checkoutservice:${TAG:-e2e}
     build: ../src/checkoutservice
     environment:
       PORT: "5050"
@@ -81,6 +93,7 @@ services:
 
   frontend:
     <<: *hardened
+    image: ${IMAGES:-boutique}/frontend:${TAG:-e2e}
     build: ../src/frontend
     environment:
       PORT: "8082"
@@ -120,6 +133,7 @@ services:
     read_only: true
     volumes:
       - ./:/e2e:ro
+      - ../k6:/k6:ro
     working_dir: /e2e
     environment:
       BASE_URL: "http://frontend:8082"

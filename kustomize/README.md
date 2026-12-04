@@ -83,5 +83,7 @@ The image of each of the 10 services is set in one place, the `images` block of 
 
 ## CI
 
-- [kustomize-build-ci](../.github/workflows/kustomize-build-ci.yaml) renders `kustomize/` and each directory of `tests/`, and runs [`tests/check_render.py`](tests/check_render.py) on the overlays: each component reaches every object it should and no other, every image is the expected one, no rule names a namespace inside it, every pod of the shop goes to the `app` pool, and each factor adds exactly the same in both pairs of scenarios that differ by it. It prints what each factor adds, and checks that the base renders the shop by hand of `kubernetes-manifests/` without its requests and limits.
-- [kubevious-manifests-ci](../.github/workflows/kubevious-manifests-ci.yaml) validates what `kustomize/kustomization.yaml` renders, the base: Kubevious builds the directory with a `kustomization.yaml` and skips the rest of it.
+The job `platform` of [`ci.yaml`](../.github/workflows/ci.yaml), in every pull request and without a cluster ([`ci/README.md`](../ci/README.md)):
+
+- **The render:** every folder here, and what each overlay holds ([`tests/check_render.py`](tests/check_render.py)): each component reaches every object it should and no other, every image is the expected one, every port is one where somebody listens, no rule names a namespace inside it, every pod of the shop goes to the `app` pool, and each factor adds exactly the same in both pairs of scenarios that differ by it. It prints what each factor adds, and checks that the base renders the shop by hand of `kubernetes-manifests/` without its requests and limits.
+- **The objects:** each field against the schema of its kind, also those of Istio and Kyverno; the bad practices that `kube-linter` finds, which have to be those of [`ci/kube-linter.toml`](../ci/kube-linter.toml); and the policies of [`policies/`](policies) over each scenario.

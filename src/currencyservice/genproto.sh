@@ -17,4 +17,4 @@
 set -eu
 
 mkdir -p proto
-cp -r ../../protos/* ./proto
+cp -R ../../protos/* ./proto

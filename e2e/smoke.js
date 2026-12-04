@@ -15,6 +15,7 @@ import {
   sessionCookie,
   setCurrency,
 } from './lib/shop.js';
+import { whole } from './lib/whole.js';
 
 export const options = {
   vus: 1,
@@ -36,7 +37,7 @@ export function setup() {
 const productIds = (body) =>
   new Set(body.match(/\/product\/[A-Z0-9]{10}/g) ?? []).size;
 
-export default function () {
+export default whole(() => {
   group('home', () => {
     const res = home();
     check(res, {
@@ -155,4 +156,4 @@ export default function () {
         r.status === 400 && r.body.includes('cart is empty'),
     });
   });
-}
+});
