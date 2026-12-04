@@ -12,7 +12,9 @@ seed = "2026-12-03"
 # How many times a run may be tried, the first one included.
 attempts = 3
 
-# The load and the witness of every run but the intruder's, in page loads and purchases a second.
+# The load and the witness of every run but the intruder's, in page loads and purchases a second. The warm-up of
+# 1 min is the one the pilot was measured with, and the pilot itself says that it is short: 3 min from then on
+# (ADR 0013).
 [load]
 rate = 20
 witness = 2

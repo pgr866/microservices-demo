@@ -282,7 +282,7 @@ def gray(where, pages, first, at):
     cost = load(where / "mttr.json")
     ejected = [p["value"] for p in series(where, "namespace_service:outlier_ejections_active:max") if p["service"] == "productcatalogservice"]
     return {"failed_while_on": cost["witness_during"]["share_failed"], "served_again_after_end_s": cost["served_again_after_end_s"],
-            "purchases_failed": cost["witness_during"]["failed"], "ejected": max(ejected, default=0)}
+            "purchases_failed": cost["witness_during"]["failed"], "ejected": max(ejected, default=None)}
 
 
 def neighbor(where, pages, first, at):

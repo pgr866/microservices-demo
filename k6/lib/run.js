@@ -8,8 +8,11 @@ export const NAMESPACE = __ENV.NAMESPACE || 'boutique';
 export const RUN = __ENV.RUN || 'local';
 
 // How long the warm-up and the measurement last. The rate (RATE, iterations a second) has a
-// default of its own in each script.
-export const WARMUP = __ENV.WARMUP || '1m';
+// default of its own in each script. The warm-up isn't only for the shop to start: after ~10,000
+// calls the engine of currencyservice compiles again, all at once, what it runs for each of them, and
+// under the CPU limit of B and D the service stops for up to a second (fault 57). With two replicas
+// and 28 page loads a second, that is 175 s after the first one (ADR 0013).
+export const WARMUP = __ENV.WARMUP || '3m';
 export const DURATION = __ENV.DURATION || '5m';
 
 // frontend cuts every request at its REQUEST_TIMEOUT, 5 s, and answers 504: k6 waits up to 10 s,

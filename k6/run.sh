@@ -14,7 +14,7 @@
 #
 # Roles: load, witness, calibration, fixed-vus (a lab: the load with fixed users, fault 35).
 # From the environment: RATE (page loads a second of the load, 20), WITNESS_RATE (purchases a
-# second of the witness, 2), WARMUP (1m), DURATION (5m), OUT (results), FAULT (a file of chaos/ or
+# second of the witness, 2), WARMUP (3m), DURATION (5m), OUT (results), FAULT (a file of chaos/ or
 # isolation/; none) and FAULT_AT (its moment in the measurement, 2m). Only for the lab of fault 36,
 # MAX_VUS (the ceiling of VUs) and CPU (of k6). For the load in steps (calibration), RATES, STEP and
 # STOP (calibrate.js). From the root of the repo, with kubectl on the cluster. Exit code 1 if the fault
@@ -37,7 +37,7 @@ else
 fi
 
 LOAD_RATE=${RATE:-20} WITNESS_RATE=${WITNESS_RATE:-2} K6_CPU=${CPU:-}
-export WARMUP=${WARMUP:-1m} DURATION=${DURATION:-5m} MAX_VUS=${MAX_VUS:-} RATES=${RATES:-} STEP=${STEP:-} STOP=${STOP:-}
+export WARMUP=${WARMUP:-3m} DURATION=${DURATION:-5m} MAX_VUS=${MAX_VUS:-} RATES=${RATES:-} STEP=${STEP:-} STOP=${STOP:-}
 OUT=${OUT:-results}/$RUN
 DIR=$(cd "$(dirname "$0")" && pwd)
 

@@ -5,11 +5,14 @@
 // - E1, the cost of each scenario without a fault (ADR 0012), the same steps against each one, every
 //   one of them (STOP=false).
 //
-// RATES: the steps, page loads a second (20, 40... 300). WARMUP: before the first one, at its rate
-// (1m): a shop just deployed is slower, and the first step is what the others are compared with. STEP:
-// how long each lasts (2m), of which the first SETTLE (30s) is left out, while the shop adjusts to the
-// new rate. STOP (true): end the run at the first step that fails, instead of loading a saturated shop
-// for nothing.
+// RATES: the steps, page loads a second (20, 40... 300). WARMUP: before the first one (3m): a shop just
+// deployed is slower, and the first step is what the others are compared with. STEP: how long each
+// lasts (2m), of which the first SETTLE (30s) is left out, while the shop adjusts to the new rate. STOP
+// (true): end the run at the first step that fails, instead of loading a saturated shop for nothing.
+//
+// The warm-up goes at the rate of the first step, or, if every step is run (STOP=false), of the last
+// one: what a shop does after so many calls has to have happened before the first step, and at a low
+// rate it happens in the middle of one (ADR 0013).
 //
 // A step holds if, after its first 30 s:
 //   1. Less than 1 % of the requests failed.
@@ -42,7 +45,7 @@ const name = (i) => `s${String(i + 1).padStart(2, '0')}`;
 // of 300 page loads a second for 5 s, ~1.5 GiB, got it killed for lack of memory before it sent a
 // single request (fault 36).
 const shapeOf = (rate) => ({ executor: 'constant-arrival-rate', rate, timeUnit: '1s', preAllocatedVUs: rate, maxVUs: 2 * rate });
-const scenarios = { warmup: { ...shapeOf(RATES[0]), duration: WARMUP } };
+const scenarios = { warmup: { ...shapeOf(STOP ? RATES[0] : Math.max(...RATES)), duration: WARMUP } };
 RATES.forEach((rate, i) => {
   const shape = shapeOf(rate);
   scenarios[`${name(i)}_settle`] = { ...shape, startTime: `${FIRST + i * STEP}s`, duration: `${SETTLE}s` };
