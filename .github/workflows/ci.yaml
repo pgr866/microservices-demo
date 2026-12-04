@@ -287,6 +287,28 @@ jobs:
         with:
           persist-credentials: false
 
+      # As in the services, and for the same two reasons: the four in Go compile the same libraries, and Gradle's
+      # download is sometimes refused. Apart from theirs, which are compiled with other options.
+      - name: Cache
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cache-mounts
+          key: shop-${{ hashFiles('src/*/Dockerfile', 'src/*/go.sum', 'src/adservice/build.gradle', 'src/adservice/gradle/**') }}
+          restore-keys: shop-
+
+      - name: Cache into Docker
+        uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
+        with:
+          cache-map: |
+            {
+              "cache-mounts/go-build": { "target": "/root/.cache/go-build", "id": "go-build" },
+              "cache-mounts/gradle": { "target": "/root/.gradle", "id": "gradle" }
+            }
+          skip-extraction: ${{ steps.cache.outputs.cache-hit }}
+          # It only copies files: Renovate does not update it.
+          utility-image: busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+
       - name: Build the ten images
         id: build
         run: |
