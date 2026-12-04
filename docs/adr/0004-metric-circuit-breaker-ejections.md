@@ -16,7 +16,7 @@ Two recording rules ([`observability/rules.yaml`](../../observability/rules.yaml
 - `namespace_service:outlier_ejections_active:max`: the most replicas that any one client's proxy has ejected now.
 - `namespace_service:outlier_ejections_enforced:increase1m`: the ejections of the last minute, summed over the clients: each one ejects on its own.
 
-Measured in kind on 2026-12-01, in C with the load and the watch pod, and one replica of the catalog refusing its callers for 80 s: one replica ejected while Kubernetes had it ready, and 8 ejections, two by each of the four clients' proxies (the two of `frontend` and the two of `recommendationservice`), each after 30 s out and five more failures. Envoy creates the counters with the cluster, with or without a circuit breaker: in B and C′ they are 0, not missing, so the comparison of C with C′ always has both.
+Measured in kind on 2026-12-01, in C with the load and the watch pod, and one replica of the catalog refusing its callers for 80 s: one replica ejected while Kubernetes had it ready, and 8 ejections, two by each of the four clients' proxies (the two of `frontend` and the two of `recommendationservice`), each after 30 s out and five more failures. In B and C′ they are 0, not missing, so the comparison of C with C′ always has both. The proxies don't give that 0: Envoy only has these counters for a service with a circuit breaker, and here it had looked otherwise because C was up at the same time. With one scenario at a time, as in the pilot of 2026-12-03, the rules came back empty in A, B and C′, and since then they give 0 to every service that is called.
 
 ## Consequences
 

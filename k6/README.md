@@ -23,16 +23,18 @@ The load and the user who watches (usuario testigo) of the experiment, with [k6]
 
 **The witness** is a user apart, in a pod of its own, so that the load generator can't slow it down: twice a second, a new user goes through the home page, a product, adding it to the cart and placing the order, and stops at the first page that fails. It writes one line of JSON per page load (when it was asked for, how long it took, the answer), from which `mttr.py` computes when the user was served again after a fault, to the millisecond.
 
-Both run `WARMUP` (1 min) and then `DURATION` (5 min): two k6 scenarios, so that the summary of the measurement leaves the warm-up out. Every request waits up to 10 s, twice frontend's deadline: the cut is always the shop's (504), never k6's. No retries: k6 never retries a request, nor an arrival-rate executor an iteration.
+Both run `WARMUP` (3 min) and then `DURATION` (5 min): two k6 scenarios, so that the summary of the measurement leaves the warm-up out. The warm-up isn't only for the shop to wake up: after ~10,000 calls, `currencyservice` stops for up to a second where it has a CPU limit, and that has to be over before anything is measured (fault 57, [ADR 0013](../docs/adr/0013-the-warm-up.md)). Every request waits up to 10 s, twice frontend's deadline: the cut is always the shop's (504), never k6's. No retries: k6 never retries a request, nor an arrival-rate executor an iteration.
 
 **Virtual users.** Each VU runs one iteration at a time, so k6 needs rate × latency of them. When the shop hangs up to frontend's deadline of 5 s, many more: k6 creates them all before the run starts, since one created on demand comes too late and its iteration is dropped (fault 36). ~0.7 MiB each: the load has 1 GiB, enough up to ~180 page loads a second, with some room. A run in which k6 dropped iterations didn't send the rate asked, and `collect.py` flags it as not valid.
 
 ## Run
 
+One run. All of those of the campaign, one after another, are one command too: [`campaign/`](../campaign/README.md).
+
 From the root of the repo, in a session with the scenario up ([`argocd/README.md`](../argocd/README.md#a-session)):
 
 ```sh
-k6/run.sh boutique-a a-1                                     # the load (20 a second) and the witness, 1m + 5m
+k6/run.sh boutique-a a-1                                     # the load (20 a second) and the witness, 3m + 5m
 FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-2        # the same with a pod-kill at minute 2 of the measurement
 FAULT=isolation/e3-neighbor.yaml k6/run.sh boutique-a a-3    # with a noisy neighbor from minute 2 to 4
 FAULT=isolation/e3-intruder.yaml k6/run.sh boutique-a a-4    # an intruder, with no load: ~80 s at most
@@ -41,7 +43,7 @@ k6/run.sh boutique-a cal-1 calibration                       # the calibration, 
 python3 k6/mttr.py results/a-2                               # what the fault cost, again
 ```
 
-**Before anything else, two checks.** That the scripts in the cluster are those of this checkout: Argo CD keeps the namespace, its NetworkPolicy and the scripts as git says ([`argocd/tools`](../argocd/tools/templates/k6.yaml)), and what is applied by hand is put back within 3 s, before k6 reads it or after (fault 47). To try a change of the scripts, it is pushed and Argo CD pointed at its branch ([`argocd/README.md`](../argocd/README.md#another-revision)); in a cluster without Argo CD, `kubectl apply -k k6`. And that the scenario is what git says, nothing has touched it since it was deployed and no pod runs in it that isn't of the shop ([`argocd/scenario.py`](../argocd/scenario.py)), which is checked again at the end: a run during which Argo CD synced anything, or after which the scenario isn't what it was, ends with code 1 (`NOT VALID`). A scenario that Argo CD has no application for, as the shop by hand, is measured as it is.
+**Before anything else, three checks.** That no other run is going on: the Jobs of one that was killed go on by themselves, and their load would be measured with this one's (fault 53). That the scripts in the cluster are those of this checkout: Argo CD keeps the namespace, its NetworkPolicy and the scripts as git says ([`argocd/tools`](../argocd/tools/templates/k6.yaml)), and what is applied by hand is put back within 3 s, before k6 reads it or after (fault 47). To try a change of the scripts, it is pushed and Argo CD pointed at its branch ([`argocd/README.md`](../argocd/README.md#another-revision)); in a cluster without Argo CD, `kubectl apply -k k6`. And that the scenario is what git says, nothing has touched it since it was deployed and no pod runs in it that isn't of the shop ([`argocd/scenario.py`](../argocd/scenario.py)), which is checked again at the end: a run during which Argo CD synced anything, or after which the scenario isn't what it was, ends with code 1 (`NOT VALID`). A scenario that Argo CD has no application for, as the shop by hand, is measured as it is.
 
 `run.sh` then creates one Job per role, waits for them, keeps the log of each pod and how it ended in `results/<run>/`, splits them with `collect.py`, and deletes the Jobs. It blocks until the run ends. Each run gets a name of its own (`<scenario>-<n>`): it is a label of every metric of k6, and the Jobs are named after it.
 
@@ -73,7 +75,7 @@ The exact numbers of a run, the measurement alone, are in its summary; Prometheu
 
 ## The calibration
 
-`calibrate.js` raises the rate in steps (`RATES`, 20 to 300 by 20; `STEP`, 2 min each, the first 30 s left out), against scenario A, and stops at the first step that doesn't hold: 1 % of the requests failed, the p95 is over twice that of the first step, or k6 dropped iterations with the shop answering (then the calibration measured k6: not valid). The rate of the campaign is 60 % of the last step held ([ADR 0006](../docs/adr/0006-calibration-of-the-rate.md)). `STOP=false` runs every step: the load in steps of E1.
+`calibrate.js` raises the rate in steps (`RATES`, 20 to 300 by 20; `STEP`, 2 min each, the first 30 s left out), against scenario A, and stops at the first step that doesn't hold: 1 % of the requests failed, the p95 is over twice that of the first step, or k6 dropped iterations with the shop answering (then the calibration measured k6: not valid). The rate of the campaign is 60 % of the last step held ([ADR 0006](../docs/adr/0006-calibration-of-the-rate.md)). `STOP=false` runs every step: the load in steps of E1 ([ADR 0012](../docs/adr/0012-what-e1-compares.md)). Either has the warm-up of any other run, at the rate of the first step in a calibration and of the last one in E1.
 
 In kind the number means nothing: the five nodes share one machine, and the shop saturates when the machine does. The method is what is tried here, to run as it is in AKS.
 

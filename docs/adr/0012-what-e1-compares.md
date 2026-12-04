@@ -1,6 +1,6 @@
 # 0012. What E1 compares: the slowest pages at the rate of the campaign, between scenarios that differ in one thing
 
-- Status: Accepted
+- Status: Accepted; its warm-up, replaced by [0013](0013-the-warm-up.md)
 - Date: 2026-12-03
 
 ## Context

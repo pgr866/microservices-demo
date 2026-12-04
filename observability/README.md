@@ -52,7 +52,7 @@ Every query of the experiment is a recording rule in [`rules.yaml`](rules.yaml),
 | `namespace_pod_container:cpu_waiting_seconds:rate1m` | Share of the time in which the container had something to run and no CPU for it, because others had them or its limit stopped it | H3, validity of a run |
 | `namespace_deployment_pod:time_to_ready:seconds` | Seconds from a pod's creation to ready ([ADR 0002](../docs/adr/0002-metric-time-to-ready.md)) | H4a, H4b |
 | `apiserver:pod_create_duration_seconds:mean_rate1m`, `name:apiserver_admission_webhook_duration_seconds:mean_rate1m` | Time to create a pod in the API server, and per webhook | H4b |
-| `namespace_service:outlier_ejections_active:max`, `…_enforced:increase1m` | Replicas ejected by the circuit breaker ([ADR 0004](../docs/adr/0004-metric-circuit-breaker-ejections.md)) | H4c |
+| `namespace_service:outlier_ejections_active:max`, `…_enforced:increase1m` | Replicas ejected by the circuit breaker ([ADR 0004](../docs/adr/0004-metric-circuit-breaker-ejections.md)). The proxies only have the counter of a service with a circuit breaker: the rules give 0 to the rest of those that are called | H4c |
 | `node_direction:cilium_drops_policy_denied:increase1m` | Packets dropped by a NetworkPolicy, per node | H2 |
 
 What makes a query lie without an error, and how these avoid it (faults 33 and 34 of the [fault catalog](../docs/fault-catalog.md)):

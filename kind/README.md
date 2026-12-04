@@ -902,7 +902,7 @@ The image is 214 MB, all of it in the first pod: on a slow connection the instal
 
 **What it costs.** ~200 MiB with nothing to deploy, and ~690 MiB with every tool and the six scenarios: ~460 of them the controller, which keeps in memory each object it may have to compare, the definitions (CRDs) of the tools above all. While a run measures, it only compares: 0.035 CPU on average and no sync at all ([`docs/notas/argocd.md`](../docs/notas/argocd.md)).
 
-**The API server grows with the sessions.** Each start and stop creates and deletes 37 kinds of objects (the CRDs of Istio and Kyverno), and after four of them in an hour the API server had gone from ~1.1 to ~2.4 GiB, and didn't give it back. With two scenarios under load the machine was then out of memory, and the median page went from 28 to 50 ms, without a single error to tell. Argo CD watching every kind of object only adds ~60 MiB to it. Its kubelet starts it again in a few seconds, with ~1 GiB:
+**The API server grows with the sessions,** more than with the scenarios deployed (over the 47 of the pilot it stayed at 1.4 to 1.6 GiB). Each start and stop creates and deletes 37 kinds of objects (the CRDs of Istio and Kyverno), and after four of them in an hour the API server had gone from ~1.1 to ~2.4 GiB, and didn't give it back. With two scenarios under load the machine was then out of memory, and the median page went from 28 to 50 ms, without a single error to tell. Argo CD watching every kind of object only adds ~60 MiB to it. Its kubelet starts it again in a few seconds, with ~1 GiB:
 
 ```sh
 docker exec boutique-control-plane sh -c 'crictl stop $(crictl ps --name kube-apiserver -q)'

@@ -102,7 +102,7 @@ B and D at once, each with the load at 20 page loads a second and the witness, 1
 - **The two recovery times apart.** In B, the new pod ready at 4 s both times and the witness served again at 4.5 and 4.9 s; in D, the new pod at 5 s both times and the witness never touched.
 - **No iteration dropped**, and k6 reached both scenarios from its namespace, through their whole security factor.
 
-**Warm-up and duration (decided):** 1 min of warm-up and 5 of measurement, with the fault at minute 2 of the measurement. Right after a scenario is deployed, the witness saw a p95 of 138 ms in its first 15 s, ~51 ms until the minute and ~46 ms after it: a minute covers it. Five minutes leave 2 before the fault, for the baseline of the second recovery time (60 s), and 3 after it, for a gray failure of 90 s, its recovery and the 30 s that it has to hold; at 72 page loads a second, ~21,600 page loads per run. With the deployment and its deletion, ~8 min per run.
+**Warm-up and duration (decided):** 1 min of warm-up (3 min since the pilot, which found that a service with a CPU limit stops for a moment after its ten thousandth call: [ADR 0013](../adr/0013-the-warm-up.md)) and 5 of measurement, with the fault at minute 2 of the measurement. Right after a scenario is deployed, the witness saw a p95 of 138 ms in its first 15 s, ~51 ms until the minute and ~46 ms after it: a minute covers it. Five minutes leave 2 before the fault, for the baseline of the second recovery time (60 s), and 3 after it, for a gray failure of 90 s, its recovery and the 30 s that it has to hold; at 72 page loads a second, ~21,600 page loads per run. With the deployment and its deletion, ~8 min per run.
 
 ## What it means for the experiment
 
@@ -116,6 +116,6 @@ B and D at once, each with the load at 20 page loads a second and the witness, 1
 
 - **AKS** (second session): the calibration, what saturates there (the proxy of frontend, or the nodes of `app`), the resources of k6 at that rate, and whether the node of `carga` holds the load and the witness.
 - **The requests and limits of the campaign** (Task 8), with the consumption at that rate: the app of frontend used ~0.36 CPU at 80 page loads a second in kind, over the limit of 200m it has in B and D.
-- **Chaos Mesh** (next block): the fault at minute 2 of the measurement, its start as the origin of both recovery times.
-- **The pipeline of the experiment** (Task 12): `run.sh`, `mttr.py` and `observability/export.py` per run, their results as artifacts.
+- **Chaos Mesh** (done): the fault at minute 2 of the measurement, its start as the origin of both recovery times ([chaos.md](chaos.md)).
+- **The pipeline of the experiment** (Task 12): the whole campaign in a row is one command ([pilot.md](pilot.md)); the pipeline launches it, with its results as artifacts.
 - **Argo CD** (Task 13, done) keeps the namespace `k6` and the remote write of Prometheus; `run.sh` no longer applies them ([argocd.md](argocd.md)).

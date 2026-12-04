@@ -112,4 +112,4 @@ What reaches `redis-cart`, which has no password, under each combination of the 
 - **Task 14:** the NetworkPolicy rule for Prometheus into port 15090 of every proxy, done (`allow-prometheus`, fault 33; [observability note](observability.md)); `rbac.denied` and `connection_security_policy` of `istio_requests_total` were candidates for the custom metrics of H2, which stays the result of the intruder test (ADR 0002-0004 chose three others).
 - **Task 10:** the Gateway into `frontend` under `STRICT` (it needs a proxy), the proxy's image from ACR, and `verifyImages` over it.
 - **Task 8:** the four overlays checked with a dry run of a bare pod in each namespace, which goes through the injection and the whole admission.
-- **The pilot:** the CPU limit of the proxy at the rate of the campaign, with the throttling of `frontend`'s.
+- **AKS:** the CPU limit of the proxy at the rate of the campaign, with the throttling of `frontend`'s.

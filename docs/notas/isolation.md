@@ -114,4 +114,4 @@ Four lessons come out of it:
 
 - **AKS:** the numbers, at the rate of the campaign; that the neighbor fits in D next to the system's pods of each node; and that `isolation/e3.py` can read there what the agent of Cilium counts, and Prometheus how long each container waits (Task 7).
 - **The images** of both, from ACR and signed (Task 10).
-- **The pilot** in kind, with every experiment of the campaign in a row (Task 12).
+- **The pilot** in kind, with every experiment of the campaign in a row (Task 12): done ([pilot.md](pilot.md)).
