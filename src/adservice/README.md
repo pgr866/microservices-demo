@@ -36,27 +36,19 @@ docker exec adservice grpcurl -plaintext -import-path /protos -proto demo.proto 
 - `LOG_LEVEL`: `debug`, `info` (default), `warn` or `error`; per-request logs are `debug`, and `compose.yaml` sets `debug` for development.
 - `PORT`: port to listen on (default `9555`).
 
-## Testing
+## Testing and coverage
 
-Use `dorny/test-reporter` action (`java-junit`, reading `reports/TEST-*.xml`). **Blocking**: the CI fails if any test fails.
+Runs the tests once and leaves in `reports/` what came out: the report of the tests (`test/`), the coverage (`coverage.txt`, in % of the instructions, the total of JaCoCo) and the output (`test.log`). **Blocking**: the CI fails if a test fails, if none runs or if the coverage is under **50 %**.
 
 ```bash
 docker build -f Dockerfile.dev --target test --output type=local,dest=. .
 ```
 
-## Coverage
-
-Use `madrapps/jacoco-report` action (JaCoCo XML, `reports/jacocoTestReport.xml`). **Blocking**: the CI fails if coverage drops below the configured threshold.
-
-```bash
-docker build -f Dockerfile.dev --target coverage --output type=local,dest=. .
-```
-
 ## Linting
 
-Use `reviewdog/action-setup` + `reviewdog -f=checkstyle` (Checkstyle XML, `build/reports/checkstyle/*.xml`) to annotate the PR. **Non-blocking**: informative only, never fails the CI.
+Runs Checkstyle. **Non-blocking**: the CI shows what it finds as warnings next to the code, and never fails for it.
 
-It reports **one intentional finding**, left on purpose to show that the linter works in CI: `SimplifyBooleanExpression` (redundant comparison with `true`) in `blockUntilShutdown()` (`AdService.java`). Do not fix it.
+It reports **one intentional finding**, left on purpose to show that the linter works in CI, which warns if it isn't there: `SimplifyBooleanExpression` (redundant comparison with `true`) in `blockUntilShutdown()` (`AdService.java`). Do not fix it.
 
 ```bash
 docker build -f Dockerfile.dev --target lint .

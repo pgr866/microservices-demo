@@ -1,4 +1,4 @@
-# One stage per README command, plus dev (hot reload).
+# One stage per README command, plus reports (the CI) and dev (hot reload).
 
 FROM eclipse-temurin:25.0.5.1_2-jdk-alpine-3.24@sha256:22edbb1021420ae6e248519d1af07577742314d67d4c60fcbb2e285b7e47fa78 AS base
 RUN apk upgrade --no-cache && apk add --no-cache gcompat
@@ -24,28 +24,49 @@ COPY src/main/proto src/main/proto
 RUN --mount=type=cache,id=gradle,target=/root/.gradle,sharing=locked ./gradlew downloadDependencies generateProto --no-daemon
 
 FROM deps AS source
+COPY --chmod=755 <<"EOF" /usr/local/bin/check
+#!/bin/sh
+# check <name> <command>: leaves in /reports what the command prints and its exit code, and never
+# fails: a stage that fails exports nothing, and a report is needed most when there is a failure.
+name=$1
+shift
+mkdir -p /reports
+"$@" > /reports/$name.log 2>&1
+echo $? > /reports/$name.exit
+EOF
 COPY . .
 
+# The coverage is that of the instructions, the total of the JaCoCo report.
 FROM source AS test-run
-RUN --mount=type=cache,id=gradle,target=/root/.gradle,sharing=locked ./gradlew test --no-daemon
+RUN --mount=type=cache,id=gradle,target=/root/.gradle,sharing=locked check test ./gradlew jacocoTestReport --no-daemon; \
+    mkdir /reports/test && cp build/test-results/test/*.xml /reports/test/ \
+    && awk -F, 'NR > 1 { missed += $4; covered += $5 } END { printf "%.2f\n", 100 * covered / (missed + covered) }' \
+       build/reports/jacoco/test/jacocoTestReport.csv > /reports/coverage.txt; true
+FROM test-run AS test-verdict
+RUN cat /reports/test.log; exit $(cat /reports/test.exit)
 FROM scratch AS test
-COPY --from=test-run /app/build/test-results/test/*.xml /reports/
+COPY --from=test-verdict /reports/ /reports/
 
-FROM source AS coverage-run
-RUN --mount=type=cache,id=gradle,target=/root/.gradle,sharing=locked ./gradlew jacocoTestReport --no-daemon
-FROM scratch AS coverage
-COPY --from=coverage-run /app/build/reports/jacoco/test/jacocoTestReport.xml /reports/
-
-FROM source AS lint
-RUN --mount=type=cache,id=gradle,target=/root/.gradle,sharing=locked ./gradlew checkstyleMain checkstyleTest --continue --no-daemon
+FROM source AS lint-run
+RUN --mount=type=cache,id=gradle,target=/root/.gradle,sharing=locked check lint ./gradlew checkstyleMain checkstyleTest --continue --no-daemon --warn
+FROM lint-run AS lint
+RUN cat /reports/lint.log; exit $(cat /reports/lint.exit)
 
 FROM source AS format-run
 RUN google-java-format --replace $(find src -name "*.java") && mkdir /out && find src -name '*.java' | xargs -I{} cp --parents {} /out
 FROM scratch AS format
 COPY --from=format-run /out/ /
 
-FROM source AS format-check
-RUN google-java-format --dry-run --set-exit-if-changed $(find src -name "*.java")
+FROM source AS format-check-run
+RUN check format-check google-java-format --dry-run --set-exit-if-changed $(find src -name "*.java")
+FROM format-check-run AS format-check
+RUN cat /reports/format-check.log; exit $(cat /reports/format-check.exit)
+
+# What the CI runs: every check, in parallel and with no failure. Each verdict is in its .exit file.
+FROM scratch AS reports
+COPY --from=test-run /reports/ /
+COPY --from=lint-run /reports/ /
+COPY --from=format-check-run /reports/ /
 
 FROM source AS dependencies-run
 RUN --mount=type=cache,id=gradle,target=/root/.gradle,sharing=locked ./gradlew dependencies --configuration runtimeClasspath --no-daemon \

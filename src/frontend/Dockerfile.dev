@@ -1,33 +1,69 @@
-# One stage per README command, plus dev (hot reload).
-FROM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS tools
+# One stage per README command, plus reports (the CI) and dev (hot reload).
+FROM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS base
 ENV GOCACHE=/cache/go-build GOMODCACHE=/cache/go-mod GOBIN=/usr/local/bin
 WORKDIR /app
 COPY --from=golangci/golangci-lint:v2.15.0-alpine@sha256:2ba875b990f1d8501ad4ec19be1ea0701e316ec3a4b764f7b129f62f01318bbf /usr/bin/golangci-lint /usr/local/bin/
+
+# Apart from base, so that the tests and the linter don't wait for them to compile.
+FROM base AS tools
 RUN apk add --no-cache protoc \
     && go install golang.org/x/vuln/cmd/govulncheck@v1.10.0 \
     && go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 \
     && go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2 \
     && go clean -cache -modcache
 
-FROM tools AS source
+FROM base AS source
 COPY go.mod go.sum ./
 RUN go mod download
+COPY --chmod=755 <<"EOF" /usr/local/bin/check
+#!/bin/sh
+# check <name> <command>: leaves in /reports what the command prints and its exit code, and never
+# fails: a stage that fails exports nothing, and a report is needed most when there is a failure.
+name=$1
+shift
+mkdir -p /reports
+"$@" > /reports/$name.log 2>&1
+echo $? > /reports/$name.exit
+EOF
+COPY --chmod=755 <<"EOF" /usr/local/bin/go-test
+#!/bin/sh
+# go-test <name> <flags>: check, with the JSON of go test for the report and its text for people.
+# -count=1: never the result of an earlier run, which go keeps in its cache.
+name=$1
+shift
+check $name go test -json -count=1 "$@" ./...
+mkdir /reports/$name
+grep '^{' /reports/$name.log > /reports/$name/go.json
+sed -i -e 's/^{.*"Output":"\(.*\)\\n".*/\1/' -e '/^{/d' -e '/^=== /d' \
+  -e 's/\\t/\t/g' -e 's/\\"/"/g' -e 's/\\u003c/</g' -e 's/\\u003e/>/g' /reports/$name.log
+EOF
 COPY . .
 
+# The coverage is that of the code written by hand: without genproto/, which has no tests.
 FROM source AS test-run
-RUN --mount=type=cache,id=go-build,target=/cache/go-build go test -json ./... > /test-report.json
+RUN --mount=type=cache,id=go-build,target=/cache/go-build go-test test -coverprofile=/tmp/coverage.out; \
+    grep -v /genproto/ /tmp/coverage.out > /reports/coverage.out \
+    && go tool cover -func=/reports/coverage.out >> /reports/test.log \
+    && tail -n 1 /reports/test.log | grep -oE '[0-9.]+' > /reports/coverage.txt; true
+FROM test-run AS test-verdict
+RUN cat /reports/test.log; exit $(cat /reports/test.exit)
 FROM scratch AS test
-COPY --from=test-run /test-report.json /
+COPY --from=test-verdict /reports/ /reports/
 
-FROM source AS coverage-run
-RUN --mount=type=cache,id=go-build,target=/cache/go-build go test -coverprofile=/coverage.out $(go list ./... | grep -v /genproto) && go tool cover -func=/coverage.out
-FROM scratch AS coverage
-COPY --from=coverage-run /coverage.out /
+# -race needs cgo, and cgo needs a C compiler.
+FROM source AS race-run
+RUN apk add --no-cache gcc musl-dev
+RUN --mount=type=cache,id=go-build,target=/cache/go-build go-test race -race
+FROM race-run AS race
+RUN cat /reports/race.log; exit $(cat /reports/race.exit)
 
-FROM source AS lint
-RUN --mount=type=cache,id=go-build,target=/cache/go-build --mount=type=cache,id=golangci-lint,target=/root/.cache/golangci-lint golangci-lint run ./...
+FROM source AS lint-run
+RUN --mount=type=cache,id=go-build,target=/cache/go-build --mount=type=cache,id=golangci-lint,target=/root/.cache/golangci-lint check lint golangci-lint run ./...
+FROM lint-run AS lint
+RUN cat /reports/lint.log; exit $(cat /reports/lint.exit)
 
 FROM source AS vulncheck
+COPY --from=tools /usr/local/bin/govulncheck /usr/local/bin/
 RUN --mount=type=cache,id=go-build,target=/cache/go-build govulncheck ./...
 
 FROM source AS format-run
@@ -35,8 +71,17 @@ RUN gofmt -l -w . && mkdir /out && find . -name '*.go' -not -path './genproto/*'
 FROM scratch AS format
 COPY --from=format-run /out/ /
 
-FROM source AS format-check
-RUN files=$(gofmt -l .) && [ -z "$files" ] || { echo "$files"; exit 1; }
+FROM source AS format-check-run
+RUN check format-check sh -c 'files=$(gofmt -l .) && [ -z "$files" ] || { echo "$files"; exit 1; }'
+FROM format-check-run AS format-check
+RUN cat /reports/format-check.log; exit $(cat /reports/format-check.exit)
+
+# What the CI runs: every check, in parallel and with no failure. Each verdict is in its .exit file.
+FROM scratch AS reports
+COPY --from=test-run /reports/ /
+COPY --from=race-run /reports/ /
+COPY --from=lint-run /reports/ /
+COPY --from=format-check-run /reports/ /
 
 FROM source AS dependencies-run
 RUN go get -u ./... && go mod tidy

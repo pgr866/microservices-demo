@@ -42,27 +42,19 @@ docker exec recommendationservice grpcurl -plaintext -import-path /protos -proto
 - `PRODUCT_CATALOG_SERVICE_ADDR`: `host:port` of the service it calls (required).
 - `MAX_WORKERS`: threads serving calls at once (default `50`; must be a positive integer, or the service exits at startup with one JSON log line). Up to twice that many calls are admitted; any further call gets `RESOURCE_EXHAUSTED` at once instead of waiting in an unbounded queue until its deadline expires.
 
-## Testing
+## Testing and coverage
 
-Use `dorny/test-reporter` action (`java-junit`, via `pytest --junitxml`). **Blocking**: the CI fails if any test fails.
+Runs the tests once and leaves in `reports/` what came out: the report of the tests (`test/`), the coverage (`coverage.txt`, in % of lines and branches, the total of coverage.py) and the output (`test.log`). **Blocking**: the CI fails if a test fails, if none runs or if the coverage is under **70 %**.
 
 ```bash
 docker build -f Dockerfile.dev --target test --output type=local,dest=. .
 ```
 
-## Coverage
-
-Use `irongut/CodeCoverageSummary` action (Cobertura XML, via `pytest-cov`). **Blocking**: the CI fails if coverage drops below the configured threshold.
-
-```bash
-docker build -f Dockerfile.dev --target coverage --output type=local,dest=. .
-```
-
 ## Linting
 
-Use `astral-sh/ruff-action`, which runs the linter itself and annotates the PR natively (no separate report file needed). **Non-blocking**: informative only, never fails the CI.
+Runs `ruff check`. **Non-blocking**: the CI shows what it finds as warnings next to the code, and never fails for it.
 
-It reports **one intentional finding**, left on purpose to show that the linter works in CI: `SIM210` (redundant `True if ... else False`) in `start()` (`recommendation_server.py`). Do not fix it.
+It reports **one intentional finding**, left on purpose to show that the linter works in CI, which warns if it isn't there: `SIM210` (redundant `True if ... else False`) in `start()` (`recommendation_server.py`). Do not fix it.
 
 ```bash
 docker build -f Dockerfile.dev --target lint .

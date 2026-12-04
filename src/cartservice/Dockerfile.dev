@@ -1,4 +1,4 @@
-# One stage per README command, plus dev (hot reload).
+# One stage per README command, plus reports (the CI) and dev (hot reload).
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0.404-alpine3.24@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7 AS base
 RUN apk upgrade --no-cache && apk add --no-cache gcompat
@@ -11,20 +11,39 @@ COPY tests/cartservice.tests.csproj tests/
 RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages dotnet restore tests/cartservice.tests.csproj
 
 FROM deps AS source
+COPY --chmod=755 <<"EOF" /usr/local/bin/check
+#!/bin/sh
+# check <name> <command>: leaves in /reports what the command prints and its exit code, and never
+# fails: a stage that fails exports nothing, and a report is needed most when there is a failure.
+name=$1
+shift
+mkdir -p /reports
+"$@" > /reports/$name.log 2>&1
+echo $? > /reports/$name.exit
+EOF
 COPY . .
 
 FROM source AS test-run
-RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages dotnet test tests/cartservice.tests.csproj --logger "trx;LogFileName=test-results.trx"
+RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages check test dotnet test tests/cartservice.tests.csproj --results-directory /tmp/results \
+      --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage" --settings tests/coverage.runsettings; \
+    mkdir /reports/test && cp /tmp/results/test-results.trx /reports/test/ \
+    && sed -n 's/.*<coverage line-rate="\([0-9.]*\)".*/\1/p' /tmp/results/*/coverage.cobertura.xml \
+       | awk '{ printf "%.2f\n", 100 * $1 }' > /reports/coverage.txt; true
+FROM test-run AS test-verdict
+RUN cat /reports/test.log; exit $(cat /reports/test.exit)
 FROM scratch AS test
-COPY --from=test-run /app/tests/TestResults/ /tests/TestResults/
+COPY --from=test-verdict /reports/ /reports/
 
-FROM source AS coverage-run
-RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages dotnet test tests/cartservice.tests.csproj --collect:"XPlat Code Coverage" --settings tests/coverage.runsettings
-FROM scratch AS coverage
-COPY --from=coverage-run /app/tests/TestResults/ /tests/TestResults/
+# It checks the format too, so there is no format-check.
+FROM source AS lint-run
+RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages check lint dotnet format --verify-no-changes
+FROM lint-run AS lint
+RUN cat /reports/lint.log; exit $(cat /reports/lint.exit)
 
-FROM source AS lint
-RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages dotnet format --verify-no-changes
+# What the CI runs: every check, in parallel and with no failure. Each verdict is in its .exit file.
+FROM scratch AS reports
+COPY --from=test-run /reports/ /
+COPY --from=lint-run /reports/ /
 
 FROM source AS format-run
 RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages dotnet format && mkdir /out \

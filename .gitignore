@@ -22,9 +22,7 @@ htmlcov/
 *.tfvars
 *~
 coverage.html
-coverage.out
 node_modules/
-test-report.json
 
 # Build and test outputs, anchored to src/ so they never hide files elsewhere.
 /src/**/bin/
