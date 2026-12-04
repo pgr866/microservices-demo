@@ -67,6 +67,8 @@ jacocoTestReport {
         fileTree(dir: it, exclude: ['hipstershop/Demo.class', 'hipstershop/Demo$*', 'hipstershop/*Grpc*'])
     }))
     reports {
+        // For Dockerfile.dev, which takes the total from it.
+        csv.required = true
         xml.required = true
     }
 }

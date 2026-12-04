@@ -1,0 +1,150 @@
+# Checks the ten services in every pull request: docs/notas/ci.md tells how and why.
+name: CI
+on:
+  # With no filter of paths: a required check that doesn't run leaves the pull request waiting.
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push of a pull request cancels the run of the previous one. In main each one finishes.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  services:
+    name: ${{ matrix.service }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      # By default, the first service that fails cancels the other nine.
+      fail-fast: false
+      matrix:
+        # coverage: the least that it may have, in %. language: the format of its test report.
+        include:
+          - service: adservice
+            coverage: 50
+            language: &java { name: java, tests: java-junit }
+          - service: cartservice
+            coverage: 70
+            language: &csharp { name: csharp, tests: dotnet-trx }
+          - service: checkoutservice
+            coverage: 70
+            language: &go { name: go, tests: golang-json }
+          - service: currencyservice
+            coverage: 70
+            language: &node { name: node, tests: java-junit }
+          - service: emailservice
+            coverage: 70
+            language: &python { name: python, tests: java-junit }
+          - service: frontend
+            coverage: 70
+            language: *go
+          - service: paymentservice
+            coverage: 70
+            language: *node
+          - service: productcatalogservice
+            coverage: 50
+            language: *go
+          - service: recommendationservice
+            coverage: 70
+            language: *python
+          - service: shippingservice
+            coverage: 50
+            language: *go
+    defaults:
+      run:
+        working-directory: src/${{ matrix.service }}
+    env:
+      SERVICE: ${{ matrix.service }}
+      DOCKER_BUILD_SUMMARY: false
+      DOCKER_BUILD_RECORD_UPLOAD: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Every check at once. It only fails if the checks couldn't run: what each of them found is
+      # in reports/, and it is the following steps that read it and decide.
+      - name: Run the checks
+        id: checks
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: src/${{ matrix.service }}
+          file: src/${{ matrix.service }}/Dockerfile.dev
+          target: reports
+          outputs: type=local,dest=src/${{ matrix.service }}/reports
+
+      # Only shows the tests, in the summary of the run. It doesn't decide: for it, a Go service
+      # that doesn't compile is a report with no failures.
+      - name: Test report
+        id: report
+        if: ${{ !cancelled() && steps.checks.outcome == 'success' }}
+        continue-on-error: true
+        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        with:
+          name: ${{ matrix.service }}
+          report-title: ${{ matrix.service }}
+          path: src/${{ matrix.service }}/reports/test/*
+          reporter: ${{ matrix.language.tests }}
+          list-suites: failed
+          list-tests: failed
+          max-annotations: 0
+          fail-on-error: false
+          fail-on-empty: false
+
+      - name: Tests
+        id: tests
+        if: ${{ !cancelled() && steps.checks.outcome == 'success' }}
+        env:
+          PASSED: ${{ steps.report.outputs.passed }}
+          FAILED: ${{ steps.report.outputs.failed }}
+        run: |
+          cat reports/test.log
+          if [ "$(cat reports/test.exit)" != 0 ]; then
+            if [ "${FAILED:-0}" != 0 ]; then
+              echo "::error title=$SERVICE: tests::$FAILED failed and $PASSED passed. Which ones and why: in the summary of the run."
+            else
+              echo "::error title=$SERVICE: tests::The tests couldn't run. Does the service compile? The log is in the summary of the run."
+              { echo "### $SERVICE: the tests couldn't run"; echo '```'; tail -n 40 reports/test.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
+          # Go, Java and .NET don't fail without tests.
+          if [ "${PASSED:-0}" = 0 ]; then
+            echo "::error title=$SERVICE: tests::Not one test ran."
+            exit 1
+          fi
+
+      - name: Coverage
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        env:
+          MINIMUM: ${{ matrix.coverage }}
+        run: |
+          coverage=$(cat reports/coverage.txt)
+          echo "Coverage: $coverage %, and the least it may have is $MINIMUM %"
+          # An empty file, or a word in it, is not a coverage: awk would compare it as text.
+          if ! awk -v c="$coverage" -v min="$MINIMUM" 'BEGIN { exit !(c ~ /^[0-9]+(\.[0-9]+)?$/ && c + 0 >= min + 0) }'; then
+            echo "::error title=$SERVICE: coverage::${coverage:-No} % of coverage, and the least it may have is $MINIMUM %."
+            exit 1
+          fi
+
+      - name: Data races
+        if: ${{ !cancelled() && steps.checks.outcome == 'success' && matrix.language.name == 'go' }}
+        run: |
+          cat reports/race.log
+          if [ "$(cat reports/race.exit)" != 0 ]; then
+            races=$(grep -c 'WARNING: DATA RACE' reports/race.log || true)
+            where=$(grep -m 1 -oE '/app/[^ ]+\.go:[0-9]+' reports/race.log | sed 's|/app/||' || true)
+            if [ "$races" != 0 ]; then
+              echo "::error file=src/$SERVICE/${where%:*},line=${where#*:},title=$SERVICE: data race::Two goroutines use the same memory at once and one of them writes ($races in total). Who and where: in the log of this step."
+            else
+              echo "::error title=$SERVICE: data races::The tests fail with -race too, and not for a data race."
+            fi
+            exit 1
+          fi

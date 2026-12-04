@@ -1,4 +1,4 @@
-# One stage per README command, plus dev (hot reload).
+# One stage per README command, plus reports (the CI) and dev (hot reload).
 
 FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -11,20 +11,30 @@ RUN --mount=type=cache,target=/root/.cache/pip,id=pip \
     && pip install grpcio-tools==1.85.3 -r requirements-test.in
 
 FROM base AS source
+COPY --chmod=755 <<"EOF" /usr/local/bin/check
+#!/bin/sh
+# check <name> <command>: leaves in /reports what the command prints and its exit code, and never
+# fails: a stage that fails exports nothing, and a report is needed most when there is a failure.
+name=$1
+shift
+mkdir -p /reports
+"$@" > /reports/$name.log 2>&1
+echo $? > /reports/$name.exit
+EOF
 COPY . .
 
 FROM source AS test-run
-RUN pytest --junitxml=reports/junit.xml
+RUN check test pytest --junitxml=/reports/test/junit.xml --cov --cov-report=term; \
+    coverage report --format=total --precision=1 > /reports/coverage.txt; true
+FROM test-run AS test-verdict
+RUN cat /reports/test.log; exit $(cat /reports/test.exit)
 FROM scratch AS test
-COPY --from=test-run /app/reports/ /reports/
+COPY --from=test-verdict /reports/ /reports/
 
-FROM source AS coverage-run
-RUN pytest --cov --cov-report=term --cov-report=xml:reports/coverage.xml
-FROM scratch AS coverage
-COPY --from=coverage-run /app/reports/ /reports/
-
-FROM source AS lint
-RUN ruff check .
+FROM source AS lint-run
+RUN check lint ruff check .
+FROM lint-run AS lint
+RUN cat /reports/lint.log; exit $(cat /reports/lint.exit)
 
 FROM source AS format-run
 RUN ruff format . && mkdir /out \
@@ -32,8 +42,16 @@ RUN ruff format . && mkdir /out \
 FROM scratch AS format
 COPY --from=format-run /out/ /
 
-FROM source AS format-check
-RUN ruff format --check .
+FROM source AS format-check-run
+RUN check format-check ruff format --check .
+FROM format-check-run AS format-check
+RUN cat /reports/format-check.log; exit $(cat /reports/format-check.exit)
+
+# What the CI runs: every check, in parallel and with no failure. Each verdict is in its .exit file.
+FROM scratch AS reports
+COPY --from=test-run /reports/ /
+COPY --from=lint-run /reports/ /
+COPY --from=format-check-run /reports/ /
 
 FROM source AS dependencies-run
 RUN uv pip compile --upgrade --generate-hashes requirements.in -o requirements.txt
