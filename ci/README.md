@@ -20,6 +20,7 @@ From the root of the repository. The first time it downloads the charts, the sch
 | `linter` | `kube-linter` finds what [`kube-linter.toml`](kube-linter.toml) says, and nothing else |
 | `kyverno` | The policies of `kustomize/policies` over each scenario, and over [a bad pod](refused-pod.yaml) |
 | `terraform` | Each folder of [`terraform/`](../terraform/README.md) is valid for its provider, with its version fixed, passes its tests with an Azure that isn't there, creates what [`terraform.toml`](terraform.toml) says, and is like kind where it has to be |
+| `infra` | Only the jobs of `terraform.toml` get into Azure from GitHub: by hand, from the environment that is approved, with what they need and nothing that applies. And [`azure/infra.py`](../azure/infra.py), to [a GitHub and an Azure](fake_infra.py) that aren't there: yes as it has to be, and no to each thing that is different, without an identifier in what it prints |
 | `identifiers` | No number of a subscription, a directory or somebody is in what is public |
 | `scanner` | `trivy config` finds in `terraform/` what `terraform.toml` says, and nothing else |
 | `bootstrap` | `terraform/bootstrap.sh`, twice, with [an `az` and a `gh` that only remember](fake_azure.py): it gives the permissions of `terraform.toml` and no others, and the second time it creates nothing |
@@ -28,10 +29,12 @@ From the root of the repository. The first time it downloads the charts, the sch
 | `queries` | The rules of Prometheus, the queries of the dashboards, and whether what they read is kept |
 | `k6` | Each script of k6 loads |
 | `plans` | Each plan of `campaign/` can be read |
-| `workflows` | `actionlint` |
+| `workflows` | `actionlint`; and each action by the SHA of its commit, and each image of [`Dockerfile`](Dockerfile) by its digest |
 | `scripts` | The shell scripts (`shellcheck`) and those in Python (`ruff`) |
 
 **A new finding of `kube-linter`** is fixed, or goes in `kube-linter.toml` with how many there are, in which scenarios, and why. One that isn't there any more leaves the file.
+
+**A new job that gets into Azure,** or a new command of Terraform for the one that there is, goes in `terraform.toml`, with the reason.
 
 **A new resource or permission in Azure** goes in `terraform.toml`, with what it is for: the question is whether it has to disappear at the end of each session. **A finding of Trivy,** the same, with its reason.
 

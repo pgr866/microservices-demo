@@ -816,7 +816,11 @@ def check_infra():
                 wrong.append(f"{where}: its permissions are {job.get('permissions')}, and it needs to read the repository and to ask for the paper (id-token: write)")
             if others := {s["uses"].split("@")[0] for s in job["steps"] if "uses" in s} - {"actions/checkout"}:
                 wrong.append(f"{where} uses {', '.join(sorted(others))}: code of others, next to the pass, or a file that leaves this machine")
-            if re.search(r"\b(terraform|az|kubectl|helm)\b", "\n".join(s.get("run", "") for s in job["steps"])):
+            runs = [s.get("run", "") for s in job["steps"]]
+            # GitHub tells only the shell that the run is cancelled: without exec, Docker doesn't know, and the state stays locked.
+            if not any(r.startswith("exec docker run ") for r in runs):
+                wrong.append(f"{where}: its last step has to begin with exec docker run, or cancelling it leaves the state of Terraform locked")
+            if re.search(r"\b(terraform|az|kubectl|helm)\b", "\n".join(runs)):
                 wrong.append(f"{where} runs something by itself: only azure/infra.py does, which is what is tried here")
             written = json.loads(bootstrapped()[1].read_text())["secrets"]
             if (asked := set(re.findall(r"secrets\.(\w+)", text))) != (there := {s.removeprefix("azure/") for s in written}):
@@ -1115,7 +1119,7 @@ def check_queries():
                 wrong.append(f"{who}: Prometheus doesn't keep {metric}: it isn't on the list of any source")
     # The scripts of the experiment ask for the rules by name too.
     for path in sorted(p for folder in ("azure", "campaign", "chaos", "isolation", "k6") for p in REPO.glob(f"{folder}/*.py")):
-        for metric in set(re.findall(r"\b[a-z_]+:[a-z0-9_]+:[a-z0-9_]+\b", path.read_text())) - recorded.keys():
+        for metric in set(re.findall(r"\b[a-z_]+:[a-z0-9_]+:[a-z0-9_]+\b", re.sub(r"\burn:\S+", "", path.read_text()))) - recorded.keys():
             wrong.append(f"{relative(path)}: no rule records {metric}")
     if wrong:
         raise Failed(*wrong)

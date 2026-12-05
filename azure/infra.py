@@ -452,7 +452,7 @@ def ask_all(job):
         print(f"\n{a['answer'] if a['answer'] == 'yes' else a['answer'].upper()}, {name}: {question.question} ({a['seconds']} s)\n    {a['said']}")
         if a["do"]:
             print(f"    What to do: {a['do']}")
-        if job.github and a["answer"] != "yes":
+        if job.github and a["answer"] != "yes" and not a["said"].startswith("it has no sense without"):
             text = (a["said"] + (f" What to do: {a['do']}" if a["do"] else "")).replace("%", "%25").replace("\r", "").replace("\n", "%0A")
             print(f"::{'error' if a['answer'] == 'no' else 'warning'} title=infra: {name}::{text}")
         sys.stdout.flush()
