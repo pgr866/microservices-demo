@@ -756,6 +756,8 @@ kubectl auth can-i create deployments -n boutique --as=system:serviceaccount:ist
 kubectl get --raw /metrics | grep -E '^apiserver_admission_webhook_admission_duration_seconds_(sum|count)' | grep 'operation="CREATE"' | grep 'rejected="false"'
 ```
 
+In the campaign, and in AKS, where the API server is two copies with their own counters, the time of the admission comes from Kyverno and istiod themselves ([ADR 0022](../docs/adr/0022-the-time-of-the-admission.md)): the rules `kyverno:pod_admission_duration_seconds:mean_rate1m` and `istiod:sidecar_injection_duration_seconds:mean_rate1m` of [`observability/`](../observability/README.md).
+
 ## The base with Kustomize
 
 [`kustomize/base`](../kustomize/README.md) generates the same shop as `kubernetes-manifests/`, object by object, without the requests and limits of its containers, which belong to the security factor ([the scenarios](#the-scenarios)). To run it next to the shop deployed by hand, in a namespace of its own:

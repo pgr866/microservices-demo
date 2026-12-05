@@ -32,7 +32,7 @@ None of them needs a line of code in the services, and all of them are the same 
 
 - **The CPU, memory and throttling of each container:** cAdvisor, a part of the kubelet of each node, which reads the cgroups of each container. The CPU as seconds used (a counter), the throttling as periods of 100 ms run and periods stopped by the limit (two counters), the memory in use (a gauge). The proxy of Istio is a container of its own, apart from the app.
 - **The state of each pod:** kube-state-metrics, which reads the API and turns each object into series: replicas ready per Deployment, and the times each pod was created and became ready.
-- **The admission of a pod:** the API server, how long each creation took, and each webhook it waited for (the injection of the proxy, Kyverno's policies).
+- **The admission of a pod:** Kyverno, how long it took with each new pod, and istiod, how long it took to add its proxy, each pod of them a target of its own; and the API server, how long each whole creation took and each webhook it waited for, only where it is one (below, [after the first Azure session](#the-time-of-the-admission-after-the-first-azure-session)).
 - **The packets dropped by a NetworkPolicy:** the agent of Cilium on each node, by reason and direction, with no pod or namespace. Enabled in [`kind/cilium-values.yaml`](../../kind/cilium-values.yaml); whether the managed Cilium of AKS serves it the same way, in the first Azure session.
 - **The requests, errors, latency and ejections of the mesh:** the proxy of each pod. For each request, its caller, the service called, the answer and who reported it (the proxy of the caller, `source`, or that of the pod called, `destination`), and a histogram of its duration; and the counters of the circuit breaker that [`kind/istiod-values.yaml`](../../kind/istiod-values.yaml) keeps.
 - **The latency each user saw, exactly:** k6, when its scripts exist (Task 12). Meanwhile, the user who watches is the watch pod, as its own proxy saw it.
@@ -42,7 +42,7 @@ None of them needs a line of code in the services, and all of them are the same 
 kube-prometheus-stack brings far more than the experiment reads. Measured on the cluster with the shop alone, then trimmed ([`kind/prometheus-values.yaml`](../../kind/prometheus-values.yaml)):
 
 - **Off (decided):** Alertmanager, until the SLOs; the chart's ~150 rules and ~30 dashboards; the scrapes of etcd, the scheduler and the controller manager, which AKS manages out of reach (so nothing measured depends on them); kube-proxy and CoreDNS.
-- **Trimmed to the series used (decided):** the API server gave ~25,000 series, half of all, and only those of the creation of a pod and its admission stay (~1,200); the kubelet's own ~10,000 go, cAdvisor and the probes stay; node-exporter keeps 69 of ~1,000 series per node, and Cilium 2 of its metrics (~5 series per node of ~1,400). From ~54,000 series to ~11,000 with the shop alone.
+- **Trimmed to the series used (decided):** the API server gave ~25,000 series, half of all, and only those of the creation of a pod and its admission stay (~1,200), with when it started; istiod and Kyverno, of their ~100 and ~230, only the time of each with each pod; the kubelet's own ~10,000 go, cAdvisor and the probes stay; node-exporter keeps 69 of ~1,000 series per node, and Cilium 2 of its metrics (~5 series per node of ~1,400). From ~54,000 series to ~11,000 with the shop alone.
 - **Grafana without its two sidecars (decided):** it reads the dashboards and the datasource as files, and takes a dashboard changed in git within a minute of `kubectl apply -k observability` (~1.5 min for the first one, with Grafana already running). It was killed for lack of memory at 256 MiB; with the sidecars it took ~580 MiB in all, without them and without the plugins it installs on start ~230-330 MiB, with a limit of 512 MiB.
 
 ## What it costs
@@ -104,14 +104,27 @@ A and C at once, each with its watch and its load, and a pod-kill of the catalog
 
 - **H1 and H3** get the throttling of each container and the latency of each service, from the same source in the four scenarios; the exact latency of the user comes from k6.
 - **H4** gets the first recovery to the second, and the failures of each service and of the user, counted so that a failure that is born and over within a scrape isn't lost. The second recovery, until the user is served again, needs k6.
-- **H4b** gets the time to create a pod and each webhook in milliseconds, from the API server, one scenario at a time.
+- **H4b** gets the time that Kyverno took with each new pod, in milliseconds, one scenario at a time, in kind and in AKS; and, in kind, the whole creation and each webhook from the API server ([ADR 0022](../adr/0022-the-time-of-the-admission.md)).
 - **H4c** gets the ejections of the circuit breaker next to the failures of the catalog, in C and C′.
 - **H2** stays the result of the intruder test; the drops of Cilium only show that a policy acted, and where.
+
+## The time of the admission, after the first Azure session
+
+**The API server of AKS is two copies behind one address,** each with its own counters, and Prometheus reads whichever answers: the counter of the pods created went back 27 times in half an hour, and each time is taken for a restart. A mean across both is a number with no error and no sense (fault 59). The way out, decided ([ADR 0022](../adr/0022-the-time-of-the-admission.md)):
+
+- **The number of H4b is what Kyverno took with the new pod,** from Kyverno itself: one target for each of its pods, three in AKS, each with its own counters, so a rate for each and then a sum is right. In A and C nobody asks it, and that is a 0, if istiod says that there was a new pod.
+- **istiod's time to add the proxy, next to it,** the same in the four scenarios.
+- **The API server, only where it is one.** Its rules say nothing where the one that answers started at another time more than once in half an hour; a counter that goes back isn't enough of a sign, since it only does if pods were created in between.
+- **Prometheus keeps only those:** of istiod and Kyverno, until then kept whole and read by no one, now only the time of each with each pod; of the API server, also when it started.
+
+**In kind, a pod-kill of the catalog in each scenario:** Kyverno 0 in A and C, 8.9 ms in B and 3.3 ms in D; istiod 11 to 25 ms in the four; the whole creation 50 to 105 ms. The API server waited 22.5 and 17.5 ms for Kyverno in B and D: what Kyverno says of itself leaves out the way there and back, and is a lower bound. All of it, milliseconds against the 3 to 5 s until the new pod is ready.
+
+**Two lessons:** a counter of a program that runs several times behind one address is several counters, and nothing warns; and a guard has to look at the same sign as whoever checks it, or one says yes while the other is silent.
 
 ## Pending
 
 - **k6 into Prometheus** (Task 12): the latency of each request of the user, exact, and the second recovery time. k6 runs in its own namespace in the campaign: its NetworkPolicy needs the rule for Prometheus, and its proxy the label of the mesh.
 - **The rate of the campaign** (calibrated in AKS): the memory of Prometheus with the series of one scenario at that rate, and whether 15 s is enough between scrapes.
-- **AKS** (first Azure session): that the agent of the managed Cilium serves its metrics on 9962, and that the API server's metrics of admission can be read; if not, Kyverno's own count of decisions.
+- **AKS** (first Azure session, done): the agent of the managed Cilium serves its metrics on 9962; the API server's metrics of admission can't be used there, and the time of the admission comes from Kyverno and istiod (below).
 - **The storage of Prometheus in AKS:** an `emptyDir` here, lost with its pod; whether a disk is worth it for a session of a day, in Task 7.
 - **Argo CD** (Task 13, done) installs the chart with these values and applies `observability/`. The series kept were trimmed again there, to those that something reads ([argocd.md](argocd.md)).
