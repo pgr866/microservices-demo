@@ -1,0 +1,25 @@
+# A pod that passes Pod Security Admission at restricted and the three policies of the security factor, so that what
+# decides is the signature of its image (verify-images.yaml). IMAGE is replaced by an image by its digest: see
+# ../README.md#the-signature-of-the-cd.
+apiVersion: v1
+kind: Pod
+metadata:
+  generateName: signed-
+  namespace: lab-signed
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: IMAGE
+      resources:
+        requests: {cpu: 10m, memory: 32Mi}
+        limits: {cpu: 100m, memory: 64Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
