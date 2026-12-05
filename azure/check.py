@@ -34,7 +34,6 @@ import collections
 import datetime
 import fcntl
 import functools
-import ipaddress
 import json
 import os
 import pathlib
@@ -59,6 +58,7 @@ import export  # noqa: E402
 import mttr  # noqa: E402
 import scenario  # noqa: E402
 from inject import get, iso, kubectl, poll, ready, restarts, when  # noqa: E402
+from public import public  # noqa: E402
 
 # What a «no» means.
 REDO = "SOMETHING HAS TO BE DONE AGAIN"
@@ -114,31 +114,6 @@ def asks(name, question, minutes, means, needs=()):
         CHECKS[name] = Check(name, question, minutes, means, needs, ask)
         return ask
     return add
-
-
-# What is public
-
-def public(value):
-    """The same without what says whose account it is. The errors of kubectl and of Azure are full of it."""
-    if isinstance(value, dict):
-        return {public(k): public(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [public(v) for v in value]
-    if not isinstance(value, str):
-        return value
-
-    def address(match):
-        try:
-            return match[0] if ipaddress.ip_address(match[0]).is_private else "<address>"
-        except ValueError:
-            return match[0]
-
-    for what, instead in ((r"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b", "<identifier>"),
-                          (r"\b[\w.-]+\.azurecr\.io\b", "<registry>"), (r"\b[\w.-]+\.azmk8s\.io\b", "<API server>"),
-                          (r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b", "<email>"), (r"\baks-(\w+)-\d+-vmss0*(\w)", r"\1-\2"),
-                          (r"(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])", address)):
-        value = re.sub(what, instead, value)
-    return value
 
 
 # The session

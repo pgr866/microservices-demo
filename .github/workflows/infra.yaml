@@ -1,0 +1,52 @@
+# The infrastructure in Azure, by hand. For now it creates nothing: it gets in without any password, says what it may do
+# there, and plans the cluster for real (azure/infra.py). Creating and destroying go here later (AGENTS.md, Task 11).
+#
+#   gh workflow run infra.yaml        # and the author approves it, in the page of the run
+#
+# It only exists once it is in main, and the environment admits no other branch: it can't be tried in a pull request. The CI
+# tries the script with a GitHub and an Azure that aren't there, and looks at what is written here (ci/checks.py, infra).
+name: Infra
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# Two at once would ask for the same state. The second one waits: cut halfway, the first one could leave it locked.
+concurrency:
+  group: infra
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # What Azure looks at. Its rules, which Azure doesn't see, are of GitHub: somebody approves it, and only from main.
+    environment: azure
+    permissions:
+      contents: read
+      # To ask GitHub for the paper that says who this job is. It lets write nothing.
+      id-token: write
+    steps:
+      # The only code of others in the job that has the pass. No cache either: what another job left isn't brought here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tools
+        run: docker build --target infra --tag infra ci
+
+      # exec: to cancel a run, GitHub tells only the shell, and Terraform has to know to let go of the state.
+      - name: Get into Azure, and plan
+        env:
+          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          STATE_ACCOUNT: ${{ secrets.AZURE_STATE_ACCOUNT }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          exec docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$GITHUB_STEP_SUMMARY:/summary" \
+            --env GITHUB_ACTIONS --env GITHUB_REPOSITORY --env GITHUB_TOKEN \
+            --env ACTIONS_ID_TOKEN_REQUEST_URL --env ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            --env ARM_CLIENT_ID --env ARM_TENANT_ID --env ARM_SUBSCRIPTION_ID --env STATE_ACCOUNT \
+            infra --summary /summary
