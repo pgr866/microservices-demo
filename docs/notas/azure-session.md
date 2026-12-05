@@ -1,6 +1,6 @@
-# A session in Azure, prepared in kind
+# A session in Azure, prepared in kind and then done
 
-The cluster of AKS will be on for an hour or two, at 0.40 € an hour, and what it has to answer is whether what was built in kind works there (Task 7). Here, what can be different in a Kubernetes that Microsoft runs though the version is the same, how to know that a network, a mesh and some metrics work and aren't just installed, what kind can rehearse of it and what it can't, how a session that costs money is prepared, and where a «everything is fine» hasn't looked at anything. The criteria, in [ADR 0019](../adr/0019-the-questions-of-a-session.md); how it is used, in [`azure/README.md`](../../azure/README.md); the whole session, in [`terraform/README.md`](../../terraform/README.md#the-first-session).
+The cluster of AKS will be on for an hour or two, at 0.40 € an hour, and what it has to answer is whether what was built in kind works there (Task 7). Here, what can be different in a Kubernetes that Microsoft runs though the version is the same, how to know that a network, a mesh and some metrics work and aren't just installed, what kind can rehearse of it and what it can't, how a session that costs money is prepared, and where a «everything is fine» hasn't looked at anything. The criteria, in [ADR 0019](../adr/0019-the-questions-of-a-session.md); how it is used, in [`azure/README.md`](../../azure/README.md); the whole session, in [`terraform/README.md`](../../terraform/README.md#the-first-session). **It was done on 5 December 2026:** [how it went, what AKS answered and where the rehearsals were wrong](#the-first-session).
 
 ## The same version isn't the same cluster
 
@@ -114,15 +114,103 @@ One thing at a time in kind, each question asked alone, and then put back:
 | `Destroy complete!` | Of what Terraform remembers | Azure is asked |
 | Everything is fine | It was asked to kind | The cluster is named, and its machines say whose they are |
 
-## Four lessons
+## The first session
+
+On 5 December 2026, in the afternoon, from this computer: two hours were kept free, and the machines were on for 56 minutes. The answers are in [`aks-2026-12-05.json`](../../azure/answers/aks-2026-12-05.json), next to those of kind.
+
+### How it went
+
+| Phase | What happened | How long | Machines |
+|---|---|---|---|
+| GitHub | `infra.yaml`, approved by the author: 7 yes, and nothing on | 48 s from the approval | No |
+| Enter | The code, in the browser, with the second factor. The pass says `mfa`, and so does one asked again for the state, which is what destroying would use | 2 min | No |
+| Bootstrap | Nothing to create; the same limits as on the 4th | 1 min | No |
+| The net | Tried for real with nothing to destroy: it went off at its minute, «destroyed» nothing in the three folders, and Azure said that nothing was left | 15 s | No |
+| Registry and images | 1 to create; the ten images from the cache of this computer, and `session/1` | 2 min and a half | No |
+| Cluster | 7 to create, after the author's yes to the summary of the plan | 7 min 15 s | From here |
+| Argo CD | 5 to create; it brought the 17 applications 6 min later | 64 s | Yes |
+| The questions | 25, by themselves | 34 min and a half | Yes |
+| One try | The intruder, after a push to `session/1` | 4 min and a half | Yes |
+| Destroy | 5, 7 and 1, each the same as what was created; then Azure: «Nothing is left» | 8 min | Until the cluster went |
+
+**Nobody typed «yes».** Each plan was written to a file outside the repository, compared with [`ci/terraform.toml`](../../ci/terraform.toml) (to create) or with the state (to destroy), and that file, and no other, was applied. The file has the identifiers of the account: it was deleted at the end. The only yes was the author's, to the cluster, once the summary had been seen. Why, in [ADR 0021](../adr/0021-a-session-with-the-clock-on.md).
+
+**A net, in case this computer lost who was running the session.** A timer of the computer's own system, outside of the session, would have destroyed Argo CD, the cluster and the registry two hours after the cluster began, and then asked Azure whether anything was left. Until then it kept the computer from going to sleep, and after a restart it would have gone off at the next login. It never had to act, and it was taken away at the end. If it had failed, the way out is the portal, from a phone: the cluster, *Delete*; then the registry.
+
+**What it cost, by the hours:** 56 minutes of machines, ~0.37 €, and one day of registry, 0.15 €: about 0.52 € of the 0.60 that were planned. The bill arrives a day later.
+
+### What AKS answered
+
+**23 yes and 2 no, and none of them says that something has to be done again.** The plan B, the Istio of AKS, isn't needed.
+
+- **The Cilium of Microsoft is another build, with the same five settings that matter.** Version `1.19.10-261107`, where kind has 1.19.11, and 92 of the settings of either side different or missing in the other (it gives the pods their addresses through a program of Azure, and leaves the masquerade to another). The five that Istio and the policies need are as in kind, and everything that depends on them works.
+- **The mesh works on it:** 23 proxies, every call through them, encrypted, and shared out 3,108 to 3,136 between the two replicas of the catalog.
+- **The circuit breaker:** with a replica cut off for 89 s and still ready for Kubernetes, 14 of every 100 purchases failed, and one replica was taken out. In kind, 8 to 18.
+- **The policies:** the intruder didn't read the carts in 10 attempts, and a NetworkPolicy said so; who is allowed got in 11 times of 11. With everything closed, the probes still passed.
+- **Chaos Mesh on the kernel of Microsoft** (Ubuntu 24.04, Linux 6.8) cut the network of a single pod and killed another.
+- **The metrics:** Prometheus reads the agents of Cilium and the rest in each machine, and the two who count the pages of the user who watches say 10.0 each.
+- **Argo CD,** a quarter of an hour without having to write anything.
+
+The two «no»:
+
+- **The head is two.** Two API servers answered, and their counter of the pods created went back 27 times in half an hour: each copy counts its own, and Prometheus reads whichever answers. The time that the admission of a pod takes (H4b) can't come from there. What is proposed is in [Pending](#pending).
+- **What Microsoft reserves isn't what the list says, said the question; and the question was wrong.** It said that Cilium reserves nothing, where the list says 100m. Cilium asks for its 100m in its container of start, which runs before the others and which the scheduler counts, and the question doesn't. `kubectl describe node` says 240m of Microsoft on each machine of the shop, and the list adds up to the same. Had the list been «put right» from that «no», the CI would have said that everything fits with 100m that aren't there. Two numbers of the memory were different, and they are now: [`ci/capacity.toml`](../../ci/capacity.toml).
+
+And one that said no and was put right in the session: **the intruder didn't fit.** Its three pods go together, on one machine, and each takes the 100m that the LimitRange gives to whoever says nothing: 340m with their proxies. Next to D, the machines of the shop have 240 and 330m left. In kind, with 8 CPUs, it never showed. With 10m each, written in [`e3-intruder.yaml`](../../isolation/e3-intruder.yaml), it fitted, and said yes. They only sleep and ask Redis.
+
+### What Microsoft puts in the machines, and what can't be seen
+
+- **In each machine:** the program that gives the pods their addresses, the one that hides them behind the address of the machine when they go out, the one that tells Azure what the machine is, and Cilium, with a guard of its rules of the firewall and a collector of its logs. 240m of CPU.
+- **In the one without a taint:** the two copies of the DNS and what decides how many there have to be, the two agents through which the head reaches the machines, two of the metrics server, which a program of Azure resizes by the number of machines (314 to 319m that day), and the operator of Cilium. 834m in all.
+- **What it puts back:** 41 objects carry a label with which AKS restores them if somebody changes them, 39 of them every time. Three webhooks of its own look at what arrives: two at the machines, and one at each pod that is created, ours too. And three groups of kinds of object that kind doesn't have, two of Azure's network and that of Cilium.
+- **Next to the cluster,** in the group that it makes for itself: the two sets of machines, the balancer, its public address, a firewall of the network and the identity that downloads the images.
+- **What can't be seen at all:** the head. There is no node of it, no pod and no log; only what it answers, and it answers from two places.
+- **Both copies of the DNS were on the same machine,** the only one without a taint. If it fell, the shop would find nobody. It is known, and doesn't change a session.
+- **The disk:** the images take 14 to 17 GB of the 51 of each machine, and the kubelet would start deleting them at 85 %.
+
+### Where the rehearsals were right, and where they weren't
+
+**Right, all that depends on our code:** the same 23 answers as in kind, with the same numbers where they can be compared. The five settings of Cilium had been read in the manifests that Microsoft publishes, and they were those. The CI adds up what is reserved, and said that next to D the fullest machine of the shop would have 230m left: it had 240.
+
+**Wrong:**
+
+- **Kind has 8 CPUs where AKS has 2,** and nothing that is reserved shows there. The CI counts D and the noisy neighbor, not the pods of the intruder, which say nothing and take what the LimitRange gives them.
+- **A question that never had to count a container of start.** Kind has none of them. The Azure that isn't there had been written without one either.
+- **The head of kind is one.** That was known, and the question was there for it.
+- **Everything is slower:** Argo CD took 6 min where kind takes 2, D went up in 38 s where it takes 27, and the pod that replaces a killed one was ready in 10 s, not 5. The machines have two cores, and every image is downloaded.
+- **The neighbor in A made the slowest pages 8.3 times slower,** where kind says 4.3: with two cores, it takes 1.57 of them. In D the pages were faster while it was on (0.85): the 30 s of warm-up of these runs again (fault 57), not the limit.
+
+### What fails without a word
+
+| What happens | What is seen | What there is against it |
+|---|---|---|
+| The command line of Azure gets its output option before the command | It doesn't know the command, and installs by itself an extension in preview that takes the place of the commands of AKS. Its error is another one | The option after the command; and, during a session, `az config set extension.use_dynamic_install=no` |
+| A pod asks for its CPU in its container of start | The question says that it reserves nothing; the scheduler counts it | Effective request: the containers, or the biggest container of start if it is more. To be put right in the question |
+| The CI image is built with its own copy of `ci/capacity.toml` | A change in the list says nothing until the image is built again | `docker build --tag ci ci` before `docker run ... ci capacity` |
+| The machines show less memory than their size | 7,937 MiB of 8 GiB, and 15,989 of 16. The CI counts the size: 300 to 450 MiB of room that isn't there | Harmless with 4.5 GB to spare; to be written down if memory becomes tight |
+| `az aks get-credentials` | `kubectl` is left on the new cluster | `kubectl config use-context kind-boutique` right after it |
+| `azure/left.py` writes its answer into the answers of the day, if they are there | Its test in the CI, without a name, would have written what an Azure that isn't there says into the real ones of that day. The repository is mounted read-only, and it failed instead | The test gives it a name of its own |
+| `az acr login`, `kubelogin` | A pass of the registry stays in Docker's file, and the cluster and its user in that of `kubectl`, after `az logout` | `docker logout`, and `kubectl config delete-context`, `delete-user` and `delete-cluster` |
+
+### What still isn't known
+
+- **Whether the identity of GitHub can create and destroy.** This session was from this computer, with the author's account.
+- **The bill.** The hours say 0.52 €; the portal, tomorrow.
+- **Any number at the rate of the campaign.** These runs were at half of the rate of kind, on a shop whose limits aren't sized for these machines yet (Task 8).
+- **Whether Microsoft changes something before the next session.** The same questions, and `check.py compare`.
+
+## Five lessons
 
 1. **Green is what there is, not what it does.** A shop with everything green didn't serve a page.
 2. **A question that has never said no says nothing.** Half of the mistakes of this branch were in the questions, and only came out by breaking what they ask about.
 3. **In what costs by the hour, what is decided on the spot is decided badly.** What each answer means is cheaper to write at home.
 4. **«I don't know» has to be an answer.** Otherwise it ends up being a yes.
+5. **A «no» can be wrong too.** The one that said that Microsoft reserves less was the question's mistake; put right from it, the CI would have promised room that isn't there.
 
 ## Pending
 
-- **Whether GitHub gets into Azure,** also for free: the next branch (Task 11).
-- **The first session,** with all of «only there». Its answers will go next to [those of kind](../../azure/answers).
+- **Where the time of the admission comes from in AKS (H4b),** to be decided: from Kyverno and from istiod, which are ours, with the part of the head (the quota, Pod Security) measured only in kind. It changes what section 1 of AGENTS.md says.
+- **The question of what is reserved,** counting the containers of start; and a pod with one in the AKS that isn't there, so that it is seen to say no.
+- **The CI adding up the intruder next to each scenario,** with what the LimitRange gives to whoever says nothing.
+- **The plan that is checked and the net,** which were scripts of that day outside the repository: into it before the second session, or into the pipeline of the infrastructure (Task 11).
 - **That the campaign names its cluster too.** Its scripts still use the one that `kubectl` is on.
