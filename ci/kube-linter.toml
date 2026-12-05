@@ -23,14 +23,9 @@ found = { a0 = 11, a = 11, b = 11, c = 11, c-prime = 11, d = 11 }
 why = "One or two, by design. The check is on because it finds something in every scenario: B has nothing else, and nothing found looks the same as nothing looked at."
 
 [[expected]]
-checks = ["unset-cpu-requirements"]
-found = { runs = 3 }
-why = "The three pods of the intruder say nothing: in B and D the LimitRange fills it in, and none of them does any work."
-
-[[expected]]
 checks = ["unset-memory-requirements"]
 found = { runs = 4 }
-why = "The same three, and the noisy neighbor, which says what it reserves and not its limit: that is what is tried (ADR 0009)."
+why = "The three pods of the intruder, which only write their CPU (together, they didn't fit next to D in AKS) and leave the rest to the LimitRange of B and D; and the noisy neighbor, which says what it reserves and not its limit: that is what is tried (ADR 0009)."
 
 [[expected]]
 checks = ["non-existent-service-account", "dangling-networkpolicypeer-podselector"]

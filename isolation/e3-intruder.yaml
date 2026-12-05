@@ -10,8 +10,11 @@
 # its image. The same image as redis-cart, which the nodes already have, for its redis-cli.
 #
 # Nothing but the network of B and D may stop them: they meet Pod Security's restricted level and
-# Kyverno's policies (image by digest, no token of the API), and their CPU and memory come from the
+# Kyverno's policies (image by digest, no token of the API), and their limits and memory come from the
 # LimitRange where there is one. A pod refused at the admission proves nothing of lateral movement.
+# Their CPU is written, 10m each: the three go together on one machine, and with the 100m of the
+# LimitRange (340m with the proxies) they didn't fit next to D in AKS, where it leaves 240 and 330m
+# (first session, docs/notas/azure-session.md). They only sleep and ask Redis.
 #
 # With the Istio proxy, as any new pod of the namespace, and a certificate of the ServiceAccount
 # default. In A and C it reads the carts; in B and D the NetworkPolicies stop it, and its own proxy
@@ -55,6 +58,9 @@ spec:
   containers:
     - name: tools
       image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      resources:
+        requests:
+          cpu: 10m
       command: [sleep, "86400"]
       securityContext:
         allowPrivilegeEscalation: false
@@ -103,6 +109,9 @@ spec:
   containers:
     - name: tools
       image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      resources:
+        requests:
+          cpu: 10m
       command: [sleep, "86400"]
       securityContext:
         allowPrivilegeEscalation: false
@@ -153,6 +162,9 @@ spec:
   containers:
     - name: tools
       image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+      resources:
+        requests:
+          cpu: 10m
       command: [sleep, "86400"]
       # Never ready: the Service of cartservice selects the same label, and would send it half of the
       # calls of frontend, which it can't answer.
