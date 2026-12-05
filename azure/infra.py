@@ -12,9 +12,9 @@ for: docs/notas/terraform.md.
 Seven questions, and each answer is one of three, as in check.py: yes, no, or not looked at, which is never a yes. A «no»
 only stops those that it leaves without sense, since each try has to be approved by somebody.
 
-The log of the job is public. The plan, which has the number of the subscription in almost each line, stays in this machine and
-is lost with it: only the list of what it would do is shown. What the others say goes through public.py. GitHub hides too
-the four values that it knows, but not the others: the number of the identity isn't one of them.
+The log of the job is public. The plan, which has the numbers of the subscription, of the directory and of who asks for it,
+stays in this machine and is lost with it: only the list of what it would do is shown. What the others say goes through
+public.py. GitHub hides too the four values that it knows, but not the others: the number of the identity isn't one of them.
 
 What it may do is read, in what Azure says of it, and never tried. Exit code: 0 if every answer is yes, 1 if one isn't. Only
 the standard library of Python, and Terraform. The HTTP is by hand so that it can be seen: to change one pass for another is
@@ -62,6 +62,14 @@ CANNOT = {
         "Microsoft.ContainerRegistry/registries/write": "create a registry, which is paid for until somebody deletes it",
         "Microsoft.ContainerRegistry/registries/delete": "delete the images that the campaign measures",
         "Microsoft.Resources/subscriptions/resourceGroups/delete": "delete the group, with the permissions that are in it"},
+}
+
+# What only who has something over it is told, one by one. Not a list: Azure never refuses a list, it gives it with less in it.
+REFUSED = {
+    "how many machines the subscription has on": ("/providers/Microsoft.Compute/locations/spaincentral/usages", "2024-07-01"),
+    "the storage of the state, beyond its files": (f"/resourceGroups/{STATE}/providers/Microsoft.Storage/storageAccounts/{{account}}", "2023-05-01"),
+    "whom Azure believes when it lets it in": (
+        f"/resourceGroups/{STATE}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/boutique-github/federatedIdentityCredentials/github", "2023-01-31"),
 }
 
 
@@ -347,25 +355,29 @@ def bounded(condition):
 @asks("permissions", "It has the permissions of ci/terraform.toml, and no other that it can see", ["door"])
 def permissions(job):
     me, given = claims(job.bearer(AZURE)["Authorization"])["oid"], {}
-    for group in sorted(GROUPS):
-        scope = f"{job.subscription}/resourceGroups/{group}"
-        name = lambda number: job.ask(f"{scope}/providers/Microsoft.Authorization/roleDefinitions/{number}")[1].get("properties", {}).get("roleName", "a role without a name")
-        # Those over the group, over what is inside of it, and over what it is inside of.
-        for a in job.every(f"{scope}/providers/Microsoft.Authorization/roleAssignments", filter=f"principalId eq '{me}'"):
-            p = a["properties"]
-            where = "the whole subscription" if p["scope"].lower() == job.subscription.lower() else p["scope"].split("/")[-1] or "everything"
-            condition = p.get("condition") or ""
-            may_give = " or ".join(sorted(name(n) for n in set(re.findall(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", condition))))
-            given[a["id"].lower()] = (name(p["roleDefinitionId"].split("/")[-1]), where, may_give, not condition or bounded(condition))
+    roles = f"{job.subscription}/resourceGroups/boutique-cluster/providers/Microsoft.Authorization/roleDefinitions"
+    name = lambda number: job.ask(f"{roles}/{number}")[1].get("properties", {}).get("roleName", "a role without a name")
+    path, only = "providers/Microsoft.Authorization/roleAssignments", {"filter": f"principalId eq '{me}'"}
+    # Those over each of its groups, over what is inside, and over what it is inside of. And, in the whole subscription, those that
+    # it is told of: a list comes with what it may see, so that it adds to the others and takes the place of none.
+    told = [a for group in sorted(GROUPS) for a in job.every(f"{job.subscription}/resourceGroups/{group}/{path}", **only)]
+    for a in told + job.ask(f"{job.subscription}/{path}", **only)[1].get("value", []):
+        p = a["properties"]
+        where = "the whole subscription" if p["scope"].lower() == job.subscription.lower() else p["scope"].split("/")[-1] or "everything"
+        condition = p.get("condition") or ""
+        may_give = " or ".join(sorted(name(n) for n in set(re.findall(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", condition))))
+        given[a["id"].lower()] = (name(p["roleDefinitionId"].split("/")[-1]), where, may_give, not condition or bounded(condition))
     expected = [p for p in tomllib.loads((ROOT / "ci/terraform.toml").read_text())["permission"] if p["who"] == "github"]
-    here = {(p["role"], p["where"], p.get("may_give", ""), True) for p in expected if p["where"] in GROUPS}
+    anywhere = {(p["role"], p["where"], p.get("may_give", ""), True) for p in expected}
+    here = {p for p in anywhere if p[1] in GROUPS}
     said = lambda p: f"{p[0]}, in {p[1]}" + (f", to give {p[2]}" if p[2] else "") + ("" if p[3] else ", with a condition that leaves something out")
-    if extra := set(given.values()) - here:
+    if extra := set(given.values()) - anywhere:
         raise No(f"one too many: {'; '.join(sorted(map(said, extra)))}", "nobody but terraform/bootstrap.sh should give it any: take it away, az role assignment delete", stops=False)
     if missing := here - set(given.values()):
         raise No(f"it doesn't have {'; '.join(sorted(map(said, missing)))}", "terraform/bootstrap.sh gives it")
-    return f"{len(given)} in its two groups: {'; '.join(sorted(map(said, given.values())))}. The other {len(expected) - len(given)}, over the state, is what «state» uses. " \
-           "Those that it might have where it can't look, only the owner sees: terraform/bootstrap.sh counts them"
+    return f"{len(given)} of the {len(expected)}: {'; '.join(sorted(map(said, given.values())))}" + \
+           ("" if len(given) == len(expected) else ". The other one, over the state, it isn't told of, and it is what «state» uses") + \
+           ". Those that it might have where it can't look, only the owner sees: terraform/bootstrap.sh counts them"
 
 
 def allowed(action, sets):
@@ -381,19 +393,23 @@ def beyond(job):
         raise No(f"it sees {len(others)} groups that aren't of its work: {', '.join(sorted(others))}", "it has a permission that isn't in terraform/bootstrap.sh")
     if not GROUPS <= groups:
         raise No(f"it doesn't see {', '.join(sorted(GROUPS - groups))}", "terraform/bootstrap.sh")
-    # Who may do what in the whole subscription. Only who has something over all of it is told.
-    status, _ = job.ask(f"{job.subscription}/providers/Microsoft.Authorization/roleAssignments")
-    if status == 200:
-        raise No("it reads who may do what in the whole subscription", "it has a permission over all of it, and none of those of terraform/bootstrap.sh is")
-    if status != 403:
-        raise NotLooked(f"asked for the whole subscription, Azure answers {status}, which isn't a refusal")
+    things = [r["id"].split("/") for r in job.every(f"{job.subscription}/resources", "2021-04-01")]
+    # The storage of the state may be in the list, for its files. What it is told of it is asked below.
+    if others := {f"{t[-2]} {t[-1]}, in {t[4]}" for t in things if t[4].lower() not in GROUPS and t[-1] != job.env["STATE_ACCOUNT"]}:
+        raise No(f"it sees what isn't of its work: {', '.join(sorted(others))}", "it has a permission that isn't in terraform/bootstrap.sh")
+    for what, (path, version) in REFUSED.items():
+        status, _ = job.ask(job.subscription + path.format(account=job.env["STATE_ACCOUNT"]), version)
+        if status == 200:
+            raise No(f"it reads {what}", "it has a permission that isn't in terraform/bootstrap.sh")
+        if status != 403:
+            raise NotLooked(f"asked for {what}, Azure answers {status}, which isn't a refusal")
     for group, cannot in CANNOT.items():
         sets = job.every(f"{job.subscription}/resourceGroups/{group}/providers/Microsoft.Authorization/permissions")
         if not sets:
             raise NotLooked(f"Azure says that it may do nothing in {group}, which isn't true: it has just read it")
         if can := [what for action, what in cannot.items() if allowed(action, sets)]:
             raise No(f"in {group} it could {', and '.join(can)}", "it has a permission that isn't in terraform/bootstrap.sh")
-    return f"it sees {', '.join(sorted(groups))}. Over the subscription, Azure refuses it ({status}). And it can't " + \
+    return f"it sees {', '.join(sorted(groups))}, with {len(things)} things in them. Azure refuses to tell it {'; nor '.join(REFUSED)}. And it can't " + \
            "; nor ".join(what for cannot in CANNOT.values() for what in cannot.values())
 
 
