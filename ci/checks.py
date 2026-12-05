@@ -1158,6 +1158,9 @@ def check_workflows():
     wrong += [f"{relative(file)}: {action} isn't fixed by the SHA of its commit" for file in files
               for action in re.findall(r"^\s*(?:- )?uses:\s*(\S+)", file.read_text(), re.MULTILINE)
               if not action.startswith("./") and not re.search(r"@(sha256:)?[0-9a-f]{40,64}$", action)]
+    tools = (REPO / "ci/Dockerfile").read_text()
+    wrong += [f"ci/Dockerfile: {image} isn't fixed by its digest" for image in re.findall(r"^(?:FROM |COPY --from=)(\S+)", tools, re.MULTILINE)
+              if "@sha256:" not in image and not re.search(rf" AS {re.escape(image)}$", tools, re.MULTILINE)]
     if wrong:
         raise Failed(*wrong)
     return f"{len(files)} workflows"
