@@ -9,7 +9,7 @@ What is asked of the cluster on the day that it is on, at 0.40 € an hour, with
 | [`left.py`](left.py) | Asks Azure whether anything of a session is still there. It needs no cluster |
 | [`infra.py`](infra.py) | What GitHub does in Azure: it gets in, says what it may do there and what it may not, and plans the cluster. It creates nothing |
 | [`public.py`](public.py) | Takes out of what is written down whatever says whose account it is. The other three use it |
-| [`answers/`](answers) | What each session answered, with the versions of everything. The one of kind is the rehearsal |
+| [`answers/`](answers) | What each session answered, with the versions of everything. The one of kind is the rehearsal; `aks-2026-12-05`, the first session ([what it said](../docs/notas/azure-session.md#the-first-session)) |
 
 ## Use
 
@@ -58,6 +58,8 @@ In `results/azure/<cluster>-<date>/`, outside git, what each run left. In `answe
 ## What is different in each cluster
 
 Only what the two `.toml` say. The questions are the same code. What kind can't have is tried on an AKS that isn't there ([`ci/fake_aks.py`](../ci/fake_aks.py)), in each pull request: as it was planned, every question that only reads says yes; with one thing different each time, the one that it is for says no.
+
+**A «no» can be the question's.** In the first session, `reserved` said that Cilium reserves nothing: it asks for its CPU in a container of start, which the scheduler counts and the question doesn't yet. Before putting a list right from a «no», `kubectl describe node`.
 
 **A new question** goes in its place of `check.py`: what it needs, and the worst that its «no» can mean, go with it. It isn't finished until it has been seen to say no.
 

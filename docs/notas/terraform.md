@@ -227,6 +227,6 @@ Over a copy, and five of them in a pull request that was closed. The eight that 
 ## Pending
 
 - **The script of the checks of the first session,** rehearsed in kind: done, in [`azure/`](../../azure/README.md) and its [note](azure-session.md).
-- **The first session:** all of «what isn't known» above.
+- **The first session:** done on 5 December 2026, from this computer: there were machines in zone 1, the permissions of the author were enough, the system of the machines was Ubuntu 24.04 with Linux 6.8, and the second plan of the warning was empty. What it answered, in [its note](azure-session.md#the-first-session). Still not known: whether the identity of GitHub can create and destroy.
 - **The identity of GitHub, tried for the first time:** done, [above](#how-github-gets-in-without-a-password).
 - **The pipeline that creates and destroys it** (Task 11), from `infra.yaml`.

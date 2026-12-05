@@ -2,7 +2,7 @@
 
 Everything that is created in Azure, as code: the network, the cluster of AKS with its three machines, the registry of images, the warning of what is spent, and Argo CD, which brings the rest from git. How it is designed, what can be known of it without an account and where it fails without a word: [the note](../docs/notas/terraform.md). Why three machines, and why these folders: ADR [0017](../docs/adr/0017-three-machines-in-aks.md) and [0018](../docs/adr/0018-terraform-by-what-lives-together.md).
 
-**What there is in Azure, since 4 December 2026:** the bootstrap and the warning of what is spent, which are for cents a month. Neither the registry nor the cluster has been created: both have been planned against the account, with 1 and 7 resources to add, and the part of Argo CD has been applied and destroyed on kind.
+**What there is in Azure, since 4 December 2026:** the bootstrap and the warning of what is spent, which are for cents a month. The registry, the cluster and Argo CD were created and destroyed in the first session, on 5 December 2026: 56 minutes of machines, ~0.52 € ([how it went](../docs/notas/azure-session.md#the-first-session)).
 
 | | What it is | Lives | Costs |
 |---|---|---|---|
@@ -60,11 +60,13 @@ Two hours at most, and ~0.60 €. It creates everything, asks it what has to be 
 
 | | How long | With the machines on |
 |---|---|---|
-| 1 to 3. Enter, the bootstrap, the registry and the images | ~25 min, most of it building and uploading | No |
-| 4. The cluster | ~10 min | Yes, from the first minute |
-| 5. Argo CD | ~2 min; what it brings goes on meanwhile | Yes |
-| 6. The questions | ~30 min, alone | Yes |
-| 7. Destroy it, and look that nothing is left | ~15 min | Until it ends |
+| 1 to 3. Enter, the bootstrap, the registry and the images | ~12 min, with the images in the cache of this computer | No |
+| 4. The cluster | 7 min | Yes, from the first minute |
+| 5. Argo CD | 1 min; what it brings takes 6 more, while the questions begin | Yes |
+| 6. The questions | 35 min, alone | Yes |
+| 7. Destroy it, and look that nothing is left | 8 min | Until the cluster is gone |
+
+As it was on 5 December 2026. **Nobody has to type «yes»** ([ADR 0021](../docs/adr/0021-a-session-with-the-clock-on.md)): each plan can go to a file outside the repository (`plan -out`), be compared with [`ci/terraform.toml`](../ci/terraform.toml) or with the state, and that file is applied (`apply <file>`), which doesn't ask; the file has the identifiers of the account, and is deleted at the end. That day, a timer of this computer would have destroyed everything at two hours, had the session been lost.
 
 **When to stop.** The machines on for two hours (~0.80 €) is the limit, whatever is left to ask. Before that, if the questions say that something has to be done again, and say it twice: the way out is prepared at home. Nothing is investigated with the cluster on but what one command says.
 
@@ -90,7 +92,9 @@ az account get-access-token --query accessToken -o tsv | cut -d. -f2 | tr '_-' '
 
 **You:** open the page, type the code, which lasts 15 min, and enter with the account of the university and its second factor. If the page that it says takes you to personal accounts, the same code in <https://login.microsoftonline.com/common/oauth2/deviceauth>. It asks whether you are entering in Azure CLI: *Continue*, since the other button refuses it. A warning about another directory doesn't matter. Choose the subscription if it asks.
 
-The second command has to say `mfa`. **Don't go on without it:** a policy of the university lets create without the second factor, and refuses to delete. The cluster would be there, costing, and `destroy` would be denied.
+The second command has to say `mfa`, and so does the same with `--resource https://storage.azure.com/`, a pass asked for again, which is what Terraform uses for the state and what destroying will use. **Don't go on without it:** a policy of the university lets create without the second factor, and refuses to delete. The cluster would be there, costing, and `destroy` would be denied. A warning that another directory of the university asks to enrol in the second factor doesn't matter.
+
+With `az`, the option `-o` goes after the command: before it, `az` doesn't know the command, and may install by itself an extension in preview that takes the place of those of AKS (`az extension remove --name aks-preview`).
 
 ### 2. The bootstrap
 
@@ -113,6 +117,7 @@ terraform -chdir=terraform/registry apply
 az acr login --name "$(terraform -chdir=terraform/registry output -raw name)"
 git switch -c session/1
 terraform/push-images.sh "$(terraform -chdir=terraform/registry output -raw login_server)"
+docker logout "$(terraform -chdir=terraform/registry output -raw login_server)"   # az logout doesn't take this pass away
 git add kustomize/components/images-acr && git commit -m "The images of the first session" && git push -u origin session/1
 ```
 
@@ -181,10 +186,13 @@ python3 azure/left.py          # «Nothing is left»: the session is over
 If something is, it says what, what it costs and how to delete it, and it is asked again. `NOBODY KNOWS` isn't a yes. Only then, the rest:
 
 ```sh
+kubectl config delete-context boutique-aks; kubectl config delete-user clusterUser_boutique-cluster_boutique; kubectl config delete-cluster boutique
+rm -rf ~/.kube/cache/kubelogin
 az logout && az account clear
 git push origin --delete session/1; git switch main; git branch -D session/1
-kubectl config delete-context boutique-aks
 ```
+
+`az logout` leaves behind the cluster and its user in the file of `kubectl`, and the pass of `kubelogin`.
 
 The answers, in `azure/answers/`, aren't in any commit yet, and stay when the branch changes: they go into `main` with the next branch.
 
@@ -201,3 +209,4 @@ The answers, in `azure/answers/`, aren't in any commit yet, and stay when the br
 | The state is lost | The version before: in the portal, `boutique-state`, the container `tfstate`. Otherwise, delete by hand what there is in `boutique-cluster`; `boutique-nodes` goes with the cluster |
 | `destroy` is refused (`RequestDisallowedByPolicy`) | The session didn't have the second factor: `az logout`, and step 1 again |
 | Argo CD doesn't go | `destroy` the cluster, which takes it. In the next session, `apply` sees that it isn't there and installs it |
+| This computer is lost with the cluster on | From any device, the portal: the cluster `boutique`, *Delete*; then the registry. Terraform sees it the next time |

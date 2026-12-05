@@ -955,7 +955,8 @@ def check_session():
     # The end.
     env, memory, _ = bootstrapped()
     before = json.loads(memory.read_text())
-    ask = lambda *options: run("python3", REPO / "azure/left.py", "--wait", "0", *options, env=env)
+    # With a name of its own: by default it writes into the answers of the day, and on the day of a session those are real.
+    ask = lambda *options: run("python3", REPO / "azure/left.py", "--wait", "0", "--name", "ci-never", *options, env=env)
     for what, (things, options, code, word) in LEFT.items():
         memory.write_text(json.dumps(before | {"left": things}))
         out = ask(*options)
