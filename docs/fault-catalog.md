@@ -1,6 +1,6 @@
 # Fault catalog
 
-Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Tasks 8, 12, 13 and 14, the last ones with the [pilot](notas/pilot.md) of the campaign. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
+Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Tasks 8, 10, 12, 13 and 14 (the [pilot](notas/pilot.md) of the campaign among them). Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
 "The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; in faults 35 to 42, 49 to 52, 57 and 58, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34; 43 to 48, [Argo CD](../argocd/README.md) in Task 13, and what it added to fault 31) and 2026-12-03 (49 to 52, the [isolation](../isolation/README.md) of Task 12, and what it added to faults 6, 8 and 34; 53 to 58, the [pilot](../campaign/README.md) of Task 12, into 2026-12-04) and 2026-12-05 (59 and 60, from the [first Azure session](notas/azure-session.md#the-first-session), seen in AKS and provoked in kind): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 to 44, 48 and 50 to 52, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
@@ -23,7 +23,7 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 15 | [Gray failure: a `Ready` replica that doesn't serve](#15-gray-failure-a-ready-replica-that-doesnt-serve) | Resilience, mesh | Done; with Chaos Mesh, also 41 |
 | 16 | [A Role that is too wide](#16-a-role-that-is-too-wide) | Security | Done |
 | 17 | [Pod Security Admission rejects the pods of a Deployment](#17-pod-security-admission-rejects-the-pods-of-a-deployment) | Security | Done |
-| 18 | [The policy engine is down](#18-the-policy-engine-is-down) | Security | Done; `verifyImages`, in week 8 |
+| 18 | [The policy engine is down](#18-the-policy-engine-is-down) | Security | Done; `verifyImages`, faults 61 and 62 |
 | 19 | [Retries that hide a failing replica](#19-retries-that-hide-a-failing-replica) | Mesh | Done |
 | 20 | [The proxy only counts what it gives up on](#20-the-proxy-only-counts-what-it-gives-up-on) | Mesh | Done; at the rate of the campaign, in AKS |
 | 21 | [The sidecar refused by the admission](#21-the-sidecar-refused-by-the-admission) | Mesh with security | Done |
@@ -66,6 +66,8 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 58 | [A limit taken for the cost of the security](#58-a-limit-taken-for-the-cost-of-the-security) | Pilot | Done; the limits of the campaign, in Task 8 |
 | 59 | [A counter read from two places](#59-a-counter-read-from-two-places) | First Azure session | Done |
 | 60 | [What a pod reserves isn't the sum of its containers](#60-what-a-pod-reserves-isnt-the-sum-of-its-containers) | First Azure session | Done |
+| 61 | [A signature asked of only some images](#61-a-signature-asked-of-only-some-images) | CD | Done |
+| 62 | [A slow «yes» that becomes a «no»](#62-a-slow-yes-that-becomes-a-no) | CD | Done; its time in B and D, in the next branch |
 
 ## 1. CrashLoopBackOff
 
@@ -1353,3 +1355,32 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 **Signals:** `kubectl describe node`, which counts as the scheduler does, against the sum of the requests of the containers.
 
 **Fix:** the question counts as the scheduler does: the containers and the sidecars (containers of start that go on running) together, or the biggest container of start with the sidecars started before it, whichever is more ([`azure/check.py`](../azure/check.py), `requested`). The CI counts with the same function. Its AKS that isn't there asks for Cilium's CPU in a container of start, with a list that says it reserves nothing: with the old count the question said yes to that list, and now it says no.
+
+## 61. A signature asked of only some images
+
+**Provoked in kind, in a namespace with the mesh and the security factor,** with the policy that asks for the signature of the CD ([`kind/lab/verify-images.yaml`](../kind/lab/verify-images.yaml)) believing the workflow of another project, [podinfo](https://github.com/stefanprodan/podinfo), whose images are signed from GitHub as ours will be. A pod with its image, signed; Istio adds the proxy, from Docker Hub, with no signature of that project.
+
+- **Asked of every image, as the policy has it: refused,** naming the proxy twice. Istio adds it among the containers of start (the sidecar, and its check of the network), not among the containers.
+- **The same, with the check looking only at the containers,** as the examples of Kyverno's documentation do: refused too. Kyverno refuses by itself any image that the policy asks for and that no check verified.
+- **Asked only of the images of one registry,** as those examples do (`ghcr.io/…/*`): **admitted,** with the check looking at the containers, and also with it looking at all of them. The proxy wasn't asked for anything, and got in unsigned and without a word.
+
+**What it would cost:** in B and D, a container that nobody scanned in every pod, the proxy, while the policy is in place and the CI is green. Also the Redis of the shop and the images of E3, which come from Docker Hub too.
+
+**Signals:** none in the pod, nor in Kyverno: it was admitted. Only reading the policy, or the images of a pod that is running against what the CD signed.
+
+**Fix (decided, [ADR 0023](adr/0023-what-a-signature-says.md)):** the policy asks for the signature of every image (`matchImageReferences: expression: "true"`) and its check looks at the three kinds of containers. The CI fails with a policy that asks it of fewer, or only warns, or lets in when Kyverno doesn't answer ([`ci/checks.py`](../ci/checks.py), `jobs`). The images of others that run in B and D are copied and signed by the CD, and the CI checks that none is left out (`published`).
+
+## 62. A slow «yes» that becomes a «no»
+
+**Provoked in kind,** with the same policy and Kyverno just started, so that it remembered nothing: a pod with two images that it had never seen, both signed (two releases of podinfo).
+
+- **With 10 s to answer,** what the webhooks of Kyverno have by default: refused at 10.1 s, «context deadline exceeded». The API server gave up waiting, and with `Fail` that is a «no».
+- **With 30 s:** admitted at 9.4 s.
+- **Each image that Kyverno hasn't seen** cost 4.3 to 4.9 s, and the first one after it starts 6.5 s: it goes to the registry for the signature and to Sigstore for its keys, over the internet. Once it has checked one, ~2 ms.
+
+**What it would cost:** in B and D, a pod refused for being slow, which its ReplicaSet tries again later. A scenario deployed whole, or a pod-kill that reaches a copy of Kyverno that hadn't seen the image, would wait for a retry that has nothing to do with the security, and the recovery would be longer for it (H4b).
+
+**Signals:** `FailedCreate` with «failed calling webhook … context deadline exceeded», and a time of exactly 10 s in the API server for the webhook of the policy.
+
+**Fix:** 30 s, the most that the API server allows. What the signature costs a new pod in B and D, in kind and with three copies of Kyverno in AKS, is measured in the next branch, with the images of the registry in the scenarios.
+
