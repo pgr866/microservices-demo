@@ -16,6 +16,7 @@ summary. Exit code: 0 if every check passed, and 1 if one didn't.
 import argparse
 import collections
 import contextlib
+import copy
 import functools
 import io
 import json
@@ -984,17 +985,28 @@ def check_session():
     return f"{noticed} differences noticed in a cluster, and {len(LEFT) + 1} ends of a session"
 
 
-def quantity(text):
-    """What is reserved, in millicores or in MiB."""
-    text = str(text)
-    units = {"m": 1, "Ki": 1 / 1024, "Mi": 1, "Gi": 1024}
-    number, unit = re.fullmatch(r"([\d.]+)([A-Za-z]*)", text).groups()
-    return float(number) * (units[unit] if unit else 1000)
+@once
+def questions():
+    """azure/check.py, the questions of a session: its count of what a pod reserves is also that of the CI."""
+    sys.path[:0] = [str(HERE), str(REPO / "azure")]
+    import check
+    return check
 
 
-def reserved(containers):
-    requests = [c.get("resources", {}).get("requests", {}) for c in containers]
-    return [sum(quantity(r.get(what, 0)) for r in requests) for what in ("cpu", "memory")]
+def reserved(spec, given=None, proxy=None):
+    """What the scheduler counts for a pod, in millicores and MiB (azure/check.py, requested): with what the LimitRange of
+    its namespace gives to a container that doesn't say it (given), and the Istio proxy where the mesh adds it, as a
+    container of start that goes on running."""
+    spec = copy.deepcopy(spec)
+    for container in spec["containers"] + spec.get("initContainers", []):
+        resources = container.setdefault("resources", {})
+        requests = resources.setdefault("requests", {})
+        for what in ("cpu", "memory"):
+            # A container that only says its limit reserves that; one that says nothing, what the LimitRange gives.
+            requests.setdefault(what, resources.get("limits", {}).get(what, (given or {}).get(what, 0)))
+    if proxy:
+        spec.setdefault("initContainers", []).append({"name": "istio-proxy", "restartPolicy": "Always", "resources": {"requests": proxy}})
+    return questions().requested(spec)
 
 
 def check_capacity():
@@ -1020,16 +1032,15 @@ def check_capacity():
     of_azure = lambda pool: {name: [r["cpu"], r["memory"]] for name, r in plan[pool].items()}
     inside = {"app": of_azure("everywhere"), "carga": of_azure("everywhere") | of_azure("carga")}
     proxy = to_dict((REPO / "kind/istiod-values.yaml").read_text())["global"]["proxy"]["resources"]["requests"]
-    proxy = reserved([{"resources": {"requests": proxy}}])
     for text, *_ in charts(True).values():
         for o in objects(text):
             who, spec = o["metadata"]["name"], o.get("spec", {})
             if o["kind"] == "Prometheus":       # its operator makes the pod
-                inside["carga"][who] = reserved([spec])
+                inside["carga"][who] = reserved({"containers": [{"resources": spec.get("resources", {})}]})
             if o["kind"] not in ("Deployment", "StatefulSet", "DaemonSet"):
                 continue
             pod = spec["template"]["spec"]
-            each = reserved(pod["containers"])
+            each = reserved(pod)
             if o["kind"] != "DaemonSet":
                 inside["carga"][who] = [n * (spec.get("replicas") or 1) for n in each]
                 continue
@@ -1039,29 +1050,39 @@ def check_capacity():
     for role in ("load", "witness"):
         cpu, memory = re.search(rf"^\s+{role}\) .* RESERVED=(\S+) MEMORY=(\S+)", (REPO / "k6/run.sh").read_text(),
                                 re.MULTILINE).groups()
-        inside["carga"][f"k6 ({role})"] = [a + b for a, b in zip(reserved([{"resources": {"requests": {
-            "cpu": cpu, "memory": memory}}}]), proxy)]
-    neighbor = objects((REPO / "isolation/e3-neighbor.yaml").read_text())[0]["spec"]["containers"]
-    # Each scenario on its two machines, with the neighbor of E3: the pairs, one on each; the others, where there is
-    # more room.
+        inside["carga"][f"k6 ({role})"] = reserved({"containers": [{"resources": {"requests": {"cpu": cpu, "memory": memory}}}]}, proxy=proxy)
+    # E3, next to each scenario, one part at a time (they never run together): the noisy neighbor, next to a pod of
+    # frontend; and the three pods of the intruder, together on one machine. They say less than a pod of the shop, and
+    # in B and D the LimitRange gives them the rest: with the 100m that it gives, the intruder didn't fit next to D in
+    # AKS (first session).
+    e3 = {"the noisy neighbor": objects((REPO / "isolation/e3-neighbor.yaml").read_text()),
+          "the intruder": objects((REPO / "isolation/e3-intruder.yaml").read_text())}
+    used = lambda machine: sum(r[0] for r in machine.values())
     fullest = {"carga": ("", inside["carga"])}
     for scenario, text in scenarios().items():
         these = objects(text)
         mesh = any(o["metadata"].get("labels", {}).get("istio-injection") == "enabled" for o in these if o["kind"] == "Namespace")
-        machines, alone = [dict(inside["app"]) for _ in range(app["node_count"])], {"neighbor": reserved(neighbor)}
+        given = next((part.get("defaultRequest", part.get("default")) for o in these if o["kind"] == "LimitRange"
+                      for part in o["spec"]["limits"] if part["type"] == "Container"), None)
+        asks = lambda pod: reserved(pod["spec"], given, mesh and pod["metadata"].get("labels", {}).get("sidecar.istio.io/inject") != "false" and proxy)
+        # Its pods on its two machines: the pairs, one on each; the others, where there is more room.
+        machines, alone = [dict(inside["app"]) for _ in range(app["node_count"])], {}
         for o in (o for o in these if o["kind"] == "Deployment"):
-            each = reserved(o["spec"]["template"]["spec"]["containers"])
-            each = [a + b for a, b in zip(each, proxy)] if mesh else each
+            each = asks(o["spec"]["template"])
             if o["spec"].get("replicas", 1) == len(machines):
                 for machine in machines:
                     machine[o["metadata"]["name"]] = each
             else:
                 alone[o["metadata"]["name"]] = each
         for who, each in sorted(alone.items(), key=lambda a: -a[1][0]):
-            min(machines, key=lambda m: sum(r[0] for r in m.values()))[who] = each
-        top = max(machines, key=lambda m: sum(r[0] for r in m.values()))
-        if sum(r[0] for r in top.values()) > sum(r[0] for r in fullest.get("app", ("", {}))[1].values()):
-            fullest["app"] = (f", with scenario {scenario} and the noisy neighbor", top)
+            min(machines, key=used)[who] = each
+        # Then each part of E3 where the scheduler would put it: of the machines where it may go, that with more room.
+        for part, pods in e3.items():
+            where = [m for m in machines if "frontend" in m] if part == "the noisy neighbor" else machines
+            chosen = min(where, key=used)
+            top = max((m | {p["metadata"]["name"]: asks(p) for p in pods} if m is chosen else m for m in machines), key=used)
+            if used(top) > used(fullest.get("app", ("", {}))[1]):
+                fullest["app"] = (f", with scenario {scenario} and {part}", top)
     wrong, said = [], []
     for pool, (when, these) in sorted(fullest.items()):
         for i, (what, unit) in enumerate((("CPU", "m"), ("memory", " MiB"))):
