@@ -391,6 +391,8 @@ def check_schemas():
     # Each text with how many objects it has.
     sources = {path: (text, len(objects(text))) for path, text in (kustomizations() | alone()).items()}
     sources["argocd"] = written(applications())
+    # The policies that believe a job of the CD, also when they are still a lab (ci/jobs.toml).
+    sources |= {f: (text := (REPO / f).read_text(), len(objects(text))) for f in policies_of(tomllib.loads((HERE / "jobs.toml").read_text()))}
     # What the charts give too: a value of ours that the chart takes and Kubernetes doesn't.
     for where in (False, True):
         for app, rendered in charts(where).items():
@@ -779,23 +781,22 @@ DOOR = {
 }
 
 
-def check_infra():
-    """Only one job of GitHub gets into Azure: by hand, approved, with what it needs, and it applies nothing"""
-    import unittest.mock
-    sys.path[:0] = [str(HERE), str(REPO / "azure")]
-    import fake_infra
-    import infra
-    listed = tomllib.loads((HERE / "terraform.toml").read_text())
-    jobs, wrong, found = {(j["workflow"], j["name"]): j for j in listed["job"]}, [], set()
+# The repository, as Argo CD reads it: whose name GitHub writes in what it signs.
+REPOSITORY = re.search(r"repoURL: https://github.com/([\w.-]+/[\w.-]+?)(?:\.git)?$",
+                       (REPO / "argocd/scenarios/templates/scenarios.yaml").read_text(), re.MULTILINE)[1]
+ISSUER = "https://token.actions.githubusercontent.com"
 
-    # What is written. Who can push a branch runs there whatever they want, without this: what stops them is the environment
-    # and Azure. This is for main, which is where the environment lets in from.
-    for file, workflow in workflows():
+
+def judge_jobs(written, listed, policies):
+    """What is wrong in the workflows, with what ci/jobs.toml says, a line for each thing; and the jobs of the list that
+    are there. written: each workflow as a dict, by its file. policies: the objects of each file that a job names."""
+    jobs, wrong, found = {(j["workflow"], j["name"]): j for j in listed["job"]}, [], set()
+    for file, workflow in written.items():
         on = workflow["on"]
         triggers = {on} if isinstance(on, str) else set(on)
         outside = {k: v for k, v in workflow.items() if k != "jobs"}
         if bad := triggers & {"pull_request_target", "workflow_run"}:
-            wrong.append(f"{file}: {' and '.join(bad)} runs with the rights of main what somebody else has sent")
+            wrong.append(f"{file}: {' and '.join(sorted(bad))} runs with the rights of main what somebody else has sent")
         if "permissions" not in workflow or "write" in json.dumps(workflow["permissions"]):
             wrong.append(f"{file}: its permissions, at the top, have to be there and write nothing: each job that needs one asks for it")
         if "secrets" in json.dumps(outside):
@@ -805,34 +806,258 @@ def check_infra():
             environment = environment["name"] if isinstance(environment, dict) else environment
             if (file, name) not in jobs:
                 if environment:
-                    wrong.append(f"{where} is of the environment {environment}, and it isn't in ci/terraform.toml. One that doesn't exist is created by the first job that names it, and asks nobody")
+                    wrong.append(f"{where} is of the environment {environment}, and it isn't in ci/jobs.toml. One that doesn't exist is created by the first job that names it, and asks nobody")
                 if "write" in json.dumps(job.get("permissions", "")):
-                    wrong.append(f"{where} can write, or ask for the paper that gets into Azure (id-token), and it isn't in ci/terraform.toml")
+                    wrong.append(f"{where} can write, or ask for the paper that says who it is (id-token), and it isn't in ci/jobs.toml")
                 if re.search(r"\bsecrets\b", text):
-                    wrong.append(f"{where} has secrets, and it isn't in ci/terraform.toml")
+                    wrong.append(f"{where} has secrets, and it isn't in ci/jobs.toml")
                 continue
             found.add((file, name))
-            if environment != "azure":
-                wrong.append(f"{where} isn't of the environment azure: nobody would be asked, and Azure wouldn't let it in")
-            if triggers != {"workflow_dispatch"}:
-                wrong.append(f"{where} runs by {', '.join(sorted(triggers))}, and it has to be only by hand")
-            if job.get("permissions") != {"contents": "read", "id-token": "write"}:
-                wrong.append(f"{where}: its permissions are {job.get('permissions')}, and it needs to read the repository and to ask for the paper (id-token: write)")
-            if others := {s["uses"].split("@")[0] for s in job["steps"] if "uses" in s} - {"actions/checkout"}:
-                wrong.append(f"{where} uses {', '.join(sorted(others))}: code of others, next to the pass, or a file that leaves this machine")
+            listed_job = jobs[file, name]
+            others = {s["uses"].split("@")[0] for s in job["steps"] if "uses" in s} - {"actions/checkout"}
             runs = [s.get("run", "") for s in job["steps"]]
-            # GitHub tells only the shell that the run is cancelled: without exec, Docker doesn't know, and the state stays locked.
-            if not any(r.startswith("exec docker run ") for r in runs):
-                wrong.append(f"{where}: its last step has to begin with exec docker run, or cancelling it leaves the state of Terraform locked")
-            if re.search(r"\b(terraform|az|kubectl|helm)\b", "\n".join(runs)):
-                wrong.append(f"{where} runs something by itself: only azure/infra.py does, which is what is tried here")
-            written = json.loads(bootstrapped()[1].read_text())["secrets"]
-            if (asked := set(re.findall(r"secrets\.(\w+)", text))) != (there := {s.removeprefix("azure/") for s in written}):
-                wrong.append(f"{where} asks for the secrets {', '.join(sorted(asked))}, and terraform/bootstrap.sh writes {', '.join(sorted(there))}. One that isn't there is empty, and nothing says so")
-            if list(infra.RUNS) != jobs[file, name]["runs"]:
-                wrong.append(f"azure/infra.py may tell Terraform {', '.join(infra.RUNS)}, and ci/terraform.toml says {', '.join(jobs[file, name]['runs'])}")
-    wrong += [f"ci/terraform.toml has the job {name} of {file}, and it isn't there" for file, name in sorted(jobs.keys() - found)]
+            if listed_job["does"] == "azure":
+                wrong += azure_job(where, job, triggers, environment, others, runs, text, listed_job)
+            elif listed_job["does"] == "images":
+                wrong += images_job(file, where, workflow, job, triggers, environment, others, runs, text,
+                                    policies.get(listed_job.get("trusted_by", ""), []), listed_job)
+            else:
+                wrong.append(f"ci/jobs.toml: the job {name} of {file} does {listed_job['does']}, and there are only azure and images")
+    wrong += [f"ci/jobs.toml has the job {name} of {file}, and it isn't there" for file, name in sorted(jobs.keys() - found)]
+    return wrong, found
 
+
+def azure_job(where, job, triggers, environment, others, runs, text, listed):
+    """The rules of a job that gets into Azure: what ADR 0020 decided."""
+    import infra
+    wrong = []
+    if environment != "azure":
+        wrong.append(f"{where} isn't of the environment azure: nobody would be asked, and Azure wouldn't let it in")
+    if triggers != {"workflow_dispatch"}:
+        wrong.append(f"{where} runs by {', '.join(sorted(triggers))}, and it has to be only by hand")
+    if job.get("permissions") != {"contents": "read", "id-token": "write"}:
+        wrong.append(f"{where}: its permissions are {job.get('permissions')}, and it needs to read the repository and to ask for the paper (id-token: write)")
+    if others:
+        wrong.append(f"{where} uses {', '.join(sorted(others))}: code of others, next to the pass, or a file that leaves this machine")
+    # GitHub tells only the shell that the run is cancelled: without exec, Docker doesn't know, and the state stays locked.
+    if not any(r.startswith("exec docker run ") for r in runs):
+        wrong.append(f"{where}: its last step has to begin with exec docker run, or cancelling it leaves the state of Terraform locked")
+    if re.search(r"\b(terraform|az|kubectl|helm)\b", "\n".join(runs)):
+        wrong.append(f"{where} runs something by itself: only azure/infra.py does, which is what is tried here")
+    written = json.loads(bootstrapped()[1].read_text())["secrets"]
+    if (asked := set(re.findall(r"secrets\.(\w+)", text))) != (there := {s.removeprefix("azure/") for s in written}):
+        wrong.append(f"{where} asks for the secrets {', '.join(sorted(asked))}, and terraform/bootstrap.sh writes {', '.join(sorted(there))}. One that isn't there is empty, and nothing says so")
+    if list(infra.RUNS) != listed["runs"]:
+        wrong.append(f"azure/infra.py may tell Terraform {', '.join(infra.RUNS)}, and ci/jobs.toml says {', '.join(listed['runs'])}")
+    return wrong
+
+
+def images_job(file, where, workflow, job, triggers, environment, others, runs, text, policy, listed):
+    """The rules of a job that pushes images and signs them: from main only, as itself, and believed only by its policy."""
+    wrong = []
+    push = workflow["on"].get("push") or {} if isinstance(workflow["on"], dict) else {}
+    if not triggers <= {"push", "workflow_dispatch"} or set(push) - {"branches", "paths"} or push.get("branches") != ["main"]:
+        wrong.append(f"{where} runs by {json.dumps(workflow['on'])}: only when something is merged into main, or by hand")
+    if job.get("if") != "github.ref == 'refs/heads/main'":
+        wrong.append(f"{where} has to run only from main (if: github.ref == 'refs/heads/main'): by hand, from another branch, it would push images signed in vain")
+    if environment:
+        wrong.append(f"{where} is of the environment {environment}: it needs none, and one with the pass of Azure would let it in there")
+    if job.get("permissions") != {"contents": "read", "packages": "write", "id-token": "write"}:
+        wrong.append(f"{where}: its permissions are {job.get('permissions')}, and it needs to read the repository, to push its packages and to ask for the paper that signs (id-token)")
+    if others:
+        wrong.append(f"{where} uses {', '.join(sorted(others))}: code of others next to the paper that signs as us")
+    if re.search(r"\bsecrets\b", text):
+        wrong.append(f"{where} has a secret: it needs none, only the token of the job itself")
+    if not any("ci/publish.py" in r for r in runs):
+        wrong.append(f"{where} doesn't run ci/publish.py, which signs only what passed")
+    # Whom the policy believes, letter by letter: this workflow, at main, signed by GitHub.
+    signer = f"https://github.com/{REPOSITORY}/.github/workflows/{file}@refs/heads/main"
+    identities = [i for o in policy if o.get("kind") == "ImageValidatingPolicy" for a in o["spec"]["attestors"]
+                  for i in a.get("cosign", {}).get("keyless", {}).get("identities", [])]
+    where = listed.get("trusted_by") or "ci/jobs.toml: trusted_by"
+    if identities != [{"issuer": ISSUER, "subject": signer}]:
+        wrong.append(f"{where}: it has to believe only {signer}, signed by GitHub, and it believes {identities or 'nobody'}")
+    for o in (o for o in policy if o.get("kind") == "ImageValidatingPolicy"):
+        spec = o["spec"]
+        # Asked only of some images, the others get in without a word: the proxy of Istio, from Docker Hub (fault 61).
+        if spec.get("matchImageReferences") != [{"expression": "true"}]:
+            wrong.append(f"{where}: it has to ask for the signature of every image (matchImageReferences: expression true), and it asks it of {spec.get('matchImageReferences')}")
+        if spec.get("validationActions") != ["Deny"] or spec.get("failurePolicy") != "Fail":
+            wrong.append(f"{where}: it has to refuse, and refuse when Kyverno doesn't answer (Deny and Fail), and it says {spec.get('validationActions')} and {spec.get('failurePolicy')}")
+    return wrong
+
+
+def policies_of(listed):
+    return {j["trusted_by"]: objects((REPO / j["trusted_by"]).read_text()) for j in listed["job"]
+            if j.get("trusted_by") and (REPO / j["trusted_by"]).exists()}
+
+
+def secret(job):
+    job.setdefault("env", {})["X"] = "${{ secrets.X }}"
+
+
+def believe(policies, file, **identity):
+    policies[file][0]["spec"]["attestors"][0]["cosign"]["keyless"]["identities"] = [identity]
+
+
+SIGNER = "https://github.com/{}/.github/workflows/cd.yaml@refs/heads/main"
+# What could be written in a workflow or a policy one day, and a word of what ci/checks.py has to say of it. w: the
+# workflows by file; p: the policies by file.
+TAMPER = {
+    "a job that pushes images, and isn't on the list": ("can write", lambda w, p: w["ci.yaml"]["jobs"]["shop"].update(permissions={"packages": "write"})),
+    "a job that asks for the paper, and isn't on the list": ("ask for the paper", lambda w, p: w["ci.yaml"]["jobs"]["platform"].update(permissions={"id-token": "write"})),
+    "a job of an environment that nobody listed": ("environment ghcr", lambda w, p: w["ci.yaml"]["jobs"]["shop"].update(environment="ghcr")),
+    "a secret in a job that isn't on the list": ("has secrets", lambda w, p: secret(w["ci.yaml"]["jobs"]["shop"])),
+    "the CD in the pull requests": ("only when something is merged", lambda w, p: w["cd.yaml"]["on"].update(pull_request=None)),
+    "the CD pushed from another branch": ("only when something is merged", lambda w, p: w["cd.yaml"]["on"]["push"].update(branches=["main", "x"])),
+    "the CD by hand from any branch": ("only from main", lambda w, p: w["cd.yaml"]["jobs"]["images"].pop("if", None)),
+    "the CD with the environment of Azure": ("environment azure", lambda w, p: w["cd.yaml"]["jobs"]["images"].update(environment="azure")),
+    "the CD with code of others": ("docker/login-action", lambda w, p: w["cd.yaml"]["jobs"]["images"]["steps"].insert(1, {"uses": "docker/login-action@" + "0" * 40})),
+    "the CD with a secret": ("has a secret", lambda w, p: secret(w["cd.yaml"]["jobs"]["images"])),
+    "the CD that can write the repository": ("its permissions", lambda w, p: w["cd.yaml"]["jobs"]["images"]["permissions"].update(contents="write")),
+    "the CD that doesn't sign through publish.py": ("ci/publish.py", lambda w, p: w["cd.yaml"]["jobs"]["images"]["steps"].pop()),
+    "a policy that believes another workflow": ("it has to believe only", lambda w, p: believe(p, "kind/lab/verify-images.yaml", issuer=ISSUER, subject=SIGNER.format(REPOSITORY).replace("cd.yaml", "ci.yaml"))),
+    "a policy that believes any branch": ("it has to believe only", lambda w, p: believe(p, "kind/lab/verify-images.yaml", issuer=ISSUER, subjectRegExp=f"^https://github.com/{REPOSITORY}/")),
+    "a policy that believes another issuer": ("it has to believe only", lambda w, p: believe(p, "kind/lab/verify-images.yaml", issuer="https://accounts.google.com", subject=SIGNER.format(REPOSITORY))),
+    "a policy that asks it only of our registry": ("every image", lambda w, p: p["kind/lab/verify-images.yaml"][0]["spec"].update(matchImageReferences=[{"glob": "ghcr.io/*"}])),
+    "a policy that only warns": ("Deny and Fail", lambda w, p: p["kind/lab/verify-images.yaml"][0]["spec"].update(validationActions=["Audit"])),
+    "a policy that lets in when Kyverno doesn't answer": ("Deny and Fail", lambda w, p: p["kind/lab/verify-images.yaml"][0]["spec"].update(failurePolicy="Ignore")),
+    "Infra pushing images too": ("its permissions", lambda w, p: w["infra.yaml"]["jobs"]["plan"]["permissions"].update(packages="write")),
+    "Infra on every push": ("only by hand", lambda w, p: w["infra.yaml"].update(on={"push": None, "workflow_dispatch": None})),
+    "Infra out of its environment": ("isn't of the environment azure", lambda w, p: w["infra.yaml"]["jobs"]["plan"].pop("environment", None)),
+}
+
+
+def check_jobs():
+    """Only the jobs of ci/jobs.toml may write or ask for the paper that says who they are, and each one only what it needs"""
+    sys.path[:0] = [str(REPO / "azure")]
+    listed = tomllib.loads((HERE / "jobs.toml").read_text())
+    written, policies = dict(workflows()), policies_of(listed)
+    wrong, found = judge_jobs(written, listed, policies)
+    for what, (word, change) in TAMPER.items():
+        w, p = copy.deepcopy(written), copy.deepcopy(policies)
+        try:
+            change(w, p)
+        except (KeyError, IndexError, TypeError) as missing:
+            wrong.append(f"{what}: it can't be tried, {missing} isn't there any more")
+            continue
+        said, _ = judge_jobs(w, listed, p)
+        if not any(word in s for s in said):
+            wrong.append(f"{what}: nobody notices" + (f"; it says {said}" if said else ""))
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(found)} jobs, and {len(TAMPER)} ways of giving those things to others, each one noticed"
+
+
+def images_of(text):
+    """Every image of every pod, or of the template of one, in a text of manifests."""
+    found = set()
+    for obj in objects(text):
+        spec = obj.get("spec", {})
+        for pod in (spec, spec.get("template", {}).get("spec", {}), spec.get("jobTemplate", {}).get("spec", {})
+                    .get("template", {}).get("spec", {})):
+            for key in ("containers", "initContainers", "ephemeralContainers"):
+                found |= {c["image"] for c in pod.get(key) or [] if "image" in c}
+    return found
+
+
+def unpublished(running, shop, copied):
+    """What runs in B and D and isn't of the shop, nor copied and signed by the CD."""
+    return sorted(i for i in running if i.split("@")[0].split(":")[0] not in shop and i not in copied)
+
+
+def check_published():
+    """Every image that runs in B and D goes out of the CD, signed: the shop, or one of others that it copies"""
+    sys.path[:0] = [str(REPO / "ci")]
+    import publish
+    shop = {f"boutique/{p.parent.name}" for p in REPO.glob("src/*/Dockerfile")}
+    copied = set(publish.others())
+    # The scenarios with security, the Job of e2e/ and the pods of E3, which run in their namespace, and the proxy that
+    # istiod adds to every pod there.
+    running = set().union(*(images_of(scenarios()[s]) for s in ("b", "d")), images_of(kustomizations()["e2e"]),
+                          *(images_of((REPO / f).read_text()) for f in alone() if f.startswith("isolation/")))
+    istiod = to_dict((REPO / "kind/istiod-values.yaml").read_text())["global"]
+    running |= {istiod["proxy"]["image"], istiod["proxy_init"]["image"]}
+    wrong = [f"{i} runs in B or D, and the CD doesn't copy it: it goes in one of the files of SOURCES (ci/publish.py)"
+             for i in unpublished(running, shop, copied)]
+    wrong += [f"{i}: the CD copies it, and nothing runs it in B or D" for i in sorted(copied - running)]
+    # Tried: one more image of others in B, and one of the files left out of SOURCES.
+    if not unpublished(running | {"busybox@sha256:" + "0" * 64}, shop, copied):
+        wrong.append("one more image of others in B or D: nobody notices")
+    if not unpublished(running, shop, {i for i in copied if "stress-ng" not in i}):
+        wrong.append("isolation/ left out of what the CD copies: nobody notices")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(running)} images: {len(running) - len(copied)} of the shop and {len(copied)} of others"
+
+
+# What Trivy and a registry that aren't there may say to ci/publish.py: the case, a word of what it has to say and whether it
+# signs. Every image has packages of the system and libraries, and a high vulnerability, which only informs.
+CLEAN = [{"Class": "os-pkgs", "Packages": [{}], "Vulnerabilities": [{"Severity": "HIGH", "VulnerabilityID": "CVE-1",
+                                                                      "PkgName": "x", "InstalledVersion": "1"}]},
+         {"Class": "lang-pkgs", "Packages": [{}]}]
+GATE = {
+    "as it has to be": ("", True, {}),
+    "a critical vulnerability": ("1 critical", False, {"scan": {"frontend": ([{**CLEAN[0], "Vulnerabilities": [
+        {"Severity": "CRITICAL", "VulnerabilityID": "CVE-2", "PkgName": "y", "InstalledVersion": "1"}]}, CLEAN[1]], None)}}),
+    "a secret, which isn't critical": ("1 secrets", False, {"scan": {"redis": ([{"Class": "os-pkgs", "Packages": [{}],
+                                                                                "Secrets": [{"Severity": "HIGH"}]}], None)}}),
+    "an image that Trivy couldn't read whole": ("didn't see its libraries", False, {"scan": {"cartservice": (
+        [CLEAN[0]], "Trivy ended with 0, but it didn't see its libraries")}}),
+    "no list of vulnerabilities": ("couldn't be downloaded", False, {"download": "the list of vulnerabilities couldn't be downloaded: 503"}),
+    "what would go out isn't what was tried": ("isn't what was tried", False, {"others": ["frontend: it is x, and e2e/ tried y"]}),
+    "a signature that doesn't verify": ("says no", True, {"verify": "frontend: verify says no: no signatures found"}),
+}
+
+
+def check_gate():
+    """ci/publish.py signs nothing if one image has a critical vulnerability, a secret or wasn't read whole: to a Trivy and a registry that aren't there"""
+    import unittest.mock
+    sys.path[:0] = [str(REPO / "ci")]
+    import publish
+    scanner, wrong = publish.scanner, []
+    built = {s: f"r/boutique/{s}:t" for s in ("cartservice", "frontend")}
+    for what, (word, signs, given) in GATE.items():
+        signed, attached, said = [], [], io.StringIO()
+        scans = given.get("scan", {})
+        with unittest.mock.patch.multiple(scanner, run=lambda *a, **k: None, built=lambda: built,
+                                          others=lambda images: given.get("others", []),
+                                          download=lambda: given.get("download"),
+                                          scan=lambda name, ref, needs: scans.get(name, (CLEAN if "lang-pkgs" in needs else CLEAN[:1], None)),
+                                          sbom=lambda name, ref: {}), \
+                unittest.mock.patch.multiple(publish, IMAGES="r/boutique", TAG="t", SIGNER="o/r/.github/workflows/cd.yaml@refs/heads/main",
+                                             push=lambda images: {s: f"r/boutique/{s}@sha256:1" for s in images},
+                                             others=lambda: {"redis@sha256:2": "redis:8"}, copy=lambda m: {"redis": "r/boutique/redis@sha256:2"},
+                                             sign=lambda refs, key: signed.extend(refs), attest=lambda n, r, b, k: attached.append(r),
+                                             verify=lambda n, r, k: given.get("verify") if n == "frontend" else None), \
+                unittest.mock.patch.object(sys, "argv", ["publish.py"]), contextlib.redirect_stdout(said):
+            try:
+                publish.main()
+                code = 0
+            except SystemExit as end:
+                code = end.code if isinstance(end.code, int) else 1
+                said.write(str(end.code))
+        every = {"r/boutique/cartservice@sha256:1", "r/boutique/frontend@sha256:1", "r/boutique/redis@sha256:2"}
+        if signs and (set(signed) != every or set(attached) != every):
+            wrong.append(f"{what}: it signed {len(signed)} and attached {len(attached)} lists, of {len(every)}")
+        if not signs and signed:
+            wrong.append(f"{what}: it signed {len(signed)} images")
+        if (code == 0) != (word == ""):
+            wrong.append(f"{what}: it ends with {code}")
+        if word and word not in said.getvalue():
+            wrong.append(f"{what}: it doesn't say why: {said.getvalue().strip().splitlines()[-1:] }")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(GATE)} cases: it signs all of them, or none, and says why"
+
+
+def check_infra():
+    """azure/infra.py, to a GitHub and an Azure that aren't there: yes as it has to be, no to each thing that is different"""
+    import unittest.mock
+    sys.path[:0] = [str(HERE), str(REPO / "azure")]
+    import fake_infra
+    import infra
+    listed, wrong = tomllib.loads((HERE / "terraform.toml").read_text()), []
     # What it does.
     for command in ("apply", "destroy", "state rm", "import", "force-unlock"):
         try:
@@ -864,7 +1089,7 @@ def check_infra():
             wrong.append(f"{what}: it tells Terraform {', '.join(other)}")
     if wrong:
         raise Failed(*wrong)
-    return f"{len(found)} job, {len(infra.QUESTIONS)} questions, and {len(DOOR)} things that are different, each one noticed"
+    return f"{len(infra.QUESTIONS)} questions, and {len(DOOR)} things that are different, each one noticed"
 
 
 # What can be different in an AKS that isn't there (fake_aks.py), the question that has to notice it, and a word of why.
