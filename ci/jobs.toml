@@ -1,0 +1,25 @@
+# The jobs of GitHub Actions that may write somewhere, or ask GitHub for the paper that says who they are (id-token), and what
+# for. Any other job that has an environment, a secret, a permission to write or id-token is an error, also in a workflow that
+# doesn't exist yet: checks.py (jobs) reads every workflow, and is tried by giving those things to others, which it has to
+# notice. Who can push a branch runs there whatever they want, without this: what stops them is the environment, Azure and
+# Kyverno, which believe only main. This is for main.
+#
+# does: what it does with them, and so which rules it has to keep.
+#   azure   gets into Azure: by hand, approved, from the environment azure, and Terraform is told only what runs says
+#           (azure/infra.py).
+#   images  pushes to the registry of GitHub and signs with its own name: only from main, with no environment and no
+#           secret. trusted_by is the policy that believes its signature, and only it.
+
+[[job]]
+workflow = "infra.yaml"
+name = "plan"
+does = "azure"
+runs = ["init", "plan", "show", "state list"]
+why = "The beginning of the pipeline of the infrastructure (Task 11): it says whether GitHub gets in, and what it would create. It creates nothing."
+
+[[job]]
+workflow = "cd.yaml"
+name = "images"
+does = "images"
+trusted_by = "kind/lab/verify-images.yaml"
+why = "The CD (Task 10): it pushes the images to the packages of this repository (packages: write) and signs them with the name of this job at main (id-token: write), which is what Kyverno believes in B and D. Azure doesn't let it in: it believes only the environment azure, and this job has none."
