@@ -27,6 +27,7 @@ import pathlib
 import re
 import sys
 import tempfile
+import time
 
 import images as scanner
 
@@ -59,7 +60,7 @@ WORK = pathlib.Path(tempfile.mkdtemp())
 
 
 def tool(name, *args, image=""):
-    """crane or cosign, from ci/Dockerfile, as whoever runs this: with what docker login left, which only they can read,
+    """cosign, from ci/Dockerfile, as whoever runs this: with what docker login left, which only they can read,
     and with the paper of GitHub if there is one."""
     paper = [f for v in ("ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "COSIGN_PASSWORD")
              if v in os.environ for f in ("--env", v)]
@@ -89,15 +90,22 @@ def push(images):
 
 
 def copy(mirrors):
-    """Each image of others, copied as it is: the same digest, now in our registry."""
+    """Each image of others, copied as it is: the same digest, now in our registry. With docker, as docker push: the
+    same way in, which is the one that GitHub let create its packages. A package that is born in the middle of a copy
+    may refuse the first writes (it happened with Redis, the first time), so up to three tries: what is there stays."""
     copied = {}
     for source, name in mirrors.items():
         target = f"{IMAGES}/{name}"
-        insecure = ["--insecure"] if target.startswith("localhost:") else []
-        out = tool("crane", "copy", *insecure, source, target, image=target)
-        if out.returncode:
+        for wait in (10, 30, 0):
+            out = scanner.run("docker", "buildx", "imagetools", "create", "--tag", target, source)
+            if out.returncode == 0:
+                break
+            print(f"{source}: the copy failed, again in {wait} s: {(out.stderr.strip().splitlines() or ['?'])[-1]}")
+            time.sleep(wait)
+        else:
             raise SystemExit(f"{source}: it couldn't be copied: {(out.stderr.strip().splitlines() or ['?'])[-1]}")
-        digest = tool("crane", "digest", *insecure, target, image=target).stdout.strip()
+        digest = scanner.run("docker", "buildx", "imagetools", "inspect", target, "--format", "{{json .Manifest.Digest}}").stdout
+        digest = json.loads(digest or '""')
         if digest != source.split("@")[1]:
             raise SystemExit(f"{source}: in our registry it is {digest or 'nothing'}, not the same image")
         copied[name.split(":")[0]] = f"{target.rsplit(':', 1)[0]}@{digest}"
@@ -153,8 +161,7 @@ def main():
         args.key = str(WORK / "cosign.key")
     elif not SIGNER:
         parser.error("without --key it signs with the paper of GitHub, and there is none: this isn't GitHub Actions")
-    for name in ("cosign", "crane"):
-        scanner.run("docker", "build", "--quiet", "--target", name, "--tag", f"ci-{name}", "ci", check=True)
+    scanner.run("docker", "build", "--quiet", "--target", "cosign", "--tag", "ci-cosign", "ci", check=True)
 
     # What was tried, and only that, goes out.
     built = scanner.built()
