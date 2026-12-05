@@ -7,6 +7,8 @@ What is asked of the cluster on the day that it is on, at 0.40 € an hour, with
 | [`check.py`](check.py) | Asks the 25 questions, in order, and writes down the answers |
 | [`aks.toml`](aks.toml), [`kind.toml`](kind.toml) | What has to be true of each cluster: its context, its machines, what is put in them |
 | [`left.py`](left.py) | Asks Azure whether anything of a session is still there. It needs no cluster |
+| [`infra.py`](infra.py) | What GitHub does in Azure: it gets in, says what it may do there and what it may not, and plans the cluster. It creates nothing |
+| [`public.py`](public.py) | Takes out of what is written down whatever says whose account it is. The other three use it |
 | [`answers/`](answers) | What each session answered, with the versions of everything. The one of kind is the rehearsal |
 
 ## Use
@@ -58,3 +60,28 @@ In `results/azure/<cluster>-<date>/`, outside git, what each run left. In `answe
 Only what the two `.toml` say. The questions are the same code. What kind can't have is tried on an AKS that isn't there ([`ci/fake_aks.py`](../ci/fake_aks.py)), in each pull request: as it was planned, every question that only reads says yes; with one thing different each time, the one that it is for says no.
 
 **A new question** goes in its place of `check.py`: what it needs, and the worst that its «no» can mean, go with it. It isn't finished until it has been seen to say no.
+
+## From GitHub
+
+The beginning of the pipeline that will create and destroy the cluster (AGENTS.md, Task 11). How it gets in without a password, and what each barrier is for: [the note](../docs/notas/terraform.md#how-github-gets-in-without-a-password).
+
+```sh
+gh workflow run infra.yaml -R pgr866/microservices-demo --ref main
+gh run list -R pgr866/microservices-demo --workflow infra.yaml --limit 1        # the page of the run, where the author approves it
+```
+
+It takes 40 s from the approval, costs nothing, and the answers are in the summary of the run:
+
+| Question | What it looks at | If it says no |
+|---|---|---|
+| `paper` | GitHub signs who the job is, and it is of the environment, from `main` | The job, in `infra.yaml`, or the rules of the environment |
+| `door` | Azure changes that paper for a pass, and only sees this subscription | Azure says why. What it believes and what the paper says are different in some letter |
+| `environment` | Somebody has to approve it, it only admits `main`, and `main` is protected | `terraform/bootstrap.sh` puts the first two back |
+| `state` | The state of Terraform is read, locked while it plans, and left free | Locked: a session that is open, or one that was cut |
+| `plan` | It would create what `ci/terraform.toml` says, and touch nothing else | The code has changed, or the cluster is already there, costing |
+| `permissions` | Those of `ci/terraform.toml`, and no other that it can see | Somebody gave one by hand |
+| `beyond` | It sees nothing outside of its groups, and can't do what isn't of its work | First, what the owner sees: the end of `terraform/bootstrap.sh` |
+
+A run that is cancelled leaves the state free.
+
+**Here, after `az login`,** `python3 azure/infra.py` asks the same to the author: `paper` and `door` aren't looked at, and `permissions` and `beyond` have to say no, since the owner may do everything.

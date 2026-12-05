@@ -50,6 +50,10 @@ Its node offers the CPU that the third machine of AKS leaves for what is ours ([
 
 `terraform apply` ends when Argo CD is up, and what it deploys isn't yet, nor may ever be. It isn't Terraform that says whether it is fine, but the applications.
 
+## From GitHub
+
+A job that the author asks for and approves gets into Azure without any password, plans [`cluster/`](cluster) with the real state, and creates nothing: `gh workflow run infra.yaml --ref main` ([what it asks, and what each answer means](../azure/README.md#from-github)). It has said yes to everything since 5 December 2026. That its permissions are enough to create and to destroy isn't known yet: the first session is from this computer.
+
 ## The first session
 
 Two hours at most, and ~0.60 €. It creates everything, asks it what has to be known and destroys it. **You** are the author, the only one who can enter Azure: a page in the browser, with the second factor. Everything else are commands that anybody runs, and those that create or destroy stop to ask.
@@ -65,6 +69,8 @@ Two hours at most, and ~0.60 €. It creates everything, asks it what has to be 
 **When to stop.** The machines on for two hours (~0.80 €) is the limit, whatever is left to ask. Before that, if the questions say that something has to be done again, and say it twice: the way out is prepared at home. Nothing is investigated with the cluster on but what one command says.
 
 ### Before that day, for free
+
+**`main` as it will be used,** with its CI in green; kind at rest, or stopped; and nobody else with the state: `gh workflow run infra.yaml --ref main`, which the author approves, has to say **7 yes**. It also says that the plan is still that of 7 things, and that nothing is on.
 
 On this computer, `az` (the command line of Azure) and `kubelogin` (which turns who is in Azure into who is in the cluster). Microsoft has no package for Debian 13, and the one for 12 works, tried in a clean one:
 
@@ -93,7 +99,7 @@ terraform/bootstrap.sh
 export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 ```
 
-**Done on 4 December 2026:** 8 min, almost all of it waiting for the services to be turned on, and nothing to create when it was repeated, in one. That day it is run again, to see that nothing has changed, and it leaves `state.tfbackend` on a computer that doesn't have it. At the end it says what this account may have, and it has to be the same as then: 6 CPUs, 4 of each of the two families, and **3 public addresses**, of which the cluster takes one and the entry from outside will take another. And the two machines, each with a `1` among its zones and a cache of 53687091200 bytes, the 50 GB that their system takes: with another zone, `-var zone` in step 4; with less cache, [`cluster/limits.tf`](cluster/limits.tf).
+**Done on 4 December 2026,** and again on the 5th, with the name of the storage as one more secret for GitHub: 8 min, almost all of it waiting for the services to be turned on, and nothing to create when it was repeated, in one. That day it is run again, to see that nothing has changed, and it leaves `state.tfbackend` on a computer that doesn't have it. At the end it says what this account may have, and it has to be the same as then: 6 CPUs, 4 of each of the two families, and **3 public addresses**, of which the cluster takes one and the entry from outside will take another. And the two machines, each with a `1` among its zones and a cache of 53687091200 bytes, the 50 GB that their system takes: with another zone, `-var zone` in step 4; with less cache, [`cluster/limits.tf`](cluster/limits.tf).
 
 A permission that has just been given takes up to 10 min to count. A `403` in the next step is that: wait and repeat it.
 
