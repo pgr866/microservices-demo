@@ -25,6 +25,8 @@ From the root of the repository. The first time it downloads the charts, the sch
 | `scanner` | `trivy config` finds in `terraform/` what `terraform.toml` says, and nothing else |
 | `bootstrap` | `terraform/bootstrap.sh`, twice, with [an `az` and a `gh` that only remember](fake_azure.py): it gives the permissions of `terraform.toml` and no others, and the second time it creates nothing |
 | `session` | The questions of a session in Azure ([`azure/`](../azure/README.md)), to [an AKS](fake_aks.py) and [an Azure](fake_azure.py) that aren't there: yes to what Terraform plans, and no to each thing that is different or that is left |
+| `steps` | [`terraform/session.py`](../terraform/session.py), to [a Terraform](fake_terraform.py) and an Azure that aren't there: a whole session, applying only the plan that was checked, and a no to a resource more, one less, another name, a state that isn't the expected one, a pass without the second factor and a plan changed once checked, among others |
+| `net` | [`terraform/net.py`](../terraform/net.py), going off against the same: it destroys what `terraform.toml` says, in its order, never the budget, and then asks Azure. With the order changed or a folder left out, it has to notice |
 | `capacity` | What is reserved fits in the three machines of AKS, with what Azure puts in them ([`capacity.toml`](capacity.toml)): each pod as the scheduler counts it, with what the LimitRange of B and D gives to whoever says nothing, and each scenario with each part of E3, the neighbor or the three pods of the intruder together |
 | `queries` | The rules of Prometheus, the queries of the dashboards, and whether what they read is kept |
 | `k6` | Each script of k6 loads |
@@ -35,6 +37,8 @@ From the root of the repository. The first time it downloads the charts, the sch
 **A new finding of `kube-linter`** is fixed, or goes in `kube-linter.toml` with how many there are, in which scenarios, and why. One that isn't there any more leaves the file.
 
 **A new job that gets into Azure,** or a new command of Terraform for the one that there is, goes in `terraform.toml`, with the reason.
+
+**A new folder with its state in Azure** goes in `terraform/session.py`, and in what the net destroys, in its place, or in what it never touches (`[net]` in `terraform.toml`).
 
 **A new resource or permission in Azure** goes in `terraform.toml`, with what it is for: the question is whether it has to disappear at the end of each session. **A finding of Trivy,** the same, with its reason.
 

@@ -12,6 +12,8 @@ Everything that is created in Azure, as code: the network, the cluster of AKS wi
 | [`cluster/`](cluster) | The network, the cluster and its machines. What this subscription can't have is in [`limits.tf`](cluster/limits.tf) | One session | 0.40 € an hour |
 | [`argocd/`](argocd) | Argo CD, with the three files of [`argocd/`](../argocd/README.md), by [`modules/argocd`](modules/argocd) | As long as the cluster | Nothing |
 | [`push-images.sh`](push-images.sh) | The ten images of the shop, from this computer to the registry, and the component that has AKS use them | | |
+| [`session.py`](session.py) | Each step that creates or destroys: the plan to a file outside the repository, compared with [`ci/terraform.toml`](../ci/terraform.toml) or with the state, and that file applied. And the second factor, looked at before each one | | |
+| [`net.py`](net.py) | The net: a timer of this computer that, at the time fixed when it was armed, destroys Argo CD, the cluster and the registry, and asks Azure whether anything is left | While a session lasts | |
 | [`kind/`](kind) | The same Argo CD on a small cluster of kind, to try it for real | Minutes | Nothing |
 
 What changes in the tools when they are in AKS is in [`aks/`](../aks), over the values of [`kind/`](../kind): Argo CD takes it when it is told that the cluster is that one.
@@ -52,23 +54,24 @@ Its node offers the CPU that the third machine of AKS leaves for what is ours ([
 
 ## From GitHub
 
-A job that the author asks for and approves gets into Azure without any password, plans [`cluster/`](cluster) with the real state, and creates nothing: `gh workflow run infra.yaml --ref main` ([what it asks, and what each answer means](../azure/README.md#from-github)). It has said yes to everything since 5 December 2026. That its permissions are enough to create and to destroy isn't known yet: the first session is from this computer.
+A job that the author asks for and approves gets into Azure without any password, plans [`cluster/`](cluster) with the real state, and creates nothing: `gh workflow run infra.yaml --ref main` ([what it asks, and what each answer means](../azure/README.md#from-github)). It has said yes to everything since 5 December 2026. That its permissions are enough to create and to destroy isn't known yet: the sessions are from this computer, with `session.py` and `net.py` (below).
 
-## The first session
+## A session
 
-Two hours at most, and ~0.60 €. It creates everything, asks it what has to be known and destroys it. **You** are the author, the only one who can enter Azure: a page in the browser, with the second factor. Everything else are commands that anybody runs, and those that create or destroy stop to ask.
+<a id="the-first-session"></a>Up to half a day, as the second will be; the first one, on 5 December 2026, kept two hours free and had the machines on for 56 minutes, ~0.52 € ([how it went](../docs/notas/azure-session.md#the-first-session)). It creates everything, uses it and destroys it. **You** are the author, the only one who can enter Azure: a page in the browser, with the second factor. Everything else are commands that anybody runs.
 
-| | How long | With the machines on |
+**Nobody types «yes» to Terraform** ([ADR 0021](../docs/adr/0021-a-session-with-the-clock-on.md)). [`session.py`](session.py) writes each plan to a file outside the repository, compares it with [`ci/terraform.toml`](../ci/terraform.toml) to create, or with the state to destroy, in number and by name, and applies that file and no other; the file has the identifiers of the account, and is deleted once applied or refused. **Your only yes is to the cluster,** once you have seen its summary. **And a net,** [`net.py`](net.py), armed before anything is created, destroys everything at the time that you fix, if the session is lost: a timer of this computer, outside of whatever runs the session.
+
+| | How long, in the first | With the machines on |
 |---|---|---|
-| 1 to 3. Enter, the bootstrap, the registry and the images | ~12 min, with the images in the cache of this computer | No |
-| 4. The cluster | 7 min | Yes, from the first minute |
-| 5. Argo CD | 1 min; what it brings takes 6 more, while the questions begin | Yes |
-| 6. The questions | 35 min, alone | Yes |
-| 7. Destroy it, and look that nothing is left | 8 min | Until the cluster is gone |
+| 1 to 3. Enter, the bootstrap and the net | ~5 min | No |
+| 4. The warning, the registry and the images | ~5 min, with the images in the cache of this computer | No |
+| 5. The cluster | 7 min | Yes, from the first minute |
+| 6. Argo CD | 1 min; what it brings takes 6 more | Yes |
+| 7. What the session is for | 35 min, the questions | Yes |
+| 8. Destroy it, and look that nothing is left | 8 min | Until the cluster is gone |
 
-As it was on 5 December 2026. **Nobody has to type «yes»** ([ADR 0021](../docs/adr/0021-a-session-with-the-clock-on.md)): each plan can go to a file outside the repository (`plan -out`), be compared with [`ci/terraform.toml`](../ci/terraform.toml) or with the state, and that file is applied (`apply <file>`), which doesn't ask; the file has the identifiers of the account, and is deleted at the end. That day, a timer of this computer would have destroyed everything at two hours, had the session been lost.
-
-**When to stop.** The machines on for two hours (~0.80 €) is the limit, whatever is left to ask. Before that, if the questions say that something has to be done again, and say it twice: the way out is prepared at home. Nothing is investigated with the cluster on but what one command says.
+**When to stop.** The time of the net is the limit, whatever is left to do: two hours in the first, half a day in the second. Before that, if something says that work has to be done again, and says it twice: the way out is prepared at home. Nothing is investigated with the cluster on but what one command says.
 
 ### Before that day, for free
 
@@ -87,14 +90,14 @@ az aks install-cli --install-location /tmp/kubectl --kubelogin-install-location 
 
 ```sh
 az login --use-device-code
-az account get-access-token --query accessToken -o tsv | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | grep -o '"amr":\[[^]]*\]'
+python3 terraform/session.py enter
 ```
 
 **You:** open the page, type the code, which lasts 15 min, and enter with the account of the university and its second factor. If the page that it says takes you to personal accounts, the same code in <https://login.microsoftonline.com/common/oauth2/deviceauth>. It asks whether you are entering in Azure CLI: *Continue*, since the other button refuses it. A warning about another directory doesn't matter. Choose the subscription if it asks.
 
-The second command has to say `mfa`, and so does the same with `--resource https://storage.azure.com/`, a pass asked for again, which is what Terraform uses for the state and what destroying will use. **Don't go on without it:** a policy of the university lets create without the second factor, and refuses to delete. The cluster would be there, costing, and `destroy` would be denied. A warning that another directory of the university asks to enrol in the second factor doesn't matter.
+The second command has to say `mfa` twice: in the pass, and in a new one for the state, which is what Terraform uses and what destroying will use. **Don't go on without it:** a policy of the university lets create without the second factor, and refuses to delete. The cluster would be there, costing, and `destroy` would be denied. `session.py` looks at it again before each step that creates or destroys, and says no without it. A warning that another directory of the university asks to enrol in the second factor doesn't matter.
 
-With `az`, the option `-o` goes after the command: before it, `az` doesn't know the command, and may install by itself an extension in preview that takes the place of those of AKS (`az extension remove --name aks-preview`).
+With `az`, the option `-o` goes after the command: before it, `az` doesn't know the command, and may install by itself an extension in preview that takes the place of those of AKS (`az extension remove --name aks-preview`). During a session, `az config set extension.use_dynamic_install=no`.
 
 ### 2. The bootstrap
 
@@ -107,94 +110,101 @@ export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
 
 A permission that has just been given takes up to 10 min to count. A `403` in the next step is that: wait and repeat it.
 
-### 3. The warning, the registry and the images
+### 3. The net
 
 ```sh
-terraform -chdir=terraform/budget init -backend-config=../state.tfbackend
-terraform -chdir=terraform/budget apply              # nothing to change: it is there since 4 December 2026
-terraform -chdir=terraform/registry init -backend-config=../state.tfbackend
-terraform -chdir=terraform/registry apply
-az acr login --name "$(terraform -chdir=terraform/registry output -raw name)"
-git switch -c session/1
-terraform/push-images.sh "$(terraform -chdir=terraform/registry output -raw login_server)"
-docker logout "$(terraform -chdir=terraform/registry output -raw login_server)"   # az logout doesn't take this pass away
-git add kustomize/components/images-acr && git commit -m "The images of the first session" && git push -u origin session/1
+python3 terraform/net.py arm +1m           # tried for real, with nothing to destroy: in a minute it goes off
+python3 terraform/net.py look              # once it has, «the net has run: Azure says that nothing is left»
+python3 terraform/net.py arm 18:30         # now for the session: at that time everything goes, whatever is left
 ```
 
-**You:** the registry says that it will create one resource; answer `yes`. From here on, 0.15 € a day.
+At its time it gets into Azure, asking again each minute if it doesn't answer; destroys Argo CD (5 min at most: the cluster takes it anyway), the cluster and the registry, in that order; and asks Azure whether anything is left. What it does is in `~/.local/state/boutique-net/log`. **If the first one doesn't say that nothing is left, nothing is created:** what it says comes first.
 
-The images come from this computer because there is no CD yet. Those of the tools come from where they do in kind. `session/1` is never merged: `main` gets its images from the CD (Task 10).
+Until it has run, the computer doesn't go to sleep by itself. **Closing the lid sleeps it all the same, and so does the battery running out:** open, and plugged in. After a restart, it goes off at the login if its time has passed. Armed again, it moves: if the session needs more time, decide it before, not with the clock on. `look` says when it goes off, whether the computer is kept awake and whether az still has a pass: once in the middle of the session, to see that it would still get in.
 
-### 4. The cluster
+### 4. The warning, the registry and the images
 
 ```sh
-terraform -chdir=terraform/cluster init -backend-config=../state.tfbackend
-terraform -chdir=terraform/cluster apply
+python3 terraform/session.py create budget         # nothing to change: it is there since 4 December 2026
+python3 terraform/session.py create registry       # 1 to add, and it applies it
+az acr login --name "$(terraform -chdir=terraform/registry output -raw name)"
+git switch -c session/2
+terraform/push-images.sh "$(terraform -chdir=terraform/registry output -raw login_server)"
+docker logout "$(terraform -chdir=terraform/registry output -raw login_server)"   # az logout doesn't take this pass away
+git add kustomize/components/images-acr && git commit -m "The images of the session" && git push -u origin session/2
+```
+
+From the registry on, 0.15 € a day. The images come from this computer until there is a CD (Task 10); those of the tools come from where they do in kind. The branch of the session is never merged: `main` gets its images from the CD.
+
+### 5. The cluster
+
+```sh
+python3 terraform/session.py create cluster        # its plan, compared, and its summary: it applies nothing
+```
+
+**You:** the summary has to say **7 to add, 0 to change, 0 to destroy**, Kubernetes 1.36.4, one `Standard_E2ds_v4` (carga) and two `Standard_D2ds_v4` (app), in one zone. Then your yes, and:
+
+```sh
+python3 terraform/session.py apply cluster         # the plan that you saw, and no other: ~7 min
 eval "$(terraform -chdir=terraform/cluster output -raw credentials)"
-kubectl config use-context kind-boutique             # az has just left kubectl on the new one
+kubectl config use-context kind-boutique           # az has just left kubectl on the new one
 kubectl --context boutique-aks get nodes -L pool
 ```
 
-**You:** the plan has to say **7 to add, 0 to change, 0 to destroy**; then `yes`. About 10 min. **From here on, 0.40 € an hour,** also if it fails halfway.
+**From the apply on, 0.40 € an hour,** also if it fails halfway: `create cluster` again goes on from what it made. Three nodes, two of `app` and one of `carga`. If there are no machines free (`AllocationFailed`, `SkuNotAvailable`, `OverconstrainedZonalAllocationRequest`), `create cluster -var zone=2`, and then `-var location=belgiumcentral`, for the registry too.
 
-Three nodes, two of `app` and one of `carga`. If there are no machines free (`AllocationFailed`, `SkuNotAvailable`, `OverconstrainedZonalAllocationRequest`), the same with `-var zone=2`, and then with `-var location=belgiumcentral`, for the registry too.
-
-### 5. Argo CD
+### 6. Argo CD
 
 ```sh
-terraform -chdir=terraform/argocd init -backend-config=../state.tfbackend
-terraform -chdir=terraform/argocd apply -var revision=session/1
+python3 terraform/session.py create argocd -var revision=session/2
 ```
 
-**You:** `yes` to 5 to add. What it brings takes ~5 min more, and nobody has to wait for it: the next step does, while the machines download the images.
+5 to add, and it applies them. What it brings takes ~6 min more, and nobody has to wait for it: what comes next does, while the machines download the images. `kubectl` stays on kind, so that nothing done by hand goes to the wrong cluster. To look at this one, `--context boutique-aks`.
 
-`kubectl` stays on kind, so that nothing done by hand goes to the wrong cluster. To look at this one, `--context boutique-aks`.
+### 7. What the session is for
 
-### 6. The questions
+**In the first, the questions** ([`azure/README.md`](../azure/README.md)):
 
 ```sh
 python3 azure/check.py aks
 ```
 
-The checkout has to be on `session/1`, pushed. It asks 25 questions in ~30 min, without anybody, and writes the answers in `azure/answers/`. What each one is, and what each answer means: [`azure/README.md`](../azure/README.md). At the end it says what to do, and what the machines have cost so far.
+The checkout has to be on the branch of the session, pushed. It asks 25 questions in ~30 min, without anybody, and writes the answers in `azure/answers/`. At the end it says what to do, and what the machines have cost so far.
 
 | What it says at the end | What to do |
 |---|---|
-| Everything has been answered | Step 7, now |
-| To be put right | If it is a push to `session/1`, that; 3 min, and only those questions again: `python3 azure/check.py aks <question>...`. One try each |
-| Something has to be done again | Only that question, once more. If it says the same, step 7 |
+| Everything has been answered | Step 8, now |
+| To be put right | If it is a push to the branch of the session, that; 3 min, and only those questions again: `python3 azure/check.py aks <question>...`. One try each |
+| Something has to be done again | Only that question, once more. If it says the same, step 8 |
 | Nobody knows | What stopped it comes first. A question that nobody has answered isn't a yes |
 
-**In the first two minutes** it says whether the cluster is the one that was asked for, and what it is like. If that is a «no», Ctrl+C and step 7: the rest isn't going to be worth its time. Ctrl+C leaves nothing of the questions in the cluster.
+**In the first two minutes** it says whether the cluster is the one that was asked for, and what it is like. If that is a «no», Ctrl+C and step 8: the rest isn't going to be worth its time. Ctrl+C leaves nothing of the questions in the cluster.
 
-### 7. Destroy it
+**In the second,** what section 2 of AGENTS.md says: calibrate the rate, fix the requests, limits and quota, the CD from end to end with the registry and TLS, and a short round as the campaign will be. Its commands are written before that day, as the questions of the first were, with the CD (Task 10).
 
-```sh
-terraform -chdir=terraform/argocd destroy -var revision=session/1      # if it takes more than 5 min, Ctrl+C and go on
-terraform -chdir=terraform/cluster destroy
-terraform -chdir=terraform/registry destroy
-```
-
-**You:** say yes to each one. What it deletes has to be what it created: 5, 7 and 1.
-
-**And look that nothing is left.** `Destroy complete!` speaks of what is in the state, and of nothing else. This one asks Azure:
+### 8. Destroy it
 
 ```sh
-python3 azure/left.py          # «Nothing is left»: the session is over
+python3 terraform/session.py destroy argocd -var revision=session/2     # if it takes more than 5 min, Ctrl+C and go on
+python3 terraform/session.py destroy cluster
+python3 terraform/session.py destroy registry
+python3 azure/left.py                              # «Nothing is left»: the session is over
+python3 terraform/net.py off
+python3 terraform/session.py clean
 ```
 
-If something is, it says what, what it costs and how to delete it, and it is asked again. `NOBODY KNOWS` isn't a yes. Only then, the rest:
+Each `destroy` deletes what the state has, and says no if the state has something that its folder doesn't create; it has to be what was created, 5, 7 and 1. To keep the images for the next session, no `destroy registry`, and `left.py --keep registry`.
+
+**And look that nothing is left.** `Destroy complete!` speaks of what is in the state, and of nothing else; `left.py` asks Azure. If something is, it says what, what it costs and how to delete it, and it is asked again. `NOBODY KNOWS` isn't a yes. Only then the net goes, and the plans that are left, if any. And then the rest:
 
 ```sh
 kubectl config delete-context boutique-aks; kubectl config delete-user clusterUser_boutique-cluster_boutique; kubectl config delete-cluster boutique
 rm -rf ~/.kube/cache/kubelogin
 az logout && az account clear
-git push origin --delete session/1; git switch main; git branch -D session/1
+git push origin --delete session/2; git switch main; git branch -D session/2
 ```
 
-`az logout` leaves behind the cluster and its user in the file of `kubectl`, and the pass of `kubelogin`.
-
-The answers, in `azure/answers/`, aren't in any commit yet, and stay when the branch changes: they go into `main` with the next branch.
+`az logout` leaves behind the cluster and its user in the file of `kubectl`, and the pass of `kubelogin`. The answers, in `azure/answers/`, aren't in any commit yet, and stay when the branch changes: they go into `main` with the next branch.
 
 **You:** the next day, look at the cost in the portal (Cost Management, by resource). It arrives 8 to 24 hours late.
 
@@ -202,11 +212,14 @@ The answers, in `azure/answers/`, aren't in any commit yet, and stay when the br
 
 | What | What to do |
 |---|---|
-| `apply` fails halfway | What was created is in the state, and costs. Repeat it: it goes on from there. Or `destroy` |
-| `destroy` fails or is cut | The same: repeat it until it says 0 |
+| `session.py` says NO | Nothing has been applied, and the plan is deleted: what Terraform would do isn't what was decided. Look at what it says before going on; with the cluster on, that is the only thing to look at |
+| `apply` fails halfway | What was created is in the state, and costs. `create` again: it goes on from there. Or `destroy` |
+| `net.py look` says AZURE | az has lost its pass, and at its time the net would destroy nothing: step 1 again, now |
+| The net goes off in the middle | It was its time: let it end, `net.py look`, and then `left.py`. If the session needed more, it was decided before |
+| `destroy` fails or is cut | The same: repeat it until it says that there is nothing to destroy |
 | It says that the state is locked | Somebody else is at it, or it was cut. If nobody is: `terraform force-unlock <the number that it says>` |
 | It can't write the state, and leaves `errored.tfstate` | **Don't delete it:** it is the only one that knows what was created. `terraform state push errored.tfstate` |
 | The state is lost | The version before: in the portal, `boutique-state`, the container `tfstate`. Otherwise, delete by hand what there is in `boutique-cluster`; `boutique-nodes` goes with the cluster |
 | `destroy` is refused (`RequestDisallowedByPolicy`) | The session didn't have the second factor: `az logout`, and step 1 again |
-| Argo CD doesn't go | `destroy` the cluster, which takes it. In the next session, `apply` sees that it isn't there and installs it |
-| This computer is lost with the cluster on | From any device, the portal: the cluster `boutique`, *Delete*; then the registry. Terraform sees it the next time |
+| Argo CD doesn't go | `destroy` the cluster, which takes it. In the next session, `create argocd` sees that it isn't there and installs it |
+| This computer is lost with the cluster on | If it is on and with the network, the net at its time. If not, from any device, the portal: the cluster `boutique`, *Delete*; then the registry. Terraform sees it the next time |

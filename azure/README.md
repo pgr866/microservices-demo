@@ -1,6 +1,6 @@
 # The questions of a session in Azure
 
-What is asked of the cluster on the day that it is on, at 0.40 € an hour, with one command; the same questions, rehearsed in kind; and, at the end, whether anything is left in Azure. Why these questions, what kind can say of them and what only Azure can, and where a «everything is fine» hasn't looked at anything: [the note](../docs/notas/azure-session.md). When to stop, and what a «no» means, written before asking: [ADR 0019](../docs/adr/0019-the-questions-of-a-session.md). The whole session, step by step: [`terraform/README.md`](../terraform/README.md#the-first-session).
+What is asked of the cluster on the day that it is on, at 0.40 € an hour, with one command; the same questions, rehearsed in kind; and, at the end, whether anything is left in Azure. Why these questions, what kind can say of them and what only Azure can, and where a «everything is fine» hasn't looked at anything: [the note](../docs/notas/azure-session.md). When to stop, and what a «no» means, written before asking: [ADR 0019](../docs/adr/0019-the-questions-of-a-session.md). The whole session, step by step, with the plan that is checked and the net: [`terraform/README.md`](../terraform/README.md#a-session).
 
 | File | What it holds |
 |---|---|
@@ -22,6 +22,8 @@ python3 azure/check.py compare azure/answers/aks-2026-12-10.json azure/answers/a
 python3 azure/left.py                           # at the end, also when the cluster is gone
 python3 azure/left.py --keep registry           # if the images are kept for the next session
 ```
+
+`left.py` is also the last thing that the net of a session does ([`terraform/net.py`](../terraform/net.py)), if it has to go off: what it says goes into the log of the net, and into the answers of the day.
 
 The checkout has to be at the commit that Argo CD reads, pushed. In kind, with a session open and the tools at the same branch:
 

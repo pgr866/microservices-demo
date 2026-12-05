@@ -1,6 +1,6 @@
 # A session in Azure, prepared in kind and then done
 
-The cluster of AKS will be on for an hour or two, at 0.40 € an hour, and what it has to answer is whether what was built in kind works there (Task 7). Here, what can be different in a Kubernetes that Microsoft runs though the version is the same, how to know that a network, a mesh and some metrics work and aren't just installed, what kind can rehearse of it and what it can't, how a session that costs money is prepared, and where a «everything is fine» hasn't looked at anything. The criteria, in [ADR 0019](../adr/0019-the-questions-of-a-session.md); how it is used, in [`azure/README.md`](../../azure/README.md); the whole session, in [`terraform/README.md`](../../terraform/README.md#the-first-session). **It was done on 5 December 2026:** [how it went, what AKS answered and where the rehearsals were wrong](#the-first-session).
+The cluster of AKS will be on for an hour or two, at 0.40 € an hour, and what it has to answer is whether what was built in kind works there (Task 7). Here, what can be different in a Kubernetes that Microsoft runs though the version is the same, how to know that a network, a mesh and some metrics work and aren't just installed, what kind can rehearse of it and what it can't, how a session that costs money is prepared, and where a «everything is fine» hasn't looked at anything. The criteria, in [ADR 0019](../adr/0019-the-questions-of-a-session.md); how it is used, in [`azure/README.md`](../../azure/README.md); the whole session, in [`terraform/README.md`](../../terraform/README.md#the-first-session). **It was done on 5 December 2026:** [how it went, what AKS answered and where the rehearsals were wrong](#the-first-session). And then, [the plan that is checked and the net, in the repository](#the-plan-that-is-checked-and-the-net-in-the-repository), for the second.
 
 ## The same version isn't the same cluster
 
@@ -199,6 +199,61 @@ And one that said no and was put right in the session: **the intruder didn't fit
 - **Any number at the rate of the campaign.** These runs were at half of the rate of kind, on a shop whose limits aren't sized for these machines yet (Task 8).
 - **Whether Microsoft changes something before the next session.** The same questions, and `check.py compare`.
 
+## The plan that is checked and the net, in the repository
+
+In the first session both were scripts of that day, outside the repository ([ADR 0021](../adr/0021-a-session-with-the-clock-on.md)). Before the second, which is half a day with the machines on, they are in `terraform/`: [`session.py`](../../terraform/session.py), the plan that is checked, and [`net.py`](../../terraform/net.py), the net. The steps of a session use them ([`terraform/README.md`](../../terraform/README.md#a-session)).
+
+### Where they live
+
+**On this computer, as on the first day,** decided by the author on 5 December 2026. The other way was GitHub Actions, the net or all of it, and what it gains is a net that doesn't depend on this computer. Against it:
+
+- **The identity of GitHub has never created nor destroyed anything.** To find out in the second session that it lacks a permission, with the cluster half made, is what the net is there to avoid.
+- **The author approves each run of its environment.** A net that goes off at a time would have to be a job approved at the start and asleep until then, six hours at most.
+- **It can't delete the registry,** on purpose ([ADR 0020](../adr/0020-the-job-that-gets-into-azure.md)).
+- **GitHub stopped running the workflows of this fork on the day of the first session, without a word.** A net that can be paused like that isn't one.
+
+What is lost: the net needs this computer on and with the network; if not, the portal, and the limit of the account, as before. ADR 0021 doesn't change: it already said that the net is neither in Azure nor in GitHub. When the pipeline of the infrastructure creates (Task 11), the comparison will be that of `session.py`; and a net in GitHub can come once its identity has created and destroyed something.
+
+### The plan that is checked
+
+- **To create,** what the plan makes has to be what [`ci/terraform.toml`](../../ci/terraform.toml) lists for its folder, by name, and nothing else is touched; what of that list is already there, it leaves. So a create cut halfway is repeated, and the budget, which is always there, says «nothing to change».
+- **To destroy,** it has to delete what the state has, by name, and the state can't hold anything that its folder doesn't create: one with something of another folder is another state.
+- **The second factor, before each step that creates or destroys,** in the pass and in a new one for the state. Without it, nothing is planned.
+- **That file, and no other.** It is kept with its fingerprint, and applying looks that it is the same; Terraform itself refuses one whose state has changed since. It is deleted once applied or refused, from a folder that only the user of this computer can read and that a restart empties.
+- **The author's yes, only to the cluster.** `create cluster` stops at the summary, which says also the version, the region, the zone and the machines, and `apply cluster` applies that plan. The rest applies by itself, if its plan is the one that was expected.
+- **Only `-var` after the folder:** anything else, as `-target`, could plan less than the whole folder.
+
+### The net
+
+- **Three units of systemd,** the program that starts the services of this computer, those of its user: the timer, the net that it starts, and a lock that keeps the computer from going to sleep by itself until the net has run.
+- **After a restart, at the login.** The timer remembers when it was armed, and if its time passed while it couldn't run, it goes off as soon as it can. A service of the user runs once the user is in.
+- **It waits for Azure,** asking for a pass each minute for two hours: after a restart, the network may come later.
+- **Each one before what it stands on:** Argo CD, 5 min at most, since the cluster takes it anyway; the cluster; the registry; three times each if they fail. Never the budget. Then [`left.py`](../../azure/left.py).
+- **It destroys whatever the states have.** A net that refused, as `session.py` does, would leave the cluster on.
+- **One command to arm it, one to look at it, one to take it away.** Armed again, it moves. `look` says when, whether the computer is kept awake and whether az still has a pass. `off` doesn't cut it while it destroys, and ends saying that nothing of it is left.
+
+### How it was tried
+
+- **In the CI, against a Terraform and an Azure that aren't there** ([`fake_terraform.py`](../../ci/fake_terraform.py), [`fake_azure.py`](../../ci/fake_azure.py)): a whole session, created and destroyed, and twelve things different, each with its «no» and its reason. A resource more, one less, another name, a state with something of another folder, a destroy that would leave one, something there that it would change, the second factor missing in either pass, nobody in Azure, a plan changed once checked and a yes without a plan; and a create cut halfway, which has to go on. And the net, as it was armed and in four situations: a cluster that fails twice, one that doesn't go, an Azure that doesn't let it in and a cluster that Terraform doesn't know of. With the order changed, or the registry left out, the check has to notice.
+- **Eight things broken on purpose, in a copy:** the order of the net, the net without the registry, the list without it, a new folder with its state in Azure, the comparison letting one more through, not looking at the state, applying without the file and not asking for the second factor. The CI said no to each one, with its reason.
+- **On this computer, the net as a rehearsal,** which only says what it would run: armed a minute ahead, it went off at its second and let the computer sleep again. A restart, imitated: armed, its timer stopped as if the computer were off, its time let pass, and started again: it went off within a second. Taken away, no unit, lock nor file was left. Armed for real with nobody in Azure, it says that at its time it couldn't destroy anything, and ends with an error.
+
+### What fails without a word
+
+| What happens | What is seen | What there is against it |
+|---|---|---|
+| The lid is closed | The lock is for what the computer decides alone. KDE takes the lid for itself (it holds its lock, in `systemd-inhibit --list`), and on this computer it never sleeps when idle: the lock of the first session protected from little | The steps say it: open, and plugged in. `look` says whether it is on its battery |
+| az loses its pass during the session | The net goes off, and can't get in | `look` asks az: once in the middle of the session |
+| The net is armed before entering Azure | It is there, and would destroy nothing | `arm` says it, and ends with an error |
+| A new folder with its state in Azure | The net and `session.py` don't know it, and it is left on | The CI: each one is in what the net destroys or in what it never touches, and in `session.py` |
+| Somebody changes the order of the net, or leaves a folder out | Argo CD without its cluster, or the registry on | The CI compares what the net does with `ci/terraform.toml` |
+
+### What isn't known yet
+
+- **That the net destroys for real.** Its test with nothing to destroy is the first thing of the second session, as in the first: `arm +1m`.
+- **A real restart, and the lid.** The restart was imitated by stopping its timer; the lid is read in what KDE holds, not tried.
+- **Whether the pass of az lasts half a day** without entering again. It depends on the rules of the university, and `look` says it.
+
 ## Five lessons
 
 1. **Green is what there is, not what it does.** A shop with everything green didn't serve a page.
@@ -218,5 +273,5 @@ The same day, at home, what the session left that touches what is measured (faul
 
 ## Pending
 
-- **The plan that is checked and the net,** which were scripts of that day outside the repository: into it before the second session, or into the pipeline of the infrastructure (Task 11).
+- **The plan that is checked and the net:** done, in the repository and on this computer ([above](#the-plan-that-is-checked-and-the-net-in-the-repository)). Their test with nothing to destroy, at the start of the second session.
 - **That the campaign names its cluster too.** Its scripts still use the one that `kubectl` is on.

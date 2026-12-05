@@ -229,4 +229,5 @@ Over a copy, and five of them in a pull request that was closed. The eight that 
 - **The script of the checks of the first session,** rehearsed in kind: done, in [`azure/`](../../azure/README.md) and its [note](azure-session.md).
 - **The first session:** done on 5 December 2026, from this computer: there were machines in zone 1, the permissions of the author were enough, the system of the machines was Ubuntu 24.04 with Linux 6.8, and the second plan of the warning was empty. What it answered, in [its note](azure-session.md#the-first-session). Still not known: whether the identity of GitHub can create and destroy.
 - **The identity of GitHub, tried for the first time:** done, [above](#how-github-gets-in-without-a-password).
-- **The pipeline that creates and destroys it** (Task 11), from `infra.yaml`.
+- **The plan that is checked and the net:** in the repository, and run from this computer, also in the second session (decided on 5 December 2026; [why, and how they were tried](azure-session.md#the-plan-that-is-checked-and-the-net-in-the-repository)). A session never types «yes» to Terraform.
+- **The pipeline that creates and destroys it** (Task 11), from `infra.yaml`, comparing its plan as [`terraform/session.py`](../../terraform/session.py) does. A net in GitHub, once its identity has created and destroyed something.

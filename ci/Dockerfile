@@ -45,7 +45,7 @@ COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/
 COPY --from=rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 /usr/local/bin/actionlint /usr/local/bin/
 COPY --from=koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 /bin/shellcheck /usr/local/bin/
 COPY --from=ghcr.io/astral-sh/ruff:0.17.6@sha256:2671e9bf3e50c24a88e731f209f9bf01c0360da6857ae36bca680b222efc3528 /ruff /usr/local/bin/
-COPY checks.py capacity.toml fake_aks.py fake_azure.py fake_infra.py kube-linter.toml refused-pod.yaml terraform.toml /ci/
+COPY checks.py capacity.toml fake_aks.py fake_azure.py fake_infra.py fake_terraform.py kube-linter.toml refused-pod.yaml terraform.toml /ci/
 # HOME: whoever runs it isn't in /etc/passwd (--user), and helm and kubectl keep files there.
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp KUBECONFIG=/dev/null
 WORKDIR /repo
