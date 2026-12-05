@@ -251,25 +251,50 @@ spec:
               kube_pod_status_ready_time - on (namespace, pod, uid) kube_pod_created,
             "deployment", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]{5}")
 
-    # How long the API server takes to create a pod, admission included, and each webhook of the
-    # admission (H4b). The API server's metrics carry no namespace: one scenario at a time, as in
-    # the campaign. Only while pods are being created: empty otherwise, since a mean over no pods
-    # is no number.
+    # How long the admission of a new pod takes (H4b, ADR 0022). None of these metrics carries the
+    # namespace of the pod: one scenario at a time, as in the campaign. Only while pods are being
+    # created: empty otherwise, since a mean over no pods is no number.
+    #
+    # The number of H4b comes from what is ours, which is the same in kind and in AKS: Kyverno, the
+    # time that it took to look at each new pod (the policies of B and D; it isn't asked for those of
+    # A and C), and istiod, the time that it took to add the proxy (the four scenarios alike). Each of
+    # their pods is a target of its own, with its own counters: a rate for each and then a sum is
+    # right with one replica or three.
     - name: boutique.admission
       rules:
+        - record: kyverno:pod_admission_duration_seconds:mean_rate1m
+          expr: |
+            sum(rate(kyverno_admission_review_duration_seconds_sum{resource_kind="Pod", resource_request_operation="create"}[1m]))
+            / (sum(rate(kyverno_admission_review_duration_seconds_count{resource_kind="Pod", resource_request_operation="create"}[1m])) > 0)
+        - record: istiod:sidecar_injection_duration_seconds:mean_rate1m
+          expr: |
+            sum(rate(sidecar_injection_time_seconds_sum[1m]))
+            / (sum(rate(sidecar_injection_time_seconds_count[1m])) > 0)
+        # The API server sees the whole admission, what it does inside (the quota, Pod Security,
+        # the LimitRange) and the way to each webhook. But only where it is one: in AKS it is two
+        # copies behind one address, each with its own counters, and Prometheus reads whichever
+        # answers (first Azure session). A mean taken across both would be a number that means
+        # nothing, so these two say nothing where the API server that answers has changed more
+        # than once in half an hour; once is a restart, which a rate takes in its stride.
         - record: apiserver:pod_create_duration_seconds:mean_rate1m
           expr: |
-            sum(rate(apiserver_request_duration_seconds_sum{verb="POST", resource="pods", subresource=""}[1m]))
-            / (sum(rate(apiserver_request_duration_seconds_count{verb="POST", resource="pods", subresource=""}[1m])) > 0)
+            (
+              sum(rate(apiserver_request_duration_seconds_sum{verb="POST", resource="pods", subresource=""}[1m]))
+              / (sum(rate(apiserver_request_duration_seconds_count{verb="POST", resource="pods", subresource=""}[1m])) > 0)
+            )
+            unless on () (changes(process_start_time_seconds{job="apiserver"}[30m]) > 1)
         # Each webhook, on each CREATE it was asked about: the injection of the Istio proxy
         # (namespace.sidecar-injector.istio.io, the four scenarios, pods only) and Kyverno's
         # policies (vpol.validate.kyverno.svc-fail, B and D, pods and their Deployments). The time
-        # the API server waited for each, network included. Kyverno's own metrics count its
-        # decisions per namespace (kyverno_admission_requests_total), not their time.
+        # the API server waited for each, the way there and back included: against the two rules
+        # above, how much of it isn't Kyverno's or istiod's own.
         - record: name:apiserver_admission_webhook_duration_seconds:mean_rate1m
           expr: |
-            sum by (name, type) (rate(apiserver_admission_webhook_admission_duration_seconds_sum{operation="CREATE", rejected="false"}[1m]))
-            / (sum by (name, type) (rate(apiserver_admission_webhook_admission_duration_seconds_count{operation="CREATE", rejected="false"}[1m])) > 0)
+            (
+              sum by (name, type) (rate(apiserver_admission_webhook_admission_duration_seconds_sum{operation="CREATE", rejected="false"}[1m]))
+              / (sum by (name, type) (rate(apiserver_admission_webhook_admission_duration_seconds_count{operation="CREATE", rejected="false"}[1m])) > 0)
+            )
+            unless on () (changes(process_start_time_seconds{job="apiserver"}[30m]) > 1)
 
     # The circuit breaker of the mesh (H4c): the replicas of a service that each client's proxy
     # has ejected, from the counters that kind/istiod-values.yaml keeps. A custom metric (ADR

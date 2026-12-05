@@ -320,8 +320,8 @@
     },
     {
       "type": "timeseries",
-      "title": "Time to create a pod in the API server",
-      "description": "apiserver_request_duration_seconds of POST to pods, its mean over the last minute, admission included. No namespace: one scenario at a time. Empty when no pod was created.",
+      "title": "Time of the admission of a new pod: Kyverno and istiod",
+      "description": "The number of H4b (ADR 0022), from what is ours, the same in kind and in AKS. Kyverno: the time it took to look at each new pod, with the policies of B and D; it isn't asked for the pods of A and C. istiod: the time it took to add the proxy, the same in the four. Means over the last minute, with no namespace: one scenario at a time. Empty when no pod was created.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -338,9 +338,19 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "apiserver:pod_create_duration_seconds:mean_rate1m",
-          "legendFormat": "create a pod",
+          "expr": "kyverno:pod_admission_duration_seconds:mean_rate1m",
+          "legendFormat": "Kyverno, its policies",
           "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "istiod:sidecar_injection_duration_seconds:mean_rate1m",
+          "legendFormat": "istiod, the proxy",
+          "refId": "B",
           "range": true
         }
       ],
@@ -375,8 +385,8 @@
     },
     {
       "type": "timeseries",
-      "title": "Time per admission webhook",
-      "description": "How long the API server waited for each webhook on a CREATE: the injection of the Istio proxy (four scenarios) and Kyverno's policies (B and D).",
+      "title": "The same, as the API server saw it: where it is one",
+      "description": "The whole creation of a pod (POST to pods), what the API server does inside included (the quota, Pod Security, the LimitRange), and how long it waited for each webhook, the way there and back included. Empty where the API server is several copies, as in AKS: each has its own counters, and a mean across them would mean nothing.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -393,9 +403,19 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
+          "expr": "apiserver:pod_create_duration_seconds:mean_rate1m",
+          "legendFormat": "create a pod",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
           "expr": "name:apiserver_admission_webhook_duration_seconds:mean_rate1m{name=~\"namespace.sidecar-injector.istio.io|vpol.validate.kyverno.svc-fail\"}",
           "legendFormat": "{{name}}",
-          "refId": "A",
+          "refId": "B",
           "range": true
         }
       ],
