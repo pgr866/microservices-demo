@@ -8,7 +8,7 @@ The first block of Task 10. When something is merged into `main`, the images of 
 
 1. **Builds the ten images once,** as the CI does, with [`e2e/compose.yaml`](../../e2e/compose.yaml), named after the registry and tagged with the commit.
 2. **Tries the shop with them** ([`e2e/run.sh`](../../e2e/run.sh)): the same five tests as in every pull request.
-3. **Pushes them,** and copies to the same registry the four images of others that run in B and D: Redis, the proxy of Istio, k6 (the Job of `e2e/`) and the noisy neighbor of E3. A copy keeps the digest, the fingerprint of the content: it is the same image, in another place.
+3. **Pushes them,** and copies to the same registry the four images of others that run in B and D: Redis, the proxy of Istio, k6 (the Job of `e2e/`) and the noisy neighbor of E3. A copy keeps the digest, the fingerprint of the content: it is the same image, in another place. The copy is made with Docker, the same way in as the push, and tried up to three times (fault 63).
 4. **Scans the fourteen in the registry,** by the digest that will be signed, with Trivy.
 5. **Stops if one doesn't pass:** a critical vulnerability, a secret of any kind, or an image of which Trivy couldn't read the whole. Then nothing is signed.
 6. **Signs the fourteen and attaches to each the list of what it carries** (the SBOM), and checks both as Kyverno will.
@@ -63,7 +63,7 @@ A signature needs a private key, and a key kept as a secret can be stolen, and i
 
 **Private would have meant a password of the author's account** on this computer, in every node of kind and in Kyverno, and put again by a script in each namespace, which is born and dies with each run: the first secret of the shop, for nothing in AKS, where the images come from ACR.
 
-**A new package of GitHub is born private,** and only its owner can make it public, once and for good, on its page. The CD can't.
+**There was nothing to do for it.** GitHub's documentation says that a new package is born private. Those of the first run were born public and linked to the repository: the job pushed them with the token of this repository, which is public, and they took its visibility. Once public, a package of GitHub can't be made private again.
 
 ## Kyverno, asking for the signature
 
@@ -104,7 +104,33 @@ A signature needs a private key, and a key kept as a secret can be stolen, and i
 - In the CI, `ci/publish.py` against a Trivy and a registry that aren't there: it signs all or none, and says why, in seven cases. A copy with the check of the gate moved after the signature: four of them noticed it.
 - The policy in kind, with podinfo.
 
-**Only once merged:** the job runs only in `main`, and the signature with our name only exists there. The first run says whether GitHub lets the job create the packages and sign, and what the public log keeps of ours. Then, with the packages made public, the policy in kind with our images.
+**Only once merged:** the job runs only in `main`, and the signature with our name only exists there. The first run said whether GitHub lets the job create the packages and sign, and what the public log keeps of ours; then, the policy in kind with our images. [Below](#the-first-runs).
+
+## The first runs
+
+**The first one stopped copying Redis.** The ten images of the shop went up, each one to a package that GitHub created for it; Redis, copied with another tool and the same login, was refused one of its writes, in a package that the copy itself had just created (fault 63). Nothing was signed, as it has to be: those ten images stay in the registry, and no policy that asks for a signature lets them in.
+
+**The second one, after copying with Docker and trying up to three times, signed the fourteen in 6 min.** The ten of the shop, freshly built, with nothing found; those of others, with what Trivy finds in them and nothing critical.
+
+**The packages were born public,** linked to the repository: there was nothing to make public by hand.
+
+**What the public log keeps of us,** read on the certificate of a signature of ours: the workflow at `main`, the repository and its owner with their numbers, the commit, that it was started by a push, that the machine was of GitHub, that the repository is public, and the link to the run. The same as in the certificate of podinfo, and nothing of Azure or any email.
+
+**The policy in kind, with our images:**
+
+| What | What Kyverno said |
+|---|---|
+| Our image of `frontend`, by the digest that the CD signed | Yes: 6.2 s the first time, 0.12 s the second |
+| The same `frontend`, pushed by the run that stopped | No: pushed, never signed |
+| Redis, from Docker Hub | No |
+| Redis, our copy: the same digest | Yes: the signature is next to the image, in our registry |
+| The proxy of Istio, our copy | Yes |
+| Our `frontend`, in a namespace with the mesh | No, naming the proxy that istiod adds, which comes from Docker Hub |
+| podinfo | No: another identity |
+
+**Its time, with ours,** creating pods for real: 6.2 s the first one after Kyverno starts, 4.2 s the first one with another image, and ~2 ms after that. Six minutes later it still remembered it: 8.5 ms. In a run of the campaign the pod-kill comes 5 min after the scenario is deployed: with one Kyverno, as in kind, the new pod doesn't pay the seconds. With three, as in AKS, it is to be seen.
+
+**For the next branch:** istiod has to add the proxy from our registry (the same digest, our copy), and the scenarios have to name the images of the shop and of others in it.
 
 ## Lessons
 

@@ -479,8 +479,9 @@ A fourth policy, of another kind ([`lab/verify-images.yaml`](lab/verify-images.y
 kubectl create namespace lab-signed
 kubectl label namespace lab-signed security=on istio-injection=enabled pod-security.kubernetes.io/enforce=restricted
 kubectl apply -f kind/lab/verify-images.yaml
-# IMAGE: an image by its digest, such as one of the table that the CD leaves in the summary of its run.
-sed "s|IMAGE|ghcr.io/pgr866/boutique/frontend@sha256:...|" kind/lab/signed-pod.yaml | kubectl create --dry-run=server -f -
+# IMAGE: an image by its digest, from the table that the CD leaves in the summary of its run; this one, of the first that signed.
+sed "s|IMAGE|ghcr.io/pgr866/boutique/frontend@sha256:7ea2014ff70cc999a1c675075aadc94cc693ac94fe217ddc9d0a75fc54a23c7d|" \
+  kind/lab/signed-pod.yaml | kubectl create --dry-run=server -f -
 
 kubectl delete -f kind/lab/verify-images.yaml && kubectl delete namespace lab-signed
 ```
