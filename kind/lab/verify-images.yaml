@@ -1,0 +1,56 @@
+# The signature of the CD, asked of every image of every pod of B and D (verifyImages): a lab until the scenarios of kind
+# run the images of the registry, in the next branch of Task 10, when it goes into ../../kustomize/policies. Kyverno lets
+# in only an image whose digest was signed by .github/workflows/cd.yaml from main, which signs only what it built, tried
+# with the shop and scanned (ci/publish.py): any other digest, also of the same image, is one that nobody scanned. See
+# ../README.md#the-signature-of-the-cd.
+#
+# Like the other three policies (../../kustomize/policies), only in the namespaces with security=on, and if Kyverno
+# doesn't answer, the pod isn't created.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: require-signature
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        security: "on"
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  # A verification that isn't in Kyverno's memory goes to the registry and to the keys of Sigstore: 4 to 6.5 s in kind,
+  # and a pod may bring two images that it hasn't seen (the proxy, and its own). With the 10 s of the others, a pod with
+  # two of them was refused at 10.1 s, and admitted at 9.4 with these (fault 62): a slow «yes» isn't a «no». 30 is the
+  # most that the API server allows.
+  webhookConfiguration:
+    timeoutSeconds: 30
+  # Only to look: the images are already by digest (require-image-digest). That way it runs after every webhook that
+  # changes the pod, and sees what istiod added.
+  validationConfigurations:
+    mutateDigest: false
+  # Every image, not only those of our registry: Kyverno then refuses any of them that no check verified. The examples
+  # ask only for those of a registry, and that way the proxy of Istio, from Docker Hub, gets in without a word (fault 61).
+  matchImageReferences:
+    - expression: "true"
+  attestors:
+    - name: cd
+      cosign:
+        keyless:
+          identities:
+            # Letter by letter: the workflow, at main, as GitHub signs it. ci/checks.py (jobs) compares it with the job.
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/pgr866/microservices-demo/.github/workflows/cd.yaml@refs/heads/main
+  variables:
+    # Every image of the pod. The proxy of Istio is among those of start (initContainers: the sidecar, and its check of
+    # the network), not among the containers, which is all that the examples of Kyverno's documentation look at.
+    - name: all
+      expression: images.containers + images.initContainers + images.ephemeralContainers
+    - name: unsigned
+      expression: variables.all.filter(i, verifyImageSignatures(i, [attestors.cd]) == 0)
+  validations:
+    - expression: size(variables.unsigned) == 0
+      messageExpression: "'not signed by the CD of main: ' + variables.unsigned.join(', ')"

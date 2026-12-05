@@ -20,7 +20,10 @@ From the root of the repository. The first time it downloads the charts, the sch
 | `linter` | `kube-linter` finds what [`kube-linter.toml`](kube-linter.toml) says, and nothing else |
 | `kyverno` | The policies of `kustomize/policies` over each scenario, and over [a bad pod](refused-pod.yaml) |
 | `terraform` | Each folder of [`terraform/`](../terraform/README.md) is valid for its provider, with its version fixed, passes its tests with an Azure that isn't there, creates what [`terraform.toml`](terraform.toml) says, and is like kind where it has to be |
-| `infra` | Only the jobs of `terraform.toml` get into Azure from GitHub: by hand, from the environment that is approved, with what they need and nothing that applies. And [`azure/infra.py`](../azure/infra.py), to [a GitHub and an Azure](fake_infra.py) that aren't there: yes as it has to be, and no to each thing that is different, without an identifier in what it prints |
+| `jobs` | Only the jobs of [`jobs.toml`](jobs.toml) may write or ask GitHub for the paper that says who they are, each one with its rules: the one that gets into Azure, by hand, from the environment that is approved, with nothing that applies; the CD, only from `main`, with no environment, no secret and no code of others, and believed by its policy, of every image, and by nobody else. Tried by giving those things to others, 21 ways, each one noticed |
+| `published` | Every image that runs in B and D goes out of the CD, signed: those of the shop, and those of others that [`publish.py`](publish.py) copies |
+| `gate` | `publish.py`, to a Trivy and a registry that aren't there: it signs all of them or none, and says why, with a critical vulnerability, a secret, an image not read whole, no list of vulnerabilities, or what isn't what was tried |
+| `infra` | [`azure/infra.py`](../azure/infra.py), to [a GitHub and an Azure](fake_infra.py) that aren't there: yes as it has to be, and no to each thing that is different, without an identifier in what it prints |
 | `identifiers` | No number of a subscription, a directory or somebody is in what is public |
 | `scanner` | `trivy config` finds in `terraform/` what `terraform.toml` says, and nothing else |
 | `bootstrap` | `terraform/bootstrap.sh`, twice, with [an `az` and a `gh` that only remember](fake_azure.py): it gives the permissions of `terraform.toml` and no others, and the second time it creates nothing |
@@ -36,7 +39,7 @@ From the root of the repository. The first time it downloads the charts, the sch
 
 **A new finding of `kube-linter`** is fixed, or goes in `kube-linter.toml` with how many there are, in which scenarios, and why. One that isn't there any more leaves the file.
 
-**A new job that gets into Azure,** or a new command of Terraform for the one that there is, goes in `terraform.toml`, with the reason.
+**A new job that writes somewhere or asks for its paper** (to get into Azure, to push or to sign), or a new command of Terraform for the one that gets into Azure, goes in `jobs.toml`, with the reason.
 
 **A new folder with its state in Azure** goes in `terraform/session.py`, and in what the net destroys, in its place, or in what it never touches (`[net]` in `terraform.toml`).
 
@@ -53,3 +56,25 @@ python3 ci/images.py
 ```
 
 Builds the ten production images, tries the shop with them ([`e2e/`](../e2e/README.md)) and scans the same ones with Trivy. It only informs: what it finds can be published on any day. "Not scanned" isn't "nothing".
+
+## The CD
+
+```bash
+export IMAGES=ghcr.io/pgr866/boutique TAG=$(git rev-parse --short=12 HEAD)
+docker compose -f e2e/compose.yaml build && BUILD=0 e2e/run.sh
+python3 ci/publish.py
+```
+
+What [`cd.yaml`](../.github/workflows/cd.yaml) runs when something that goes into an image is merged into `main` ([the note](../docs/notas/cd.md)): the ten images, tried with the shop, pushed with the four of others that run in B and D, scanned in the registry, and signed with the list of what each one carries, all of them or none. A critical vulnerability, a secret or an image that Trivy couldn't read whole stops it, and then nothing is signed. It signs with the paper of GitHub, so only there. Anywhere else, against a registry of this computer and with a key of test, which leaves nothing in the public log of Sigstore:
+
+```bash
+docker run -d --rm -p 127.0.0.1:5000:5000 --name registry registry:3
+docker build --target cosign --tag ci-cosign ci
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/k" -w /k -e COSIGN_PASSWORD= -e HOME=/k ci-cosign generate-key-pair
+export IMAGES=localhost:5000/boutique TAG=test COSIGN_PASSWORD=
+docker compose -f e2e/compose.yaml build && BUILD=0 e2e/run.sh
+python3 ci/publish.py --key cosign.key
+```
+
+`--summary <file>` adds the table of what went out: each image by its digest, which is what a scenario names. Exit code: 0 if everything went out signed, 1 if something stopped it.
+

@@ -471,6 +471,31 @@ kubectl get events -n boutique --field-selector reason=PolicyViolation
 
 **When Kyverno is down.** With `failurePolicy: Fail` (the policies' choice), the API server refuses a pod it can't check; with `Ignore`, it lets it in unchecked. A Kyverno that crashes keeps its webhooks, and the calls fail at once (`connection refused`) or after their 10 s timeout. A Kyverno scaled to 0 deletes them on the way out, and from then on nothing is checked, whatever the failure policy. What each choice does to a pod-kill is in the [fault catalog](../docs/fault-catalog.md) (fault 18).
 
+### The signature of the CD
+
+A fourth policy, of another kind ([`lab/verify-images.yaml`](lab/verify-images.yaml)): for each image of a pod, Kyverno goes to its registry for its signature and lets it in only if it was made by the CD of `main` ([the note](../docs/notas/cd.md#kyverno-asking-for-the-signature)). A lab until the scenarios of kind run the images of the registry: in B and D it would refuse the images built here. In a session, with no scenario up, and with [a pod](lab/signed-pod.yaml) that passes everything else, so that what decides is the signature:
+
+```sh
+kubectl create namespace lab-signed
+kubectl label namespace lab-signed security=on istio-injection=enabled pod-security.kubernetes.io/enforce=restricted
+kubectl apply -f kind/lab/verify-images.yaml
+# IMAGE: an image by its digest, such as one of the table that the CD leaves in the summary of its run.
+sed "s|IMAGE|ghcr.io/pgr866/boutique/frontend@sha256:...|" kind/lab/signed-pod.yaml | kubectl create --dry-run=server -f -
+
+kubectl delete -f kind/lab/verify-images.yaml && kubectl delete namespace lab-signed
+```
+
+Its «no» names each image that isn't signed, and why: «no matching attestations» if there is no signature for that digest, «expected SAN … got …» if it is of somebody else. With the mesh in the namespace, the proxy of Istio is one more image of the pod, among the containers of start.
+
+**To try it with the images of another project,** which signs from GitHub as the CD does: [podinfo](https://github.com/stefanprodan/podinfo), believing its workflow instead of ours.
+
+```sh
+sed 's|subject: https://github.com/pgr866/.*|subjectRegExp: ^https://github.com/stefanprodan/podinfo/.github/workflows/release.yml@refs/tags/|' \
+  kind/lab/verify-images.yaml | kubectl apply -f -
+```
+
+**Its time,** as the others' ([the security factor by hand](#the-security-factor-by-hand)): the webhook of this policy is apart, `ivpol.validate.kyverno.svc-fail-finegrained-require-signature` in `apiserver_admission_webhook_admission_duration_seconds`, and Kyverno counts it in `kyverno_admission_review_duration_seconds`, together with the other three: two questions for each pod. To see a pod that Kyverno remembers nothing of, `kubectl rollout restart deploy/kyverno-admission-controller -n kyverno`.
+
 ## The security factor by hand
 
 What the security component will add to scenarios B and D (Task 8), over the manifests, without the parts of the mesh (mTLS `STRICT` and `AuthorizationPolicy`, in [the mesh with the security factor](#the-mesh-with-the-security-factor)) and `verifyImages`: the labels of the namespace (Pod Security Admission at `restricted`, and `security=on` for Kyverno), the patch of [`lab/security.yaml`](lab/security.yaml) on the eleven Deployments (seccomp profile, no ServiceAccount token), the NetworkPolicies, the `LimitRange` and `ResourceQuota` of [`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml), and the Kyverno policies, which need Kyverno installed ([Kyverno](#kyverno)). The requests and limits are already in the manifests.

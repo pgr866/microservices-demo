@@ -87,15 +87,6 @@ where = "boutique-registry"
 may_give = "AcrPull"
 why = "azurerm_role_assignment.images: the machines, to download the images."
 
-# The jobs of GitHub that get into Azure, and all that Terraform may be told from them (azure/infra.py). Any other job that
-# has an environment, a secret or something to write is an error, also if it is of another workflow.
-
-[[job]]
-workflow = "infra.yaml"
-name = "plan"
-runs = ["init", "plan", "show", "state list"]
-why = "The beginning of the pipeline of the infrastructure (Task 11): it says whether GitHub gets in, and what it would create. It creates nothing."
-
 # What Trivy finds in terraform/ and has to find, as kube-linter in the manifests. With the rules that it has inside, which
 # change with its version and not from one day to the next.
 
