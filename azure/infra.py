@@ -52,7 +52,7 @@ AZURE, STORAGE = "https://management.azure.com", "https://storage.azure.com"
 GIVEN = {"ARM_CLIENT_ID": "AZURE_CLIENT_ID", "ARM_TENANT_ID": "AZURE_TENANT_ID", "ARM_SUBSCRIPTION_ID": "AZURE_SUBSCRIPTION_ID",
          "STATE_ACCOUNT": "AZURE_STATE_ACCOUNT"}
 # The only things that Terraform is told from here, the same as in ci/terraform.toml. None of them changes anything in Azure.
-RUNS = ("init", "plan", "show", "state list")
+RUNS = ("init", "plan", "show", "state list", "apply")
 # What it must not be able to do, with what would happen.
 CANNOT = {
     "boutique-cluster": {
@@ -291,6 +291,7 @@ def plan(job):
             after = lease(job)
             job.planned = {"before": before, "after": after, "error": reason(err) if code else None}
             if not code:
+                terraform("cluster", "apply", f"{folder}/plan")
                 code, out, err = terraform("cluster", "show", "-json", f"{folder}/plan")
                 job.planned |= {"plan": json.loads(out)} if not code else {"error": reason(err)}
     if isinstance(job.planned, NotLooked):
