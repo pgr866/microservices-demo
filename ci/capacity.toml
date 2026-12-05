@@ -1,11 +1,10 @@
 # What AKS puts in each machine, and what it keeps for itself. With it, checks.py adds up what is reserved in each pool and
 # says whether it fits: a pod that doesn't stays Pending, with everything else saying that it is fine.
 #
-# What it keeps, from https://learn.microsoft.com/azure/aks/node-resource-reservations. What it puts in, from others'
-# clusters with machines of 2 CPUs and the network of ours: the CPU, of November 2026
-# (https://github.com/springlaughing/restauranty-devsecops-aks, docs/evidence/61-silent-scan-failure.txt), and the memory, of
-# https://github.com/Azure/karpenter-provider-azure/issues/1426. Microsoft may change it on any day: the first session
-# compares it with kubectl describe node.
+# What it keeps, from https://learn.microsoft.com/azure/aks/node-resource-reservations. What it puts in, as the first session
+# saw it on 5 December 2026 (docs/notas/azure-session.md), with what the scheduler counts for each pod: its containers, or
+# its biggest container of start if that is more. The CPU was as others' clusters had said; two numbers of the memory
+# weren't. Microsoft may change it on any day: each session asks it again (azure/check.py, reserved).
 
 [kept]
 cpu = { 2 = 100, 4 = 140 }  # in millicores, by the CPUs of the machine
@@ -16,9 +15,9 @@ eviction = 100              # MiB that have to be left free
 # In every machine. The drivers of the disks, 70m more, are off (terraform/cluster/main.tf).
 [everywhere]
 azure-cns = { cpu = 40, memory = 250 }
-azure-ip-masq-agent = { cpu = 50, memory = 50 }
+azure-ip-masq-agent = { cpu = 50, memory = 36 }
 cloud-node-manager = { cpu = 50, memory = 50 }
-cilium = { cpu = 100, memory = 100 }
+cilium = { cpu = 100, memory = 100 }    # all of it in its container of start, cilium-init-all
 
 # Where there is no taint: in carga. Two pods of each, but for the two autoscalers.
 [carga]
@@ -26,4 +25,4 @@ coredns = { cpu = 200, memory = 140 }
 coredns-autoscaler = { cpu = 20, memory = 10 }
 konnectivity-agent = { cpu = 40, memory = 40 }
 konnectivity-agent-autoscaler = { cpu = 20, memory = 10 }
-metrics-server = { cpu = 314, memory = 276 }
+metrics-server = { cpu = 314, memory = 284 }    # AKS resizes it by how many machines there are: 314 to 319m that day
