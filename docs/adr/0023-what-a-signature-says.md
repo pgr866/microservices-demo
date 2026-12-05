@@ -31,8 +31,8 @@ Four things had to be decided: what a signature means and when it is made, who m
 
 - **What it costs a pod, in kind:** 6.5 s the first one after Kyverno starts, 4.3 to 4.9 s the first one with an image that Kyverno hasn't seen, and ~2 ms after that, while it remembers it. In AKS, three copies of Kyverno with a memory each: the new pod of a pod-kill can pay the seconds, sometimes. The next branch measures it.
 - **The number of H4b** ([ADR 0022](0022-the-time-of-the-admission.md)) divides what Kyverno took by the questions it was asked; with this policy there are two per pod. With the policy in B and D it has to divide by the pods.
-- **Each package of GitHub is born private,** and the author makes it public once, on its page.
+- **The packages were born public and linked to the repository,** as the repository is, though GitHub's documentation says that a new one is born private (seen on the first run). A public package can't be made private again.
 - **The public log keeps for good** the repository, its owner and their numbers, the workflow, the branch, the commit and the link to each run. All of it is already public on GitHub.
 - **A new image of others in B or D** has to be in a file that the CD reads (`SOURCES`, in `ci/publish.py`), or the CI fails; until the CD has copied and signed it, B and D won't run it.
 - **A critical vulnerability with no fix stops the CD** until there is one, or until it is accepted with its reason in a file.
-- **What only works in `main`** (the packages created by the token of the job, the signature with our name, what the public log keeps) is seen on the first run after merging.
+- **What only works in `main`** (the packages created by the token of the job, the signature with our name, what the public log keeps) was seen on the first runs after merging: the first one failed copying Redis, in a package that the copy itself had just created (fault 63), and the second one signed the fourteen. The public log keeps what was said above, and nothing else.

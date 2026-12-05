@@ -68,6 +68,7 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 60 | [What a pod reserves isn't the sum of its containers](#60-what-a-pod-reserves-isnt-the-sum-of-its-containers) | First Azure session | Done |
 | 61 | [A signature asked of only some images](#61-a-signature-asked-of-only-some-images) | CD | Done |
 | 62 | [A slow «yes» that becomes a «no»](#62-a-slow-yes-that-becomes-a-no) | CD | Done; its time in B and D, in the next branch |
+| 63 | [A package that refuses the copy that creates it](#63-a-package-that-refuses-the-copy-that-creates-it) | CD | Done |
 
 ## 1. CrashLoopBackOff
 
@@ -1383,4 +1384,18 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 **Signals:** `FailedCreate` with «failed calling webhook … context deadline exceeded», and a time of exactly 10 s in the API server for the webhook of the policy.
 
 **Fix:** 30 s, the most that the API server allows. What the signature costs a new pod in B and D, in kind and with three copies of Kyverno in AKS, is measured in the next branch, with the images of the registry in the scenarios.
+
+## 63. A package that refuses the copy that creates it
+
+**Seen in GitHub, on the first run of the CD.** The job pushed the ten images of the shop with `docker push`, each one to a package that didn't exist yet, and GitHub created the ten. Then it copied Redis from Docker Hub to a package of its own, with another tool (crane), and the same login.
+
+- **GitHub let the copy start, and created the package:** it was there afterwards, public and linked to the repository, and empty.
+- **And it refused one of its writes:** «DENIED: permission_denied: write_package». The run stopped there, as it has to: nothing was signed, and the ten images of the shop stayed in the registry, unsigned.
+- **Not a missing login:** with none, and with a false one, GitHub refuses before, when the tool asks for its pass (tried from this computer).
+
+**What it would cost:** a CD that stops at each image of others that appears for the first time, when Renovate updates one or a new one is added to B and D.
+
+**Signals:** the error on a write, not on the pass; the package listed on the page of the owner, with no version in it.
+
+**Fix:** the images of others are copied with Docker (`docker buildx imagetools`), the same way in as the push that worked, which keeps the digest; and each copy is tried up to three times, since what was uploaded stays. The second run copied the four at the first try, in packages that already existed: a package born in the middle of a copy has to be seen again the day that a new one appears.
 
