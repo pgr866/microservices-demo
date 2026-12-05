@@ -1,0 +1,6 @@
+#!/bin/sh
+# One that only locks, and lets go when it is asked to end.
+trap 'echo "terraform: asked to end"; sleep 1; echo "terraform: the state is free"; exit 0' INT
+exec >/proc/1/fd/1
+echo "terraform: the state is locked"
+while :; do sleep 0.2; done
