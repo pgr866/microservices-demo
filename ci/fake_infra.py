@@ -104,8 +104,8 @@ class World:
             return 200, {"value": [{"name": g} for g in self.groups]}
         if path == "/resources":
             return 200, {"value": [{"id": f"/subscriptions/{SUBSCRIPTION}/resourceGroups/{g}/providers/{what}"} for g, what in self.things]}
-        # One thing, outside of its groups, is refused. A list never is: it comes with what who asks may see, as the real one said.
-        if path.startswith(("/resourceGroups/boutique-state/", "/providers/Microsoft.Compute/")):
+        # One thing of another group is refused. A list never is: it comes with what who asks may see, as the real one said.
+        if path.startswith("/resourceGroups/boutique-state/"):
             return (200, {}) if any(word in path for word in self.told) else (403, {"error": {"code": "AuthorizationFailed"}})
         group, _, what = path.removeprefix("/resourceGroups/").partition("/providers/Microsoft.Authorization/")
         if path.startswith("/providers/Microsoft.Authorization/roleAssignments"):

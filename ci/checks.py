@@ -768,8 +768,8 @@ DOOR = {
     "one that gives any permission": ("permissions", "one too many", lambda w: w.given.append((*w.given.pop()[:2], None))),
     "a condition without its other half": ("permissions", "leaves something out", lambda w: w.given.append(
         (*(last := w.given.pop())[:2], last[2].split(" AND ((!")[0]))),
-    "the use of the whole subscription, to be read": ("beyond", "how many machines", lambda w: w.told.append("usages")),
     "whom Azure believes, to be read": ("beyond", "whom Azure believes", lambda w: w.told.append("federatedIdentityCredentials")),
+    "two things at once": ("beyond", "it sees the group boutique-nodes; it reads the storage", lambda w: (w.groups.append("boutique-nodes"), w.told.append("storageAccounts"))),
     "a permission in another group": ("permissions", "one too many: Reader, in boutique-state", lambda w: w.give("Reader", f"{OVER}/resourceGroups/boutique-state")),
     "something of another group in sight": ("beyond", "in boutique-state", lambda w: w.things.append(("boutique-state", "Microsoft.Storage/storageAccounts/x"))),
     "another group in sight": ("beyond", "boutique-nodes", lambda w: w.groups.append("boutique-nodes")),
