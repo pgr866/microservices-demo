@@ -42,12 +42,14 @@ windowsMonitoring:
 # error (fault 33).
 #
 # The API server: how long it takes to create a pod, and each step of its admission (H4b), as sums and
-# counts: no one reads a percentile of either.
+# counts: no one reads a percentile of either. And when the one that answers started: where it is
+# several copies behind one address, as in AKS, it changes from one reading to the next, and the rules
+# of the admission say nothing (observability/rules.yaml).
 kubeApiServer:
   serviceMonitor:
     metricRelabelings:
       - sourceLabels: [__name__, resource]
-        regex: "apiserver_request_duration_seconds_(sum|count);pods|apiserver_admission_(controller|webhook)_admission_duration_seconds_(sum|count);.*"
+        regex: "apiserver_request_duration_seconds_(sum|count);pods|apiserver_admission_(controller|webhook)_admission_duration_seconds_(sum|count);.*|process_start_time_seconds;.*"
         action: keep
 
 # The kubelet of each node serves three sets of metrics. Only cAdvisor is read: the CPU, memory and

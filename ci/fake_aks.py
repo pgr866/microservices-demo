@@ -4,17 +4,22 @@ checks.py gives it to the questions that only read, as it was planned, and then 
 them has to be a «no». kind can't rehearse these, since it has no sizes, no zones and nothing of Azure's. What it proves is
 that the questions see the difference, not that AKS is like this. It is made of:
 
-- what Terraform plans (azure/aks.toml) and what we count on Azure to put in (ci/capacity.toml),
+- what Terraform plans (azure/aks.toml) and what we count on Azure to put in (ci/capacity.toml), with Cilium asking for
+  its CPU as the first session saw it, in a container of start that runs before the others,
 - and Cilium as Microsoft tries it for this version of Kubernetes, on 4 December 2026: the names, the ports and the settings
   of https://github.com/Azure/azure-container-networking, test/integration/manifests/cilium/v1.19/ebpf/overlay.
 """
+import copy
 import json
 import re
+import time
 
 CILIUM_CONFIG = {"kube-proxy-replacement": "true", "bpf-lb-sock": "false", "bpf-lb-sock-hostns-only": "true", "cni-exclusive": "false",
                  "enable-k8s-networkpolicy": "true", "enable-policy": "default", "enable-l7-proxy": "true", "ipam": "delegated-plugin",
                  "routing-mode": "native", "prometheus-serve-addr": ":9962", "enable-endpoint-routes": "true"}
 IDENTIFIER = "00000000-0000-0000-0000-000000000001"
+# Who asks for what it reserves in a container of start, and not in its containers.
+AT_START = {"cilium": "cilium-init-all"}
 
 
 class Cluster:
@@ -24,6 +29,8 @@ class Cluster:
         self.version, self.config, self.counters = version, dict(CILIUM_CONFIG), "cilium_forward_count_total 1\n"
         self.nodes, self.pods, self.used = [], [], 0.4
         self.born, self.jumps = [1e9], 0            # each API server behind the address, and how often a counter went back
+        self.mixed = False                          # whether the rules of the API server give numbers all the same
+        self.listed = copy.deepcopy(capacity)       # what the list says that Azure puts in, which azure/check.py reads
         for pool, p in plan["pools"].items():
             for i in range(p["machines"]):
                 self.node(pool, i, p, capacity)
@@ -50,14 +57,16 @@ class Cluster:
 
     def pod(self, who, node, asks, kind="DaemonSet", namespace="kube-system"):
         labels = {"k8s-app": {"coredns": "kube-dns"}.get(who, who)}
+        requests = {"requests": {"cpu": f"{asks['cpu']}m", "memory": f"{asks['memory']}Mi"}}
         container = {"name": "cilium-agent" if who == "cilium" else who, "image": f"mcr.microsoft.com/{who}:v1.19.6",
-                     "resources": {"requests": {"cpu": f"{asks['cpu']}m", "memory": f"{asks['memory']}Mi"}}}
+                     "resources": {} if who in AT_START else requests}
+        start = [{"name": AT_START[who], "image": container["image"], "resources": requests}] if who in AT_START else []
         if who == "cilium":
             container["ports"] = [{"containerPort": 9962, "hostPort": 9962, "name": "prometheus"}]
         self.pods.append({
             "metadata": {"name": f"{who}-{len(self.pods)}", "namespace": namespace, "labels": labels,
                          "ownerReferences": [{"kind": kind, "name": who + ("-5d8c6f7b9" if kind == "ReplicaSet" else "")}]},
-            "spec": {"nodeName": node, "containers": [container]},
+            "spec": {"nodeName": node, "containers": [container], "initContainers": start},
             "status": {"phase": "Running", "podIP": "10.244.0.9", "conditions": [{"type": "Ready", "status": "True"}, {"type": "PodScheduled", "status": "True"}]}})
         return self.pods[-1]
 
@@ -80,7 +89,17 @@ class Cluster:
         raise RuntimeError(f"the fake AKS doesn't know: get {kind} {' '.join(words)}")
 
     def ask(self, expression, at=None):
-        return [({}, self.jumps)]
+        if expression.startswith("resets("):
+            return [({}, self.jumps)]
+        # When the one that answers started changes at each reading where it is several, and once where one was started again.
+        several = len(set(self.born)) > 1
+        changes = 12 if several else int(time.time() - self.born[0] < 1800)
+        # The rules of the API server: empty where it is several, unless they mix them.
+        if "apiserver:" in expression or ":apiserver" in expression:
+            return [({}, 4)] if self.mixed or not several else []
+        if "process_start_time_seconds" in expression:
+            return [] if expression.endswith("> 1") and changes <= 1 else [({}, changes)]
+        raise RuntimeError(f"the fake AKS doesn't know the query: {expression}")
 
     def kubectl(self, *words, check=True):
         said = " ".join(words)

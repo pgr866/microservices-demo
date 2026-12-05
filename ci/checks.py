@@ -16,6 +16,7 @@ summary. Exit code: 0 if every check passed, and 1 if one didn't.
 import argparse
 import collections
 import contextlib
+import copy
 import functools
 import io
 import json
@@ -888,11 +889,21 @@ DIFFERENT = {
     "one more pod of Azure": ("reserved", "new-agent reserves 60m", lambda c: [c.pod("new-agent", n["metadata"]["name"], {"cpu": 60, "memory": 50})
                                                                                 for n in c.nodes]),
     "a machine that gives out less": ("reserved", "gives out 1740m", lambda c: [n["status"]["allocatable"].update(cpu="1740m") for n in c.nodes]),
+    # As it would have been left by the «no» of the first session read the wrong way: its CPU is in a container of start.
+    "the list with Cilium reserving nothing": ("reserved", "cilium reserves 100m", lambda c: [c.listed["everywhere"]["cilium"].update(cpu=0)], "MEND"),
+    # The containers of start run one after another, before the rest: the biggest counts, not their sum.
+    "a container of start that asks for less than the containers": (None, "", lambda c: [
+        p["spec"]["initContainers"].append({"name": "wait", "resources": {"requests": {"cpu": "30m", "memory": "20Mi"}}})
+        for p in c.pods if p["metadata"]["labels"]["k8s-app"] == "azure-cns"]),
     "a pod without a place": ("pending", "has no place", lambda c: [c.pod("big", None, {"cpu": 9000, "memory": 1}, namespace="default")["status"].update(
         phase="Pending", conditions=[{"type": "PodScheduled", "status": "False", "message": "Insufficient cpu"}])]),
     "a disk almost full": ("disk", "deletes images", lambda c: [setattr(c, "used", 0.8)]),
-    "two API servers behind an address": ("counters", "2 API servers answered", lambda c: [setattr(c, "born", [1e9, 1.1e9]), setattr(c, "jumps", 3)]),
-    "two API servers, started a while ago": ("counters", "went back 1 times", lambda c: [setattr(c, "born", [time.time() - 60, 1e9]), setattr(c, "jumps", 1)]),
+    # AKS: it is only written down, since the time of the admission comes from Kyverno and istiod (ADR 0022).
+    "two API servers behind an address": ("counters", "its rules say nothing", lambda c: [setattr(c, "born", [1e9, 1.1e9]), setattr(c, "jumps", 3)],
+                                          "NOTE"),
+    "two API servers, and their rules mixing them": ("counters", "still give numbers", lambda c: [
+        setattr(c, "born", [1e9, 1.1e9]), setattr(c, "jumps", 3), setattr(c, "mixed", True)], "MEND"),
+    "two API servers, started a while ago": ("counters", "went back 1", lambda c: [setattr(c, "born", [time.time() - 60, 1e9]), setattr(c, "jumps", 1)]),
     "an API server that was started again": (None, "", lambda c: [setattr(c, "born", [time.time() - 600]), setattr(c, "jumps", 1)]),
 }
 # What a session could leave behind, what azure/left.py is told to keep, its exit code, and a word of what it says.
@@ -933,11 +944,11 @@ def check_session():
     # The questions that only read. No waiting: nothing here changes by itself.
     check.SETTLE = 0
     reading = ("cluster", "machines", "names", "cilium", "reserved", "pending", "disk", "counters")
-    for what, (which, word, change) in {"as it was planned": (None, "", lambda c: None), **DIFFERENT}.items():
+    for what, (which, word, change, *means) in {"as it was planned": (None, "", lambda c: None), **DIFFERENT}.items():
         aks = fake_aks.Cluster(plan, capacity, f"v{KUBERNETES}")
         change(aks)
         check.get, check.kubectl, session = aks.get, aks.kubectl, check.Session("aks", "ci")
-        session.ask = aks.ask
+        session.ask, session.capacity = aks.ask, aks.listed
         answers = {name: check.answer(session, name) for name in reading}
         for name, a in answers.items():
             # One thing different may be noticed by others too, and as it was planned, by nobody.
@@ -946,6 +957,8 @@ def check_session():
                 wrong.append(f"{what}: {name} says {a['answer']}: {a['said']}")
         if which and word not in answers[which]["said"]:
             wrong.append(f"{what}: {which} doesn't say why, only «{answers[which]['said']}»")
+        if means and answers[which].get("means") != getattr(check, means[0]):
+            wrong.append(f"{what}: the «no» of {which} means «{answers[which].get('means')}», and not «{getattr(check, means[0])}»")
         if fake_aks.IDENTIFIER in json.dumps(check.public(session.record)) + json.dumps(check.public(answers)):
             wrong.append(f"{what}: an identifier of the account would be written down")
     secret = f"{fake_aks.IDENTIFIER} boutique0a1b2c3d.azurecr.io/x boutique-k2j4.hcp.spaincentral.azmk8s.io me@example.org 20.1.2.3:443 10.96.0.10 v1.19.6"
@@ -972,17 +985,28 @@ def check_session():
     return f"{noticed} differences noticed in a cluster, and {len(LEFT) + 1} ends of a session"
 
 
-def quantity(text):
-    """What is reserved, in millicores or in MiB."""
-    text = str(text)
-    units = {"m": 1, "Ki": 1 / 1024, "Mi": 1, "Gi": 1024}
-    number, unit = re.fullmatch(r"([\d.]+)([A-Za-z]*)", text).groups()
-    return float(number) * (units[unit] if unit else 1000)
+@once
+def questions():
+    """azure/check.py, the questions of a session: its count of what a pod reserves is also that of the CI."""
+    sys.path[:0] = [str(HERE), str(REPO / "azure")]
+    import check
+    return check
 
 
-def reserved(containers):
-    requests = [c.get("resources", {}).get("requests", {}) for c in containers]
-    return [sum(quantity(r.get(what, 0)) for r in requests) for what in ("cpu", "memory")]
+def reserved(spec, given=None, proxy=None):
+    """What the scheduler counts for a pod, in millicores and MiB (azure/check.py, requested): with what the LimitRange of
+    its namespace gives to a container that doesn't say it (given), and the Istio proxy where the mesh adds it, as a
+    container of start that goes on running."""
+    spec = copy.deepcopy(spec)
+    for container in spec["containers"] + spec.get("initContainers", []):
+        resources = container.setdefault("resources", {})
+        requests = resources.setdefault("requests", {})
+        for what in ("cpu", "memory"):
+            # A container that only says its limit reserves that; one that says nothing, what the LimitRange gives.
+            requests.setdefault(what, resources.get("limits", {}).get(what, (given or {}).get(what, 0)))
+    if proxy:
+        spec.setdefault("initContainers", []).append({"name": "istio-proxy", "restartPolicy": "Always", "resources": {"requests": proxy}})
+    return questions().requested(spec)
 
 
 def check_capacity():
@@ -1008,16 +1032,15 @@ def check_capacity():
     of_azure = lambda pool: {name: [r["cpu"], r["memory"]] for name, r in plan[pool].items()}
     inside = {"app": of_azure("everywhere"), "carga": of_azure("everywhere") | of_azure("carga")}
     proxy = to_dict((REPO / "kind/istiod-values.yaml").read_text())["global"]["proxy"]["resources"]["requests"]
-    proxy = reserved([{"resources": {"requests": proxy}}])
     for text, *_ in charts(True).values():
         for o in objects(text):
             who, spec = o["metadata"]["name"], o.get("spec", {})
             if o["kind"] == "Prometheus":       # its operator makes the pod
-                inside["carga"][who] = reserved([spec])
+                inside["carga"][who] = reserved({"containers": [{"resources": spec.get("resources", {})}]})
             if o["kind"] not in ("Deployment", "StatefulSet", "DaemonSet"):
                 continue
             pod = spec["template"]["spec"]
-            each = reserved(pod["containers"])
+            each = reserved(pod)
             if o["kind"] != "DaemonSet":
                 inside["carga"][who] = [n * (spec.get("replicas") or 1) for n in each]
                 continue
@@ -1027,29 +1050,39 @@ def check_capacity():
     for role in ("load", "witness"):
         cpu, memory = re.search(rf"^\s+{role}\) .* RESERVED=(\S+) MEMORY=(\S+)", (REPO / "k6/run.sh").read_text(),
                                 re.MULTILINE).groups()
-        inside["carga"][f"k6 ({role})"] = [a + b for a, b in zip(reserved([{"resources": {"requests": {
-            "cpu": cpu, "memory": memory}}}]), proxy)]
-    neighbor = objects((REPO / "isolation/e3-neighbor.yaml").read_text())[0]["spec"]["containers"]
-    # Each scenario on its two machines, with the neighbor of E3: the pairs, one on each; the others, where there is
-    # more room.
+        inside["carga"][f"k6 ({role})"] = reserved({"containers": [{"resources": {"requests": {"cpu": cpu, "memory": memory}}}]}, proxy=proxy)
+    # E3, next to each scenario, one part at a time (they never run together): the noisy neighbor, next to a pod of
+    # frontend; and the three pods of the intruder, together on one machine. They say less than a pod of the shop, and
+    # in B and D the LimitRange gives them the rest: with the 100m that it gives, the intruder didn't fit next to D in
+    # AKS (first session).
+    e3 = {"the noisy neighbor": objects((REPO / "isolation/e3-neighbor.yaml").read_text()),
+          "the intruder": objects((REPO / "isolation/e3-intruder.yaml").read_text())}
+    used = lambda machine: sum(r[0] for r in machine.values())
     fullest = {"carga": ("", inside["carga"])}
     for scenario, text in scenarios().items():
         these = objects(text)
         mesh = any(o["metadata"].get("labels", {}).get("istio-injection") == "enabled" for o in these if o["kind"] == "Namespace")
-        machines, alone = [dict(inside["app"]) for _ in range(app["node_count"])], {"neighbor": reserved(neighbor)}
+        given = next((part.get("defaultRequest", part.get("default")) for o in these if o["kind"] == "LimitRange"
+                      for part in o["spec"]["limits"] if part["type"] == "Container"), None)
+        asks = lambda pod: reserved(pod["spec"], given, mesh and pod["metadata"].get("labels", {}).get("sidecar.istio.io/inject") != "false" and proxy)
+        # Its pods on its two machines: the pairs, one on each; the others, where there is more room.
+        machines, alone = [dict(inside["app"]) for _ in range(app["node_count"])], {}
         for o in (o for o in these if o["kind"] == "Deployment"):
-            each = reserved(o["spec"]["template"]["spec"]["containers"])
-            each = [a + b for a, b in zip(each, proxy)] if mesh else each
+            each = asks(o["spec"]["template"])
             if o["spec"].get("replicas", 1) == len(machines):
                 for machine in machines:
                     machine[o["metadata"]["name"]] = each
             else:
                 alone[o["metadata"]["name"]] = each
         for who, each in sorted(alone.items(), key=lambda a: -a[1][0]):
-            min(machines, key=lambda m: sum(r[0] for r in m.values()))[who] = each
-        top = max(machines, key=lambda m: sum(r[0] for r in m.values()))
-        if sum(r[0] for r in top.values()) > sum(r[0] for r in fullest.get("app", ("", {}))[1].values()):
-            fullest["app"] = (f", with scenario {scenario} and the noisy neighbor", top)
+            min(machines, key=used)[who] = each
+        # Then each part of E3 where the scheduler would put it: of the machines where it may go, that with more room.
+        for part, pods in e3.items():
+            where = [m for m in machines if "frontend" in m] if part == "the noisy neighbor" else machines
+            chosen = min(where, key=used)
+            top = max((m | {p["metadata"]["name"]: asks(p) for p in pods} if m is chosen else m for m in machines), key=used)
+            if used(top) > used(fullest.get("app", ("", {}))[1]):
+                fullest["app"] = (f", with scenario {scenario} and {part}", top)
     wrong, said = [], []
     for pool, (when, these) in sorted(fullest.items()):
         for i, (what, unit) in enumerate((("CPU", "m"), ("memory", " MiB"))):

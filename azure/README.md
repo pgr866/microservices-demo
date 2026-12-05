@@ -59,7 +59,9 @@ In `results/azure/<cluster>-<date>/`, outside git, what each run left. In `answe
 
 Only what the two `.toml` say. The questions are the same code. What kind can't have is tried on an AKS that isn't there ([`ci/fake_aks.py`](../ci/fake_aks.py)), in each pull request: as it was planned, every question that only reads says yes; with one thing different each time, the one that it is for says no.
 
-**A «no» can be the question's.** In the first session, `reserved` said that Cilium reserves nothing: it asks for its CPU in a container of start, which the scheduler counts and the question doesn't yet. Before putting a list right from a «no», `kubectl describe node`.
+**A «no» can be the question's.** In the first session, `reserved` said that Cilium reserves nothing: it asks for its CPU in a container of start, which the scheduler counts and the question didn't. Now it counts as the scheduler does (its containers, or the biggest of start if that is more), and the AKS that isn't there asks for Cilium's CPU the same way, with a list that says it reserves nothing, so that it is seen to say no. Before putting a list right from a «no», `kubectl describe node`.
+
+**Some «no» are expected in AKS.** `counters` says no there, since the API server is two copies with their own counters: it is only written down, if the rules that read them say nothing, as they should. The time of the admission of a pod (H4b) comes from Kyverno and istiod ([ADR 0022](../docs/adr/0022-the-time-of-the-admission.md)), and `kill` says whether they gave it for the pod that took the place of the one killed.
 
 **A new question** goes in its place of `check.py`: what it needs, and the worst that its «no» can mean, go with it. It isn't finished until it has been seen to say no.
 

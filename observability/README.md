@@ -51,7 +51,8 @@ Every query of the experiment is a recording rule in [`rules.yaml`](rules.yaml),
 | `namespace_pod_container:cpu_throttled_periods:ratio_rate1m` | Share of periods throttled by the CPU limit ([ADR 0003](../docs/adr/0003-metric-throttled-periods.md)) | H1, H3 |
 | `namespace_pod_container:cpu_waiting_seconds:rate1m` | Share of the time in which the container had something to run and no CPU for it, because others had them or its limit stopped it | H3, validity of a run |
 | `namespace_deployment_pod:time_to_ready:seconds` | Seconds from a pod's creation to ready ([ADR 0002](../docs/adr/0002-metric-time-to-ready.md)) | H4a, H4b |
-| `apiserver:pod_create_duration_seconds:mean_rate1m`, `name:apiserver_admission_webhook_duration_seconds:mean_rate1m` | Time to create a pod in the API server, and per webhook | H4b |
+| `kyverno:pod_admission_duration_seconds:mean_rate1m`, `istiod:sidecar_injection_duration_seconds:mean_rate1m` | Time that Kyverno took with each new pod (B and D; it isn't asked in A and C), and istiod to add its proxy (the four alike): the admission of H4b, the same in kind and AKS ([ADR 0022](../docs/adr/0022-the-time-of-the-admission.md)) | H4b |
+| `apiserver:pod_create_duration_seconds:mean_rate1m`, `name:apiserver_admission_webhook_duration_seconds:mean_rate1m` | Time to create a pod in the API server, what it does inside included, and per webhook. Only where the API server is one: empty where the one that answers changes, as in AKS | H4b, in kind |
 | `namespace_service:outlier_ejections_active:max`, `…_enforced:increase1m` | Replicas ejected by the circuit breaker ([ADR 0004](../docs/adr/0004-metric-circuit-breaker-ejections.md)). The proxies only have the counter of a service with a circuit breaker: the rules give 0 to the rest of those that are called | H4c |
 | `node_direction:cilium_drops_policy_denied:increase1m` | Packets dropped by a NetworkPolicy, per node | H2 |
 
@@ -82,7 +83,7 @@ Grafana mounts the ConfigMap `boutique-dashboards` that Kustomize generates from
 kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80 &   # http://localhost:3000, as a viewer with no password
 ```
 
-- **Recovery (MTTR):** the seconds until each new pod is ready, the ready replicas of each Deployment, the failures of the user who watches and of each service, and the time to admit a pod.
+- **Recovery (MTTR):** the seconds until each new pod is ready, the ready replicas of each Deployment, the failures of the user who watches and of each service, and the time to admit a pod: from Kyverno and istiod, and from the API server where it is one.
 - **Witness user:** the pace, failures and slowest pages of the witness of k6, as k6 measured them and as its own proxy saw them; and whether the load generator sent what it was asked (iterations dropped, its CPU and throttling).
 - **Scenario:** per scenario, or several to compare: the services, the CPU, throttling and memory of each container, the circuit breaker, and the packets dropped per node.
 - **Isolation (E3):** the CPU that the noisy neighbor uses and how often its limit stops it, how long each container of the shop waits for a CPU, what the user notices, whether k6 and Prometheus had to wait too, and the packets that the NetworkPolicies drop, the intruder's among them.

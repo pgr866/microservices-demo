@@ -153,10 +153,10 @@ On 5 December 2026, in the afternoon, from this computer: two hours were kept fr
 
 The two «no»:
 
-- **The head is two.** Two API servers answered, and their counter of the pods created went back 27 times in half an hour: each copy counts its own, and Prometheus reads whichever answers. The time that the admission of a pod takes (H4b) can't come from there. What is proposed is in [Pending](#pending).
+- **The head is two.** Two API servers answered, and their counter of the pods created went back 27 times in half an hour: each copy counts its own, and Prometheus reads whichever answers. The time that the admission of a pod takes (H4b) can't come from there: it comes now from Kyverno and istiod ([ADR 0022](../adr/0022-the-time-of-the-admission.md)), as [put right afterwards](#put-right-afterwards).
 - **What Microsoft reserves isn't what the list says, said the question; and the question was wrong.** It said that Cilium reserves nothing, where the list says 100m. Cilium asks for its 100m in its container of start, which runs before the others and which the scheduler counts, and the question doesn't. `kubectl describe node` says 240m of Microsoft on each machine of the shop, and the list adds up to the same. Had the list been «put right» from that «no», the CI would have said that everything fits with 100m that aren't there. Two numbers of the memory were different, and they are now: [`ci/capacity.toml`](../../ci/capacity.toml).
 
-And one that said no and was put right in the session: **the intruder didn't fit.** Its three pods go together, on one machine, and each takes the 100m that the LimitRange gives to whoever says nothing: 340m with their proxies. Next to D, the machines of the shop have 240 and 330m left. In kind, with 8 CPUs, it never showed. With 10m each, written in [`e3-intruder.yaml`](../../isolation/e3-intruder.yaml), it fitted, and said yes. They only sleep and ask Redis.
+And one that said no and was put right in the session: **the intruder didn't fit.** Its three pods go together, on one machine, and each takes the 100m that the LimitRange gives to whoever says nothing: 340m with their proxies. Next to D, the machines of the shop have 140 and 230m left (the question that looked at it said 240 and 330: it didn't count the 100m of Cilium either). In kind, with 8 CPUs, it never showed. With 10m each, written in [`e3-intruder.yaml`](../../isolation/e3-intruder.yaml), it fitted, and said yes. They only sleep and ask Redis.
 
 ### What Microsoft puts in the machines, and what can't be seen
 
@@ -170,7 +170,7 @@ And one that said no and was put right in the session: **the intruder didn't fit
 
 ### Where the rehearsals were right, and where they weren't
 
-**Right, all that depends on our code:** the same 23 answers as in kind, with the same numbers where they can be compared. The five settings of Cilium had been read in the manifests that Microsoft publishes, and they were those. The CI adds up what is reserved, and said that next to D the fullest machine of the shop would have 230m left: it had 240.
+**Right, all that depends on our code:** the same 23 answers as in kind, with the same numbers where they can be compared. The five settings of Cilium had been read in the manifests that Microsoft publishes, and they were those. The CI adds up what is reserved, and said that next to D the machines of the shop would have 140 and 230m left: they had that, to the millicore, once the 100m of Cilium that the question didn't count are put back (it said 240 and 330).
 
 **Wrong:**
 
@@ -185,7 +185,7 @@ And one that said no and was put right in the session: **the intruder didn't fit
 | What happens | What is seen | What there is against it |
 |---|---|---|
 | The command line of Azure gets its output option before the command | It doesn't know the command, and installs by itself an extension in preview that takes the place of the commands of AKS. Its error is another one | The option after the command; and, during a session, `az config set extension.use_dynamic_install=no` |
-| A pod asks for its CPU in its container of start | The question says that it reserves nothing; the scheduler counts it | Effective request: the containers, or the biggest container of start if it is more. To be put right in the question |
+| A pod asks for its CPU in its container of start | The question says that it reserves nothing; the scheduler counts it | The question counts as the scheduler does: the containers, or the biggest container of start if it is more |
 | The CI image is built with its own copy of `ci/capacity.toml` | A change in the list says nothing until the image is built again | `docker build --tag ci ci` before `docker run ... ci capacity` |
 | The machines show less memory than their size | 7,937 MiB of 8 GiB, and 15,989 of 16. The CI counts the size: 300 to 450 MiB of room that isn't there | Harmless with 4.5 GB to spare; to be written down if memory becomes tight |
 | `az aks get-credentials` | `kubectl` is left on the new cluster | `kubectl config use-context kind-boutique` right after it |
@@ -207,10 +207,16 @@ And one that said no and was put right in the session: **the intruder didn't fit
 4. **«I don't know» has to be an answer.** Otherwise it ends up being a yes.
 5. **A «no» can be wrong too.** The one that said that Microsoft reserves less was the question's mistake; put right from it, the CI would have promised room that isn't there.
 
+## Put right afterwards
+
+The same day, at home, what the session left that touches what is measured (faults 59 and 60 of the [catalog](../fault-catalog.md)):
+
+- **The time of the admission (H4b) comes from Kyverno and istiod,** the same in kind and in AKS, and what the API server does inside only from kind ([ADR 0022](../adr/0022-the-time-of-the-admission.md); [observability.md](observability.md#the-time-of-the-admission-after-the-first-azure-session)). The rules of the API server say nothing where the one that answers changes, and `counters` asks the same: in AKS its «no» is only written down. `kill` asks whether Kyverno and istiod gave a time for the new pod: that is what the second session needs.
+- **`reserved` counts what the scheduler counts:** the containers and the sidecars, or the biggest container of start if that is more. The AKS that isn't there asks for Cilium's CPU in a container of start, and tries a list that says that it reserves nothing: with the old count the question said yes to it, and now it says no.
+- **The CI counts each pod in the same way,** with what the LimitRange of its scenario gives to whoever says nothing, and adds up next to each scenario each part of E3 on its own: the neighbor next to `frontend`, or the three pods of the intruder together. With 100m each it fails, 2,010 of 1,900m next to D; with the 10m written, it passes, and leaves 160m in that machine.
+- **The short plan in kind, again:** the same as before, and the new numbers in their place.
+
 ## Pending
 
-- **Where the time of the admission comes from in AKS (H4b),** to be decided: from Kyverno and from istiod, which are ours, with the part of the head (the quota, Pod Security) measured only in kind. It changes what section 1 of AGENTS.md says.
-- **The question of what is reserved,** counting the containers of start; and a pod with one in the AKS that isn't there, so that it is seen to say no.
-- **The CI adding up the intruder next to each scenario,** with what the LimitRange gives to whoever says nothing.
 - **The plan that is checked and the net,** which were scripts of that day outside the repository: into it before the second session, or into the pipeline of the infrastructure (Task 11).
 - **That the campaign names its cluster too.** Its scripts still use the one that `kubectl` is on.

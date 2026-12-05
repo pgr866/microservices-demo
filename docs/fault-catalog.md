@@ -2,7 +2,7 @@
 
 Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Tasks 8, 12, 13 and 14, the last ones with the [pilot](notas/pilot.md) of the campaign. Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; in faults 35 to 42, 49 to 52, 57 and 58, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34; 43 to 48, [Argo CD](../argocd/README.md) in Task 13, and what it added to fault 31) and 2026-12-03 (49 to 52, the [isolation](../isolation/README.md) of Task 12, and what it added to faults 6, 8 and 34; 53 to 58, the [pilot](../campaign/README.md) of Task 12, into 2026-12-04): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 to 44, 48 and 50 to 52, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; in faults 35 to 42, 49 to 52, 57 and 58, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34; 43 to 48, [Argo CD](../argocd/README.md) in Task 13, and what it added to fault 31) and 2026-12-03 (49 to 52, the [isolation](../isolation/README.md) of Task 12, and what it added to faults 6, 8 and 34; 53 to 58, the [pilot](../campaign/README.md) of Task 12, into 2026-12-04) and 2026-12-05 (59 and 60, from the [first Azure session](notas/azure-session.md#the-first-session), seen in AKS and provoked in kind): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 to 44, 48 and 50 to 52, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -64,6 +64,8 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 56 | [An image that isn't on every node](#56-an-image-that-isnt-on-every-node) | Pilot | Done |
 | 57 | [A service that stops after its ten thousandth call](#57-a-service-that-stops-after-its-ten-thousandth-call) | Pilot | Done; its limit, in Task 8 |
 | 58 | [A limit taken for the cost of the security](#58-a-limit-taken-for-the-cost-of-the-security) | Pilot | Done; the limits of the campaign, in Task 8 |
+| 59 | [A counter read from two places](#59-a-counter-read-from-two-places) | First Azure session | Done |
+| 60 | [What a pod reserves isn't the sum of its containers](#60-what-a-pod-reserves-isnt-the-sum-of-its-containers) | First Azure session | Done |
 
 ## 1. CrashLoopBackOff
 
@@ -1324,3 +1326,30 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 **Signals:** a difference that grows with the rate; the share of periods stopped by the limit ([ADR 0003](adr/0003-metric-throttled-periods.md)), next to each result.
 
 **Fix (decided):** E1 is compared at the rate of the campaign and not at the highest one, and no container of B and D may be stopped by its limit in more than 5 % of its periods, neither at the last step of E1 (ADR 0012) nor with the witness (ADR 0013). Sizing them is for Task 8, with the rate of AKS.
+
+## 59. A counter read from two places
+
+**Seen in AKS, in the first session; its guard provoked in kind.** The API server of AKS is two copies behind one address, each with its own counters, and Prometheus reads whichever answers. In kind, which has one, it was started again twice, 92 s apart, as `campaign.py` does when it is short of memory, and a pod was created afterwards.
+
+- **In AKS:** the counter of the pods created went back 27 times in half an hour. `rate()` takes each time for a restart of the counter, and the mean time to create a pod would have come out as a number, with no error, made of the counters of two machines.
+- **In kind, the start of the API server changed twice; its counter went back only once.** No pod was created between the two restarts, and a counter that nobody has used yet isn't there to go back. The question `counters`, which looked at the counter, said yes while the rule had been made silent by the other.
+- **With the guard:** for the pod created after the restarts, the mean without it was 5.9 ms; the rule said nothing.
+
+**What it would cost:** H4b in AKS with a time of the admission that means nothing.
+
+**Signals:** `resets()` of a counter that only grows, where nobody restarted anything; `process_start_time_seconds` of the API server that changes from one reading to the next.
+
+**Fix (decided, [ADR 0022](adr/0022-the-time-of-the-admission.md)):** the time of the admission comes from Kyverno and istiod, one target for each of their pods. The two rules of the API server say nothing where the one that answers has started at another time more than once in half an hour, and the question `counters` ([`azure/check.py`](../azure/check.py)) asks that same thing: in kind it now said no, only written down, with the rules silent, as they should be.
+
+## 60. What a pod reserves isn't the sum of its containers
+
+**Seen in AKS, in the first session; provoked in kind.** The question `reserved` added up the requests of the containers of each pod of Microsoft.
+
+- **In AKS it said that Cilium reserves nothing,** where the list of the CI says 100m. Cilium asks for its CPU in a container of start, which runs before the others and ends; the scheduler counts it, and `kubectl describe node` said 240m of Microsoft on each machine, the same as the list. The room next to D, which the question measured as 240 and 330m, was 140 and 230: what the CI had said.
+- **In kind:** a bare pod whose container asks for 10m and whose container of start asks for 9 CPUs, on nodes of 8. It stayed `Pending`, «1 Insufficient cpu». The sum of its containers: 10m; what the scheduler counts: 9,000m.
+
+**What it would cost:** a list of what Azure puts in each machine «put right» from that «no», and the CI promising 100m per machine that aren't there.
+
+**Signals:** `kubectl describe node`, which counts as the scheduler does, against the sum of the requests of the containers.
+
+**Fix:** the question counts as the scheduler does: the containers and the sidecars (containers of start that go on running) together, or the biggest container of start with the sidecars started before it, whichever is more ([`azure/check.py`](../azure/check.py), `requested`). The CI counts with the same function. Its AKS that isn't there asks for Cilium's CPU in a container of start, with a list that says it reserves nothing: with the old count the question said yes to that list, and now it says no.

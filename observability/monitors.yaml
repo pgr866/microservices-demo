@@ -30,8 +30,10 @@ spec:
           regex: cilium_(drop|forward)_count_total
           action: keep
 ---
-# istiod, the control plane of the mesh (port 15014): the config it pushes to each proxy and how
-# long that takes, the certificates it signs and the sidecars it injects.
+# istiod, the control plane of the mesh (port 15014): of its ~100 series (the config it pushes to
+# each proxy, the certificates it signs), only how long it takes to add the proxy to each new pod,
+# the same in the four scenarios (H4b, ADR 0022). Its series are born with the first pod that it
+# injects: before that, nothing to read.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -45,6 +47,10 @@ spec:
       app: istiod
   endpoints:
     - port: http-monitoring
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: sidecar_injection_time_seconds_(sum|count)
+          action: keep
 ---
 # The Istio proxy of every pod of the mesh, in any namespace (port 15090): istio_requests_total and
 # istio_request_duration_milliseconds, each request with its caller, the service called, the
@@ -77,8 +83,10 @@ spec:
           regex: istio_requests_total|istio_request_duration_milliseconds_bucket|envoy_cluster_outlier_detection_ejections_(active|enforced_total)
           action: keep
 ---
-# Kyverno's admission controller (port 8000): how long each of its policies takes on each request,
-# the time it adds to the creation of a pod in B and D (H4b), seen from Kyverno.
+# Kyverno's admission controller (port 8000): of its ~230 series, only how long it took to answer
+# each request of the API server, by kind of object and operation: the time it adds to the creation
+# of a pod in B and D (H4b, ADR 0022), seen from Kyverno. Each replica (three in AKS) is a target with
+# its own counters.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -93,3 +101,7 @@ spec:
       app.kubernetes.io/instance: kyverno
   endpoints:
     - port: metrics-port
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: kyverno_admission_review_duration_seconds_(sum|count)
+          action: keep

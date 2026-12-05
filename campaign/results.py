@@ -265,17 +265,26 @@ def nothing(where, pages, first, at):
     return {"times_slower_p95": slowdown.ratio(after, before, "p95_ms"), "times_slower_p50": slowdown.ratio(after, before, "p50_ms")}
 
 
-def admission(where, since):
-    """How long the API server took to create the pod that replaced the one killed, its admission included; 1 min of
-    its rule, which is empty when no pod is created."""
-    took = [p["value"] for p in within(series(where, "apiserver:pod_create_duration_seconds:mean_rate1m"), since, since + 75)]
+def admission(where, since, rule):
+    """How long a part of the admission took with the pod that replaced the one killed, in ms; 1 min of its rule, which
+    is empty when no pod is created."""
+    took = [p["value"] for p in within(series(where, rule), since, since + 75)]
     return rounded(1000 * statistics.median(took), 1) if took else None
 
 
 def kill(where, pages, first, at):
     cost, fault = load(where / "mttr.json"), load(where / "fault.json")
+    since, security = when(fault["start"]), FACTORS[load(where / "run.json")["namespace"].removeprefix("boutique-")][1]
+    # The time of the admission of H4b (ADR 0022): what Kyverno took with the new pod. Its webhook only looks at the
+    # namespaces with security, so in A and C nobody asks it, and that is a 0; but only if istiod says that there was a
+    # new pod to admit, and in B and D only if Kyverno says so: otherwise the number can't be read.
+    injection = admission(where, since, "istiod:sidecar_injection_duration_seconds:mean_rate1m")
+    kyverno = admission(where, since, "kyverno:pod_admission_duration_seconds:mean_rate1m")
     return {"served_again_s": cost["served_again_s"], "pod_ready_s": max(p["ready_s"] for p in cost["new_pods"]),
-            "purchases_failed": cost["witness_after"]["failed"], "admission_ms": admission(where, when(fault["start"]))}
+            "purchases_failed": cost["witness_after"]["failed"], "kyverno_ms": kyverno if security else 0 if injection is not None else None,
+            "injection_ms": injection,
+            # The whole creation, as the API server saw it: where it is one, as in kind; empty in AKS.
+            "admission_ms": admission(where, since, "apiserver:pod_create_duration_seconds:mean_rate1m")}
 
 
 def gray(where, pages, first, at):
