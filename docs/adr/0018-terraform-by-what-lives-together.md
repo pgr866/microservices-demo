@@ -31,7 +31,7 @@ Azure has to let in two: the author, who is the owner of the subscription, and G
 
 **Who may do what in the cluster is a permission of Azure over its group,** given once by the bootstrap to the two of them. Not to a group of the directory, and the password that a cluster has by default is off.
 
-**The plan isn't commented in each pull request,** as AGENTS.md asked. With the cluster destroyed, which is almost always, it would say «create everything» whatever changed. To make it, the pull requests would have to get into Azure, and to comment it, to write in the repository: today the CI only reads. And a plan prints the number of the subscription in each line, in a public log. What it would say is said by the tests, which plan with an Azure that isn't there, and by a list of what each folder creates (`ci/terraform.toml`). The real plan goes in the pipeline that creates the cluster, just before it does, where somebody has to approve it (Task 11).
+**The plan isn't commented in each pull request,** as AGENTS.md asked. With the cluster destroyed, which is almost always, it would say «create everything» whatever changed. To make it, the pull requests would have to get into Azure, and to comment it, to write in the repository: today the CI only reads. And a plan prints the numbers of the account in a public log. What it would say is said by the tests, which plan with an Azure that isn't there, and by a list of what each folder creates (`ci/terraform.toml`). The real plan goes in the pipeline that creates the cluster, just before it does, where somebody has to approve it (Task 11).
 
 ## Consequences
 

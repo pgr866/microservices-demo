@@ -1,6 +1,6 @@
 # Terraform and Azure, without creating anything
 
-The infrastructure of the experiment, written, reviewed and tried as far as it can be without an account (Tasks 5 and 7), and then against the real one, [without spending its credit](#and-then-with-the-account). Here, how Terraform thinks, what a cluster of AKS is inside and who does what in it, how GitHub gets into Azure without a password, what can be known of an infrastructure before it exists and what can't, and where it fails without a word. Why it is so, in ADR [0017](../adr/0017-three-machines-in-aks.md) and [0018](../adr/0018-terraform-by-what-lives-together.md); how it is used, with the steps of the first session, in [`terraform/README.md`](../../terraform/README.md).
+The infrastructure of the experiment, written, reviewed and tried as far as it can be without an account (Tasks 5 and 7), and then against the real one, [without spending its credit](#and-then-with-the-account). Here, how Terraform thinks, what a cluster of AKS is inside and who does what in it, how GitHub gets into Azure without a password and how an identity is tried, what can be known of an infrastructure before it exists and what can't, and where it fails without a word. Why it is so, in ADR [0017](../adr/0017-three-machines-in-aks.md), [0018](../adr/0018-terraform-by-what-lives-together.md) and [0020](../adr/0020-the-job-that-gets-into-azure.md); how it is used, with the steps of the first session, in [`terraform/README.md`](../../terraform/README.md).
 
 ## How Terraform thinks
 
@@ -40,18 +40,82 @@ The infrastructure of the experiment, written, reviewed and tried as far as it c
 
 ## How GitHub gets in without a password
 
-A password kept in GitHub is a password that can be stolen, and that somebody has to change. Instead:
+A password kept in GitHub is a password that can be stolen, and that somebody has to change. Here none is kept. On 5 December 2026 a job of GitHub got into Azure for the first time, read and locked the state and planned the cluster, without creating anything ([the run](https://github.com/pgr866/microservices-demo/actions/runs/47459212097)). What happens, in order:
 
-1. Each job of GitHub can ask GitHub for a signed paper that says who it is: this repository, this environment.
-2. In Azure there is an identity, with its permissions, that trusts what GitHub signs **if it says exactly that**.
-3. Azure changes the paper for a pass that expires.
+1. **The author asks for the job and approves it.** It is [`infra.yaml`](../../.github/workflows/infra.yaml), of the environment `azure`. An environment is a name that GitHub gives to a place where things are deployed, with rules of who may.
+2. **The job asks GitHub for a paper** that says who it is, signed, worth 5 min. It can only if its workflow says `id-token: write`.
+3. **The job gives the paper to Azure,** with the number of the identity that it wants to be. An identity is an account for a program: it has permissions and, this one, no password.
+4. **Azure looks at the signature,** with the public keys that GitHub has on its site, and compares three things with what that identity believes: who signs, for whom the paper is, and who it says that it is. Letter by letter: `repo:pgr866@114260059/microservices-demo@1373478615:environment:azure`.
+5. **Azure gives a pass,** which is what opens everything after that. It is worth **24 hours**.
 
-Nothing is kept anywhere. But everything hangs from what «exactly that» says, and two things in it would have gone wrong:
+It is a single request, and [`azure/infra.py`](../../azure/infra.py) makes it by hand, without the command line of Azure nor the usual action for it. So it can be seen, and there is no code of others in the only job that has the pass. Terraform does the same for itself.
 
-- **The format changed in July 2026.** The repositories created since then sign with their number (`repo:owner@1/name@2`), and this one is of September. With the name alone, as most examples have it, Azure would say no. The script asks GitHub how it signs for this one.
-- **«Only protected branches» lets in any branch here.** The environment `azure` asks the author, and has to admit only `main`. The option that GitHub has for that looks at an older way of protecting a branch; with the one that is used here, it finds none, and then everybody may. `main` goes by its name.
+Two things in «exactly that» would have gone wrong, and both were seen before trying:
 
-What that identity may do is five things ([`ci/terraform.toml`](../../ci/terraform.toml)), none over the whole subscription. The one that gives most is that of giving permissions to others, which the cluster needs twice. It is bounded: it may only give those two, and only to machines.
+- **The format changed in July 2026.** The repositories created since then sign with their number, and this one is of September. With the name alone, as most examples have it, Azure would say no. The bootstrap asks GitHub how it signs for this one.
+- **«Only protected branches» lets in any branch here.** The option that GitHub has for that looks at an older way of protecting a branch; with the one that is used here, it finds none, and then everybody may. `main` goes by its name.
+
+### What each barrier protects
+
+**Azure only looks at the paper.** It knows nothing of branches, of approvals nor of who pushed the button: the paper says «environment azure», and the rules of that environment are of GitHub. They are two doors, with a different guard in each.
+
+| Barrier | Who looks at it | Without it | Seen stopping |
+|---|---|---|---|
+| Permission to ask for the paper | GitHub | Any job of any workflow could ask for one | «GitHub gives none to this job» |
+| The job is of the environment | Azure, in the paper | Any job of the repository would get in, also one of a branch that nobody has read | `401`, `AADSTS700213: No matching federated identity record found` |
+| Only from `main` | GitHub | The same, naming the environment: who can push a branch can write in it any workflow | «Branch "lab/door" is not allowed to deploy to azure», before its first step and without asking the author |
+| The author approves it | GitHub | Whatever gets into `main` gets into Azure | The run waits, with nobody else who can open |
+| `main` only takes pull requests with the CI in green | GitHub | «Only from `main`» would mean «from wherever somebody pushes» | (Task 13) |
+| The permissions | Azure, in each request | Once in, it could do what the owner can | Below |
+
+The three numbers that the job needs (the subscription, the directory and the identity) are secrets of the environment, and they aren't a barrier: who has them has nothing without the paper. With them given to a job without the environment, on purpose, Azure said no all the same. They are secrets so that GitHub hides them in its logs.
+
+### How an identity is tried
+
+**What it can do, by doing it. What it can't, by reading it.** To see whether it can create a registry by creating one would end, the day that something is wrong, with a registry. Azure says what each one may do, and it is asked:
+
+- **Its permissions,** against the list of [`ci/terraform.toml`](../../ci/terraform.toml): those five and no more. Four are in its two groups. The fifth, over the state, it isn't told of, and it has just used it.
+- **What those permissions add up to,** for five things that aren't of its work: create a registry, delete the images, delete their group, take away a lock and get out of the policies of the university. None.
+- **What it is told of what isn't its own:** the storage of the state beyond the files, its own identity and whom Azure believes. Refused, the three.
+
+**It can't see all of itself.** An identity only sees where it has something. If one day it were given a permission in another group, it wouldn't say so: only the owner sees them all, and `terraform/bootstrap.sh` counts them at its end. It was run again that day: five.
+
+**A question has to be seen to say no.** The same script, run here with the session of the author, who is the owner, says that the owner has a permission too many and can do the nine things that the identity can't.
+
+**It took three runs, and the two that said no were right about the permissions and wrong in the question.** Each time, six yes and one no, of what it must not see:
+
+- It expected Azure to refuse the list of who may do what in the whole subscription. **Azure doesn't refuse a list:** it answers `200`, with only what who asks may see. An empty list doesn't mean that there is nothing.
+- It expected the use of CPU of the subscription to be refused, which is told to whoever has something in one of its groups.
+
+Each surprise cost an approval, because the question stopped at the first one. Now it asks for everything before it answers.
+
+### What escapes in a public log
+
+The log of a job of a public repository is read by anybody. GitHub hides in it the exact value of each secret, and nothing else.
+
+- **The whole plan** is 300 lines. The number of the subscription is in 3 and that of the directory in 1. In its complete form, the one that programs read, there is also the number of who asks for it, which isn't any of the secrets: GitHub wouldn't have hidden it.
+- **The errors are worse.** That of a permission that is missing says the number of the identity; that of a locked state, the name of somebody and of their computer.
+- **A file that is uploaded isn't hidden at all.** Anybody with an account of GitHub can download it.
+
+So the plan never leaves the memory of the job: it is compared with the list, and only the list is shown. Everything that others say goes through a filter. And the name of the storage of the state, which isn't in git, is the fourth secret.
+
+Then, **the three logs were downloaded whole and searched** for ten values: the numbers, the two mails, the name of the storage and that of this computer. None. With a word that had to be there, and was, since a search for an empty value also finds nothing.
+
+### What has been tried, and what hasn't
+
+| Seen, with the real ones | Not yet |
+|---|---|
+| GitHub signs, and Azure opens | |
+| The identity reads the state, locks it while it plans and leaves it free | That it writes what it has created |
+| It plans the 7 things of the cluster, the same as the author | **That its permissions are enough to create them and to destroy them.** A plan only reads. That is only said by a session that GitHub opens, and the first one isn't |
+| Its five permissions, and none more | That its permission over the cluster lets it in: there is no cluster |
+| What it isn't told, and what it can't do | That it can close a session: see below |
+
+**What it needs for the pipeline that comes, and what it doesn't.** Nothing has been changed:
+
+- **It can't say that nothing is left.** [`azure/left.py`](../../azure/left.py) begins by looking for the group of the state, to know that it isn't in another account. This identity sees only its two groups, so it would say «nobody knows», and that is right: the machines of a cluster are in a third group, which it doesn't see either. To give it the whole subscription to read would be the first permission over all of it. It isn't needed: it may look at its own groups and at how many CPUs Azure counts, which it is told; and the complete look goes on being of the author.
+- **It can't create the registry,** and it shouldn't: the images outlive each session. The author creates it. To push images will be another permission, when the CD comes (Task 10).
+- **One is wider than needed.** To create and destroy in its group it has a role that can delete the group as well, with three of its five permissions inside. Nothing would be lost: the bootstrap makes it again. A narrower role would have to be written by hand, with each action, and would break the first time that the provider asks for a new one.
 
 ## What can be known without creating anything
 
@@ -103,7 +167,7 @@ On 4 December 2026, with the author signed in and the second factor. The bootstr
 ## What isn't known until something is created
 
 - **If there are machines free that day.** The limit says how many may be had, not that there are any.
-- **If the permissions are enough,** above all those of the identity of GitHub, which hasn't got in yet.
+- **If the permissions are enough** to create and to destroy, above all those of the identity of GitHub, which so far has only read.
 - **The system of the machines.** It is the newest that Azure has that day, and it can't be chosen. Between the two sessions of the campaign it can change, and with it the kernel: it is written down in each one.
 - **How its Cilium behaves,** which is the reason for the first session (Task 7).
 - **What Azure's pods reserve.** It is taken from others' clusters.
@@ -124,6 +188,13 @@ On 4 December 2026, with the author signed in and the second factor. The bootstr
 | A range of versions for the provider | The one that is in the file of fingerprints goes on being used, until somebody updates it | The version has to be a single one |
 | A pod that doesn't fit | `Pending`, with Terraform, Helm and the rest of Argo CD saying that they have finished | What is reserved is added up |
 | AKS changes by itself the programs that look at each pod, so that they leave its own alone | Argo CD undoes it, AKS does it again, and nobody says anything but that it isn't `Synced` | An annotation for the only one that matters. Imitated in kind: without it, undone within two seconds |
+| Somebody takes the approval away from the environment, or lets in another branch | Nothing. Azure goes on opening: for it, the paper is the same | `infra.yaml` looks at those rules, each time that it runs. The bootstrap puts them back |
+| A job names an environment that doesn't exist | GitHub creates it, without any rule. That is how the repository had `gke-staging`, inherited from Google and now deleted | The CI only admits `azure`, in the job that is on its list |
+| A secret that isn't there | It is empty, and the job goes on | The CI compares those that the job asks for with those that the bootstrap writes; the script says which one is missing |
+| A job is cancelled while it plans | GitHub tells only the shell, and Docker and Terraform don't know. Killed, Terraform leaves the state locked for whoever comes next | `exec`, so that Docker takes the place of the shell. Tried with and without, over a Terraform that only locks: without it, locked; with it, free in a second |
+| The trust in GitHub is taken away from the identity | It stops the new passes. One that is already out goes on being worth its 24 hours (by what it is; not tried) | Take its permissions away, not the trust |
+| Azure is asked for a list that one may not see | `200`, and the list has less in it | What must not be seen is asked for one by one |
+| GitHub stops running the workflows of a fork that runs many | The pull request waits for a check that doesn't begin, with everything operational in GitHub's own page of its state. It says so only in the page of Actions of the repository | It happened that day. Whoever maintains it turns them on again there |
 | The costs arrive 8 to 24 hours late | The warning comes when the session is over | It isn't a brake. What stops is the limit of the account |
 
 ## Thirty-three things broken on purpose
@@ -139,15 +210,23 @@ Over a copy, and five of them in a pull request that was closed. The eight that 
 - **A limit of the subscription that has changed,** for the same reason.
 - **The second mistake of a folder.** When Terraform refuses something, it plans no further: the rest comes out once the first is fixed.
 
-## Four lessons
+**And of what GitHub does in Azure,** thirty more over a copy, and the four that were asked for in two pull requests that were closed ([#42](https://github.com/pgr866/microservices-demo/pull/42), [#43](https://github.com/pgr866/microservices-demo/pull/43)). The CI noticed all that loosen something: the job without its environment, with more permissions, run by a push or each night, with somebody else's action, with the plan as a file, that applies. Four weren't noticed; two have a check now, an image without its digest and the job without `exec`, and the other two changed nothing.
+
+- **The check of the CI is only for `main`.** Who can push a branch runs there whatever they want, without it: what stops that is the environment and Azure.
+- **It is against mistakes, not against somebody.** Who changes the script and the list in the same pull request loosens both at once, and the CI says yes. It is read before it is merged.
+- **The account of GitHub of the author is above all of it.** It approves, changes the rules and can skip them.
+
+## Five lessons
 
 1. **Where each thing is written decides when it dies.** It is the only thing that can't be mended afterwards.
 2. **In Azure, what isn't said has a value,** and it is chosen for who wants to be up to date, not for who measures.
 3. **«Complete» means that everything was asked for.** Whether it works has to be asked to somebody else.
-4. **A test with a pretended Azure checks our memory, not Azure.** It is worth having, and it is worth knowing.
+4. **A test with a pretended Azure checks our memory, not Azure.** It is worth having, and it is worth knowing: the two times that the real one answered something else, ours had been written with the same mistake as the question.
+5. **What can only be tried once it is merged is tried in pieces before.** Each refusal, in branches where it had to happen; the plan and the lock, with the author's session; and the questions, with everything that could be different. What was left for the real run was little, and that is where the two surprises were.
 
 ## Pending
 
 - **The script of the checks of the first session,** rehearsed in kind: done, in [`azure/`](../../azure/README.md) and its [note](azure-session.md).
 - **The first session:** all of «what isn't known» above.
-- **The pipeline that creates and destroys it** (Task 11), with the real plan, and where the identity of GitHub is tried for the first time.
+- **The identity of GitHub, tried for the first time:** done, [above](#how-github-gets-in-without-a-password).
+- **The pipeline that creates and destroys it** (Task 11), from `infra.yaml`.
