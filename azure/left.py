@@ -31,6 +31,8 @@ import subprocess
 import sys
 import time
 
+from public import public
+
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 STATE = "boutique-state"
@@ -149,8 +151,8 @@ def main():
     file = HERE / "answers" / f"{args.name or f'aks-{datetime.date.today()}'}.json"
     if file.exists():
         record = json.loads(file.read_text())
-        # As check.py writes it: nothing that says whose account it is. The name of the registry says it, to who knows how it is made.
-        answer["said"] = re.sub(r"\bboutique(state)?[0-9a-f]{8}\b", "<name>", answer["said"])
+        # As check.py writes it: nothing that says whose account it is.
+        answer["said"] = public(answer["said"])
         record["left"] = {**answer, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
         file.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
     return code

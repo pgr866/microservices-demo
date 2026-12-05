@@ -146,11 +146,13 @@ grant ServicePrincipal "$github" "Role Based Access Control Administrator" "$roo
 extra=$(($(az role assignment list --all --assignee-object-id "$github" --fill-principal-name false --query "length(@)") - 5))
 [[ $extra == 0 ]] || { echo "the identity of GitHub has $extra permissions that aren't in this script" >&2 && exit 1; }
 
-# None of the three is a password, but the repository is public: as secrets, GitHub hides them in its logs.
+# None of the four is a password, but the repository is public: as secrets, GitHub hides them in its logs. The last one is
+# the name of the storage of the state, which is here in state.tfbackend and isn't in git.
 printf %s "$SUBSCRIPTION" | gh secret set AZURE_SUBSCRIPTION_ID --repo $REPO --env $ENVIRONMENT
 az account show --query tenantId | tr -d '\n' | gh secret set AZURE_TENANT_ID --repo $REPO --env $ENVIRONMENT
 az identity show --name boutique-github --resource-group $STATE --query clientId | tr -d '\n' |
   gh secret set AZURE_CLIENT_ID --repo $REPO --env $ENVIRONMENT
+printf %s "$account" | gh secret set AZURE_STATE_ACCOUNT --repo $REPO --env $ENVIRONMENT
 
 # What this account may have, which can only be asked once the services are on. The cluster takes the 6 CPUs, 4
 # of one family and 2 of another, and one public address; the entry from outside will take a second one.

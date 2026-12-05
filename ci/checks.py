@@ -15,7 +15,9 @@ summary. Exit code: 0 if every check passed, and 1 if one didn't.
 """
 import argparse
 import collections
+import contextlib
 import functools
+import io
 import json
 import os
 import pathlib
@@ -728,6 +730,139 @@ def check_bootstrap():
     return f"{len(given)} permissions, and nothing new the second time"
 
 
+def workflows():
+    """Each workflow of GitHub Actions, as a dict. «on» is a yes in YAML, for some."""
+    for path in sorted(REPO.glob(".github/workflows/*.y*ml")):
+        written = to_dict(path.read_text())
+        written["on"] = written.get("on", written.get("true", {}))
+        yield path.name, written
+
+
+# What can be different in what GitHub and Azure say (fake_infra.py), the question of azure/infra.py that has to notice it, and
+# a word of why.
+OVER = f"/subscriptions/{'0' * 8}-0000-0000-0000-{'0' * 11}1"
+DOOR = {
+    "a job that can't ask for the paper": ("paper", "id-token: write", lambda w: w.env.pop("ACTIONS_ID_TOKEN_REQUEST_URL")),
+    "a job without the environment": ("paper", "isn't a job of the environment", lambda w: setattr(w, "subject", "repo:owner@1/repository@2:ref:refs/heads/main")),
+    "another branch, that the environment lets in": ("paper", "refs/heads/x", lambda w: setattr(w, "ref", "refs/heads/x")),
+    "a job without the environment, with its secrets": ("door", "AADSTS700213", lambda w: setattr(w, "subject", "repo:owner@1/repository@2:ref:refs/heads/main")),
+    "a job without the environment, without them": ("door", "AZURE_CLIENT_ID", lambda w: w.env.pop("ARM_CLIENT_ID")),
+    "Azure believing the old way of signing": ("door", "AADSTS700213", lambda w: setattr(w, "believed", "repo:owner/repository:environment:azure")),
+    "nobody who approves": ("environment", "nobody is asked", lambda w: setattr(w, "reviewers", [])),
+    "any branch": ("environment", "any branch", lambda w: setattr(w, "branches", None)),
+    "one more branch": ("environment", "main, x", lambda w: setattr(w, "branches", ["main", "x"])),
+    "main without the CI": ("environment", "hasn't passed the CI", lambda w: setattr(w, "checks", [])),
+    "the storage of another": ("state", "the budget isn't in it", lambda w: setattr(w, "budget", [])),
+    "no permission over the state": ("state", "403", lambda w: setattr(w, "reads", False)),
+    "the state locked by somebody": ("state", "locked before", lambda w: setattr(w, "lease", "leased")),
+    "the state left locked": ("state", "left it locked", lambda w: setattr(w, "leaves", "leased")),
+    "a plan that locks nothing": ("state", "didn't lock it", lambda w: setattr(w, "locks", 0)),
+    "one more thing to create": ("plan", "as well: azurerm_public_ip.x", lambda w: w.changes.update({"azurerm_public_ip.x": ["create"]})),
+    "one less": ("plan", "wouldn't create: azurerm_subnet.nodes", lambda w: w.changes.pop("azurerm_subnet.nodes")),
+    "something to delete": ("plan", "change or delete", lambda w: w.changes.update({"azurerm_subnet.nodes": ["delete", "create"]})),
+    "a session that is open": ("plan", "already there", lambda w: w.changes.update({"azurerm_subnet.nodes": ["no-op"]})),
+    "a plan that Azure refuses": ("plan", "AuthorizationFailed", lambda w: setattr(w, "error", "AuthorizationFailed")),
+    "a permission too many": ("permissions", "one too many: Contributor, in boutique-registry", lambda w: w.give("Contributor", f"{OVER}/resourceGroups/boutique-registry")),
+    "one over the whole subscription": ("permissions", "Reader, in the whole subscription", lambda w: w.give("Reader", OVER)),
+    "a permission less": ("permissions", "doesn't have Contributor", lambda w: w.given.pop(1)),
+    "one that gives any permission": ("permissions", "one too many", lambda w: w.given.append((*w.given.pop()[:2], None))),
+    "a condition without its other half": ("permissions", "leaves something out", lambda w: w.given.append(
+        (*(last := w.given.pop())[:2], last[2].split(" AND ((!")[0]))),
+    "who may do what in the subscription, to be read": ("beyond", "a permission over all of it", lambda w: setattr(w, "reads_all", True)),
+    "another group in sight": ("beyond", "boutique-nodes", lambda w: w.groups.append("boutique-nodes")),
+    "a role that can create a registry": ("beyond", "create a registry", lambda w: w.give("Contributor", f"{OVER}/resourceGroups/boutique-registry")),
+    "a GitHub that doesn't answer": ("environment", "403", lambda w: setattr(w, "rates", False)),
+}
+
+
+def check_infra():
+    """Only one job of GitHub gets into Azure: by hand, approved, with what it needs, and it applies nothing"""
+    import unittest.mock
+    sys.path[:0] = [str(HERE), str(REPO / "azure")]
+    import fake_infra
+    import infra
+    listed = tomllib.loads((HERE / "terraform.toml").read_text())
+    jobs, wrong, found = {(j["workflow"], j["name"]): j for j in listed["job"]}, [], set()
+
+    # What is written. Who can push a branch runs there whatever they want, without this: what stops them is the environment
+    # and Azure. This is for main, which is where the environment lets in from.
+    for file, workflow in workflows():
+        on = workflow["on"]
+        triggers = {on} if isinstance(on, str) else set(on)
+        outside = {k: v for k, v in workflow.items() if k != "jobs"}
+        if bad := triggers & {"pull_request_target", "workflow_run"}:
+            wrong.append(f"{file}: {' and '.join(bad)} runs with the rights of main what somebody else has sent")
+        if "permissions" not in workflow or "write" in json.dumps(workflow["permissions"]):
+            wrong.append(f"{file}: its permissions, at the top, have to be there and write nothing: each job that needs one asks for it")
+        if "secrets" in json.dumps(outside):
+            wrong.append(f"{file}: a secret outside of the job that needs it is given to all of them")
+        for name, job in workflow["jobs"].items():
+            where, environment, text = f"{file}: the job {name}", job.get("environment"), json.dumps(job)
+            environment = environment["name"] if isinstance(environment, dict) else environment
+            if (file, name) not in jobs:
+                if environment:
+                    wrong.append(f"{where} is of the environment {environment}, and it isn't in ci/terraform.toml. One that doesn't exist is created by the first job that names it, and asks nobody")
+                if "write" in json.dumps(job.get("permissions", "")):
+                    wrong.append(f"{where} can write, or ask for the paper that gets into Azure (id-token), and it isn't in ci/terraform.toml")
+                if re.search(r"\bsecrets\b", text):
+                    wrong.append(f"{where} has secrets, and it isn't in ci/terraform.toml")
+                continue
+            found.add((file, name))
+            if environment != "azure":
+                wrong.append(f"{where} isn't of the environment azure: nobody would be asked, and Azure wouldn't let it in")
+            if triggers != {"workflow_dispatch"}:
+                wrong.append(f"{where} runs by {', '.join(sorted(triggers))}, and it has to be only by hand")
+            if job.get("permissions") != {"contents": "read", "id-token": "write"}:
+                wrong.append(f"{where}: its permissions are {job.get('permissions')}, and it needs to read the repository and to ask for the paper (id-token: write)")
+            if others := {s["uses"].split("@")[0] for s in job["steps"] if "uses" in s} - {"actions/checkout"}:
+                wrong.append(f"{where} uses {', '.join(sorted(others))}: code of others, next to the pass, or a file that leaves this machine")
+            runs = [s.get("run", "") for s in job["steps"]]
+            # GitHub tells only the shell that the run is cancelled: without exec, Docker doesn't know, and the state stays locked.
+            if not any(r.startswith("exec docker run ") for r in runs):
+                wrong.append(f"{where}: its last step has to begin with exec docker run, or cancelling it leaves the state of Terraform locked")
+            if re.search(r"\b(terraform|az|kubectl|helm)\b", "\n".join(runs)):
+                wrong.append(f"{where} runs something by itself: only azure/infra.py does, which is what is tried here")
+            written = json.loads(bootstrapped()[1].read_text())["secrets"]
+            if (asked := set(re.findall(r"secrets\.(\w+)", text))) != (there := {s.removeprefix("azure/") for s in written}):
+                wrong.append(f"{where} asks for the secrets {', '.join(sorted(asked))}, and terraform/bootstrap.sh writes {', '.join(sorted(there))}. One that isn't there is empty, and nothing says so")
+            if list(infra.RUNS) != jobs[file, name]["runs"]:
+                wrong.append(f"azure/infra.py may tell Terraform {', '.join(infra.RUNS)}, and ci/terraform.toml says {', '.join(jobs[file, name]['runs'])}")
+    wrong += [f"ci/terraform.toml has the job {name} of {file}, and it isn't there" for file, name in sorted(jobs.keys() - found)]
+
+    # What it does.
+    for command in ("apply", "destroy", "state rm", "import", "force-unlock"):
+        try:
+            infra.terraform("cluster", *command.split(), "-help")
+            wrong.append(f"azure/infra.py lets Terraform run {command}")
+        except SystemExit:
+            pass
+    for what, (which, word, change) in {"as it has to be": (None, "", lambda w: None), **DOOR}.items():
+        world = fake_infra.World(listed["cluster"]["creates"], listed["permission"], ROLES)
+        change(world)
+        said = io.StringIO()
+        with unittest.mock.patch.multiple(infra, http=world.http, terraform=world.terraform, REPO="owner/repository"), \
+                unittest.mock.patch.dict(os.environ, world.env, clear=True), contextlib.redirect_stdout(said), \
+                unittest.mock.patch("time.sleep"):
+            answers = infra.ask_all(infra.Job())
+        expected = "yes" if which is None else "not looked at" if not world.rates else "no"
+        for name, a in answers.items():
+            if (name == which or which is None) and a["answer"] != expected:
+                wrong.append(f"{what}: {name} says {a['answer']}: {a['said']}")
+        if which and word not in f"{answers[which]['said']}. {answers[which]['do']}":
+            wrong.append(f"{what}: {which} doesn't say why, only «{answers[which]['said']}»")
+        if leaked := [s for s in fake_infra.SECRET if s in said.getvalue()]:
+            wrong.append(f"{what}: {len(leaked)} identifiers of the account would be in a public log")
+        if "me@computer" in said.getvalue():
+            wrong.append(f"{what}: it would say who has the state locked")
+        if other := {(m, host) for m, host in world.asked if m not in ("GET", "HEAD") and host != "login.microsoftonline.com"}:
+            wrong.append(f"{what}: it does more than read: {other}")
+        if other := {r for r in world.ran if not any(r == run or r.startswith(f"{run} ") for run in infra.RUNS)}:
+            wrong.append(f"{what}: it tells Terraform {', '.join(other)}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(found)} job, {len(infra.QUESTIONS)} questions, and {len(DOOR)} things that are different, each one noticed"
+
+
 # What can be different in an AKS that isn't there (fake_aks.py), the question that has to notice it, and a word of why.
 DIFFERENT = {
     "another patch of Kubernetes": ("machines", "v1.36.9", lambda c: [setattr(c, "version", "v1.36.9")]),
@@ -984,7 +1119,7 @@ def check_queries():
                 wrong.append(f"{who}: Prometheus doesn't keep {metric}: it isn't on the list of any source")
     # The scripts of the experiment ask for the rules by name too.
     for path in sorted(p for folder in ("azure", "campaign", "chaos", "isolation", "k6") for p in REPO.glob(f"{folder}/*.py")):
-        for metric in set(re.findall(r"\b[a-z_]+:[a-z0-9_]+:[a-z0-9_]+\b", path.read_text())) - recorded.keys():
+        for metric in set(re.findall(r"\b[a-z_]+:[a-z0-9_]+:[a-z0-9_]+\b", re.sub(r"\burn:\S+", "", path.read_text()))) - recorded.keys():
             wrong.append(f"{relative(path)}: no rule records {metric}")
     if wrong:
         raise Failed(*wrong)
@@ -1022,8 +1157,16 @@ def check_workflows():
     """The workflows of GitHub Actions, with the scripts that they have inside"""
     files = sorted(REPO.glob(".github/workflows/*.yaml"))
     out = run("actionlint", "-no-color", "-oneline", *files)
-    if out.returncode:
-        raise Failed(*(out.stdout or out.stderr).strip().replace(str(REPO) + "/", "").splitlines())
+    wrong = (out.stdout or out.stderr).strip().replace(str(REPO) + "/", "").splitlines() if out.returncode else []
+    # The name of a version is put on other code whenever its author wants, or whoever steals the account from them.
+    wrong += [f"{relative(file)}: {action} isn't fixed by the SHA of its commit" for file in files
+              for action in re.findall(r"^\s*(?:- )?uses:\s*(\S+)", file.read_text(), re.MULTILINE)
+              if not action.startswith("./") and not re.search(r"@(sha256:)?[0-9a-f]{40,64}$", action)]
+    tools = (REPO / "ci/Dockerfile").read_text()
+    wrong += [f"ci/Dockerfile: {image} isn't fixed by its digest" for image in re.findall(r"^(?:FROM |COPY --from=)(\S+)", tools, re.MULTILINE)
+              if "@sha256:" not in image and not re.search(rf" AS {re.escape(image)}$", tools, re.MULTILINE)]
+    if wrong:
+        raise Failed(*wrong)
     return f"{len(files)} workflows"
 
 
