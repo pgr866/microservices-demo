@@ -64,12 +64,13 @@ CANNOT = {
         "Microsoft.Resources/subscriptions/resourceGroups/delete": "delete the group, with the permissions that are in it"},
 }
 
-# What only who has something over it is told, one by one. Not a list: Azure never refuses a list, it gives it with less in it.
+# What only who has something over it is told, one by one, all of it in the group of the state. Not a list, which Azure never
+# refuses: it gives it with less in it. Nor what is of the whole subscription, as how many CPUs it uses: that it tells to
+# whoever has anything in it.
 REFUSED = {
-    "how many machines the subscription has on": ("/providers/Microsoft.Compute/locations/spaincentral/usages", "2024-07-01"),
-    "the storage of the state, beyond its files": (f"/resourceGroups/{STATE}/providers/Microsoft.Storage/storageAccounts/{{account}}", "2023-05-01"),
-    "whom Azure believes when it lets it in": (
-        f"/resourceGroups/{STATE}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/boutique-github/federatedIdentityCredentials/github", "2023-01-31"),
+    "the storage of the state, beyond its files": ("Microsoft.Storage/storageAccounts/{account}", "2023-05-01"),
+    "whom Azure believes when it lets it in": ("Microsoft.ManagedIdentity/userAssignedIdentities/boutique-github/federatedIdentityCredentials/github", "2023-01-31"),
+    "its own identity": ("Microsoft.ManagedIdentity/userAssignedIdentities/boutique-github", "2023-01-31"),
 }
 
 
@@ -388,27 +389,30 @@ def allowed(action, sets):
 
 @asks("beyond", "It sees nothing outside of its groups, and in them it can't do what isn't of its work", ["door"])
 def beyond(job):
+    # All of it is asked before saying no: each run costs an approval, and a question that stops at the first surprise, one for each.
+    wrong, unknown = [], []
     groups = {g["name"] for g in job.every(f"{job.subscription}/resourcegroups", "2021-04-01")}
-    if others := groups - GROUPS - {STATE}:
-        raise No(f"it sees {len(others)} groups that aren't of its work: {', '.join(sorted(others))}", "it has a permission that isn't in terraform/bootstrap.sh")
+    wrong += [f"it sees the group {group}" for group in sorted(groups - GROUPS - {STATE})]
     if not GROUPS <= groups:
-        raise No(f"it doesn't see {', '.join(sorted(GROUPS - groups))}", "terraform/bootstrap.sh")
+        unknown.append(f"it isn't told of {', '.join(sorted(GROUPS - groups))}, where it works, so what it sees says nothing")
     things = [r["id"].split("/") for r in job.every(f"{job.subscription}/resources", "2021-04-01")]
     # The storage of the state may be in the list, for its files. What it is told of it is asked below.
-    if others := {f"{t[-2]} {t[-1]}, in {t[4]}" for t in things if t[4].lower() not in GROUPS and t[-1] != job.env["STATE_ACCOUNT"]}:
-        raise No(f"it sees what isn't of its work: {', '.join(sorted(others))}", "it has a permission that isn't in terraform/bootstrap.sh")
+    wrong += [f"it sees {t[-2]} {t[-1]}, in {t[4]}" for t in things if t[4].lower() not in GROUPS and t[-1] != job.env["STATE_ACCOUNT"]]
     for what, (path, version) in REFUSED.items():
-        status, _ = job.ask(job.subscription + path.format(account=job.env["STATE_ACCOUNT"]), version)
+        status, _ = job.ask(f"{job.subscription}/resourceGroups/{STATE}/providers/{path.format(account=job.env['STATE_ACCOUNT'])}", version)
         if status == 200:
-            raise No(f"it reads {what}", "it has a permission that isn't in terraform/bootstrap.sh")
-        if status != 403:
-            raise NotLooked(f"asked for {what}, Azure answers {status}, which isn't a refusal")
+            wrong.append(f"it reads {what}")
+        elif status != 403:
+            unknown.append(f"asked for {what}, Azure answers {status}, which isn't a refusal")
     for group, cannot in CANNOT.items():
         sets = job.every(f"{job.subscription}/resourceGroups/{group}/providers/Microsoft.Authorization/permissions")
         if not sets:
-            raise NotLooked(f"Azure says that it may do nothing in {group}, which isn't true: it has just read it")
-        if can := [what for action, what in cannot.items() if allowed(action, sets)]:
-            raise No(f"in {group} it could {', and '.join(can)}", "it has a permission that isn't in terraform/bootstrap.sh")
+            unknown.append(f"Azure says that it may do nothing in {group}, which isn't true: it has just read it")
+        wrong += [f"in {group} it could {what}" for action, what in cannot.items() if allowed(action, sets)]
+    if wrong:
+        raise No("; ".join(wrong + unknown), "what it has, as the owner sees it, is what terraform/bootstrap.sh counts at its end. If it is right, what is wrong is this question")
+    if unknown:
+        raise NotLooked("; ".join(unknown))
     return f"it sees {', '.join(sorted(groups))}, with {len(things)} things in them. Azure refuses to tell it {'; nor '.join(REFUSED)}. And it can't " + \
            "; nor ".join(what for cannot in CANNOT.values() for what in cannot.values())
 
