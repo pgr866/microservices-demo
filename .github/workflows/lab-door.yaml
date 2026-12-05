@@ -1,0 +1,36 @@
+# Broken on purpose, and never merged: three jobs that must not get into Azure.
+name: lab-door
+on:
+  push:
+    branches: [lab/door]
+permissions: {}
+env:
+  RUN: >-
+    docker run --rm --volume /home/runner/work/microservices-demo/microservices-demo:/repo:ro
+    --env GITHUB_ACTIONS --env GITHUB_REPOSITORY --env GITHUB_TOKEN --env ACTIONS_ID_TOKEN_REQUEST_URL --env ACTIONS_ID_TOKEN_REQUEST_TOKEN
+    --env ARM_CLIENT_ID --env ARM_TENANT_ID --env ARM_SUBSCRIPTION_ID --env STATE_ACCOUNT infra
+jobs:
+  no-environment:
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, id-token: write }
+    steps: &steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build --quiet --target infra --tag infra ci
+      - run: $RUN
+        env:
+          # The real ones, for Azure to have somebody to say no to. The other two, made up: it never gets that far.
+          ARM_CLIENT_ID: ${{ secrets.LAB_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.LAB_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: 00000000-0000-0000-0000-000000000001
+          STATE_ACCOUNT: nobody
+          GITHUB_TOKEN: ${{ github.token }}
+  other-branch:
+    runs-on: ubuntu-24.04
+    environment: azure
+    permissions: { contents: read, id-token: write }
+    steps: *steps
+  no-permission:
+    runs-on: ubuntu-24.04
+    permissions: { contents: read }
+    steps: *steps
