@@ -903,7 +903,7 @@ DIFFERENT = {
                                           "NOTE"),
     "two API servers, and their rules mixing them": ("counters", "still give numbers", lambda c: [
         setattr(c, "born", [1e9, 1.1e9]), setattr(c, "jumps", 3), setattr(c, "mixed", True)], "MEND"),
-    "two API servers, started a while ago": ("counters", "went back 1 times", lambda c: [setattr(c, "born", [time.time() - 60, 1e9]), setattr(c, "jumps", 1)]),
+    "two API servers, started a while ago": ("counters", "went back 1", lambda c: [setattr(c, "born", [time.time() - 60, 1e9]), setattr(c, "jumps", 1)]),
     "an API server that was started again": (None, "", lambda c: [setattr(c, "born", [time.time() - 600]), setattr(c, "jumps", 1)]),
 }
 # What a session could leave behind, what azure/left.py is told to keep, its exit code, and a word of what it says.

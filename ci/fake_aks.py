@@ -12,6 +12,7 @@ that the questions see the difference, not that AKS is like this. It is made of:
 import copy
 import json
 import re
+import time
 
 CILIUM_CONFIG = {"kube-proxy-replacement": "true", "bpf-lb-sock": "false", "bpf-lb-sock-hostns-only": "true", "cni-exclusive": "false",
                  "enable-k8s-networkpolicy": "true", "enable-policy": "default", "enable-l7-proxy": "true", "ipam": "delegated-plugin",
@@ -90,12 +91,14 @@ class Cluster:
     def ask(self, expression, at=None):
         if expression.startswith("resets("):
             return [({}, self.jumps)]
-        # The rules of the API server, and whether it is several: they are empty where it is, unless they mix them.
+        # When the one that answers started changes at each reading where it is several, and once where one was started again.
         several = len(set(self.born)) > 1
+        changes = 12 if several else int(time.time() - self.born[0] < 1800)
+        # The rules of the API server: empty where it is several, unless they mix them.
         if "apiserver:" in expression or ":apiserver" in expression:
             return [({}, 4)] if self.mixed or not several else []
         if "process_start_time_seconds" in expression:
-            return [({}, self.jumps)] if several else []
+            return [] if expression.endswith("> 1") and changes <= 1 else [({}, changes)]
         raise RuntimeError(f"the fake AKS doesn't know the query: {expression}")
 
     def kubectl(self, *words, check=True):

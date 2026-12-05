@@ -936,9 +936,11 @@ def numbers(s):
     return f"{found} rules, and {sent:.1f} pages a second of the witness for k6 and {seen:.1f} for its proxy"
 
 
-# The rules that read the counters of the API server, and say nothing where it is several (observability/rules.yaml).
+# The rules that read the counters of the API server, and say nothing where it is several (observability/rules.yaml): where the
+# one that answers has started at another time more than once in half an hour. Once is a restart.
 OF_THE_HEAD = ("apiserver:pod_create_duration_seconds:mean_rate1m", "name:apiserver_admission_webhook_duration_seconds:mean_rate1m")
-SEVERAL_HEADS = 'changes(process_start_time_seconds{job="apiserver"}[30m]) > 1'
+CHANGED = 'changes(process_start_time_seconds{job="apiserver"}[30m])'
+SEVERAL_HEADS = f"{CHANGED} > 1"
 
 
 @asks("counters", "The counters of the API server are of a single one, and don't jump", 0.3, MEND, ["argocd"])
@@ -948,20 +950,27 @@ def counters(s):
     # is no harm: it goes down once, and that is what Prometheus expects. Where they are several, the time of the admission of
     # H4b comes from Kyverno and istiod, which are ours (ADR 0022; kill says whether it could be read), and the rules of the API
     # server have to say nothing: a mean across two copies would be a number that means nothing, in the results.
+    # It asks what those rules ask, when the one that answers started: a counter only goes back if pods were created in between,
+    # and two restarts of kind with none between them went back once (fault 59).
     born = {re.search(r"^process_start_time_seconds (\S+)", kubectl("get", "--raw", "/metrics"), re.MULTILINE)[1] for _ in range(8)}
     created = 'apiserver_request_duration_seconds_count{verb="POST", resource="pods", subresource=""}'
     if not (kept := s.ask(f"resets({created}[30m])")):
         raise NotLooked("Prometheus has no counter of the pods created: sources")
-    jumps, restarted = max(v for _, v in kept), any(time.time() - float(b) < 1800 for b in born)
-    s.fact("api_servers", {"seen": len(born), "jumps_in_30_min": jumps, "restarted": restarted})
-    if jumps > int(restarted and len(born) == 1):
-        said = f"{len(born)} API servers answered, and in 30 min the counter of the pods created went back {jumps:.0f} times"
-        if mixed := [rule for rule in OF_THE_HEAD if s.ask(f"count_over_time({rule}[30m])")]:
+    if not (changed := s.ask(CHANGED)):
+        raise NotLooked("Prometheus doesn't keep when the API server started: process_start_time_seconds, in the list of kind/prometheus-values.yaml")
+    jumps, changes = max(v for _, v in kept), max(v for _, v in changed)
+    restarted = any(time.time() - float(b) < 1800 for b in born)
+    s.fact("api_servers", {"seen": len(born), "jumps_in_30_min": jumps, "changes_in_30_min": changes, "restarted": restarted})
+    if len(born) > 1 or changes > 1:
+        said = (f"{len(born)} API servers answered in 8 readings; in 30 min, the one that answered changed {changes:.0f} times, "
+                f"and the counter of the pods created went back {jumps:.0f}")
+        # While the one that answers keeps changing: before that, a single one gave numbers that were right.
+        if mixed := [rule for rule in OF_THE_HEAD if s.ask(f"count_over_time(({rule} and on () {SEVERAL_HEADS})[30m:15s])")]:
             raise No(f"{said}, and {listed(mixed)} still give numbers, which mix them", "They have to say nothing where the API server that answers "
                      "changes: observability/rules.yaml, boutique.admission, and process_start_time_seconds in the list of kind/prometheus-values.yaml")
         raise No(f"{said}; its rules say nothing, as they should", "Nothing: the time of the admission (H4b) comes from Kyverno and istiod "
                  "(ADR 0022), and kill says whether it could be read. What the API server does inside (the quota, Pod Security) is measured in kind", NOTE)
-    return f"{len(born)} answered in 8 readings, and no counter went back in 30 min" + (", but when it was started again" if restarted else "")
+    return f"{len(born)} answered in 8 readings, and in 30 min it changed {changes:.0f} times" + (", when it was started again" if restarted else "")
 
 
 @asks("steady", "A quarter of an hour later, everything is still as git says, and nobody has had to put it right", 0.1, MEND, ["argocd"])
