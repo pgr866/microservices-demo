@@ -888,10 +888,20 @@ DIFFERENT = {
     "one more pod of Azure": ("reserved", "new-agent reserves 60m", lambda c: [c.pod("new-agent", n["metadata"]["name"], {"cpu": 60, "memory": 50})
                                                                                 for n in c.nodes]),
     "a machine that gives out less": ("reserved", "gives out 1740m", lambda c: [n["status"]["allocatable"].update(cpu="1740m") for n in c.nodes]),
+    # As it would have been left by the «no» of the first session read the wrong way: its CPU is in a container of start.
+    "the list with Cilium reserving nothing": ("reserved", "cilium reserves 100m", lambda c: [c.listed["everywhere"]["cilium"].update(cpu=0)], "MEND"),
+    # The containers of start run one after another, before the rest: the biggest counts, not their sum.
+    "a container of start that asks for less than the containers": (None, "", lambda c: [
+        p["spec"]["initContainers"].append({"name": "wait", "resources": {"requests": {"cpu": "30m", "memory": "20Mi"}}})
+        for p in c.pods if p["metadata"]["labels"]["k8s-app"] == "azure-cns"]),
     "a pod without a place": ("pending", "has no place", lambda c: [c.pod("big", None, {"cpu": 9000, "memory": 1}, namespace="default")["status"].update(
         phase="Pending", conditions=[{"type": "PodScheduled", "status": "False", "message": "Insufficient cpu"}])]),
     "a disk almost full": ("disk", "deletes images", lambda c: [setattr(c, "used", 0.8)]),
-    "two API servers behind an address": ("counters", "2 API servers answered", lambda c: [setattr(c, "born", [1e9, 1.1e9]), setattr(c, "jumps", 3)]),
+    # AKS: it is only written down, since the time of the admission comes from Kyverno and istiod (ADR 0022).
+    "two API servers behind an address": ("counters", "its rules say nothing", lambda c: [setattr(c, "born", [1e9, 1.1e9]), setattr(c, "jumps", 3)],
+                                          "NOTE"),
+    "two API servers, and their rules mixing them": ("counters", "still give numbers", lambda c: [
+        setattr(c, "born", [1e9, 1.1e9]), setattr(c, "jumps", 3), setattr(c, "mixed", True)], "MEND"),
     "two API servers, started a while ago": ("counters", "went back 1 times", lambda c: [setattr(c, "born", [time.time() - 60, 1e9]), setattr(c, "jumps", 1)]),
     "an API server that was started again": (None, "", lambda c: [setattr(c, "born", [time.time() - 600]), setattr(c, "jumps", 1)]),
 }
@@ -933,11 +943,11 @@ def check_session():
     # The questions that only read. No waiting: nothing here changes by itself.
     check.SETTLE = 0
     reading = ("cluster", "machines", "names", "cilium", "reserved", "pending", "disk", "counters")
-    for what, (which, word, change) in {"as it was planned": (None, "", lambda c: None), **DIFFERENT}.items():
+    for what, (which, word, change, *means) in {"as it was planned": (None, "", lambda c: None), **DIFFERENT}.items():
         aks = fake_aks.Cluster(plan, capacity, f"v{KUBERNETES}")
         change(aks)
         check.get, check.kubectl, session = aks.get, aks.kubectl, check.Session("aks", "ci")
-        session.ask = aks.ask
+        session.ask, session.capacity = aks.ask, aks.listed
         answers = {name: check.answer(session, name) for name in reading}
         for name, a in answers.items():
             # One thing different may be noticed by others too, and as it was planned, by nobody.
@@ -946,6 +956,8 @@ def check_session():
                 wrong.append(f"{what}: {name} says {a['answer']}: {a['said']}")
         if which and word not in answers[which]["said"]:
             wrong.append(f"{what}: {which} doesn't say why, only «{answers[which]['said']}»")
+        if means and answers[which].get("means") != getattr(check, means[0]):
+            wrong.append(f"{what}: the «no» of {which} means «{answers[which].get('means')}», and not «{getattr(check, means[0])}»")
         if fake_aks.IDENTIFIER in json.dumps(check.public(session.record)) + json.dumps(check.public(answers)):
             wrong.append(f"{what}: an identifier of the account would be written down")
     secret = f"{fake_aks.IDENTIFIER} boutique0a1b2c3d.azurecr.io/x boutique-k2j4.hcp.spaincentral.azmk8s.io me@example.org 20.1.2.3:443 10.96.0.10 v1.19.6"

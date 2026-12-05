@@ -465,19 +465,40 @@ def dns(s):
     return f"{len(servers)} replicas, asked one by one{together}"
 
 
+def requested(spec):
+    """The CPU and the memory that the scheduler counts for a pod, in millicores and in MiB, as Kubernetes does it: its
+    containers and its sidecars (containers of start that go on running) together; or, if it is more, one of its
+    containers of start with the sidecars that started before it, since those of start run one after another, before the
+    rest. Cilium asks for its CPU like that in AKS, in one container of start: a count of the containers alone said that
+    it reserves nothing (first session). And what its class of runtime adds, if it has one."""
+    of = lambda c, what, nothing: str(c.get("resources", {}).get("requests", {}).get(what, nothing))
+    asks = lambda c: [1000 * e3.cpu(of(c, "cpu", "0")), mebibytes(of(c, "memory", "0"))]
+    add = lambda a, b: [x + y for x, y in zip(a, b)]
+    total, sidecars, start = [0.0, 0.0], [0.0, 0.0], [0.0, 0.0]
+    for container in spec["containers"]:
+        total = add(total, asks(container))
+    for container in spec.get("initContainers", []):
+        if container.get("restartPolicy") == "Always":
+            sidecars = add(sidecars, asks(container))
+            total, alone = add(total, asks(container)), sidecars
+        else:
+            alone = add(asks(container), sidecars)
+        start = [max(x, y) for x, y in zip(start, alone)]
+    total = [max(x, y) for x, y in zip(total, start)]
+    return add(total, asks({"resources": {"requests": spec.get("overhead", {})}}))
+
+
 def millicores(pods):
     """The CPU and the memory that some pods reserve, in millicores and in MiB."""
     total = [0.0, 0.0]
-    for container in (c for p in pods for c in p["spec"]["containers"] + [i for i in p["spec"].get("initContainers", []) if i.get("restartPolicy") == "Always"]):
-        asked = container.get("resources", {}).get("requests", {})
-        total[0] += 1000 * (e3.cpu(asked.get("cpu")) or 0)
-        total[1] += mebibytes(asked.get("memory", "0"))
+    for pod in pods:
+        total = [x + y for x, y in zip(total, requested(pod["spec"]))]
     return [round(t) for t in total]
 
 
 def mebibytes(quantity):
     number, unit = re.fullmatch(r"([\d.]+)([A-Za-z]*)", str(quantity)).groups()
-    return float(number) * {"": 1 / 2**20, "k": 1000 / 2**20, "Ki": 1 / 1024, "Mi": 1, "M": 1e6 / 2**20, "Gi": 1024}[unit]
+    return float(number) * {"": 1 / 2**20, "k": 1000 / 2**20, "Ki": 1 / 1024, "Mi": 1, "M": 1e6 / 2**20, "Gi": 1024, "G": 1e9 / 2**20}[unit]
 
 
 @asks("reserved", "What each machine gives out, and what is put in it that isn't ours, are what we counted on", 0.1, MEND, ["machines"])
@@ -820,8 +841,18 @@ def kill(s):
     new, cost = run["cost"]["new_pods"], run["cost"]
     if not new:
         raise No("no pod took the place of the one killed", "kubectl get events -n boutique-d", MEND)
-    s.fact("kill", {"pod_ready_s": new[0]["ready_s"], "served_again_s": cost["served_again_s"], "purchases_failed": cost["witness_after"]["failed"]})
-    return f"another one ready {new[0]['ready_s']} s later, and {cost['witness_after']['failed']} purchases failed"
+    # The time of its admission (H4b, ADR 0022): what Kyverno and istiod took with it, in the minute after the kill.
+    at = when(run["fault"]["start"])
+    time.sleep(max(0, at + 90 - time.time()))
+    took = {who: next((round(1000 * v, 1) for _, v in s.ask(f"max_over_time({rule}[90s])", at + 90)), None)
+            for who, rule in (("kyverno", "kyverno:pod_admission_duration_seconds:mean_rate1m"), ("istiod", "istiod:sidecar_injection_duration_seconds:mean_rate1m"))}
+    s.fact("kill", {"pod_ready_s": new[0]["ready_s"], "served_again_s": cost["served_again_s"], "purchases_failed": cost["witness_after"]["failed"],
+                    "admission_ms": took})
+    said = f"another one ready {new[0]['ready_s']} s later, and {cost['witness_after']['failed']} purchases failed"
+    if missing := [who for who, ms in took.items() if ms is None]:
+        raise No(f"{said}; but {' and '.join(missing)} said nothing of its admission", "Without it, H4b has no time of the admission in AKS: sources, "
+                 "and the lists of observability/monitors.yaml", MEND, stops=False)
+    return f"{said}; Kyverno took {took['kyverno']} ms with it, and istiod {took['istiod']} ms"
 
 
 @asks("fits", "The noisy neighbor has a place next to scenario D", 4.5, MEND, ["shop"])
@@ -875,7 +906,11 @@ def numbers(s):
     time.sleep(max(0, last + campaign.LATE - time.time()))
     since = min(r["began"] for r in done.values())
     empty, found, unknown = [], 0, []
+    # Where the API server is several, its rules are right to be empty: counters looks at them.
+    several = bool(s.ask(SEVERAL_HEADS, last + campaign.LATE))
     for rule in export.records():
+        if several and rule in OF_THE_HEAD:
+            continue
         series = s.ask(f"count_over_time({rule}[{last + campaign.LATE - since:.0f}s])", last + campaign.LATE)
         # Those of a scenario, of one that was measured; the others say nothing of whose they are.
         series = [m for m, _ in series if m.get("namespace", "boutique-").startswith("boutique-")]
@@ -901,11 +936,18 @@ def numbers(s):
     return f"{found} rules, and {sent:.1f} pages a second of the witness for k6 and {seen:.1f} for its proxy"
 
 
+# The rules that read the counters of the API server, and say nothing where it is several (observability/rules.yaml).
+OF_THE_HEAD = ("apiserver:pod_create_duration_seconds:mean_rate1m", "name:apiserver_admission_webhook_duration_seconds:mean_rate1m")
+SEVERAL_HEADS = 'changes(process_start_time_seconds{job="apiserver"}[30m]) > 1'
+
+
 @asks("counters", "The counters of the API server are of a single one, and don't jump", 0.3, MEND, ["argocd"])
 def counters(s):
     # A managed control plane may be several, behind one address. Each has its own counters: read from one and then from another,
     # they go up and down, and Prometheus takes each time that they go down for a restart. A single one that was started again
-    # is no harm: it goes down once, and that is what Prometheus expects.
+    # is no harm: it goes down once, and that is what Prometheus expects. Where they are several, the time of the admission of
+    # H4b comes from Kyverno and istiod, which are ours (ADR 0022; kill says whether it could be read), and the rules of the API
+    # server have to say nothing: a mean across two copies would be a number that means nothing, in the results.
     born = {re.search(r"^process_start_time_seconds (\S+)", kubectl("get", "--raw", "/metrics"), re.MULTILINE)[1] for _ in range(8)}
     created = 'apiserver_request_duration_seconds_count{verb="POST", resource="pods", subresource=""}'
     if not (kept := s.ask(f"resets({created}[30m])")):
@@ -913,9 +955,12 @@ def counters(s):
     jumps, restarted = max(v for _, v in kept), any(time.time() - float(b) < 1800 for b in born)
     s.fact("api_servers", {"seen": len(born), "jumps_in_30_min": jumps, "restarted": restarted})
     if jumps > int(restarted and len(born) == 1):
-        raise No(f"{len(born)} API servers answered, and in 30 min the counter of the pods created went back {jumps:.0f} times",
-                 "The time of the admission (H4b) can't come from here: it comes from Kyverno and from istiod, which are ours (kyverno_admission_review_duration_seconds). "
-                 "observability/rules.yaml, boutique.admission")
+        said = f"{len(born)} API servers answered, and in 30 min the counter of the pods created went back {jumps:.0f} times"
+        if mixed := [rule for rule in OF_THE_HEAD if s.ask(f"count_over_time({rule}[30m])")]:
+            raise No(f"{said}, and {listed(mixed)} still give numbers, which mix them", "They have to say nothing where the API server that answers "
+                     "changes: observability/rules.yaml, boutique.admission, and process_start_time_seconds in the list of kind/prometheus-values.yaml")
+        raise No(f"{said}; its rules say nothing, as they should", "Nothing: the time of the admission (H4b) comes from Kyverno and istiod "
+                 "(ADR 0022), and kill says whether it could be read. What the API server does inside (the quota, Pod Security) is measured in kind", NOTE)
     return f"{len(born)} answered in 8 readings, and no counter went back in 30 min" + (", but when it was started again" if restarted else "")
 
 
