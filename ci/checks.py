@@ -607,7 +607,7 @@ def check_terraform():
     out = run("terraform", "fmt", "-check", "-recursive", TERRAFORM)
     wrong += [f"{line.replace(str(REPO) + '/', '')}: not formatted (terraform fmt -recursive terraform)"
               for line in out.stdout.splitlines()]
-    expected = {k: v for k, v in tomllib.loads((HERE / "terraform.toml").read_text()).items() if isinstance(v, dict)}
+    expected = {k: v for k, v in tomllib.loads((HERE / "terraform.toml").read_text()).items() if isinstance(v, dict) and "creates" in v}
     for folder, (plan, _) in plans.items():
         if folder not in expected:
             wrong.append(f"terraform/{folder}: it isn't in ci/terraform.toml")
@@ -983,6 +983,180 @@ def check_session():
         raise Failed(*wrong)
     noticed = sum(which is not None for which, *_ in DIFFERENT.values())
     return f"{noticed} differences noticed in a cluster, and {len(LEFT) + 1} ends of a session"
+
+
+def backends():
+    """The folders of terraform/ whose state is in Azure: those that a session creates, and destroys."""
+    return {p.parent.name for p in TERRAFORM.glob("*/versions.tf") if 'backend "azurerm"' in p.read_text()}
+
+
+def pretend(where, change):
+    """A Terraform (fake_terraform.py) and an Azure (fake_azure.py) that aren't there, in a folder: each folder of terraform/
+    has in its code what ci/terraform.toml lists, the cluster with the values of its first test; the budget is there, as it
+    always is; and whoever tries it changes what it wants. The env that takes the scripts to them, and their two files."""
+    sys.path[:0] = [str(HERE), str(REPO / "azure"), str(TERRAFORM)]
+    import session
+    listed, cluster = tomllib.loads((HERE / "terraform.toml").read_text()), (planned()[0].get("cluster") or ({},))[0]
+    env, memory, _ = bootstrapped()
+    (where / "bin").mkdir(parents=True)
+    shutil.copy(HERE / "fake_terraform.py", where / "bin/terraform")
+    (where / "bin/terraform").chmod(0o755)
+    code = {name: {prefix + a: cluster.get(a, {}) if name == "cluster" else {} for a in listed[key]["creates"]}
+            for name, (key, prefix) in session.FOLDERS.items()}
+    terraform, azure = {"code": code, "state": {"budget": list(code["budget"])}}, json.loads(memory.read_text())
+    change(terraform, azure)
+    files = where / "terraform.json", where / "azure.json"
+    for file, what in zip(files, (terraform, azure)):
+        file.write_text(json.dumps(what))
+    (where / "state.tfbackend").write_text('storage_account_name = "boutiquestate0a1b2c3d"\n')
+    env = env | {"PATH": f"{where / 'bin'}:{env['PATH']}", "FAKE_TERRAFORM": str(files[0]), "FAKE_AZURE": str(files[1]), "HOME": str(where / "home")}
+    env.pop("ARM_SUBSCRIPTION_ID", None)
+    return env, files
+
+
+STORAGE = "https://storage.azure.com/"
+NETWORK = "azurerm_virtual_network.this"
+# A whole session as terraform/session.py goes through it: each step, with its exit code; and «there», with what the state of
+# that folder has then.
+SESSION = [("create", "budget", 0), ("create", "registry", 0), ("there", "registry", 1), ("create", "cluster", 0), ("there", "cluster", 0),
+           ("apply", "cluster", 0), ("there", "cluster", 7), ("create", "argocd", 0), ("there", "argocd", 5),
+           ("destroy", "argocd", 0), ("destroy", "cluster", 0), ("destroy", "registry", 0),
+           ("there", "argocd", 0), ("there", "cluster", 0), ("there", "registry", 0), ("there", "budget", 1)]
+# What can be different when a session creates or destroys: how the Terraform and the Azure that aren't there change, the
+# steps, and the words that say why.
+STEPS = {
+    "as it has to be": (lambda t, a: None, SESSION, ("Nothing to change", "waits for the author's yes", "(app)", "Done")),
+    "one resource more": (lambda t, a: t["code"]["cluster"].update({"azurerm_public_ip.extra": {}}), [("create", "cluster", 1)],
+                          ("as well azurerm_public_ip.extra",)),
+    "one resource less": (lambda t, a: t["code"]["cluster"].pop("azurerm_subnet.nodes"), [("create", "cluster", 1)],
+                          ("wouldn't create azurerm_subnet.nodes",)),
+    "another name": (lambda t, a: t["code"]["cluster"].update({"azurerm_subnet.machines": t["code"]["cluster"].pop("azurerm_subnet.nodes")}),
+                     [("create", "cluster", 1)], ("as well azurerm_subnet.machines", "wouldn't create azurerm_subnet.nodes")),
+    "a state that isn't the expected one": (lambda t, a: t["state"].update(cluster=[*t["code"]["cluster"], "azurerm_container_registry.this"]),
+                                            [("destroy", "cluster", 1), ("there", "cluster", 8)], ("isn't the state that was expected",)),
+    "a destroy that would leave something": (lambda t, a: [t["state"].update(cluster=list(t["code"]["cluster"])), t.update(keeps={"cluster": [NETWORK]})],
+                                             [("destroy", "cluster", 1), ("there", "cluster", 7)], (f"would leave {NETWORK}",)),
+    "something there that it would change": (lambda t, a: [t["state"].update(cluster=[NETWORK]), t.update(changes={"cluster": {NETWORK: ["update"]}})],
+                                             [("create", "cluster", 1)], ("would change what is there",)),
+    "a create cut halfway": (lambda t, a: t["state"].update(cluster=[NETWORK]), [("create", "cluster", 0), ("apply", "cluster", 0), ("there", "cluster", 7)],
+                             ("1 of them are already there",)),
+    "without the second factor": (lambda t, a: a.update(without=["arm"]), [("create", "registry", 1)], ("without the second factor",)),
+    "without it in the pass asked again": (lambda t, a: a.update(without=[STORAGE]), [("destroy", "registry", 1)], ("without the second factor",)),
+    "nobody in Azure": (lambda t, a: a.update(without=["all"]), [("create", "registry", 1)], ("az gives no pass",)),
+    "a plan changed once checked": (lambda t, a: None, [("create", "cluster", 0), ("change", "cluster", 0), ("apply", "cluster", 1), ("there", "cluster", 0)],
+                                    ("isn't the one that was checked",)),
+    "a yes without a plan": (lambda t, a: None, [("apply", "cluster", 1)], ("no checked plan",)),
+}
+
+
+def check_steps():
+    """terraform/session.py, to a Terraform and an Azure that aren't there: it applies only the plan that was checked, and says no to each thing different"""
+    import unittest.mock
+    sys.path[:0] = [str(HERE), str(REPO / "azure"), str(TERRAFORM)]
+    import session
+    wrong = []
+    if set(session.FOLDERS) != backends():
+        wrong.append(f"terraform/session.py knows {', '.join(sorted(session.FOLDERS))}, and the folders with their state in Azure are {', '.join(sorted(backends()))}")
+    if session.PLANS.resolve().is_relative_to(REPO):
+        wrong.append(f"The plans would be written inside the repository, in {session.PLANS}, and they say whose the account is")
+    for what, (change, steps, words) in STEPS.items():
+        where = WORK / "steps" / re.sub(r"\W+", "-", what)
+        env, (memory, azure) = pretend(where, change)
+        plans, said = where / "plans", io.StringIO()
+        with unittest.mock.patch.multiple(session, PLANS=plans, BACKEND=where / "state.tfbackend"), \
+                unittest.mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(said):
+            for command, folder, expected in steps:
+                if command == "there":
+                    got = len(json.loads(memory.read_text())["state"].get(folder, []))
+                elif command == "change":
+                    (plans / f"{folder}.tfplan").write_text((plans / f"{folder}.tfplan").read_text() + " ")
+                    continue
+                else:
+                    got = session.step(command, folder, ["-var", "revision=session/2"] if folder == "argocd" and command != "apply" else [])
+                if got != expected:
+                    wrong.append(f"{what}: {command} {folder} gives {got}, and not {expected}: {' '.join(said.getvalue().strip().splitlines()[-2:])}")
+        text, remembered = said.getvalue(), json.loads(memory.read_text())
+        wrong += [f"{what}: it doesn't say «{word}»: {' '.join(text.strip().splitlines()[-2:])}" for word in words if word not in text]
+        if "00000000-" in text:
+            wrong.append(f"{what}: what it prints says whose the account is")
+        if left := sorted(p.name for p in plans.glob("*")) if plans.exists() else []:
+            wrong.append(f"{what}: it leaves {', '.join(left)}, which say whose the account is")
+        checked = {(file, fingerprint) for _, file, fingerprint in remembered.get("planned", [])}
+        for folder, file, fingerprint in remembered.get("applied", []):
+            if (file, fingerprint) not in checked or pathlib.Path(file).resolve().is_relative_to(REPO):
+                wrong.append(f"{what}: it applies terraform/{folder} from a file that isn't the plan that was checked: {file}")
+        for folder, command in remembered.get("ran", []):
+            if command.split()[0] == "destroy" or "-auto-approve" in command:
+                wrong.append(f"{what}: it tells Terraform «{command}» in terraform/{folder}, which checks nothing and asks nothing")
+        if json.loads(azure.read_text()).get("without") and any(command.startswith("plan") for _, command in remembered.get("ran", [])):
+            wrong.append(f"{what}: it plans before it knows that the pass has the second factor")
+    if wrong:
+        raise Failed(*wrong)
+    return f"a whole session, and {len(STEPS) - 1} things different, each one noticed"
+
+
+# What the net can find when it goes off (terraform/net.py): how the Terraform and the Azure that aren't there change, its exit
+# code, and what it writes. And two nets that aren't the one that was decided, which this check has to notice.
+CLUSTER = {"type": "Microsoft.ContainerService/managedClusters", "name": "boutique", "resourceGroup": "boutique-cluster"}
+NETS = {
+    "as it was armed": (lambda t, a: None, 0, "Azure says that nothing is left"),
+    "a cluster that fails twice": (lambda t, a: t.update(fails={"cluster": 2}), 0, "cluster, try 3 of 3: destroyed"),
+    "a cluster that doesn't go": (lambda t, a: t.update(fails={"cluster": 3}), 1, "SOMETHING MAY BE LEFT (cluster)"),
+    "an Azure that doesn't let it in": (lambda t, a: a.update(without=["all"]), 1, "NOBODY COULD GET IN"),
+    "a cluster that Terraform doesn't know of": (lambda t, a: a.update(left=[CLUSTER]), 1, "STILL THERE"),
+}
+BROKEN = {"the order changed": lambda order: (order[1], order[0], *order[2:]), "a folder left out": lambda order: order[:-1]}
+
+
+def check_net():
+    """terraform/net.py, to a Terraform and an Azure that aren't there: it destroys what ci/terraform.toml says, in its order, and then asks Azure"""
+    import unittest.mock
+    sys.path[:0] = [str(HERE), str(REPO / "azure"), str(TERRAFORM)]
+    import net
+    import session
+    decided = tomllib.loads((HERE / "terraform.toml").read_text())["net"]
+    wrong = []
+    if missing := backends() - set(decided["destroys"]) - set(decided["never"]):
+        wrong.append(f"terraform/{', terraform/'.join(sorted(missing))} has its state in Azure, and ci/terraform.toml doesn't say whether the net destroys it")
+    full = lambda t, a: t["state"].update({name: list(code) for name, code in t["code"].items()})
+
+    def goes_off(what, change, order):
+        where = WORK / "net" / re.sub(r"\W+", "-", what)
+        env, (memory, _) = pretend(where, lambda t, a: [full(t, a), change(t, a)])
+        with unittest.mock.patch.multiple(net, ORDER=order, BACKEND=where / "state.tfbackend", ASK=["--wait", "0", "--name", "ci-never"]), \
+                unittest.mock.patch.dict(os.environ, env, clear=True), unittest.mock.patch("time.sleep"), contextlib.redirect_stdout(io.StringIO()):
+            code = net.fire()
+        remembered, log = json.loads(memory.read_text()), (where / "home/.local/state/boutique-net/log").read_text()
+        return code, log, list(dict.fromkeys(f for f, command in remembered.get("ran", []) if command.startswith("destroy"))), remembered
+
+    def against(destroyed):
+        return [] if destroyed == decided["destroys"] else [
+            f"it destroys {', then '.join(destroyed) or 'nothing'}, and ci/terraform.toml says {', then '.join(decided['destroys'])}"]
+
+    for what, (change, expected, word) in NETS.items():
+        code, log, destroyed, remembered = goes_off(what, change, net.ORDER)
+        if code != expected:
+            wrong.append(f"{what}: it ends with {code}, and not {expected}: {log.strip().splitlines()[-1]}")
+        if word not in log:
+            wrong.append(f"{what}: it doesn't write «{word}»: {log.strip().splitlines()[-1]}")
+        if "00000000-" in log:
+            wrong.append(f"{what}: its log says whose the account is")
+        if touched := {f for f, _ in remembered.get("ran", []) if f in decided["never"]}:
+            wrong.append(f"{what}: it touches {', '.join(sorted(touched))}, which it never should")
+        if "let it in" in what:
+            wrong += [f"{what}: it destroys {', '.join(destroyed)}, without a pass"] if destroyed else []
+        else:
+            wrong += [f"{what}: {w}" for w in against(destroyed)]
+        if code == 0 and (kept := [f for f in decided["destroys"] if remembered["state"].get(f)] + [f for f in decided["never"] if not remembered["state"].get(f)]):
+            wrong.append(f"{what}: it says that it has run, and the states of {', '.join(kept)} aren't as they should")
+    for what, breaks in BROKEN.items():
+        if not against(goes_off(what, lambda t, a: None, breaks(net.ORDER))[2]):
+            wrong.append(f"With {what}, this check would say nothing")
+    if set(session.FOLDERS) - set(decided["never"]) != set(net.ORDER):
+        wrong.append(f"The net knows {', '.join(net.ORDER)}, and a session creates in {', '.join(sorted(set(session.FOLDERS) - set(decided['never'])))}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{' then '.join(decided['destroys'])}, then Azure; {len(NETS) - 1} things that it finds, and {len(BROKEN)} nets that aren't this one, noticed"
 
 
 @once

@@ -32,6 +32,14 @@ creates = [
     "terraform_data.nothing_left",
 ]
 
+# What terraform/net.py destroys when a session is lost, in this order: each one before what it stands on, since Argo CD lives
+# in the cluster and the cluster downloads its images from the registry. And what it never touches: the warning. Each folder
+# that has its state in Azure is in one of the two, or it would be left on. checks.py runs the net against a Terraform that
+# isn't there, and compares what it does with this.
+[net]
+destroys = ["argocd", "cluster", "registry"]
+never = ["budget"]
+
 # Those of bootstrap.sh, in the order in which it gives them. None is over the whole subscription. may_give: the only role
 # that its owner can give to somebody else, and only to machines.
 

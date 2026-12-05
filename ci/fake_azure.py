@@ -5,12 +5,15 @@ checks.py puts it first in the PATH under both names. It keeps what is created i
 command or option that it doesn't know. What it proves is what the scripts do with the answers, and what they ask for.
 Not that Azure would answer so: it is written from its documentation, by the same people as the scripts. What a session
 would have left behind is in its "left", put there by who tries it: {"type", "name", "resourceGroup"}, and "late" for what
-the list of the subscription doesn't have yet.
+the list of the subscription doesn't have yet. And the passes that it gives, in "without": the services for which the second
+factor wasn't asked ("arm", or the address of one), or "all" when nobody has entered.
 """
+import base64
 import json
 import os
 import pathlib
 import sys
+import time
 
 import jmespath
 
@@ -54,6 +57,12 @@ def az(command, o):
     query, answer = o.pop("--query", None), None
     if command == "account show":
         answer = ACCOUNT
+    elif command == "account get-access-token":
+        service, without = o.pop("--resource", "arm"), state.get("without", [])
+        if "all" in without:
+            sys.exit("ERROR: Please run 'az login' to setup account.")
+        says = {"oid": ME, "amr": ["pwd"] if service in without else ["pwd", "mfa"], "exp": time.time() + 3600}
+        answer = {"accessToken": f"x.{base64.urlsafe_b64encode(json.dumps(says).encode()).decode().rstrip('=')}.y"}
     elif command == "ad signed-in-user show":
         answer = {"id": ME}
     elif command == "provider show":
