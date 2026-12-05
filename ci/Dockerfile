@@ -4,6 +4,11 @@
 # Vulnerabilities, on its own: images.py runs it against the Docker of the machine.
 FROM aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb AS trivy
 
+# The CD (publish.py, .github/workflows/cd.yaml): cosign signs each image with the identity of the job that runs it and
+# checks the signature as Kyverno will; crane copies the images of others to the registry as they are, by their digest.
+FROM ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769 AS cosign
+FROM gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1 AS crane
+
 # What there is in Azure: the version that the state is written with (terraform/*/versions.tf).
 FROM hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f AS terraform
 
@@ -45,7 +50,7 @@ COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/
 COPY --from=rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 /usr/local/bin/actionlint /usr/local/bin/
 COPY --from=koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 /bin/shellcheck /usr/local/bin/
 COPY --from=ghcr.io/astral-sh/ruff:0.17.6@sha256:2671e9bf3e50c24a88e731f209f9bf01c0360da6857ae36bca680b222efc3528 /ruff /usr/local/bin/
-COPY checks.py capacity.toml fake_aks.py fake_azure.py fake_infra.py fake_terraform.py kube-linter.toml refused-pod.yaml terraform.toml /ci/
+COPY checks.py capacity.toml fake_aks.py fake_azure.py fake_infra.py fake_terraform.py jobs.toml kube-linter.toml refused-pod.yaml terraform.toml /ci/
 # HOME: whoever runs it isn't in /etc/passwd (--user), and helm and kubectl keep files there.
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp KUBECONFIG=/dev/null
 WORKDIR /repo

@@ -1,0 +1,75 @@
+# What goes out when something is merged into main: the ten images of the shop and the four of others that run next to them
+# in B and D, built once, tried with the shop, scanned in the registry of GitHub, and signed with the list of what each one
+# carries, all of them or none (ci/publish.py). What it publishes is only used where a signature is asked for: Kyverno, in B
+# and D, believes this job and nobody else (kind/lab/verify-images.yaml). docs/notas/cd.md tells how and why.
+#
+#   gh workflow run cd.yaml           # to build again with the same code: what cures most vulnerabilities
+name: CD
+on:
+  push:
+    branches: [main]
+    # Only when what goes into an image changes, or how it is checked: every build gives other digests, also with the same
+    # code, and each one is a signature more in a public log.
+    paths:
+      - src/**
+      - e2e/**
+      - kustomize/base/**
+      - isolation/*.yaml
+      - kind/istiod-values.yaml
+      - ci/Dockerfile
+      - ci/images.py
+      - ci/publish.py
+      - .github/workflows/cd.yaml
+  workflow_dispatch:
+
+permissions: {}
+
+# Two merges at once: the second one waits, and both go out.
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: images
+    # Who signs is this workflow at its branch, and Kyverno believes only main: from another one it would sign in vain, and
+    # it doesn't push either.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # To push to the registry of GitHub, in the packages of this repository.
+      packages: write
+      # To ask GitHub for the paper that says who this job is, which Sigstore turns into a certificate to sign. It doesn't
+      # get into Azure: Azure believes only the environment azure, and this job has none.
+      id-token: write
+    env:
+      IMAGES: ghcr.io/${{ github.repository_owner }}/boutique
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The only code of others next to the paper that signs as us: no action that could sign anything else, and no cache
+      # that another job left.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tag
+        run: echo "TAG=${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+
+      - name: Build the ten images
+        run: docker compose --progress plain -f e2e/compose.yaml build
+
+      - name: Try the shop with them
+        run: BUILD=0 e2e/run.sh
+
+      # It only lasts this job: the machine is thrown away at the end.
+      - name: Into the registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+
+      - name: Push, scan, and sign if every one passes
+        run: python3 ci/publish.py --summary "$GITHUB_STEP_SUMMARY"
