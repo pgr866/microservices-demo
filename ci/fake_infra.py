@@ -45,7 +45,7 @@ class World:
         for p in permissions:
             if p["who"] == "github" and p["where"] != "tfstate":
                 self.give(p["role"], f"/subscriptions/{SUBSCRIPTION}/resourceGroups/{p['where']}", ONLY.format(self.number(p["may_give"])) if "may_give" in p else None)
-        self.groups, self.reads_all, self.rates = ["boutique-cluster", "boutique-registry"], False, True
+        self.groups, self.things, self.told, self.rates = ["boutique-cluster", "boutique-registry"], [], [], True
         self.asked, self.ran = set(), []
 
     def number(self, role):
@@ -102,10 +102,15 @@ class World:
             return 200, {"value": [{"subscriptionId": SUBSCRIPTION}]}
         if path == "/resourcegroups":
             return 200, {"value": [{"name": g} for g in self.groups]}
+        if path == "/resources":
+            return 200, {"value": [{"id": f"/subscriptions/{SUBSCRIPTION}/resourceGroups/{g}/providers/{what}"} for g, what in self.things]}
+        # One thing, outside of its groups, is refused. A list never is: it comes with what who asks may see, as the real one said.
+        if path.startswith(("/resourceGroups/boutique-state/", "/providers/Microsoft.Compute/")):
+            return (200, {}) if any(word in path for word in self.told) else (403, {"error": {"code": "AuthorizationFailed"}})
         group, _, what = path.removeprefix("/resourceGroups/").partition("/providers/Microsoft.Authorization/")
         if path.startswith("/providers/Microsoft.Authorization/roleAssignments"):
-            return (200, {"value": []}) if self.reads_all else (403, {"error": {"code": "AuthorizationFailed"}})
-        scope = f"/subscriptions/{SUBSCRIPTION}/resourceGroups/{group}"
+            group, what = None, "roleAssignments"
+        scope = f"/subscriptions/{SUBSCRIPTION}" + (f"/resourceGroups/{group}" if group else "")
         here = [(role, where, condition) for role, where, condition in self.given if scope.startswith(where) or where.startswith(scope)]
         if what == "roleAssignments":
             assert query["$filter"] == [f"principalId eq '{ME}'"]
