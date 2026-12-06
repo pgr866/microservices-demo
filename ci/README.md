@@ -16,7 +16,7 @@ From the root of the repository. The first time it downloads the charts, the sch
 | `render` | Every folder of Kustomize renders, no file is left out of them, and each scenario holds what its factors say ([`check_render.py`](../kustomize/tests/check_render.py)) |
 | `argocd` | Each application is within its project, the ApplicationSet has every scenario, and each chart gives the same twice |
 | `values` | Each value of `kind/*-values.yaml` and `aks/*-values.yaml` is one that its chart has |
-| `schemas` | Each field of each object, with the schemas of the versions installed |
+| `schemas` | Each field of each object, with the schemas of the versions installed, the charts of this repository that an application takes with values of its own (the entrance) and the definitions of Gateway API, read from its repository as Argo CD does (with `git`) |
 | `linter` | `kube-linter` finds what [`kube-linter.toml`](kube-linter.toml) says, and nothing else |
 | `kyverno` | The policies of `kustomize/policies` over each scenario as Argo CD deploys it, with the images of the registry, and over [a bad pod](refused-pod.yaml). The one of the signature can't be tried without the registry: `published` checks the signatures, and `jobs` what it asks |
 | `terraform` | Each folder of [`terraform/`](../terraform/README.md) is valid for its provider, with its version fixed, passes its tests with an Azure that isn't there, creates what [`terraform.toml`](terraform.toml) says, and is like kind where it has to be |
@@ -30,7 +30,7 @@ From the root of the repository. The first time it downloads the charts, the sch
 | `session` | The questions of a session in Azure ([`azure/`](../azure/README.md)), to [an AKS](fake_aks.py) and [an Azure](fake_azure.py) that aren't there: yes to what Terraform plans, and no to each thing that is different or that is left |
 | `steps` | [`terraform/session.py`](../terraform/session.py), to [a Terraform](fake_terraform.py) and an Azure that aren't there: a whole session, applying only the plan that was checked, and a no to a resource more, one less, another name, a state that isn't the expected one, a pass without the second factor and a plan changed once checked, among others |
 | `net` | [`terraform/net.py`](../terraform/net.py), going off against the same: it destroys what `terraform.toml` says, in its order, never the budget, and then asks Azure. With the order changed or a folder left out, it has to notice |
-| `capacity` | What is reserved fits in the three machines of AKS, with what Azure puts in them ([`capacity.toml`](capacity.toml)): each pod as the scheduler counts it, with what the LimitRange of B and D gives to whoever says nothing, and each scenario with each part of E3, the neighbor or the three pods of the intruder together |
+| `capacity` | What is reserved fits in the three machines of AKS, with what Azure puts in them ([`capacity.toml`](capacity.toml)): each pod as the scheduler counts it, with what the LimitRange of B and D gives to whoever says nothing, and each scenario with each part of E3, the neighbor or the three pods of the intruder together; and the proxy of the public entrance, which istiod makes from its Gateway, next to cert-manager |
 | `queries` | The rules of Prometheus, the queries of the dashboards, and whether what they read is kept |
 | `k6` | Each script of k6 loads |
 | `plans` | Each plan of `campaign/` can be read |

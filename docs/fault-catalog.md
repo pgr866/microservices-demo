@@ -69,6 +69,7 @@ Each fault is provoked on purpose in the kind cluster, diagnosed and written dow
 | 61 | [A signature asked of only some images](#61-a-signature-asked-of-only-some-images) | CD | Done |
 | 62 | [A slow «yes» that becomes a «no»](#62-a-slow-yes-that-becomes-a-no) | CD | Done; its time in B and D, in the next branch |
 | 63 | [A package that refuses the copy that creates it](#63-a-package-that-refuses-the-copy-that-creates-it) | CD | Done |
+| 64 | [An entrance ill until production is up](#64-an-entrance-ill-until-production-is-up) | CD | Done |
 
 ## 1. CrashLoopBackOff
 
@@ -1398,4 +1399,18 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 **Signals:** the error on a write, not on the pass; the package listed on the page of the owner, with no version in it.
 
 **Fix:** the images of others are copied with Docker (`docker buildx imagetools`), the same way in as the push that worked, which keeps the digest; and each copy is tried up to three times, since what was uploaded stays. The second run copied the four at the first try, in packages that already existed: a package born in the middle of a copy has to be seen again the day that a new one appears.
+
+## 64. An entrance ill until production is up
+
+**Seen in kind, putting up the first session with the public entrance** ([`entrance/`](../entrance/README.md)), which sends to the `frontend` of the scenario that plays production. The scenarios are deployed when a run asks for them ([ADR 0008](adr/0008-scenarios-deployed-on-request.md)), so at the start of a session none is.
+
+- **Its route was accepted by its Gateway,** and «not resolved»: the Service where it sends wasn't there (nor the namespace that lets it in).
+- **Argo CD gave the entrance as ill** (`Degraded`): the check of health that it brings for a route also asks that.
+- **And the session never ended:** the application that holds them all waits for each one to be healthy, wave after wave, and `argocd/session.sh` for that one. Without a word of error: «waiting for healthy state».
+
+**What it would cost:** no session, until somebody deployed the scenario of production by hand, which the session itself is needed for.
+
+**Signals:** the application of the entrance `Degraded` with «Caused by HTTPRoute»; the route with `ResolvedRefs=False` and «RefNotPermitted».
+
+**Fix:** a check of health of our own for the routes (`kind/argocd-values.yaml`): healthy once its Gateway accepts it, ill if it refuses it, and where it sends, if it isn't there yet, in its message. Whether production is up is the business of production.
 
