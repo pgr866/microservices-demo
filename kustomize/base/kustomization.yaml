@@ -36,9 +36,10 @@ patches:
   target:
     kind: Deployment
 # The image of each service, for the four scenarios: the only place where it is set, so that
-# they can't run different versions. In kind, the images built by kind/load-images.sh. In AKS
-# (Task 10), the deployment adds on top of each scenario a component that points the same names
-# at ACR by digest; the overlays of the scenarios never set images. redis-cart's image, from
+# they can't run different versions. Here, the images built by kind/load-images.sh, as in the shop
+# by hand. Argo CD adds on top of each scenario a component that points the same names at the
+# registry by digest (../components/images-ghcr in kind, images-acr in AKS); the overlays of the
+# scenarios never set images. redis-cart's image, from
 # Docker Hub, is pinned by digest in cartservice.yaml, like in compose.yaml.
 images:
 - name: boutique/adservice

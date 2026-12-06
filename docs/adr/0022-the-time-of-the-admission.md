@@ -1,6 +1,6 @@
 # 0022. The time of the admission of a pod comes from Kyverno and istiod; what the API server does inside, only from kind
 
-- Status: Accepted
+- Status: Accepted; what Kyverno's time is divided by, replaced by [0025](0025-the-scenarios-run-the-images-of-the-registry.md)
 - Date: 2026-12-05
 
 ## Context
@@ -40,7 +40,7 @@ Kyverno tells B and D from A and C; istiod is there in the four.
 
 - H4b in AKS doesn't see the quota nor Pod Security. In kind they were 0.1 ms to ~15 ms per pod (security note; under 1 ms with the mesh), against 3 to 10 s until the new pod is ready.
 - What Kyverno says of itself doesn't include the way from the API server to it and back, with its encryption: in kind the API server waited for it 14 to 19 ms more than it says. Kyverno's number is a lower bound of what the security adds to the admission, not all of it; with the mesh, the same happens to istiod. Both are milliseconds against seconds.
-- `verifyImages` (Task 10) will be inside Kyverno's time, if it goes through the same webhook: to be seen when it exists.
+- `verifyImages` (Task 10) is inside Kyverno's time, but through a webhook of its own: two questions for each pod, and so Kyverno's time is now divided by the pods ([ADR 0025](0025-the-scenarios-run-the-images-of-the-registry.md)).
 - Three replicas of Kyverno in AKS are three targets, each with its counters: a rate for each and then a sum, so their number doesn't matter.
 - The series of istiod are born with the first pod it injects: before that, empty is right.
 - Section 1 of AGENTS.md (H4) and the table of H4b in [`campaign/tables.py`](../../campaign/tables.py) say it so.

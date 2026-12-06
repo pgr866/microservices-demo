@@ -6,7 +6,7 @@ B and D, scan them there, and only if every one passes, sign them and attach the
 A signature says: built by the CD of main and tried with the shop, and scanned by Trivy in the registry, by the same
 digest that is signed. So nothing is signed until all of them have passed: a critical vulnerability, a secret, or an
 image of which Trivy couldn't read the whole, and none is. Kyverno lets into B and D only what has that signature
-(kind/lab/verify-images.yaml): any other digest, also of the same image, is one that nobody scanned.
+(kustomize/policies/verify-images.yaml): any other digest, also of the same image, is one that nobody scanned.
 
 The images of others aren't built here: they are copied as they are, with the same digest, from where ci/mirrors.toml
 says, and the manifests name the copy: what runs in B and D is only what this registry has and this job has signed.

@@ -30,7 +30,7 @@ docker compose run --rm k6 run smoke.js
 
 ## Run in Kubernetes
 
-`kustomization.yaml` runs `smoke.js` and then `cart-concurrent.js`, the tests that need no fault injected, as a Job (`job.yaml`) in the namespace of the shop under test and against its `frontend` Service, with the same scripts from a ConfigMap. Its NetworkPolicy lets k6 reach `frontend` (and DNS, and `istiod` for its Istio proxy) also under the `deny-all` policy of the hardened scenario, and lets Prometheus read its proxy. The Job runs on the `carga` node pool, as k6 will in the campaign: it tolerates the taint of that pool and selects it by its label ([`kind/README.md`](../kind/README.md#node-pools)). From the repo root:
+`kustomization.yaml` runs `smoke.js` and then `cart-concurrent.js`, the tests that need no fault injected, as a Job (`job.yaml`, with the copy of k6 that the CD keeps and signs: B and D ask for the signature) in the namespace of the shop under test and against its `frontend` Service, with the same scripts from a ConfigMap. Its NetworkPolicy lets k6 reach `frontend` (and DNS, and `istiod` for its Istio proxy) also under the `deny-all` policy of the hardened scenario, and lets Prometheus read its proxy. The Job runs on the `carga` node pool, as k6 will in the campaign: it tolerates the taint of that pool and selects it by its label ([`kind/README.md`](../kind/README.md#node-pools)). From the repo root:
 
 ```sh
 kubectl apply -k e2e -n <namespace>

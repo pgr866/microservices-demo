@@ -18,10 +18,10 @@ From the root of the repository. The first time it downloads the charts, the sch
 | `values` | Each value of `kind/*-values.yaml` and `aks/*-values.yaml` is one that its chart has |
 | `schemas` | Each field of each object, with the schemas of the versions installed |
 | `linter` | `kube-linter` finds what [`kube-linter.toml`](kube-linter.toml) says, and nothing else |
-| `kyverno` | The policies of `kustomize/policies` over each scenario, and over [a bad pod](refused-pod.yaml) |
+| `kyverno` | The policies of `kustomize/policies` over each scenario as Argo CD deploys it, with the images of the registry, and over [a bad pod](refused-pod.yaml). The one of the signature can't be tried without the registry: `published` checks the signatures, and `jobs` what it asks |
 | `terraform` | Each folder of [`terraform/`](../terraform/README.md) is valid for its provider, with its version fixed, passes its tests with an Azure that isn't there, creates what [`terraform.toml`](terraform.toml) says, and is like kind where it has to be |
 | `jobs` | Only the jobs of [`jobs.toml`](jobs.toml) may write or ask GitHub for the paper that says who they are, each one with its rules: the one that gets into Azure, by hand, from the environment that is approved, with nothing that applies; the CD, only from `main`, with no environment, no secret and no code of others, and believed by its policy, of every image, and by nobody else. Tried by giving those things to others, 21 ways, each one noticed |
-| `published` | Every image that runs in B and D goes out of the CD, signed: those of the shop, and those of others that [`publish.py`](publish.py) copies |
+| `published` | Every image that runs in B and D, as Argo CD deploys them, goes out of the CD: those of the shop by their digest in the registry, and the copies of [`mirrors.toml`](mirrors.toml), one more or one less noticed; and each one, signed by the CD of `main`, asked to the registry and to Sigstore as Kyverno will ask |
 | `gate` | `publish.py`, to a Trivy and a registry that aren't there: it signs all of them or none, and says why, with a critical vulnerability, a secret, an image not read whole, no list of vulnerabilities, or what isn't what was tried |
 | `infra` | [`azure/infra.py`](../azure/infra.py), to [a GitHub and an Azure](fake_infra.py) that aren't there: yes as it has to be, and no to each thing that is different, without an identifier in what it prints |
 | `identifiers` | No number of a subscription, a directory or somebody is in what is public |
@@ -77,4 +77,14 @@ python3 ci/publish.py --key cosign.key
 ```
 
 `--summary <file>` adds the table of what went out: each image by its digest, which is what a scenario names. Exit code: 0 if everything went out signed, 1 if something stopped it.
+
+**The images of others** that run in B and D are on [`mirrors.toml`](mirrors.toml), with where each one comes from: the CD copies them from there, and the manifests name the copy. A new one, or another version, goes there first.
+
+## The images of the scenarios
+
+```bash
+python3 ci/component.py 84dacc52916f        # the tag of a run of the CD: the first 12 characters of its commit
+```
+
+Writes [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), which Argo CD adds to every scenario in kind: each image of the shop by the digest that the CD signed from that commit, and Redis by the copy that the CD keeps. It checks each signature as Kyverno will, and if one is missing it writes nothing. The CD will run it itself, in a pull request ([ADR 0024](../docs/adr/0024-the-images-reach-git-by-a-pull-request.md)).
 

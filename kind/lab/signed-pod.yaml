@@ -1,5 +1,5 @@
 # A pod that passes Pod Security Admission at restricted and the three policies of the security factor, so that what
-# decides is the signature of its image (verify-images.yaml). IMAGE is replaced by an image by its digest: see
+# decides is the signature of its image (../../kustomize/policies/verify-images.yaml). IMAGE is replaced by an image by its digest: see
 # ../README.md#the-signature-of-the-cd.
 apiVersion: v1
 kind: Pod
