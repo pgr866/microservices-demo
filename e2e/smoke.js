@@ -4,6 +4,7 @@ import http from 'k6/http';
 import { check, group } from 'k6';
 import {
   ADDRESS,
+  BASE_URL,
   SUNGLASSES,
   VALID_CARD,
   addToCart,
@@ -37,6 +38,9 @@ export function setup() {
 const productIds = (body) =>
   new Set(body.match(/\/product\/[A-Z0-9]{10}/g) ?? []).size;
 
+// Whether the shop is reached over TLS: through the public entrance (BASE_URL https://), or by plain HTTP.
+const TLS = BASE_URL.startsWith('https://');
+
 // The attributes of the session cookie that a response sets, in lower case; undefined if it sets none.
 const cookieAttributes = (r) =>
   (r.headers['Set-Cookie'] ?? '')
@@ -56,16 +60,16 @@ export default whole(() => {
         r.headers['Content-Security-Policy']?.includes("default-src 'self'") &&
         r.headers['X-Frame-Options'] === 'DENY' &&
         r.headers['X-Content-Type-Options'] === 'nosniff',
-      'session cookie is HttpOnly, SameSite=Lax, Path=/, and not Secure by plain HTTP': (r) => {
+      'session cookie is HttpOnly, SameSite=Lax, Path=/, and Secure only over TLS': (r) => {
         const attrs = cookieAttributes(r);
         return (
           attrs?.includes('httponly') &&
           attrs?.includes('samesite=lax') &&
           attrs?.includes('path=/') &&
-          !attrs?.includes('secure')
+          attrs?.includes('secure') === TLS
         );
       },
-      'no HSTS by plain HTTP': (r) => r.headers['Strict-Transport-Security'] === undefined,
+      'HSTS only over TLS': (r) => (r.headers['Strict-Transport-Security'] !== undefined) === TLS,
       'home does not show the session ID': (r) => {
         const id = sessionCookie();
         return id !== undefined && !r.body.includes(id);

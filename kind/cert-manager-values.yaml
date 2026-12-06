@@ -19,21 +19,23 @@ config:
     enabled: true
 
 # What each of its three pods reserves: they only work when a certificate is asked for or renewed. With nothing, the
-# chart reserves nothing, and in AKS they would land where there is no room; measured in kind, 20 to 30 MiB each.
+# chart reserves nothing, and in AKS they would land where there is no room. Measured in kind with the entrance up: the
+# controller 33 MiB, the webhook 14 and cainjector 94 (it keeps in memory every Secret that may hold a certificate), and
+# 1m of CPU or less each.
 resources:
   requests:
     cpu: 10m
-    memory: 32Mi
+    memory: 48Mi
 webhook:
   resources:
     requests:
       cpu: 10m
-      memory: 32Mi
+      memory: 24Mi
 cainjector:
   resources:
     requests:
       cpu: 10m
-      memory: 48Mi
+      memory: 128Mi
 # Not the pod that tries the installation after it: Argo CD says when it is up.
 startupapicheck:
   enabled: false
