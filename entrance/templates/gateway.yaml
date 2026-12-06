@@ -1,0 +1,38 @@
+{{- $host := ternary (printf "%s.%s.cloudapp.azure.com" .Values.azure.label .Values.azure.region) .Values.kind.host .Values.aks -}}
+# The entrance: istiod sees this Gateway and makes for it a Deployment and a Service, shop-istio, with a proxy of the same
+# image and version as the mesh (../kind/istiod-values.yaml). Its identity in the mesh is its ServiceAccount, so it
+# reaches the frontend of B and D with mTLS STRICT and their rules by identity as they are: frontend lets in any of the
+# mesh. It ends the TLS, and says so to frontend in X-Forwarded-Proto, over whatever the client sent.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: shop
+  annotations:
+    # cert-manager makes from this the certificate of the listener https, in the Secret that it names.
+    cert-manager.io/issuer: {{ ternary "letsencrypt" "test-authority" .Values.aks }}
+    {{- if not .Values.aks }}
+    # In kind nothing gives an address of outside to a LoadBalancer, and Argo CD would wait for it for ever (fault 43).
+    networking.istio.io/service-type: ClusterIP
+    {{- end }}
+spec:
+  gatewayClassName: istio
+  {{- if .Values.aks }}
+  infrastructure:
+    annotations:
+      # On the Service that istiod makes: Azure gives its public address the name <label>.<region>.cloudapp.azure.com.
+      service.beta.kubernetes.io/azure-dns-label-name: {{ .Values.azure.label }}
+  {{- end }}
+  listeners:
+    # By plain HTTP only to be sent to HTTPS (routes.yaml), and, in AKS, for Let's Encrypt to check the name.
+    - name: http
+      hostname: {{ $host }}
+      port: 80
+      protocol: HTTP
+    - name: https
+      hostname: {{ $host }}
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: shop-tls

@@ -1,0 +1,18 @@
+# The scenario whose frontend the entrance shows: the one that plays production (C, ADR 0026). argocd/session.sh start
+# gives another one. Each scenario lets the entrance reach its frontend (../kustomize/components/entrance).
+production: boutique-c
+
+# Whether the cluster is the one of AKS: then the entrance has an address of the internet, a name of Azure for it, and a
+# certificate of Let's Encrypt. In kind it has none: an address only inside the cluster, and a certificate of a test
+# authority of its own. Terraform gives it (../terraform/modules/argocd), as to the rest of the session.
+aks: false
+
+kind:
+  # Any name: in kind nobody asks the DNS for it. .test is kept for tests (RFC 2606).
+  host: boutique.test
+
+azure:
+  # The free name of Azure, <label>.<region>.cloudapp.azure.com: Azure gives it to the address of the entrance, if
+  # nobody else has the label in that region. It is in the public logs of every certificate.
+  label: boutique-tfm
+  region: spaincentral

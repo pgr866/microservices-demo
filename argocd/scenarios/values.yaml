@@ -6,3 +6,7 @@ revision: main
 # images come from its registry; in kind, from the registry of GitHub. Terraform gives it
 # (../../terraform/modules/argocd). In kind nobody does.
 aks: false
+
+# The scenario that plays production: the one whose frontend the public entrance shows (../../entrance). C, ADR 0026.
+# argocd/session.sh start gives another one.
+production: boutique-c

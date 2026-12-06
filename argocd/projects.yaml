@@ -58,6 +58,8 @@ spec:
     - https://charts.chaos-mesh.org
     - https://blob.istio.io/istio-release/charts
     - https://kyverno.github.io/kyverno/
+    - https://github.com/kubernetes-sigs/gateway-api.git
+    - https://charts.jetstack.io
   destinations:
     - server: https://kubernetes.default.svc
       namespace: monitoring
@@ -69,6 +71,10 @@ spec:
       namespace: istio-system
     - server: https://kubernetes.default.svc
       namespace: kyverno
+    - server: https://kubernetes.default.svc
+      namespace: cert-manager
+    - server: https://kubernetes.default.svc
+      namespace: entrance
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
@@ -85,6 +91,12 @@ spec:
     - group: ""
       kind: Namespace
       name: kyverno
+    - group: ""
+      kind: Namespace
+      name: cert-manager
+    - group: ""
+      kind: Namespace
+      name: entrance
     - group: apiextensions.k8s.io
       kind: CustomResourceDefinition
     - group: rbac.authorization.k8s.io
@@ -99,6 +111,11 @@ spec:
       kind: ValidatingPolicy
     - group: policies.kyverno.io
       kind: ImageValidatingPolicy
+    # Gateway API keeps its definitions from going back a version with a rule of the API server itself.
+    - group: admissionregistration.k8s.io
+      kind: ValidatingAdmissionPolicy
+    - group: admissionregistration.k8s.io
+      kind: ValidatingAdmissionPolicyBinding
 ---
 # The shop of each scenario: only this repository, and only its own namespaces. A ClusterRole, or an
 # object for another namespace, that slipped into an overlay is refused. boutique, the shop by hand,

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# A session with the scenarios: what they need, which isn't there at rest (Istio, Kyverno with its policies
-# and the list of scenarios, scenarios.yaml), up in the order it needs, and down without leaving anything.
-# In AKS Terraform does both, with the whole cluster. See README.md.
+# A session with the scenarios: what they need, which isn't there at rest (Istio, Kyverno with its policies,
+# the public entrance with cert-manager, and the list of scenarios, scenarios.yaml), up in the order it needs, and
+# down without leaving anything. In AKS Terraform does both, with the whole cluster. See README.md.
 #
-#   argocd/session.sh start [revision]     # a branch, a tag or a commit of the repository on GitHub; main
-#   argocd/session.sh stop                 # also takes down the scenarios that are up
+#   argocd/session.sh start [revision] [production]   # a branch, a tag or a commit on GitHub, main; the scenario
+#                                                      # that the public entrance shows, boutique-c
+#   argocd/session.sh stop                             # also takes down the scenarios that are up
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -14,7 +15,8 @@ state() { # what Argo CD says of the application that holds them all: its sync, 
 }
 
 start() {
-  sed "s|targetRevision: main\$|targetRevision: ${1:-main}|" scenarios.yaml | kubectl apply -f -
+  sed -e "s|targetRevision: main\$|targetRevision: ${1:-main}|" -e "s|value: boutique-c\$|value: ${2:-boutique-c}|" scenarios.yaml |
+    kubectl apply -f -
   local began=$SECONDS
   # Its applications go up one wave after another, each once the one before is synced and healthy: 2 to
   # 4 min in kind.
@@ -26,7 +28,7 @@ start() {
     fi
     sleep 5
   done
-  echo "session up in $((SECONDS - began)) s, at ${1:-main}: python3 argocd/scenario.py up boutique-a"
+  echo "session up in $((SECONDS - began)) s, at ${1:-main}, the entrance to ${2:-boutique-c}: python3 argocd/scenario.py up boutique-a"
 }
 
 stop() {
@@ -37,12 +39,13 @@ stop() {
   kubectl delete application.argoproj.io -n argocd -l app.kubernetes.io/part-of=scenarios --timeout=600s
   # What Argo CD leaves on purpose: the namespaces it made for a chart, and the CRDs, whose deletion takes
   # every object of their kind. And what istiod wrote by itself, its certificate in every namespace.
-  kubectl delete namespace istio-system kyverno --ignore-not-found
-  kubectl get crd -o name | grep -E '\.(istio\.io|kyverno\.io|wgpolicyk8s\.io)$' | xargs -r kubectl delete | wc -l |
+  kubectl delete namespace istio-system kyverno cert-manager entrance --ignore-not-found
+  kubectl get crd -o name | grep -E '\.(istio\.io|kyverno\.io|wgpolicyk8s\.io|gateway\.networking\.k8s\.io|cert-manager\.io)$' |
+    xargs -r kubectl delete | wc -l |
     xargs printf '%s CRDs deleted\n'
   kubectl delete configmap -A -l istio.io/config=true | wc -l | xargs printf '%s ConfigMaps of istiod deleted\n'
   local left
-  left=$(kubectl get namespace -o name | grep -E 'boutique-|istio-system|kyverno' || true)
+  left=$(kubectl get namespace -o name | grep -E 'boutique-|istio-system|kyverno|cert-manager|entrance' || true)
   [[ -z $left ]] || { echo "still there: $left" >&2 && exit 1; }
 }
 
