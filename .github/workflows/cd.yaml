@@ -13,9 +13,7 @@ on:
     paths:
       - src/**
       - e2e/**
-      - kustomize/base/**
-      - isolation/*.yaml
-      - kind/istiod-values.yaml
+      - ci/mirrors.toml
       - ci/Dockerfile
       - ci/images.py
       - ci/publish.py
