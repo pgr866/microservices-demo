@@ -366,6 +366,7 @@ func (fe *frontendServer) logoutHandler(w http.ResponseWriter, r *http.Request) 
 		c.Path = baseUrl + "/"
 		c.Expires = time.Now().Add(-time.Hour * 24 * 365)
 		c.MaxAge = -1
+		c.Secure = overTLS(r)
 		http.SetCookie(w, c)
 	}
 	w.Header().Set("Location", baseUrl+"/")
@@ -389,6 +390,7 @@ func (fe *frontendServer) setCurrencyHandler(w http.ResponseWriter, r *http.Requ
 		Path:     baseUrl + "/",
 		MaxAge:   cookieMaxAge,
 		HttpOnly: true,
+		Secure:   overTLS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 	w.Header().Set("Location", sameSiteReferer(r))

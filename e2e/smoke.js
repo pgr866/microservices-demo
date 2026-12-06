@@ -37,6 +37,14 @@ export function setup() {
 const productIds = (body) =>
   new Set(body.match(/\/product\/[A-Z0-9]{10}/g) ?? []).size;
 
+// The attributes of the session cookie that a response sets, in lower case; undefined if it sets none.
+const cookieAttributes = (r) =>
+  (r.headers['Set-Cookie'] ?? '')
+    .split('\n')
+    .find((c) => c.startsWith('shop_session-id='))
+    ?.split(';')
+    .map((a) => a.trim().toLowerCase());
+
 export default whole(() => {
   group('home', () => {
     const res = home();
@@ -48,22 +56,29 @@ export default whole(() => {
         r.headers['Content-Security-Policy']?.includes("default-src 'self'") &&
         r.headers['X-Frame-Options'] === 'DENY' &&
         r.headers['X-Content-Type-Options'] === 'nosniff',
-      'session cookie is HttpOnly, SameSite=Lax, Path=/': (r) => {
-        const attrs = (r.headers['Set-Cookie'] ?? '')
-          .split('\n')
-          .find((c) => c.startsWith('shop_session-id='))
-          ?.split(';')
-          .map((a) => a.trim().toLowerCase());
+      'session cookie is HttpOnly, SameSite=Lax, Path=/, and not Secure by plain HTTP': (r) => {
+        const attrs = cookieAttributes(r);
         return (
           attrs?.includes('httponly') &&
           attrs?.includes('samesite=lax') &&
-          attrs?.includes('path=/')
+          attrs?.includes('path=/') &&
+          !attrs?.includes('secure')
         );
       },
+      'no HSTS by plain HTTP': (r) => r.headers['Strict-Transport-Security'] === undefined,
       'home does not show the session ID': (r) => {
         const id = sessionCookie();
         return id !== undefined && !r.body.includes(id);
       },
+    });
+  });
+
+  // As the public entrance sends it, which ends the TLS and says so: a new visitor, so that the shop sets its cookie.
+  group('through the entrance', () => {
+    const res = home({ headers: { 'X-Forwarded-Proto': 'https' }, jar: new http.CookieJar() });
+    check(res, {
+      'over TLS, the session cookie is Secure': (r) => cookieAttributes(r)?.includes('secure'),
+      'over TLS, HSTS': (r) => /^max-age=\d+$/.test(r.headers['Strict-Transport-Security'] ?? ''),
     });
   });
 

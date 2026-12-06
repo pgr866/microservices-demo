@@ -18,6 +18,7 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 	"uuid"
 
@@ -96,6 +97,17 @@ const contentSecurityPolicy = "default-src 'self'; " +
 	"img-src 'self' data:; " +
 	"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
+// hstsMaxAge: a year, for this host only. Its subdomains aren't the shop's.
+const hstsMaxAge = "max-age=31536000"
+
+// overTLS says whether the request reached the shop over TLS: directly, or through the public entrance, which ends
+// the TLS and says so in X-Forwarded-Proto, writing over whatever the client sent. Inside the cluster the proxy of the
+// caller says "http" (the load of the experiment): there the cookies have to come back over plain HTTP. A client that
+// claims "https" by hand only gets cookies that its own plain HTTP won't send back.
+func overTLS(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -104,6 +116,10 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		// Not "no-referrer": setCurrency needs it to go back to the page the user was on.
 		h.Set("Referrer-Policy", "same-origin")
+		// Only over TLS: a browser ignores it by plain HTTP, and from now on would refuse the shop without TLS.
+		if overTLS(r) {
+			h.Set("Strict-Transport-Security", hstsMaxAge)
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -136,7 +152,8 @@ func ensureSessionID(next http.Handler) http.HandlerFunc {
 			} else {
 				sessionID = uuid.New().String()
 			}
-			// HttpOnly keeps it from injected scripts; SameSite=Lax from cross-site requests (CSRF).
+			// HttpOnly keeps it from injected scripts; SameSite=Lax from cross-site requests (CSRF); Secure,
+			// over TLS, from being sent in clear.
 			// Path: by default the browser would scope it to the folder of the first page, e.g. /product.
 			http.SetCookie(w, &http.Cookie{
 				Name:     cookieSessionID,
@@ -144,6 +161,7 @@ func ensureSessionID(next http.Handler) http.HandlerFunc {
 				Path:     baseUrl + "/",
 				MaxAge:   cookieMaxAge,
 				HttpOnly: true,
+				Secure:   overTLS(r),
 				SameSite: http.SameSiteLaxMode,
 			})
 		}
