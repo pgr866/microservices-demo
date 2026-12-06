@@ -3,6 +3,6 @@
 revision: main
 
 # Whether the cluster is the one of AKS: then the files of values of ../../aks go over those of kind/, and the
-# images come from its registry. Terraform gives it (../../terraform/modules/argocd). In kind
-# nobody does, and what comes out is the same as without it.
+# images come from its registry; in kind, from the registry of GitHub. Terraform gives it
+# (../../terraform/modules/argocd). In kind nobody does.
 aks: false
