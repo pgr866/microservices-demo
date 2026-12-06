@@ -169,22 +169,56 @@ def template(chart, release, namespace, values):
     return out.stdout
 
 
+OURS = "https://github.com/pgr866/microservices-demo.git"
+
+
+def remote(repo, path, revision):
+    """What kustomize gives of a folder of somebody else's repository at a tag, as Argo CD renders it; from the cache: a
+    tag of a release isn't moved."""
+    cached = CACHE / "remote" / f"{repo.rsplit('/', 1)[-1].removesuffix('.git')}-{path.replace('/', '-')}-{revision}.yaml"
+    if cached.exists():
+        return cached.read_text()
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    for wait in (5, 20, 0):
+        out = run("kubectl", "kustomize", f"{repo.removesuffix('.git')}//{path}?ref={revision}")
+        if out.returncode == 0 and out.stdout.strip():
+            cached.write_text(out.stdout)
+            return out.stdout
+        time.sleep(wait)
+    raise Failed(f"{path} of {repo} at {revision} couldn't be downloaded, so nobody has looked at it: {out.stderr.strip()[-200:]}")
+
+
 @once
 def charts(aks=False):
-    """What each chart of somebody else gives with the values of this repository, as Argo CD renders it, in kind or in
-    AKS. Argo CD itself goes too: it is installed by hand, with the version of kind/README.md."""
-    found = {}
+    """What each chart gives with the values of this repository, as Argo CD renders it, in kind or in AKS: those of
+    somebody else, and those of this repository that an application takes with values of its own (the entrance). And
+    what a folder of somebody else's repository gives (the definitions of Gateway API), with no chart nor values. Argo CD
+    itself goes too: it is installed by hand, with the version of kind/README.md."""
+    found, rendered = {}, {}
     for app in applications(aks):
         if app["kind"] != "Application":
             continue
-        spec = app["spec"]
+        spec, who = app["spec"], app["metadata"]["name"]
         for source in spec.get("sources", [spec.get("source", {})]):
+            helm = source.get("helm", {})
             if "chart" in source:
-                helm = source.get("helm", {})
                 values = [REPO / v.removeprefix("$values/") for v in helm.get("valueFiles", [])]
                 chart = pull(source["repoURL"], source["chart"], source["targetRevision"])
-                found[app["metadata"]["name"]] = (chart, helm["releaseName"], spec["destination"]["namespace"],
-                                                  values, spec.get("ignoreDifferences", []))
+                found[who] = (chart, helm["releaseName"], spec["destination"]["namespace"],
+                              values, spec.get("ignoreDifferences", []))
+            elif source["repoURL"] == OURS and (REPO / source.get("path", "") / "Chart.yaml").exists() and "valuesObject" in helm:
+                # A chart of this repository with values of its application: packed, as one of somebody else.
+                folder = WORK / "local" / ("aks" if aks else "kind")
+                folder.mkdir(parents=True, exist_ok=True)
+                packed = run("helm", "package", REPO / source["path"], "--destination", folder)
+                if packed.returncode:
+                    raise Failed(f"{who}: {source['path']} can't be packed: {packed.stderr.strip()}")
+                values = folder / f"{who}-values.yaml"
+                values.write_text(json.dumps(helm["valuesObject"]))
+                found[who] = (next(folder.glob(f"{pathlib.Path(source['path']).name}-*.tgz")), helm["releaseName"],
+                              spec["destination"]["namespace"], [values], spec.get("ignoreDifferences", []))
+            elif source["repoURL"] != OURS and "path" in source:
+                rendered[who] = (remote(source["repoURL"], source["path"], source["targetRevision"]), None, None, None, [], None)
     version = re.search(r"helm install argocd argo/argo-cd --version (\S+)", (REPO / "kind/README.md").read_text())
     if not version:
         raise Failed("kind/README.md no longer says the version of the chart of Argo CD")
@@ -193,7 +227,7 @@ def charts(aks=False):
         raise Failed(f"Argo CD: kind/README.md installs the chart {version[1]}, and terraform/modules/argocd another one")
     chart = pull("https://argoproj.github.io/argo-helm", "argo-cd", version[1])
     found["argocd"] = (chart, "argocd", "argocd", [REPO / "kind/argocd-values.yaml"], None)
-    return {app: (template(*how[:4]), *how) for app, how in found.items()}
+    return {app: (template(*how[:4]), *how) for app, how in found.items()} | rendered
 
 
 # The checks. Each one gives what it looked at, or fails with what is wrong.
@@ -245,7 +279,7 @@ def check_argocd():
         for source in spec.get("sources", [spec.get("source", {})]):
             if source["repoURL"] not in project["sourceRepos"]:
                 wrong.append(f"{who}: its project, {spec['project']}, doesn't let it read {source['repoURL']}")
-            if "path" in source and not (REPO / source["path"]).is_dir():
+            if "path" in source and source["repoURL"] == OURS and not (REPO / source["path"]).is_dir():
                 wrong.append(f"{who}: there is no {source['path']}")
         to = spec["destination"]["namespace"]
         if not any(re.fullmatch(d["namespace"].replace("*", ".*"), to) for d in project["destinations"]):
@@ -1484,6 +1518,8 @@ def check_capacity():
             who, spec = o["metadata"]["name"], o.get("spec", {})
             if o["kind"] == "Prometheus":       # its operator makes the pod
                 inside["carga"][who] = reserved({"containers": [{"resources": spec.get("resources", {})}]})
+            if o["kind"] == "Gateway":          # istiod makes its Deployment: a proxy, as in every pod of the mesh
+                inside["carga"][f"{who} (the entrance)"] = reserved({"containers": [{"resources": {"requests": proxy}}]})
             if o["kind"] not in ("Deployment", "StatefulSet", "DaemonSet"):
                 continue
             pod = spec["template"]["spec"]
