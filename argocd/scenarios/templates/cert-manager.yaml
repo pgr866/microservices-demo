@@ -1,0 +1,37 @@
+# cert-manager, which asks for the certificate of the entrance and renews it (../../../entrance), from the Gateway
+# itself. After the definitions of Gateway API, which it looks for when it starts.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tools
+  sources:
+    - repoURL: https://charts.jetstack.io
+      chart: cert-manager
+      targetRevision: v1.21.3
+      helm:
+        releaseName: cert-manager
+        valueFiles:
+          - $values/kind/cert-manager-values.yaml
+    - repoURL: https://github.com/pgr866/microservices-demo.git
+      targetRevision: {{ .Values.revision }}
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

@@ -8,6 +8,7 @@ resources:
 - namespace.yaml
 components:
 - ../../components/non-public-frontend
+- ../../components/entrance
 - ../../components/mesh
 - ../../components/chaos
 - ../../components/resilience

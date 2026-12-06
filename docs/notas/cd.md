@@ -1,6 +1,6 @@
 # The CD: what goes out, and who believes it
 
-The first two blocks of Task 10. When something is merged into `main`, the images of the shop go out to a registry, scanned and signed, and Kyverno, in B and D, lets in only what has that signature. Here, what a signature says and what it doesn't, how a job of GitHub signs without a key, what a scanner can stop, why the images of others go out with ours, and what asking for a signature costs a new pod. Until the second session in Azure, the registry is the one of GitHub (GHCR) instead of ACR: the rest is the same, and only the address and the way in change. The decisions are in ADR [0023](../adr/0023-what-a-signature-says.md), [0024](../adr/0024-the-images-reach-git-by-a-pull-request.md) and [0025](../adr/0025-the-scenarios-run-the-images-of-the-registry.md); how to run it, in [`ci/README.md`](../../ci/README.md#the-cd) and [`kind/README.md`](../../kind/README.md#the-signature-of-the-cd).
+The first three blocks of Task 10. When something is merged into `main`, the images of the shop go out to a registry, scanned and signed, and Kyverno, in B and D, lets in only what has that signature. Here, what a signature says and what it doesn't, how a job of GitHub signs without a key, what a scanner can stop, why the images of others go out with ours, and what asking for a signature costs a new pod. Until the second session in Azure, the registry is the one of GitHub (GHCR) instead of ACR: the rest is the same, and only the address and the way in change. The third block puts a public entrance with TLS in front of the shop. The decisions are in ADR [0023](../adr/0023-what-a-signature-says.md), [0024](../adr/0024-the-images-reach-git-by-a-pull-request.md), [0025](../adr/0025-the-scenarios-run-the-images-of-the-registry.md) and [0026](../adr/0026-the-public-entrance.md); how to run it, in [`ci/README.md`](../../ci/README.md#the-cd) and [`kind/README.md`](../../kind/README.md#the-signature-of-the-cd).
 
 ## What goes out, and when
 
@@ -162,6 +162,41 @@ The second block. Until then the scenarios of kind ran the images built on this 
 
 **In AKS it is to be seen:** with three copies of Kyverno, each with its memory, the new pod of a pod-kill may go to one that never saw its image, and pay 4 to 6 s.
 
+## The public entrance
+
+The third block: the door of the shop from the internet, with TLS, for the CD to have a production. Nothing of the experiment comes in through it: k6 calls `frontend` inside the cluster ([`entrance/`](../../entrance/README.md), [ADR 0026](../adr/0026-the-public-entrance.md)).
+
+**A Gateway of Istio** (decided by the author): istiod makes from it one more proxy, of the same image and version as the mesh, with an identity of the mesh. So it reaches the `frontend` of B and D with mTLS `STRICT` and the rules by identity as they are, which was what was left of the security of the mesh (Task 4). Envoy Gateway, which AGENTS.md said, would have been one more controller, outside the mesh.
+
+**It shows the scenario that plays production, C** (decided by the author), a value of the session; **none in the campaign,** so that what comes from the internet doesn't reach what is measured. Each scenario lets it reach its `frontend` from another namespace, with an object that has no pod and no traffic.
+
+**The certificate, from cert-manager,** made from the Gateway itself: a test authority of its own in kind, Let's Encrypt in AKS. By plain HTTP, only a redirection to HTTPS.
+
+### Secure only over TLS
+
+`frontend` was to make its cookies `Secure` and send HSTS (the header that tells a browser to always use HTTPS for that name) once there was TLS. But a cookie `Secure` isn't sent back by plain HTTP, and k6 calls `frontend` by plain HTTP inside the cluster: the load and the witness would have lost their session and their cart, and the experiment would have changed.
+
+**What arrives to the application, seen in kind before writing anything** (an echo of headers behind the mesh, and the entrance in front):
+
+- **From inside the mesh, as k6:** «by HTTP», though between the two proxies it goes encrypted. The caller's proxy writes it.
+- **Through the entrance:** «by HTTPS», and the entrance writes it **over** what the client sent: it can be believed.
+- **Inside, somebody can say «HTTPS» by hand:** it only gets cookies that its own HTTP won't send back.
+
+**So `Secure` and HSTS only when the request came over TLS,** in one function of `frontend`. Its tests, and `smoke.js`, look at both ways in. This went in its own pull request, first: the CD had to sign the new image before the entrance could be tried in D.
+
+### Tried in kind
+
+**In D, with all its security, the entrance to its frontend:** the page by HTTPS with a certificate valid for the test authority, the cookie `Secure` and HSTS; by HTTP, a 301 to HTTPS; without the authority, the certificate refused. The whole test of the shop through it, 30 checks of 30.
+
+**Two things that only showed when the session was put up:**
+
+- **cert-manager wanted to write in `kube-system`,** where its chart keeps who leads among its copies, and its project in Argo CD refused it. It keeps it in its own namespace now. A limit that did its job.
+- **The entrance was ill until the scenario of production was up,** and the session, which waits for everything to be healthy, never ended (fault 64): the check that Argo CD brings for a route also asks that what it sends to exists, and the scenarios are deployed when a run asks for them. Ours says that a route is healthy once its Gateway accepts it, with where it sends in its message.
+
+**The short plan, again** (a service changed): the six runs valid at the first try. A, served again 3.3 s after the kill; B, 4.5; C and D, nothing; the witness, which goes in by plain HTTP, buying as always; the intruder in A and not in B.
+
+**What it costs:** a session takes ~4 min to be up in kind instead of ~2. In AKS, on the machine of the tools, 20m for the proxy and 30m for cert-manager; 141m remain of the 191m. cainjector, one of the three pods of cert-manager, uses 94 MiB: it keeps in memory every Secret that may hold a certificate.
+
 ## Lessons
 
 1. **A signature is a promise about a moment, by one digest.** What it promises is written in the order of the job: signed last, and only if all passed.
@@ -171,7 +206,6 @@ The second block. Until then the scenarios of kind ran the images built on this 
 
 ## Pending
 
-- **The Gateway with TLS in kind,** and `Secure` and HSTS in `frontend` behind it.
-- **What needs the cluster,** prepared without Azure and checked in the second session: ACR instead of GHCR (also for the images of others, which now name the copy of GHCR in their files), the staging namespace with D, the approval, and the pull request with the digests, written by `ci/component.py` ([ADR 0024](../adr/0024-the-images-reach-git-by-a-pull-request.md)).
+- **What needs the cluster,** prepared without Azure and checked in the second session: ACR instead of GHCR (also for the images of others), the staging namespace with D, the approval, and the pull request with the digests, written by `ci/component.py` ([ADR 0024](../adr/0024-the-images-reach-git-by-a-pull-request.md)); and the entrance with its public address, the free name of Azure and Let's Encrypt.
 - **The time of the signature with three copies of Kyverno,** in the second session.
 - **A critical vulnerability with no fix** would stop the CD until there is one. If it happens, it is accepted with its reason in a file, as the findings of `kube-linter`.

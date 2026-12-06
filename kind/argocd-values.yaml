@@ -64,6 +64,37 @@ configs:
       hs.message = status.health.message or ""
       return hs
 
+    # The health of a route of Gateway API: that its Gateway accepted it. That the Service where it sends isn't there
+    # is that Service's business: the public entrance sends to the frontend of the scenario that plays production,
+    # which is deployed when a run asks for it (ADR 0008). With the check that Argo CD brings, the entrance was ill
+    # until then, and the session, which waits for it, never ended. Where it sends, in its message.
+    resource.customizations.health.gateway.networking.k8s.io_HTTPRoute: |
+      local hs = { status = "Progressing", message = "Waiting for its Gateway" }
+      if obj.status == nil or obj.status.parents == nil then
+        return hs
+      end
+      for _, parent in ipairs(obj.status.parents) do
+        for _, c in ipairs(parent.conditions or {}) do
+          if c.type == "Accepted" and c.status == "False" then
+            return { status = "Degraded", message = c.message or c.reason }
+          end
+        end
+      end
+      for _, parent in ipairs(obj.status.parents) do
+        for _, c in ipairs(parent.conditions or {}) do
+          if c.type == "Accepted" and c.status == "True" then
+            hs = { status = "Healthy", message = "Accepted by its Gateway" }
+            for _, r in ipairs(parent.conditions) do
+              if r.type == "ResolvedRefs" and r.status == "False" then
+                hs.message = "Accepted, and where it sends isn't there yet: " .. (r.message or r.reason)
+              end
+            end
+            return hs
+          end
+        end
+      end
+      return hs
+
   rbac:
     # What anyone who opens the page may do: look.
     policy.default: role:readonly

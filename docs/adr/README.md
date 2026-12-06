@@ -29,6 +29,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0023](0023-what-a-signature-says.md) | A signature says that the CD of main built, tried and scanned that digest; and in B and D only that runs |
 | [0024](0024-the-images-reach-git-by-a-pull-request.md) | The digests that the CD publishes reach git by a pull request of the CD |
 | [0025](0025-the-scenarios-run-the-images-of-the-registry.md) | The scenarios of kind run the images of the registry, B and D ask for their signature, and Kyverno's time is counted per pod (H4b) |
+| [0026](0026-the-public-entrance.md) | The public entrance is a Gateway of Istio in front of the scenario that plays production, C; and TLS ends there |
 
 ## Template
 

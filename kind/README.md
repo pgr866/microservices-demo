@@ -9,6 +9,8 @@ Kubernetes and Cilium follow AKS, not the latest upstream release:
 | | Version | Why |
 |---|---|---|
 | Kubernetes | 1.36.4 (`kindest/node`, by digest) | GA in AKS until June 2027, past the end of the experiment; the AKS cluster uses the same, with its patch (`terraform/cluster`). Istio 1.32 supports it. |
+| Gateway API | 1.6.1 (its CRDs, by Argo CD in a session) | The version that Istio 1.32 is made for: the objects of the public entrance ([`entrance/`](../entrance/README.md)). |
+| cert-manager | 1.21.3 (Helm chart v1.21.3, by Argo CD in a session) | The release that its authors give as tested with Kubernetes 1.33 to 1.36. The certificate of the entrance. |
 | Cilium | 1.19.11 (Helm chart) | The minor that AKS runs on Kubernetes 1.36. Upstream tests 1.19 up to Kubernetes 1.35; Microsoft supports it on 1.36. |
 
 They change by hand, together, and only when the AKS cluster changes ([ADR 0001](../docs/adr/0001-kubernetes-and-cilium-versions.md)). Renovate leaves the node image alone: each one is built for a kind release.

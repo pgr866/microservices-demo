@@ -1,0 +1,30 @@
+# The definitions (CRDs) of Gateway API, the objects of the entrance (../../../entrance), with those of Istio: istiod and
+# cert-manager look for them when they start. The version that Istio 1.32 is made for.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway-api
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tools
+  source:
+    repoURL: https://github.com/kubernetes-sigs/gateway-api.git
+    path: config/crd
+    targetRevision: v1.6.1
+  # Its objects are all of the whole cluster; a namespace that the project lets it write in, for none.
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: istio-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true
+    syncOptions:
+      - ServerSideApply=true

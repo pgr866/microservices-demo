@@ -37,7 +37,8 @@ The shop by hand (`boutique`) isn't in git for Argo CD: no project may write the
 ## A session
 
 ```sh
-argocd/session.sh start                                        # Istio, Kyverno, its policies and the six applications: 2 to 4 min
+argocd/session.sh start                                        # Istio, Kyverno, its policies, the entrance and the six applications: ~4 min
+argocd/session.sh start main boutique-d                        # the same, with the entrance to D; none, to nothing (the campaign)
 python3 argocd/scenario.py up boutique-a                       # from scratch, at the latest commit of its revision: 20 to 45 s
 FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-1          # checks it before and after (k6/README.md)
 python3 argocd/scenario.py up boutique-a                       # again, for the next run: down, an empty Redis, and up
@@ -46,6 +47,8 @@ argocd/session.sh stop                                         # also the scenar
 ```
 
 The six applications are always there, and only what is asked for is deployed: the others show `OutOfSync` and `Missing`, which is how they should be. In kind two fit under load.
+
+**The public entrance** ([`entrance/`](../entrance/README.md)) goes with the session, after istiod and cert-manager, to the `frontend` of the scenario that plays production, C unless `start` says another one or none ([ADR 0026](../docs/adr/0026-the-public-entrance.md)). It is healthy once its Gateway accepts its route, also while that scenario isn't up: the check of the health of a route is ours ([`kind/argocd-values.yaml`](../kind/argocd-values.yaml)), since the one that Argo CD brings gave it as ill until then, and the session never ended.
 
 **`up`** waits for the tools to be synced and healthy, deletes the scenario if it was there, asks git for the latest commit, syncs it and waits until `check` finds nothing.
 
@@ -82,7 +85,7 @@ Each application belongs to a project, and is refused if it asks for anything ou
 | Project | Reads | Writes |
 |---|---|---|
 | `apps` (`tools` and `scenarios`) | This repository | Applications and ApplicationSets, in `argocd` |
-| `tools` | This repository and the charts of Prometheus, Chaos Mesh, Istio and Kyverno | Their namespaces, and for the whole cluster CRDs, roles, webhooks and Kyverno's policies |
+| `tools` | This repository, the charts of Prometheus, Chaos Mesh, Istio, Kyverno and cert-manager, and the definitions of Gateway API | Their namespaces and that of the entrance, and for the whole cluster CRDs, roles, webhooks and Kyverno's policies |
 | `scenarios` | This repository | The namespaces `boutique-*` |
 | `default` | Nothing | Nothing: for an application that forgets its project |
 
