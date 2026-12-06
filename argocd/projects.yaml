@@ -97,6 +97,8 @@ spec:
       kind: ValidatingWebhookConfiguration
     - group: policies.kyverno.io
       kind: ValidatingPolicy
+    - group: policies.kyverno.io
+      kind: ImageValidatingPolicy
 ---
 # The shop of each scenario: only this repository, and only its own namespaces. A ClusterRole, or an
 # object for another namespace, that slipped into an overlay is refused. boutique, the shop by hand,

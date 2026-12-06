@@ -41,9 +41,8 @@ spec:
             r in c.?resources.?requests.orValue({}) && r in c.?resources.?limits.orValue({})))
       message: every container must set CPU and memory requests and limits
 ---
-# Every image is pinned by digest, so that what runs can't change under the same tag. In kind, the
-# shop's own images (boutique/<service>:local, built and loaded into the nodes, never pulled) are
-# the exception; in AKS they come from ACR by digest too.
+# Every image is pinned by digest, so that what runs can't change under the same tag. In kind too:
+# the scenarios run the images of the registry (../components/images-ghcr), not those built here.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
@@ -68,10 +67,10 @@ spec:
       expression: object.spec.containers + object.spec.?initContainers.orValue([])
   validations:
     - expression: >-
-        variables.containers.all(c, c.image.contains('@sha256:') || c.image.startsWith('boutique/'))
+        variables.containers.all(c, c.image.contains('@sha256:'))
       messageExpression: >-
         'images must be pinned by digest: ' + variables.containers
-          .filter(c, !c.image.contains('@sha256:') && !c.image.startsWith('boutique/'))
+          .filter(c, !c.image.contains('@sha256:'))
           .map(c, c.image).join(', ')
 ---
 # No pod mounts the token of its ServiceAccount: no service calls the API server, and a token in a

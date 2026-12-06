@@ -1,11 +1,10 @@
-# The signature of the CD, asked of every image of every pod of B and D (verifyImages): a lab until the scenarios of kind
-# run the images of the registry, in the next branch of Task 10, when it goes into ../../kustomize/policies. Kyverno lets
-# in only an image whose digest was signed by .github/workflows/cd.yaml from main, which signs only what it built, tried
-# with the shop and scanned (ci/publish.py): any other digest, also of the same image, is one that nobody scanned. See
-# ../README.md#the-signature-of-the-cd.
+# The signature of the CD, asked of every image of every pod of B and D (verifyImages), next to the other three
+# policies (kyverno-policies.yaml). Kyverno lets in only an image whose digest was signed by
+# .github/workflows/cd.yaml from main, which signs only what it built, tried with the shop and scanned (ci/publish.py):
+# any other digest, also of the same image, is one that nobody scanned. The images of the shop and of others come from the
+# registry of GitHub (../components/images-ghcr, ../../ci/mirrors.toml). See ../../docs/notas/cd.md.
 #
-# Like the other three policies (../../kustomize/policies), only in the namespaces with security=on, and if Kyverno
-# doesn't answer, the pod isn't created.
+# Like the other three, only in the namespaces with security=on, and if Kyverno doesn't answer, the pod isn't created.
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
 metadata:
