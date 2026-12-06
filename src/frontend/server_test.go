@@ -260,6 +260,52 @@ func TestNewSessionCookie(t *testing.T) {
 	}
 }
 
+func TestOverTLS(t *testing.T) {
+	svc, _ := newTestFrontend()
+	logger := logrus.New()
+	logger.Out = io.Discard
+
+	// What X-Forwarded-Proto says: the entrance writes "https" over whatever the client sent; the proxy of a caller
+	// inside the cluster, "http". A Secure cookie isn't sent back by plain HTTP: the load of the experiment would lose
+	// its session and its cart.
+	tests := []struct {
+		name  string
+		proto string
+		tls   bool
+	}{
+		{"no header", "", false},
+		{"from inside the cluster", "http", false},
+		{"through the entrance", "https", true},
+		{"through the entrance, in capitals", "HTTPS", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			if tt.proto != "" {
+				r.Header.Set("X-Forwarded-Proto", tt.proto)
+			}
+			w := httptest.NewRecorder()
+			newHandler(svc, logger, time.Minute).ServeHTTP(w, r)
+
+			cookies := w.Result().Cookies()
+			if len(cookies) != 1 || cookies[0].Secure != tt.tls {
+				t.Errorf("session cookie = %v, want Secure %v", cookies, tt.tls)
+			}
+			if got := w.Header().Get("Strict-Transport-Security"); (got == hstsMaxAge) != tt.tls || (got != "" && got != hstsMaxAge) {
+				t.Errorf("Strict-Transport-Security = %q, want it only over TLS", got)
+			}
+
+			r = postForm("/setCurrency", url.Values{"currency_code": {"JPY"}})
+			if tt.proto != "" {
+				r.Header.Set("X-Forwarded-Proto", tt.proto)
+			}
+			if cookies := serve(svc, r).Result().Cookies(); len(cookies) != 1 || cookies[0].Secure != tt.tls {
+				t.Errorf("currency cookie = %v, want Secure %v", cookies, tt.tls)
+			}
+		})
+	}
+}
+
 func TestProduct(t *testing.T) {
 	svc, _ := newTestFrontend()
 

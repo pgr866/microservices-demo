@@ -52,6 +52,10 @@ docker exec frontend curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8
 - `ENABLE_SINGLE_SHARED_SESSION`: `true` makes every visitor share one session (default `false`).
 - `AD_SERVICE_ADDR`, `CART_SERVICE_ADDR`, `CHECKOUT_SERVICE_ADDR`, `CURRENCY_SERVICE_ADDR`, `PRODUCT_CATALOG_SERVICE_ADDR`, `RECOMMENDATION_SERVICE_ADDR`, `SHIPPING_SERVICE_ADDR`: `host:port` of each service it calls (required).
 
+## Behind TLS
+
+The shop serves plain HTTP: TLS ends at the public entrance of the cluster, which forwards each request with `X-Forwarded-Proto: https`, written over whatever the client sent. Only then are the cookies `Secure` and the responses carry HSTS (`Strict-Transport-Security`, a year, this host only). Inside the cluster the proxy of the caller says `http`, so the load of the experiment, which calls `frontend` by plain HTTP, gets cookies that it sends back. A client that sends `X-Forwarded-Proto: https` by hand only gets cookies that its own plain HTTP won't send back.
+
 ## Testing and coverage
 
 Runs the tests once and leaves in `reports/` what came out: the report of the tests (`test/`), the coverage (`coverage.txt`, in % of the statements, without `genproto/`) and the output (`test.log`). **Blocking**: the CI fails if a test fails, if none runs or if the coverage is under **70 %**.

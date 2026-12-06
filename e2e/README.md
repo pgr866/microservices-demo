@@ -2,7 +2,7 @@
 
 The whole shop with the production images of the 10 services, each run like in Kubernetes (read-only filesystem, no capabilities, no privilege escalation), and [k6](https://k6.io) going through `frontend` as a user would.
 
-- `smoke.js`: every page and form. It checks a full purchase, the cart, the currency change, and errors that must reach the browser with the right status: unknown product 404, invalid form 422, expired card 400, empty cart 400, and a cross-site POST 403. It also checks the security headers and that the session ID never shows up in the page.
+- `smoke.js`: every page and form. It checks a full purchase, the cart, the currency change, and errors that must reach the browser with the right status: unknown product 404, invalid form 422, expired card 400, empty cart 400, and a cross-site POST 403. It also checks the security headers, that the session cookie isn't `Secure` and there is no HSTS by plain HTTP and that both are there as the public entrance forwards a request over TLS (`X-Forwarded-Proto: https`), and that the session ID never shows up in the page.
 - `cart-concurrent.js`: 50 users add the same product to the same cart at once, and the cart must end up with all 50 (atomic increments in Redis).
 - `payment-hung.js`: run with `paymentservice` paused, so that it takes the call but never answers. The order must fail with 504 when the 5 s request deadline runs out, show no internal details, and keep the cart. When `run.sh` resumes it, `paymentservice` still processes that pending charge, so with `KEEP=1` its log shows a transaction with no order.
 - `redis-down.js`: run with `redis-cart` stopped. The cart page must fail at once with 503, not wait out the deadline, and show no internal details.
