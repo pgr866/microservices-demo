@@ -31,7 +31,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: k6
-          image: grafana/k6:2.3.0@sha256:9c2dee7f8ed74d317e4027c06a10f169b625638189de8d4555d0b3486a5aeb34
+          image: ghcr.io/pgr866/boutique/k6:2.3.0@sha256:9c2dee7f8ed74d317e4027c06a10f169b625638189de8d4555d0b3486a5aeb34
           command: ["sh", "-c", "k6 run smoke.js && k6 run cart-concurrent.js"]
           workingDir: /e2e
           env:

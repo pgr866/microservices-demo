@@ -1,0 +1,25 @@
+# The images of others that run in the namespaces of B and D, next to the shop, and where each one comes from. The CD copies
+# each one as it is, with the same digest, to the registry of GitHub (ghcr.io/pgr866/boutique/<name>), scans it and signs it
+# (ci/publish.py), and the manifests name that copy: Kyverno, in B and D, lets in only what the CD signed. A new image of
+# others, or another version of one, goes here first, with its digest; until the CD has copied and signed it, B and D won't
+# run it. checks.py (published) compares this list with what B and D run, and fails with one more and with one less.
+
+[[image]]
+name = "redis"
+from = "docker.io/library/redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0"
+where = "The Redis of the carts (kustomize/base/cartservice.yaml, renamed to the copy by the component of the images) and the intruder of E3 (isolation/e3-intruder.yaml)"
+
+[[image]]
+name = "proxyv2"
+from = "docker.io/istio/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0"
+where = "The proxy of Istio and its check of the network, which istiod adds to every pod (kind/istiod-values.yaml)"
+
+[[image]]
+name = "k6"
+from = "docker.io/grafana/k6:2.3.0@sha256:9c2dee7f8ed74d317e4027c06a10f169b625638189de8d4555d0b3486a5aeb34"
+where = "The Job of e2e/, in the namespace of the scenario (e2e/job.yaml)"
+
+[[image]]
+name = "stress-ng"
+from = "ghcr.io/colinianking/stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d@sha256:60f60a04a44b16b5325d53a12ddfc5de7ad16f24418f3de4b852277a780b5ced"
+where = "The noisy neighbor of E3 (isolation/e3-neighbor.yaml)"

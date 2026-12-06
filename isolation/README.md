@@ -89,4 +89,4 @@ sed 's/cpu: 200m/cpu: 500m/' isolation/e3-neighbor.yaml > /tmp/neighbor-500m.yam
 FAULT=/tmp/neighbor-500m.yaml k6/run.sh boutique-a a-3
 ```
 
-Both images have to be on the nodes before a run. That of the intruder is that of `redis-cart`; that of the neighbor, the first time: `docker exec boutique-worker3 crictl pull <image of e3-neighbor.yaml>`, and the same on `boutique-worker4`.
+Both images have to be on the nodes before a run, and both are the copies that the CD keeps and signs, which B and D ask for ([`ci/mirrors.toml`](../ci/mirrors.toml)): that of the intruder is that of `redis-cart`. `campaign/campaign.py` puts them on the nodes; by hand, the first time: `docker exec boutique-worker3 crictl pull <image of e3-neighbor.yaml>`, and the same on `boutique-worker4`.

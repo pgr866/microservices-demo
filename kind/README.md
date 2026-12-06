@@ -81,7 +81,7 @@ The services run the production images built from `src/`, not Google's:
 ./kind/load-images.sh frontend    # only the services given
 ```
 
-Each image is tagged `boutique/<service>:local`. The nodes are containers with their own container runtime, which can't see the images of the host's Docker, so `kind load docker-image` copies each image into every node. It copies them again on each run, even unchanged (with Docker's containerd image store, kind can't tell that a node already has them): after changing one service, pass only that one. The first build takes a few minutes; later ones reuse the Docker build cache.
+Each image is tagged `boutique/<service>:local`, for the shop by hand of [`kubernetes-manifests/`](../kubernetes-manifests) and the labs: the scenarios run those of the registry, which the CD signs ([the note](../docs/notas/cd.md#the-images-of-the-registry-in-the-scenarios)), and the nodes download them. The nodes are containers with their own container runtime, which can't see the images of the host's Docker, so `kind load docker-image` copies each image into every node. It copies them again on each run, even unchanged (with Docker's containerd image store, kind can't tell that a node already has them): after changing one service, pass only that one. The first build takes a few minutes; later ones reuse the Docker build cache.
 
 ## Watch the shop
 
@@ -473,26 +473,25 @@ kubectl get events -n boutique --field-selector reason=PolicyViolation
 
 ### The signature of the CD
 
-A fourth policy, of another kind ([`lab/verify-images.yaml`](lab/verify-images.yaml)): for each image of a pod, Kyverno goes to its registry for its signature and lets it in only if it was made by the CD of `main` ([the note](../docs/notas/cd.md#kyverno-asking-for-the-signature)). A lab until the scenarios of kind run the images of the registry: in B and D it would refuse the images built here. In a session, with no scenario up, and with [a pod](lab/signed-pod.yaml) that passes everything else, so that what decides is the signature:
+A fourth policy, of another kind ([`verify-images.yaml`](../kustomize/policies/verify-images.yaml)), installed with the other three in a session: for each image of a pod, Kyverno goes to its registry for its signature and lets it in only if it was made by the CD of `main` ([the note](../docs/notas/cd.md#kyverno-asking-for-the-signature)). In B and D it refuses the images built here, so the scenarios run those of the registry. To try it apart, in a session and with [a pod](lab/signed-pod.yaml) that passes everything else, so that what decides is the signature:
 
 ```sh
 kubectl create namespace lab-signed
 kubectl label namespace lab-signed security=on istio-injection=enabled pod-security.kubernetes.io/enforce=restricted
-kubectl apply -f kind/lab/verify-images.yaml
 # IMAGE: an image by its digest, from the table that the CD leaves in the summary of its run; this one, of the first that signed.
 sed "s|IMAGE|ghcr.io/pgr866/boutique/frontend@sha256:7ea2014ff70cc999a1c675075aadc94cc693ac94fe217ddc9d0a75fc54a23c7d|" \
   kind/lab/signed-pod.yaml | kubectl create --dry-run=server -f -
 
-kubectl delete -f kind/lab/verify-images.yaml && kubectl delete namespace lab-signed
+kubectl delete namespace lab-signed
 ```
 
 Its «no» names each image that isn't signed, and why: «no matching attestations» if there is no signature for that digest, «expected SAN … got …» if it is of somebody else. With the mesh in the namespace, the proxy of Istio is one more image of the pod, among the containers of start.
 
-**To try it with the images of another project,** which signs from GitHub as the CD does: [podinfo](https://github.com/stefanprodan/podinfo), believing its workflow instead of ours.
+**To try it with the images of another project,** which signs from GitHub as the CD does: [podinfo](https://github.com/stefanprodan/podinfo), believing its workflow instead of ours. Not in a session, where Argo CD puts the policy back as git says within seconds: with Kyverno installed by hand ([above](#kyverno)).
 
 ```sh
 sed 's|subject: https://github.com/pgr866/.*|subjectRegExp: ^https://github.com/stefanprodan/podinfo/.github/workflows/release.yml@refs/tags/|' \
-  kind/lab/verify-images.yaml | kubectl apply -f -
+  kustomize/policies/verify-images.yaml | kubectl apply -f -
 ```
 
 **Its time,** as the others' ([the security factor by hand](#the-security-factor-by-hand)): the webhook of this policy is apart, `ivpol.validate.kyverno.svc-fail-finegrained-require-signature` in `apiserver_admission_webhook_admission_duration_seconds`, and Kyverno counts it in `kyverno_admission_review_duration_seconds`, together with the other three: two questions for each pod. To see a pod that Kyverno remembers nothing of, `kubectl rollout restart deploy/kyverno-admission-controller -n kyverno`.

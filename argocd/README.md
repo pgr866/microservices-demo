@@ -101,26 +101,26 @@ It leaves alone what it didn't create: the Jobs in `k6`, the test pods in a scen
 Terraform installs Argo CD and gives it the same three files, with one parameter more in `tools` and in `scenarios`, `aks` ([`terraform/modules/argocd`](../terraform/modules/argocd/main.tf)). They pass it on, and with it:
 
 - **The values of [`aks/`](../aks) go over those of [`kind/`](../kind)** in four tools: what istiod, its agent and Kyverno reserve, so that everything that isn't the shop fits in one machine of 2 CPUs ([ADR 0017](../docs/adr/0017-three-machines-in-aks.md)); three replicas of Kyverno; and more memory for Prometheus.
-- **The images come from the registry of Azure:** a component with them by digest, which the ApplicationSet adds to every scenario.
+- **The images come from the registry of Azure:** a component with them by digest, which the ApplicationSet adds to every scenario instead of that of the registry of GitHub, which it adds in kind.
 
-Without it, what comes out is what kind has always had, byte by byte.
+Without it, what comes out is what kind has, byte by byte.
 
 ```sh
 helm template scenarios argocd/scenarios --set aks=true        # what changes
 ```
 
-### The images in AKS
+### The images of the registry
 
-The component is `kustomize/components/images-acr`, and it isn't in `main`: the CD will write it there (Task 10), and for the first session [`terraform/push-images.sh`](../terraform/push-images.sh) writes it in a branch. In the template of the ApplicationSet:
+The six scenarios run the images that the CD signed, by their digest, from a registry, never those built on this computer: in B and D the others are refused. In kind, from the registry of GitHub: the component is [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), written by [`ci/component.py`](../ci/component.py) after checking each signature. In AKS, `kustomize/components/images-acr`, which isn't in `main`: the CD will write it there (Task 10), and for the first session [`terraform/push-images.sh`](../terraform/push-images.sh) wrote it in a branch. In the template of the ApplicationSet:
 
 ```yaml
       source:
         path: "kustomize/overlays/{{ .overlay }}"
         kustomize:
-          components: [../../components/images-acr]
+          components: [../../components/images-ghcr]      # images-acr in AKS
 ```
 
-Argo CD adds it to the list of components of each overlay before rendering it. Tried with the ten images of the shop in a registry of this computer, on the six scenarios: the ten changed, with their pull policy, and nothing else. `redis-cart` comes from Docker Hub by digest, until the CD brings it too. Against one more overlay per scenario on top of each, there is one place that says it, and the CD pipeline changes one file, the component. What `kubectl kustomize` renders from an overlay is then the scenario of kind: CI has to render it with the component as well, since an entry that matches no image says nothing (fault 25).
+Argo CD adds it to the list of components of each overlay before rendering it: the ten images of the shop change, with their pull policy, and Redis goes to the copy that the CD keeps, with the same digest. Against one more overlay per scenario on top of each, there is one place that says it, and the CD pipeline changes one file, the component. What `kubectl kustomize` renders from an overlay alone isn't a scenario that runs: the CI renders each one with its component, as Argo CD does, since an entry that matches no image says nothing (fault 25), and checks the signature of each image of B and D.
 
 ## Lab
 

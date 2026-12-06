@@ -15,6 +15,7 @@ summary. Exit code: 0 if every check passed, and 1 if one didn't.
 """
 import argparse
 import collections
+import concurrent.futures
 import contextlib
 import copy
 import functools
@@ -491,16 +492,20 @@ def kyverno(policies, resources, namespaces):
 def check_kyverno():
     """The policies of Kyverno let in each pod of B and D, look at none of the others, and refuse a bad one"""
     policies = WORK / "policies.yaml"
-    policies.write_text(kustomizations()["kustomize/policies"])
-    number, wrong, looked = len(objects(policies.read_text())), [], 0
+    every = objects(kustomizations()["kustomize/policies"])
+    # The one that asks for the signature of the images can't be tried without the registry: published checks the
+    # signatures, and jobs what it asks and whom it believes.
+    policies.write_text(written([p for p in every if p["kind"] == "ValidatingPolicy"])[0])
+    number, wrong, looked = sum(p["kind"] == "ValidatingPolicy" for p in every), [], 0
     # Without a cluster, one that only warns and one that refuses look the same. And if Kyverno doesn't answer, a
     # policy with Ignore lets everything in.
-    for policy in objects(policies.read_text()):
+    for policy in every:
         how = policy["spec"].get("validationActions"), policy["spec"].get("failurePolicy")
         if how != (["Deny"], "Fail"):
             wrong.append(f"{name(policy)}: its actions are {how[0]} and its failurePolicy {how[1]}: it refuses nothing, "
                          "or not always")
-    for scenario, text in scenarios().items():
+    # As Argo CD deploys them: the images, by their digest, are those of the registry.
+    for scenario, text in deployed().items():
         these = objects(text)
         namespaces = [o for o in these if o["kind"] == "Namespace"]
         on = any(n["metadata"]["labels"].get("security") == "on" for n in namespaces)
@@ -520,7 +525,7 @@ def check_kyverno():
         wrong.append(f"ci/refused-pod.yaml breaks the {number} policies, and {failed} refuse it: {said}")
     if wrong:
         raise Failed(*wrong)
-    return f"{number} policies, {looked} times over a pod, and a bad pod refused by each"
+    return f"{number} policies, {looked} times over a pod, and a bad pod refused by each; and the one of the signature, apart"
 
 
 TERRAFORM = REPO / "terraform"
@@ -916,12 +921,12 @@ TAMPER = {
     "the CD with a secret": ("has a secret", lambda w, p: secret(w["cd.yaml"]["jobs"]["images"])),
     "the CD that can write the repository": ("its permissions", lambda w, p: w["cd.yaml"]["jobs"]["images"]["permissions"].update(contents="write")),
     "the CD that doesn't sign through publish.py": ("ci/publish.py", lambda w, p: w["cd.yaml"]["jobs"]["images"]["steps"].pop()),
-    "a policy that believes another workflow": ("it has to believe only", lambda w, p: believe(p, "kind/lab/verify-images.yaml", issuer=ISSUER, subject=SIGNER.format(REPOSITORY).replace("cd.yaml", "ci.yaml"))),
-    "a policy that believes any branch": ("it has to believe only", lambda w, p: believe(p, "kind/lab/verify-images.yaml", issuer=ISSUER, subjectRegExp=f"^https://github.com/{REPOSITORY}/")),
-    "a policy that believes another issuer": ("it has to believe only", lambda w, p: believe(p, "kind/lab/verify-images.yaml", issuer="https://accounts.google.com", subject=SIGNER.format(REPOSITORY))),
-    "a policy that asks it only of our registry": ("every image", lambda w, p: p["kind/lab/verify-images.yaml"][0]["spec"].update(matchImageReferences=[{"glob": "ghcr.io/*"}])),
-    "a policy that only warns": ("Deny and Fail", lambda w, p: p["kind/lab/verify-images.yaml"][0]["spec"].update(validationActions=["Audit"])),
-    "a policy that lets in when Kyverno doesn't answer": ("Deny and Fail", lambda w, p: p["kind/lab/verify-images.yaml"][0]["spec"].update(failurePolicy="Ignore")),
+    "a policy that believes another workflow": ("it has to believe only", lambda w, p: believe(p, "kustomize/policies/verify-images.yaml", issuer=ISSUER, subject=SIGNER.format(REPOSITORY).replace("cd.yaml", "ci.yaml"))),
+    "a policy that believes any branch": ("it has to believe only", lambda w, p: believe(p, "kustomize/policies/verify-images.yaml", issuer=ISSUER, subjectRegExp=f"^https://github.com/{REPOSITORY}/")),
+    "a policy that believes another issuer": ("it has to believe only", lambda w, p: believe(p, "kustomize/policies/verify-images.yaml", issuer="https://accounts.google.com", subject=SIGNER.format(REPOSITORY))),
+    "a policy that asks it only of our registry": ("every image", lambda w, p: p["kustomize/policies/verify-images.yaml"][0]["spec"].update(matchImageReferences=[{"glob": "ghcr.io/*"}])),
+    "a policy that only warns": ("Deny and Fail", lambda w, p: p["kustomize/policies/verify-images.yaml"][0]["spec"].update(validationActions=["Audit"])),
+    "a policy that lets in when Kyverno doesn't answer": ("Deny and Fail", lambda w, p: p["kustomize/policies/verify-images.yaml"][0]["spec"].update(failurePolicy="Ignore")),
     "Infra pushing images too": ("its permissions", lambda w, p: w["infra.yaml"]["jobs"]["plan"]["permissions"].update(packages="write")),
     "Infra on every push": ("only by hand", lambda w, p: w["infra.yaml"].update(on={"push": None, "workflow_dispatch": None})),
     "Infra out of its environment": ("isn't of the environment azure", lambda w, p: w["infra.yaml"]["jobs"]["plan"].pop("environment", None)),
@@ -961,34 +966,77 @@ def images_of(text):
     return found
 
 
-def unpublished(running, shop, copied):
-    """What runs in B and D and isn't of the shop, nor copied and signed by the CD."""
-    return sorted(i for i in running if i.split("@")[0].split(":")[0] not in shop and i not in copied)
+@once
+def deployed():
+    """Each scenario as Argo CD deploys it in kind: its overlay, with the components that the ApplicationSet adds to it (the
+    images of the registry). What kubectl kustomize gives of an overlay alone is no scenario that runs any more."""
+    template = next(a for a in applications() if a["kind"] == "ApplicationSet")["spec"]["template"]["spec"]["source"]
+    components = template.get("kustomize", {}).get("components", [])
+    rendered = {}
+    for overlay in sorted(OVERLAYS.iterdir()):
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            to = lambda path: os.path.relpath(path.resolve(), pathlib.Path(folder).resolve())
+            (pathlib.Path(folder) / "kustomization.yaml").write_text(json.dumps(
+                {"resources": [to(overlay)], "components": [to(overlay / c) for c in components]}))
+            out = run("kubectl", "kustomize", folder)
+        if out.returncode:
+            raise Failed(f"{relative(overlay)}, as Argo CD deploys it: {out.stderr.strip()}")
+        rendered[overlay.name] = out.stdout
+    return rendered
+
+
+def unpublished(running, shop, copies, registry):
+    """What runs in B and D and isn't of the shop from the registry, by its digest, nor a copy that the CD keeps there."""
+    return sorted(i for i in running if not (i.split("@")[0] in shop and "@sha256:" in i) and i not in copies)
 
 
 def check_published():
     """Every image that runs in B and D goes out of the CD, signed: the shop, or one of others that it copies"""
     sys.path[:0] = [str(REPO / "ci")]
+    import component
     import publish
-    shop = {f"boutique/{p.parent.name}" for p in REPO.glob("src/*/Dockerfile")}
-    copied = set(publish.others())
-    # The scenarios with security, the Job of e2e/ and the pods of E3, which run in their namespace, and the proxy that
-    # istiod adds to every pod there.
-    running = set().union(*(images_of(scenarios()[s]) for s in ("b", "d")), images_of(kustomizations()["e2e"]),
+    registry = f"ghcr.io/{REPOSITORY.split('/')[0]}/boutique"
+    shop = {f"{registry}/{p.parent.name}" for p in REPO.glob("src/*/Dockerfile")}
+    copies = {f"{registry}/{name}@{source.split('@')[1]}": source for source, name in publish.others().items()}
+    # The scenarios with security as Argo CD deploys them, the Job of e2e/ and the pods of E3, which run in their
+    # namespace, and the proxy that istiod adds to every pod there.
+    running = set().union(*(images_of(deployed()[s]) for s in ("b", "d")), images_of(kustomizations()["e2e"]),
                           *(images_of((REPO / f).read_text()) for f in alone() if f.startswith("isolation/")))
     istiod = to_dict((REPO / "kind/istiod-values.yaml").read_text())["global"]
     running |= {istiod["proxy"]["image"], istiod["proxy_init"]["image"]}
-    wrong = [f"{i} runs in B or D, and the CD doesn't copy it: it goes in one of the files of SOURCES (ci/publish.py)"
-             for i in unpublished(running, shop, copied)]
-    wrong += [f"{i}: the CD copies it, and nothing runs it in B or D" for i in sorted(copied - running)]
-    # Tried: one more image of others in B, and one of the files left out of SOURCES.
-    if not unpublished(running | {"busybox@sha256:" + "0" * 64}, shop, copied):
-        wrong.append("one more image of others in B or D: nobody notices")
-    if not unpublished(running, shop, {i for i in copied if "stress-ng" not in i}):
-        wrong.append("isolation/ left out of what the CD copies: nobody notices")
+    wrong = [f"{i} runs in B or D, and the CD doesn't sign it: an image of the shop by its digest in {registry}, or a copy that "
+             "ci/mirrors.toml lists" for i in unpublished(running, shop, copies, registry)]
+    wrong += [f"{source}: ci/mirrors.toml has it, and nothing runs its copy in B or D" for copy, source in sorted(copies.items())
+              if copy not in running]
+    # Tried: one more image of others in B, an image of the shop built here, and a copy left out of ci/mirrors.toml.
+    for what, there in (("one more image of others in B or D", (running | {"busybox@sha256:" + "0" * 64}, copies)),
+                        ("an image of the shop built here", (running | {"boutique/frontend:local"}, copies)),
+                        ("a copy left out of ci/mirrors.toml", (running, {c: s for c, s in copies.items() if "stress-ng" not in c}))):
+        if not unpublished(there[0], shop, there[1], registry):
+            wrong.append(f"{what}: nobody notices")
+    # And each one, signed by the CD of main, as Kyverno will ask in B and D: what ci/component.py checked when it wrote the
+    # component, and somebody could have changed after by hand.
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        said = dict(zip(sorted(running), pool.map(signature, sorted(running))))
+    wrong += [f"{i} isn't signed by the CD of main: {why}" for i, why in said.items() if why]
     if wrong:
         raise Failed(*wrong)
-    return f"{len(running)} images: {len(running) - len(copied)} of the shop and {len(copied)} of others"
+    return f"{len(running)} images, {len(running) - len(copies)} of the shop and {len(copies)} of others, each one signed by {component.SIGNER}"
+
+
+def signature(image):
+    """Why the CD of main didn't sign an image, or None. Three tries: the registry and Sigstore are elsewhere."""
+    import component
+    for wait in (5, 20, 0):
+        out = run("cosign", "verify", "--certificate-identity", component.SIGNER,
+                  "--certificate-oidc-issuer", ISSUER, image)
+        if out.returncode == 0:
+            return None
+        why = (out.stderr.strip().splitlines() or ["?"])[-1]
+        if "no signatures found" in why or "no matching" in why:
+            return why
+        time.sleep(wait)
+    return f"it couldn't be checked: {why}"
 
 
 # What Trivy and a registry that aren't there may say to ci/publish.py: the case, a word of what it has to say and whether it

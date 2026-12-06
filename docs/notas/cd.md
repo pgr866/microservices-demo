@@ -1,6 +1,6 @@
 # The CD: what goes out, and who believes it
 
-The first block of Task 10. When something is merged into `main`, the images of the shop go out to a registry, scanned and signed, and Kyverno, in B and D, lets in only what has that signature. Here, what a signature says and what it doesn't, how a job of GitHub signs without a key, what a scanner can stop, why the images of others go out with ours, and what asking for a signature costs a new pod. Until the second session in Azure, the registry is the one of GitHub (GHCR) instead of ACR: the rest is the same, and only the address and the way in change. The decisions are in ADR [0023](../adr/0023-what-a-signature-says.md) and [0024](../adr/0024-the-images-reach-git-by-a-pull-request.md); how to run it, in [`ci/README.md`](../../ci/README.md#the-cd) and [`kind/README.md`](../../kind/README.md#the-signature-of-the-cd).
+The first two blocks of Task 10. When something is merged into `main`, the images of the shop go out to a registry, scanned and signed, and Kyverno, in B and D, lets in only what has that signature. Here, what a signature says and what it doesn't, how a job of GitHub signs without a key, what a scanner can stop, why the images of others go out with ours, and what asking for a signature costs a new pod. Until the second session in Azure, the registry is the one of GitHub (GHCR) instead of ACR: the rest is the same, and only the address and the way in change. The decisions are in ADR [0023](../adr/0023-what-a-signature-says.md), [0024](../adr/0024-the-images-reach-git-by-a-pull-request.md) and [0025](../adr/0025-the-scenarios-run-the-images-of-the-registry.md); how to run it, in [`ci/README.md`](../../ci/README.md#the-cd) and [`kind/README.md`](../../kind/README.md#the-signature-of-the-cd).
 
 ## What goes out, and when
 
@@ -53,7 +53,7 @@ A signature needs a private key, and a key kept as a secret can be stolen, and i
 
 **In B and D only what we signed runs.** That is the point of asking for a signature, and four images of others run there: Redis in the shop, the proxy of Istio in every pod, k6 in the Job of `e2e/`, and the noisy neighbor and the intruder of E3. None of them is signed by us at its source; some aren't signed at all.
 
-**So they are copied as they are, scanned, and signed like ours.** The CD finds them where the manifests name them, by their digest, so that a change of version is copied in the next run. The CI renders B and D and checks that every image that runs there is of the shop or copied by the CD.
+**So they are copied as they are, scanned, and signed like ours.** Where each one comes from, by its digest, is on a list, [`ci/mirrors.toml`](../../ci/mirrors.toml), which is what the CD copies; the manifests name the copy. The CI renders B and D as Argo CD deploys them and checks that every image that runs there is of the shop or a copy on that list, and that the CD signed it.
 
 **A signature of ours on an image of others says that we looked at it:** this digest, scanned on this day. Not that we wrote it.
 
@@ -67,9 +67,9 @@ A signature needs a private key, and a key kept as a secret can be stolen, and i
 
 ## Kyverno, asking for the signature
 
-**A fourth policy, of another kind** ([`kind/lab/verify-images.yaml`](../../kind/lab/verify-images.yaml)): the other three look at the pod; this one goes to the registry for the signature of each of its images, checks the certificate against the keys of Sigstore, and the identity letter by letter. Like them, only in the namespaces with security, it refuses, and if Kyverno doesn't answer, the pod isn't created.
+**A fourth policy, of another kind** ([`kustomize/policies/verify-images.yaml`](../../kustomize/policies/verify-images.yaml)): the other three look at the pod; this one goes to the registry for the signature of each of its images, checks the certificate against the keys of Sigstore, and the identity letter by letter. Like them, only in the namespaces with security, it refuses, and if Kyverno doesn't answer, the pod isn't created.
 
-**For now, a lab.** In B and D only images signed from `main` could run, and they don't exist until this branch is merged. The next one puts the images of the registry in the six scenarios of kind (all of them, so that the four keep running the same digest) and the policy in B and D, and repeats the measure.
+**First a lab, then in B and D.** In B and D only images signed from `main` could run, and they didn't exist until the first block was merged. The second one put the images of the registry in the six scenarios of kind and the policy in B and D ([below](#the-images-of-the-registry-in-the-scenarios)).
 
 **Tried before ours existed, with images of another project signed from GitHub:** [podinfo](https://github.com/stefanprodan/podinfo) signs its releases in the same way, and in the same format that our `cosign` writes. With the policy believing its workflow:
 
@@ -130,7 +130,37 @@ A signature needs a private key, and a key kept as a secret can be stolen, and i
 
 **Its time, with ours,** creating pods for real: 6.2 s the first one after Kyverno starts, 4.2 s the first one with another image, and ~2 ms after that. Six minutes later it still remembered it: 8.5 ms. In a run of the campaign the pod-kill comes 5 min after the scenario is deployed: with one Kyverno, as in kind, the new pod doesn't pay the seconds. With three, as in AKS, it is to be seen.
 
-**For the next branch:** istiod has to add the proxy from our registry (the same digest, our copy), and the scenarios have to name the images of the shop and of others in it.
+**What was left for the second block, and is done:** istiod adds the proxy from our registry (the same digest, our copy), and the scenarios name the images of the shop and of others in it ([below](#the-images-of-the-registry-in-the-scenarios)).
+
+## The images of the registry in the scenarios
+
+The second block. Until then the scenarios of kind ran the images built on this computer, which nobody signs.
+
+**Where each scenario names its images.** The six run those of the registry, by their digest, so that the four keep running the same ones:
+
+- **The shop:** a component with each image by the digest that the CD signed from a commit, which the ApplicationSet adds to each scenario, as it adds that of ACR in AKS. It is written by [`ci/component.py`](../../ci/component.py), which checks each signature as Kyverno will, before writing it: a digest that the CD of `main` didn't sign never gets into git.
+- **The images of others,** by the copy that the CD keeps, with the same digest: Redis through the same component, since the base still names it where it comes from; the proxy of Istio, k6 and the neighbor in their own files. Where each one comes from is on a list, [`ci/mirrors.toml`](../../ci/mirrors.toml), which is what the CD copies.
+- **The base, and the shop by hand,** go on with the images built here. Applied by hand, a scenario without its component is refused in B and D: a scenario is deployed with Argo CD.
+
+**The policy, in B and D,** next to the other three. The rule of images by digest lost its exception for the images built here.
+
+**The first deployment is slower:** D took 89 s instead of 20 to 45, the first time. Each node downloads the images, and Kyverno checks each signature for the first time. The next one, B, 38 s.
+
+**Kyverno is asked twice for each pod of B and D:** once for the three policies, once for the signature. Its counters say how long each question took, not about which pod, and the number of H4b divided by the questions, so it would have given half of what a pod waits. Now it is divided by the pods that istiod admitted, one per pod in the four scenarios ([ADR 0025](../adr/0025-the-scenarios-run-the-images-of-the-registry.md)). Seen killing the pod of the catalog: two questions, one pod, each time.
+
+**What it costs, killing the pod of the catalog five times in each:**
+
+- **Kyverno, with the new pod:** 5.2 ms in D and 5.3 in B, against 3.3 and 8.9 with one question before the signature. Its image was seen when the scenario was deployed, and Kyverno remembers it.
+- **The whole creation of the pod:** 35 to 46 ms. The new pod was ready seconds later: the signature doesn't show in the recovery.
+
+**The short plan, again, with the pod-kill in B and D** (six runs, all valid at the first try):
+
+- **B:** the user, served again 4.4 s after the kill (3.8 to 4.1 in the pilot), and Kyverno 6.2 ms with the new pod.
+- **D:** the user noticed nothing, as before; Kyverno 28.6 ms, in a minute in which the whole admission was slow (134 ms to create the pod, istiod 23 ms).
+- **A:** served again at 4.3 s, against 3.3 to 4.0 in the pilot; it asks for no signature. One run, with its pod ready to the second: within what varies.
+- **C:** nothing; and the intruder got in in A and not in B, stopped by the NetworkPolicy.
+
+**In AKS it is to be seen:** with three copies of Kyverno, each with its memory, the new pod of a pod-kill may go to one that never saw its image, and pay 4 to 6 s.
 
 ## Lessons
 
@@ -141,7 +171,7 @@ A signature needs a private key, and a key kept as a secret can be stolen, and i
 
 ## Pending
 
-- **The images of the registry in the six scenarios of kind, and the policy in B and D,** with the measure repeated and the number of H4b divided by pods (next branch).
 - **The Gateway with TLS in kind,** and `Secure` and HSTS in `frontend` behind it.
-- **What needs the cluster,** prepared without Azure and checked in the second session: ACR instead of GHCR, the staging namespace with D, the approval, and the pull request with the digests ([ADR 0024](../adr/0024-the-images-reach-git-by-a-pull-request.md)).
+- **What needs the cluster,** prepared without Azure and checked in the second session: ACR instead of GHCR (also for the images of others, which now name the copy of GHCR in their files), the staging namespace with D, the approval, and the pull request with the digests, written by `ci/component.py` ([ADR 0024](../adr/0024-the-images-reach-git-by-a-pull-request.md)).
+- **The time of the signature with three copies of Kyverno,** in the second session.
 - **A critical vulnerability with no fix** would stop the CD until there is one. If it happens, it is accepted with its reason in a file, as the findings of `kube-linter`.

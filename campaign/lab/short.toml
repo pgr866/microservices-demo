@@ -1,5 +1,7 @@
-# Lab: four short runs, ~15 min in all, to try campaign.py itself and to see it fail (faults 53 to 56 of
-# docs/fault-catalog.md). Their numbers are worth nothing: the shop has had 30 s to warm up.
+# Lab: six short runs, ~21 min in all, to try campaign.py itself and to see it fail (faults 53 to 56 of
+# docs/fault-catalog.md), and what is repeated after a change that could move a measure (AGENTS.md, section
+# 2). Their numbers are worth little: the shop has had 30 s to warm up. The pod-kill also in B and D, where the
+# admission of the new pod asks Kyverno for the signature of its images (Task 10).
 name = "short"
 sessions = [1]
 seed = "lab"
@@ -13,7 +15,7 @@ duration = "2m30s"
 fault_at = "1m"
 
 [experiments.e2]
-scenarios = ["a", "c"]
+scenarios = ["a", "b", "c", "d"]
 fault = "chaos/e2-pod-kill.yaml"
 
 [experiments.e3i]

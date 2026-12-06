@@ -6,10 +6,10 @@ B and D, scan them there, and only if every one passes, sign them and attach the
 A signature says: built by the CD of main and tried with the shop, and scanned by Trivy in the registry, by the same
 digest that is signed. So nothing is signed until all of them have passed: a critical vulnerability, a secret, or an
 image of which Trivy couldn't read the whole, and none is. Kyverno lets into B and D only what has that signature
-(kind/lab/verify-images.yaml): any other digest, also of the same image, is one that nobody scanned.
+(kustomize/policies/verify-images.yaml): any other digest, also of the same image, is one that nobody scanned.
 
-The images of others aren't built here: they are copied as they are, with the same digest, from where the manifests
-name them (SOURCES), so that what runs in B and D is only what this registry has and this job has signed.
+The images of others aren't built here: they are copied as they are, with the same digest, from where ci/mirrors.toml
+says, and the manifests name the copy: what runs in B and D is only what this registry has and this job has signed.
 
     export IMAGES=ghcr.io/pgr866/boutique TAG=$(git rev-parse --short=12 HEAD)
     docker compose -f e2e/compose.yaml build && BUILD=0 e2e/run.sh
@@ -24,34 +24,27 @@ import concurrent.futures
 import json
 import os
 import pathlib
-import re
 import sys
 import tempfile
 import time
+import tomllib
 
 import images as scanner
 
 ROOT = scanner.ROOT
 IMAGES, TAG = os.environ.get("IMAGES", ""), os.environ.get("TAG", "")
-# The files that name the images of others that run in the namespaces of B and D: Redis, and the intruder of E3; the
-# proxy of Istio, in every pod; k6, in the Job of e2e/; and the noisy neighbor of E3. The CI renders B and D and checks
-# that nothing else runs there (ci/checks.py, published).
-SOURCES = ("kustomize/base/*.yaml", "e2e/job.yaml", "isolation/*.yaml", "kind/istiod-values.yaml")
+# The images of others that run in the namespaces of B and D, and where each one comes from: the manifests name the copy.
+MIRRORS = ROOT / "ci/mirrors.toml"
 # Who signs in GitHub Actions: the workflow, at its branch. What Kyverno compares, letter by letter.
 SIGNER = os.environ.get("GITHUB_WORKFLOW_REF", "")
 ISSUER = "https://token.actions.githubusercontent.com"
 
 
 def others():
-    """Each image of others that runs in B and D, by its digest, and its name in our registry: the last part of its own."""
-    found = {}
-    for pattern in SOURCES:
-        for path in sorted(ROOT.glob(pattern)):
-            for image in re.findall(r"image:\s*\"?([^\s\"]+@sha256:[0-9a-f]{64})", path.read_text()):
-                if not image.startswith("boutique/"):
-                    name, tag = image.split("@")[0].rsplit("/", 1)[-1].split(":")
-                    found[image] = f"{name}:{tag}"
-    return found
+    """Each image of others that runs in B and D, by its digest where it comes from, and its name in our registry with the
+    tag that it has there (ci/mirrors.toml)."""
+    return {i["from"]: f"{i['name']}:{i['from'].split('@')[0].rsplit(':', 1)[1]}"
+            for i in tomllib.loads(MIRRORS.read_text())["image"]}
 
 
 # A folder of this run, the same inside the containers: the lists to attach, the key of test, and what cosign keeps

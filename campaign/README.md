@@ -35,7 +35,7 @@ boutique-a: down in 13 s
 
 **It can be started right after a push:** it waits until everything that Argo CD reads from git is at that commit. If not, Argo CD would sync it in the middle of the first run, which then wouldn't count.
 
-**In AKS, the images of the registry.** It looks in each machine for those that Argo CD deploys there: the overlay with the component that is added to it ([`argocd/README.md`](../argocd/README.md#in-aks)), which has to be in this checkout, that is, in the branch or the tag of the session. In kind nothing is added, and they are those of always.
+**The images of the registry.** It looks in each machine for those that Argo CD deploys there: the overlay with the component that is added to it ([`argocd/README.md`](../argocd/README.md#the-images-of-the-registry)), which has to be in this checkout, that is, in the branch or the tag of the session; that of the registry of GitHub in kind, that of ACR in AKS. The nodes download them the first time.
 
 **While it runs, don't push** to the branch that Argo CD reads, nor change a file of this checkout. It would stop before the next run: a campaign is measured at one commit. To go on at another one on purpose, `--why 'the reason'`, which stays with the results.
 

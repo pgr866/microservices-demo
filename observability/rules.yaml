@@ -260,12 +260,18 @@ spec:
     # A and C), and istiod, the time that it took to add the proxy (the four scenarios alike). Each of
     # their pods is a target of its own, with its own counters: a rate for each and then a sum is
     # right with one replica or three.
+    #
+    # Kyverno is asked twice for each pod of B and D: once for the three policies that look at the pod,
+    # and once for the signature of its images, each with its webhook. Its counters say how long each
+    # question took, not which pod it was about, so its time is divided by the pods that istiod says
+    # it admitted, one per pod, in the four scenarios (ADR 0025). Only the pods created in that minute
+    # count: in a run, the pod-kill is alone in its minute.
     - name: boutique.admission
       rules:
         - record: kyverno:pod_admission_duration_seconds:mean_rate1m
           expr: |
             sum(rate(kyverno_admission_review_duration_seconds_sum{resource_kind="Pod", resource_request_operation="create"}[1m]))
-            / (sum(rate(kyverno_admission_review_duration_seconds_count{resource_kind="Pod", resource_request_operation="create"}[1m])) > 0)
+            / (sum(rate(sidecar_injection_time_seconds_count[1m])) > 0)
         - record: istiod:sidecar_injection_duration_seconds:mean_rate1m
           expr: |
             sum(rate(sidecar_injection_time_seconds_sum[1m]))
@@ -284,8 +290,10 @@ spec:
             )
             unless on () (changes(process_start_time_seconds{job="apiserver"}[30m]) > 1)
         # Each webhook, on each CREATE it was asked about: the injection of the Istio proxy
-        # (namespace.sidecar-injector.istio.io, the four scenarios, pods only) and Kyverno's
-        # policies (vpol.validate.kyverno.svc-fail, B and D, pods and their Deployments). The time
+        # (namespace.sidecar-injector.istio.io, the four scenarios, pods only), Kyverno's
+        # policies (vpol.validate.kyverno.svc-fail, B and D, pods and their Deployments) and the
+        # signature of the images (ivpol.validate.kyverno.svc-fail-finegrained-require-signature,
+        # the same). The time
         # the API server waited for each, the way there and back included: against the two rules
         # above, how much of it isn't Kyverno's or istiod's own.
         - record: name:apiserver_admission_webhook_duration_seconds:mean_rate1m

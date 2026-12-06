@@ -1359,7 +1359,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 ## 61. A signature asked of only some images
 
-**Provoked in kind, in a namespace with the mesh and the security factor,** with the policy that asks for the signature of the CD ([`kind/lab/verify-images.yaml`](../kind/lab/verify-images.yaml)) believing the workflow of another project, [podinfo](https://github.com/stefanprodan/podinfo), whose images are signed from GitHub as ours will be. A pod with its image, signed; Istio adds the proxy, from Docker Hub, with no signature of that project.
+**Provoked in kind, in a namespace with the mesh and the security factor,** with the policy that asks for the signature of the CD (then a lab, now [`kustomize/policies/verify-images.yaml`](../kustomize/policies/verify-images.yaml)) believing the workflow of another project, [podinfo](https://github.com/stefanprodan/podinfo), whose images are signed from GitHub as ours will be. A pod with its image, signed; Istio adds the proxy, from Docker Hub, with no signature of that project.
 
 - **Asked of every image, as the policy has it: refused,** naming the proxy twice. Istio adds it among the containers of start (the sidecar, and its check of the network), not among the containers.
 - **The same, with the check looking only at the containers,** as the examples of Kyverno's documentation do: refused too. Kyverno refuses by itself any image that the policy asks for and that no check verified.

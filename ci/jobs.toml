@@ -21,5 +21,5 @@ why = "The beginning of the pipeline of the infrastructure (Task 11): it says wh
 workflow = "cd.yaml"
 name = "images"
 does = "images"
-trusted_by = "kind/lab/verify-images.yaml"
+trusted_by = "kustomize/policies/verify-images.yaml"
 why = "The CD (Task 10): it pushes the images to the packages of this repository (packages: write) and signs them with the name of this job at main (id-token: write), which is what Kyverno believes in B and D. Azure doesn't let it in: it believes only the environment azure, and this job has none."

@@ -52,7 +52,7 @@ spec:
       type: RuntimeDefault
   containers:
     - name: stress
-      image: ghcr.io/colinianking/stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d@sha256:60f60a04a44b16b5325d53a12ddfc5de7ad16f24418f3de4b852277a780b5ced
+      image: ghcr.io/pgr866/boutique/stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d@sha256:60f60a04a44b16b5325d53a12ddfc5de7ad16f24418f3de4b852277a780b5ced
       # As many threads as the node has CPUs (0), each one always busy: with fewer, some CPU would stay
       # free for the shop. In the end it says how much CPU it used (--metrics).
       args: [--temp-path, /tmp, --cpu, "0", --timeout, 120s, --metrics]

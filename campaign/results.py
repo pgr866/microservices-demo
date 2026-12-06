@@ -275,7 +275,7 @@ def admission(where, since, rule):
 def kill(where, pages, first, at):
     cost, fault = load(where / "mttr.json"), load(where / "fault.json")
     since, security = when(fault["start"]), FACTORS[load(where / "run.json")["namespace"].removeprefix("boutique-")][1]
-    # The time of the admission of H4b (ADR 0022): what Kyverno took with the new pod. Its webhook only looks at the
+    # The time of the admission of H4b (ADR 0022, 0025): what Kyverno took with the new pod, its two questions. Its webhooks only look at the
     # namespaces with security, so in A and C nobody asks it, and that is a 0; but only if istiod says that there was a
     # new pod to admit, and in B and D only if Kyverno says so: otherwise the number can't be read.
     injection = admission(where, since, "istiod:sidecar_injection_duration_seconds:mean_rate1m")

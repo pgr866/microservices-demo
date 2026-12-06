@@ -1,0 +1,47 @@
+# The images of the scenarios, from the registry of GitHub, each one by its digest: those of the shop as the CD of main
+# signed them from the commit 84dacc52916f, and those of others by the copy that the CD keeps (ci/mirrors.toml). Argo CD adds it to
+# every scenario (argocd/scenarios). Written by ci/component.py, which checks each signature before writing it.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+images:
+- name: boutique/adservice
+  newName: ghcr.io/pgr866/boutique/adservice
+  digest: sha256:0069854632d036156aefdc5c6d25175eaefec3cac5a020c67344bbcbc5b23cf8
+- name: boutique/cartservice
+  newName: ghcr.io/pgr866/boutique/cartservice
+  digest: sha256:e4fa85718b66a08a803a0db69d11dfc4d42625e94a381f6e84a0267be01d41c7
+- name: boutique/checkoutservice
+  newName: ghcr.io/pgr866/boutique/checkoutservice
+  digest: sha256:7bd4b0ae65c3ed713a8b191384d10307f51ad531001a807445ee983a8dc7a712
+- name: boutique/currencyservice
+  newName: ghcr.io/pgr866/boutique/currencyservice
+  digest: sha256:9665d5f6fa613150d2ff7cb811183d739c73912e5f572dedd4769797871e855c
+- name: boutique/emailservice
+  newName: ghcr.io/pgr866/boutique/emailservice
+  digest: sha256:d328d7161767bc10e22814da486808c79f16dd7ade43dc0750305389910d36b5
+- name: boutique/frontend
+  newName: ghcr.io/pgr866/boutique/frontend
+  digest: sha256:7ea2014ff70cc999a1c675075aadc94cc693ac94fe217ddc9d0a75fc54a23c7d
+- name: boutique/paymentservice
+  newName: ghcr.io/pgr866/boutique/paymentservice
+  digest: sha256:81f0503d7e3f3febb0f3f1b66b7be16f0fb2e51713cf67f9290ce962dd530d02
+- name: boutique/productcatalogservice
+  newName: ghcr.io/pgr866/boutique/productcatalogservice
+  digest: sha256:c306ce8e74ebb5a4cc38ed0f6fd3c9a0c44345d6c0fecb22a35bef261ea782b3
+- name: boutique/recommendationservice
+  newName: ghcr.io/pgr866/boutique/recommendationservice
+  digest: sha256:8c3918a7d3309f0980aa180e3a3f58a00e2dc1870775b038ebc46282133457c6
+- name: boutique/shippingservice
+  newName: ghcr.io/pgr866/boutique/shippingservice
+  digest: sha256:cc905f2081a79afed7a0500036374b4b7c6b1e8dbfaf43ef9baa91a1bc5c965f
+- name: redis
+  newName: ghcr.io/pgr866/boutique/redis
+patches:
+# In kind the images built here are loaded into the nodes and never downloaded; these are. redis-cart has none.
+- target:
+    kind: Deployment
+    labelSelector: app!=redis-cart
+  patch: |-
+    - op: replace
+      path: /spec/template/spec/containers/0/imagePullPolicy
+      value: IfNotPresent

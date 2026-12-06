@@ -1,7 +1,7 @@
 # What goes out when something is merged into main: the ten images of the shop and the four of others that run next to them
 # in B and D, built once, tried with the shop, scanned in the registry of GitHub, and signed with the list of what each one
 # carries, all of them or none (ci/publish.py). What it publishes is only used where a signature is asked for: Kyverno, in B
-# and D, believes this job and nobody else (kind/lab/verify-images.yaml). docs/notas/cd.md tells how and why.
+# and D, believes this job and nobody else (kustomize/policies/verify-images.yaml). docs/notas/cd.md tells how and why.
 #
 #   gh workflow run cd.yaml           # to build again with the same code: what cures most vulnerabilities
 name: CD
@@ -13,9 +13,7 @@ on:
     paths:
       - src/**
       - e2e/**
-      - kustomize/base/**
-      - isolation/*.yaml
-      - kind/istiod-values.yaml
+      - ci/mirrors.toml
       - ci/Dockerfile
       - ci/images.py
       - ci/publish.py
