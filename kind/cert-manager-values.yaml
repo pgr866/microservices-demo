@@ -1,6 +1,12 @@
 # cert-manager 1.21.3 (chart v1.21.3), the release that its authors give as tested with Kubernetes 1.33 to 1.36. Installed
 # by Argo CD in a session, for the certificate of the entrance (../entrance). See README.md#the-entrance.
 
+# Who of its copies leads, written in its own namespace: by default, in kube-system, where its project in Argo CD
+# doesn't let it write (argocd/projects.yaml).
+global:
+  leaderElection:
+    namespace: cert-manager
+
 # Its definitions, with the chart: the session takes them away at its end (argocd/session.sh).
 crds:
   enabled: true
