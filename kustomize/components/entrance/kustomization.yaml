@@ -1,0 +1,8 @@
+# Lets the public entrance (../../../entrance) reach the frontend of this scenario, from its own namespace: Gateway API
+# only follows a route to a Service of another namespace if that namespace says so. In the six scenarios, so that any of
+# them can play production; the entrance only goes to the one that its value names. It changes nothing of what is
+# measured: no pod, and no traffic but that of the entrance.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+- reference-grant.yaml
