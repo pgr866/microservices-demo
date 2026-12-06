@@ -4,7 +4,7 @@
 # down without leaving anything. In AKS Terraform does both, with the whole cluster. See README.md.
 #
 #   argocd/session.sh start [revision] [production]   # a branch, a tag or a commit on GitHub, main; the scenario
-#                                                      # that the public entrance shows, boutique-c
+#                                                      # that the public entrance shows, boutique-c, or none
 #   argocd/session.sh stop                             # also takes down the scenarios that are up
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -15,7 +15,10 @@ state() { # what Argo CD says of the application that holds them all: its sync, 
 }
 
 start() {
-  sed -e "s|targetRevision: main\$|targetRevision: ${1:-main}|" -e "s|value: boutique-c\$|value: ${2:-boutique-c}|" scenarios.yaml |
+  # none: the entrance sends nowhere, as in the campaign, so that what comes from the internet doesn't reach what is measured.
+  local production=${2:-boutique-c}
+  [[ $production != none ]] || production=
+  sed -e "s|targetRevision: main\$|targetRevision: ${1:-main}|" -e "s|value: boutique-c\$|value: \"$production\"|" scenarios.yaml |
     kubectl apply -f -
   local began=$SECONDS
   # Its applications go up one wave after another, each once the one before is synced and healthy: 2 to
@@ -28,7 +31,7 @@ start() {
     fi
     sleep 5
   done
-  echo "session up in $((SECONDS - began)) s, at ${1:-main}, the entrance to ${2:-boutique-c}: python3 argocd/scenario.py up boutique-a"
+  echo "session up in $((SECONDS - began)) s, at ${1:-main}, the entrance to ${production:-nowhere}: python3 argocd/scenario.py up boutique-a"
 }
 
 stop() {
@@ -50,7 +53,7 @@ stop() {
 }
 
 case ${1:-} in
-  start) start "${2:-main}" ;;
+  start) start "${2:-main}" "${3:-boutique-c}" ;;
   stop) stop ;;
   *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' && exit 2 ;;
 esac

@@ -1,5 +1,6 @@
 # The scenario whose frontend the entrance shows: the one that plays production (C, ADR 0026). argocd/session.sh start
-# gives another one. Each scenario lets the entrance reach its frontend (../kustomize/components/entrance).
+# gives another one, or none, as in the campaign. Each scenario lets the entrance reach its frontend
+# (../kustomize/components/entrance).
 production: boutique-c
 
 # Whether the cluster is the one of AKS: then the entrance has an address of the internet, a name of Azure for it, and a
