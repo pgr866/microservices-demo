@@ -44,7 +44,7 @@ kubectl replace -n boutique -f kubernetes-manifests/frontend.yaml
 kubectl port-forward -n boutique svc/frontend 8080:80
 ```
 
-While it runs (Ctrl+C stops it), the shop is at <http://localhost:8080>: `port-forward` opens a tunnel from that port of your machine to the `frontend` Service. `frontend-external`, of type `LoadBalancer`, keeps `EXTERNAL-IP` at `<pending>`, since kind has no cloud to give it a public IP.
+While it runs (Ctrl+C stops it), the shop is at <http://localhost:8080>: `port-forward` opens a tunnel from that port of your machine to the `frontend` Service.
 
 ## End-to-end tests
 

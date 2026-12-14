@@ -11,13 +11,13 @@
 | [`components/chaos`](components/chaos/kustomization.yaml) | What lets Chaos Mesh provoke a fault in the scenario (E2, E2b): an annotation on its namespace, the same in the four and C′. It changes nothing else. |
 | [`components/security`](components/security/kustomization.yaml) | The security factor (B and D): the labels of Pod Security Admission and Kyverno on the namespace, the requests and limits of each service, seccomp and no token, the NetworkPolicies, a `LimitRange` and a quota, mTLS `STRICT` and who may call each service. |
 | [`components/resilience`](components/resilience/kustomization.yaml) | The resilience factor (C and D): two replicas of the ten services that keep no state, spread over the nodes, with a pause before stopping and a startup probe; a PDB for each; the circuit breaker of the catalog. |
-| [`components/non-public-frontend`](components/non-public-frontend/README.md) | Deletes `frontend-external`, the public entry outside the Gateway, in the six overlays. |
+| [`components/entrance`](components/entrance/kustomization.yaml) | Lets the public entrance ([`entrance/`](../entrance/README.md)), in its own namespace, reach the `frontend` of the scenario: a `ReferenceGrant`, with no pod and no traffic of its own. |
 | [`policies/`](policies/kustomization.yaml) | What the security factor installs once for the whole cluster, with Kyverno: its three policies, which act on the namespaces that `components/security` labels. |
 | [`overlays/`](overlays) | One per scenario, each in a namespace it creates: `a`, `b`, `c` and `d`, and the variants `a0` (A without the mesh, for the performance test) and `c-prime` (C without the circuit breaker, for the gray failure). |
-| [`tests/`](tests/README.md) | Combinations of the base and the components that CI renders, and the check of what each overlay renders. |
+| [`tests/`](tests/README.md) | The check of what each overlay renders. |
 | [`kustomization.yaml`](kustomization.yaml) | The base on its own, for CI. |
 
-Every overlay also has `non-public-frontend`:
+Every overlay also has `entrance`:
 
 | Overlay | Namespace | Components |
 |---|---|---|

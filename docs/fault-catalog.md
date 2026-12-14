@@ -1128,7 +1128,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** the `generation` of each Deployment, which goes up with every change of its spec, whoever makes it; the available replicas; who wrote each field (`managedFields`).
 
-**Fix (decided):** [`argocd/scenario.py`](../argocd/scenario.py) `check`, before and after each run: every Deployment at generation 1, as it was created, and with at least one replica available. A scenario isn't corrected, but deployed again. The six overlays go without `frontend-external`.
+**Fix (decided):** [`argocd/scenario.py`](../argocd/scenario.py) `check`, before and after each run: every Deployment at generation 1, as it was created, and with at least one replica available. A scenario isn't corrected, but deployed again. The six overlays go without `frontend-external`, and later the base and the shop by hand too: nothing used it.
 
 ## 44. A bad commit
 
