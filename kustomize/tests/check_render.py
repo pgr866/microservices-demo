@@ -171,7 +171,7 @@ def check_scenario(name, objects, factors):
                 check(port["port"] in ports.get(app, ()), name,
                       f"NetworkPolicy {pol_name}: {app} doesn't listen on {port['port']} (fault 13)")
 
-    # The only way in from outside the cluster will be the Gateway (Task 10), and k6 goes to the
+    # The only way in from outside the cluster is the public entrance (Task 10), and k6 goes to the
     # ClusterIP of frontend. In kind, a Service that asks for a load balancer never gets one, and
     # Argo CD never gives the scenario as healthy (fault 43).
     public = [s for s, obj in of_kind(objects, "Service").items()
