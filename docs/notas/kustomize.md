@@ -14,7 +14,7 @@ The first block of Task 8: the base that the four scenarios share, built with Ku
 | `namespace` | Sets the namespace of every object | Not in the base (`-n` chooses); each overlay will set its own |
 | `labels` | Adds labels to every object, and also to the selectors and pod templates only if told | `kind/watch` and `kind/load`, on the objects only |
 | `configMapGenerator` | Makes a ConfigMap from files, with a hash of its content at the end of the name, and rewrites the references to it | The scripts of `e2e/`, `kind/watch` and `kind/load` |
-| `components` | Takes a component: a reusable set of changes, applied to whatever the kustomization that takes it has | `non-public-frontend`; the factors will be components |
+| `components` | Takes a component: a reusable set of changes, applied to whatever the kustomization that takes it has | `mesh`, `chaos`, `entrance` and the two factors |
 
 **Generators make a change of content a change of name.** `kind/watch` names its ConfigMap `watch-script-kg5b6mmdk8`; with one more line in the script, `watch-script-fkhfh8m8b8`, and the reference in the pod changes with it. A Deployment that uses it rolls out on its own when the script changes, which a plain ConfigMap wouldn't do; a pod or a Job, whose spec can't change, has to be deleted first. The old ConfigMap stays until it is deleted.
 
@@ -36,7 +36,7 @@ None of them catches a change that matches nothing: that only shows as a diff wi
 
 **The image of each service, in one place.** The manifests of the base only name each image (`boutique/<service>`), and one `images` block of the base gives the tag for the four scenarios: `local`, the images that `kind/load-images.sh` loads into the nodes, never pulled. A single place means the four can't run different versions, and that a name is typed once. In AKS, one component points the same names at ACR by digest. Since the second block of Task 10, the scenarios run the images of the registry, which the CD signs: a component that Argo CD adds to each one ([cd.md](cd.md#the-images-of-the-registry-in-the-scenarios)).
 
-**Upstream's `kustomize/`, reduced to one component.** `non-public-frontend` stays, for when the Gateway exists: it deletes the Service that gives `frontend` a public IP by plain HTTP. A test renders it with the base on each pull request. The rest is gone: the components for Google Cloud, upstream's NetworkPolicies and Istio resources (the factors replace them, from [`kind/lab/`](../../kind/lab)), its images with placeholders, branding, shared session, base URL and load generator, its tests, and the part of the Terraform of GCP that edited one of them.
+**Upstream's `kustomize/`, gone.** `non-public-frontend` stayed for a while: the six overlays took it to delete `frontend-external`, the Service of type `LoadBalancer` that gives `frontend` a public IP by plain HTTP (fault 43). In the end it went with that Service, from the base and the shop by hand, since nothing used it: in kind it never gets an address, the shop by hand is opened with `port-forward`, and the only way in from outside is the public entrance (Task 10). The rest went earlier: the components for Google Cloud, upstream's NetworkPolicies and Istio resources (the factors replace them, from [`kind/lab/`](../../kind/lab)), its images with placeholders, branding, shared session, base URL and load generator, its tests, and the part of the Terraform of GCP that edited one of them.
 
 ## How it fails
 
