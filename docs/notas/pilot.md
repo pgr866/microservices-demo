@@ -130,13 +130,13 @@ Scenario A with no fault, at 22:26, 1:05 and 3:45:
 
 ## What the campaign needs
 
-**The analysis** of the plan (an ANOVA on aligned ranks for the two factors and their interaction, comparisons in pairs, and the equivalence of H1) finds what it needs in `measures.csv`: a row for each number, with its experiment, scenario, factors, round, session and place in the order. What has to be known before doing it:
+**The analysis** of the plan, written and tried with these data in its own block ([note](analysis.md), [ADR 0032](../adr/0032-the-analysis-of-the-campaign.md)), finds what it needs in `measures.csv`: a row for each number, with its experiment, scenario, factors, round, session and place in the order. What it fixed:
 
-- **The ANOVA is for latencies and CPU.** In E2 and H2 whole scenarios are 0 in every run, or 1, and there are no ranks to compare: the count is the result.
+- **The ANOVA of aligned ranks is for latencies and CPU.** In E2 and H2 whole scenarios are 0 in every run, or 1: the count is the result, and Mann-Whitney compares it.
 - **A0 and C′ stay out of it,** since they aren't one of the two factors. They are compared only with A and with C.
-- **The session goes in as a block,** and here there was only one. The pilot can't say what changes from one session to another, beyond what it saw against the afternoon.
-- **The comparisons are within a round** (B / A, D / C), written down before measuring, two or three for each hypothesis. Each one more costs the others.
-- **In Python,** with libraries that aren't on this machine yet. The aligned ranks have to be written by hand: they are in R.
+- **The block is the round,** which holds the four scenarios a few minutes apart, and not the session, which is made of rounds. Here there was only one session.
+- **The comparisons are within a round** (B / A, D / C), written down before measuring, two to four for each hypothesis, with Holm within each one. H1, paired by round; the others, not paired: with five pairs, a paired rank test can't ever show anything.
+- **Two rounds can't show a difference,** however far apart: Mann-Whitney of two against two gives 1 in 3 at best. What the pilot says is in the [note](analysis.md#what-the-pilot-says).
 
 **How long it takes.** A round was 2 h 40 min, and with the new warm-up it is 3 h 20. The campaign is five rounds in two sessions, three and two: 10 h the first one and 7 the second, 17 in all, plus half an hour to bring up and take down each cluster. With ~4 machines at ~0.4 $ an hour it is under 8 €, half of what was planned for it. So the money isn't what decides the rounds. The 10 hours of a session in a row are: the batch can be stopped between two runs, but the machines that it goes on with the next day are others.
 
@@ -167,4 +167,4 @@ Four lessons come out of it:
 ## Pending
 
 - **The pipeline** that launches it from GitHub Actions: each run is a command of its own (`--run`), and so is each session.
-- **AKS:** the rate and the steps of E1, the limits and the quota sized for them (Task 8), what changes from one session to another, and the notebook of the analysis.
+- **AKS:** the rate and the steps of E1, the limits and the quota sized for them (Task 8), and what changes from one session to another.

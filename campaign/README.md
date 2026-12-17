@@ -71,11 +71,11 @@ A plan can't be changed once it is begun: its results have the plan inside, and 
 | `missing` | It is in the plan and there is no valid run of it |
 | `not in the plan` | A directory that nobody asked for |
 
-**`measures.csv`** is what the analysis reads: a row for each number of each valid run, with its round, its session and the factors of its scenario (mesh, security, resilience). Both are written again from the files of the runs every time, never added to.
+**`measures.csv`** is what the analysis reads: a row for each number of each valid run, with its round, its session and the factors of its scenario (mesh, security, resilience). Both are written again from the files of the runs every time, never added to. A number worse than any that could be measured is `inf`: the user never served again before the run ended, or so many pages failed while the neighbor was on that there is no p95. Empty is only a number that the run didn't give ([ADR 0032](../docs/adr/0032-the-analysis-of-the-campaign.md)).
 
 ## The tables
 
-`campaign/tables.py` prints, and writes to `results/<plan>/tables/`, a table for each hypothesis, the comparisons within each round, how much the same thing varies from one round to another, how many rounds H1 asks for, and what the hours did to scenario A. It isn't the analysis of the campaign: no test, no interval.
+`campaign/tables.py` prints, and writes to `results/<plan>/tables/`, a table for each hypothesis, the comparisons within each round, how much the same thing varies from one round to another, how many rounds H1 asks for, and what the hours did to scenario A. It isn't the analysis of the campaign, which has the tests and the intervals: that is [`analysis/`](../analysis/README.md), with the same reading and the same comparisons.
 
 ```sh
 kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090 &
