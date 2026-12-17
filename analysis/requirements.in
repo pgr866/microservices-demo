@@ -1,0 +1,4 @@
+# What the analysis needs, besides the standard library: uv pip compile --generate-hashes requirements.in -o requirements.txt
+numpy
+scipy
+matplotlib
