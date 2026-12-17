@@ -1,6 +1,6 @@
 # 0023. A signature says that the CD of main built, tried and scanned that digest; and in B and D only that runs
 
-- Status: Accepted
+- Status: Accepted; the registry of AKS is the one of GitHub too since [0027](0027-aks-reads-the-registry-of-github.md)
 - Date: 2026-12-05
 
 ## Context

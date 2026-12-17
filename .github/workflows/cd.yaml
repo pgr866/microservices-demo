@@ -1,7 +1,9 @@
 # What goes out when something is merged into main: the ten images of the shop and the four of others that run next to them
 # in B and D, built once, tried with the shop, scanned in the registry of GitHub, and signed with the list of what each one
 # carries, all of them or none (ci/publish.py). What it publishes is only used where a signature is asked for: Kyverno, in B
-# and D, believes this job and nobody else (kustomize/policies/verify-images.yaml). docs/notas/cd.md tells how and why.
+# and D, believes this job and nobody else (kustomize/policies/verify-images.yaml). Then another job opens the pull request
+# that takes those images to git, by their digest, and asks for the CI on it (ci/propose.py): merging it is the approval to
+# deploy them. docs/notas/cd.md tells how and why.
 #
 #   gh workflow run cd.yaml           # to build again with the same code: what cures most vulnerabilities
 name: CD
@@ -9,7 +11,8 @@ on:
   push:
     branches: [main]
     # Only when what goes into an image changes, or how it is checked: every build gives other digests, also with the same
-    # code, and each one is a signature more in a public log.
+    # code, and each one is a signature more in a public log. Never the component of the images: merging the pull request
+    # that this workflow opens would build again, and open another one, for ever.
     paths:
       - src/**
       - e2e/**
@@ -71,3 +74,31 @@ jobs:
 
       - name: Push, scan, and sign if every one passes
         run: python3 ci/publish.py --summary "$GITHUB_STEP_SUMMARY"
+
+  digests:
+    name: digests
+    # Once the images are signed, and in a job of its own: who may write in the repository doesn't sit next to the paper that
+    # signs, nor this paper next to who may push images.
+    needs: images
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # To push the branch cd/images; main takes nothing but pull requests, from nobody.
+      contents: write
+      # To open the pull request with the component of the images, or to bring it up to date.
+      pull-requests: write
+      # To ask for the CI on it: GitHub doesn't run by itself the workflows of a pull request opened by a workflow.
+      actions: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The pull request with the images that were signed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 ci/propose.py "${GITHUB_SHA::12}" --summary "$GITHUB_STEP_SUMMARY"

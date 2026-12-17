@@ -20,7 +20,6 @@ python3 azure/check.py aks breaker mesh         # only these: what they need fro
 python3 azure/check.py compare azure/answers/aks-2026-12-10.json azure/answers/aks-2027-01-14.json
 
 python3 azure/left.py                           # at the end, also when the cluster is gone
-python3 azure/left.py --keep registry           # if the images are kept for the next session
 ```
 
 `left.py` is also the last thing that the net of a session does ([`terraform/net.py`](../terraform/net.py)), if it has to go off: what it says goes into the log of the net, and into the answers of the day.

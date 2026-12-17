@@ -42,7 +42,7 @@ from public import public
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = os.environ.get("GITHUB_REPOSITORY", "pgr866/microservices-demo")
 ENVIRONMENT, BRANCH = "azure", "main"
-GROUPS = {"boutique-cluster", "boutique-registry"}      # where it has something to do
+GROUPS = {"boutique-cluster"}                           # where it has something to do
 STATE = "boutique-state"                                # and where the state is, of which it only has the files
 
 # Who GitHub has to sign for. With another one, Azure refuses the paper: it isn't for it.
@@ -58,10 +58,6 @@ CANNOT = {
     "boutique-cluster": {
         "Microsoft.Authorization/locks/delete": "take away the locks",
         "Microsoft.Authorization/policyExemptions/write": "get out of the policies of the university"},
-    "boutique-registry": {
-        "Microsoft.ContainerRegistry/registries/write": "create a registry, which is paid for until somebody deletes it",
-        "Microsoft.ContainerRegistry/registries/delete": "delete the images that the campaign measures",
-        "Microsoft.Resources/subscriptions/resourceGroups/delete": "delete the group, with the permissions that are in it"},
 }
 
 # What only who has something over it is told, one by one, all of it in the group of the state. Not a list, which Azure never

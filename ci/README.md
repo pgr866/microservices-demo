@@ -20,8 +20,9 @@ From the root of the repository. The first time it downloads the charts, the sch
 | `linter` | `kube-linter` finds what [`kube-linter.toml`](kube-linter.toml) says, and nothing else |
 | `kyverno` | The policies of `kustomize/policies` over each scenario as Argo CD deploys it, with the images of the registry, and over [a bad pod](refused-pod.yaml). The one of the signature can't be tried without the registry: `published` checks the signatures, and `jobs` what it asks |
 | `terraform` | Each folder of [`terraform/`](../terraform/README.md) is valid for its provider, with its version fixed, passes its tests with an Azure that isn't there, creates what [`terraform.toml`](terraform.toml) says, and is like kind where it has to be |
-| `jobs` | Only the jobs of [`jobs.toml`](jobs.toml) may write or ask GitHub for the paper that says who they are, each one with its rules: the one that gets into Azure, by hand, from the environment that is approved, with nothing that applies; the CD, only from `main`, with no environment, no secret and no code of others, and believed by its policy, of every image, and by nobody else. Tried by giving those things to others, 21 ways, each one noticed |
+| `jobs` | Only the jobs of [`jobs.toml`](jobs.toml) may write or ask GitHub for the paper that says who they are, each one with its rules: the one that gets into Azure, by hand, from the environment that is approved, with nothing that applies; the CD, only from `main`, with no environment, no secret and no code of others, and believed by its policy, of every image, and by nobody else; and the job that opens its pull request, after the one that signs and without its paper, with nothing but its branch, the pull request and the CI to write, and a workflow that doesn't run for what it writes. Tried by giving those things to others, 31 ways, each one noticed |
 | `published` | Every image that runs in B and D, as Argo CD deploys them, goes out of the CD: those of the shop by their digest in the registry, and the copies of [`mirrors.toml`](mirrors.toml), one more or one less noticed; and each one, signed by the CD of `main`, asked to the registry and to Sigstore as Kyverno will ask |
+| `proposal` | [`propose.py`](propose.py), to a GitHub and a repository that aren't there: the pull request of the images opened once, brought up to date the next time, nothing with the same images, the CI asked for on it, and only its branch pushed; and a no, saying why, to an image that isn't signed, a repository that doesn't let Actions open pull requests and a CI that can't be asked for |
 | `gate` | `publish.py`, to a Trivy and a registry that aren't there: it signs all of them or none, and says why, with a critical vulnerability, a secret, an image not read whole, no list of vulnerabilities, or what isn't what was tried |
 | `infra` | [`azure/infra.py`](../azure/infra.py), to [a GitHub and an Azure](fake_infra.py) that aren't there: yes as it has to be, and no to each thing that is different, without an identifier in what it prints |
 | `identifiers` | No number of a subscription, a directory or somebody is in what is public |
@@ -86,5 +87,15 @@ python3 ci/publish.py --key cosign.key
 python3 ci/component.py 84dacc52916f        # the tag of a run of the CD: the first 12 characters of its commit
 ```
 
-Writes [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), which Argo CD adds to every scenario in kind: each image of the shop by the digest that the CD signed from that commit, and Redis by the copy that the CD keeps. It checks each signature as Kyverno will, and if one is missing it writes nothing. The CD will run it itself, in a pull request ([ADR 0024](../docs/adr/0024-the-images-reach-git-by-a-pull-request.md)).
+Writes [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), which Argo CD adds to every scenario, in kind and in AKS ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)): each image of the shop by the digest that the CD signed from that commit, and Redis by the copy that the CD keeps. It checks each signature as Kyverno will, and if one is missing it writes nothing.
+
+## The pull request of the images
+
+```bash
+python3 ci/propose.py 84dacc52916f        # in the CD, after it has signed
+```
+
+What the job `digests` of the CD runs, after the one that signs ([ADR 0028](../docs/adr/0028-the-pull-request-of-the-digests.md)): it writes the component with `component.py`, commits it alone on the branch `cd/images`, from the commit that the CD built, pushes it, opens the pull request or brings up to date the one that is open, and asks for the CI on it, which GitHub wouldn't run by itself on a pull request opened by a workflow. Merging it is the approval to deploy those images; its merge doesn't build again. With the same images, it does nothing. It needs the token of the job, so only in GitHub Actions; the CI tries it against a GitHub that isn't there (`proposal`).
+
+**The repository has to let GitHub Actions open pull requests** (Settings, Actions, General, Workflow permissions), a setting of its owner. Without it, the CD says so and fails, and the branch is pushed: the pull request can be opened by hand from it.
 

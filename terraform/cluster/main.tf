@@ -5,10 +5,6 @@ data "azurerm_resource_group" "cluster" {
   name = "boutique-cluster"
 }
 
-data "azurerm_resource_group" "registry" {
-  name = "boutique-registry"
-}
-
 # The network of the three machines. The pods have addresses of their own (below), which don't take any from it.
 resource "azurerm_virtual_network" "this" {
   name                = "boutique"
@@ -39,22 +35,6 @@ resource "azurerm_role_assignment" "network" {
   scope                            = azurerm_subnet.nodes.id
   role_definition_name             = "Network Contributor"
   principal_id                     = azurerm_user_assigned_identity.cluster.principal_id
-  principal_type                   = "ServicePrincipal"
-  skip_service_principal_aad_check = true
-}
-
-# The machines have another identity, which Azure makes for them: it downloads the images. It is asked for once the
-# cluster exists, and not taken from the cluster below, where the Azure of the tests can't make one up. Over the group
-# and not over the registry, which may not be there.
-data "azurerm_kubernetes_cluster" "this" {
-  name                = azurerm_kubernetes_cluster.this.name
-  resource_group_name = azurerm_kubernetes_cluster.this.resource_group_name
-}
-
-resource "azurerm_role_assignment" "images" {
-  scope                            = data.azurerm_resource_group.registry.id
-  role_definition_name             = "AcrPull"
-  principal_id                     = data.azurerm_kubernetes_cluster.this.kubelet_identity[0].object_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
 }

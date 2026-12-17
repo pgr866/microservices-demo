@@ -18,6 +18,7 @@ import collections
 import concurrent.futures
 import contextlib
 import copy
+import fnmatch
 import functools
 import io
 import json
@@ -675,8 +676,8 @@ def check_terraform():
     return f"{sum(len(plan) for plan, _ in plans.values())} resources, {sum(n for _, n in plans.values())} tests"
 
 
-# The two roles that somebody else can be given, by the number that Azure has for them.
-ROLES = {"4d97b98b-1d4f-4787-a291-c67834d212e7": "Network Contributor", "7f951dda-4ed3-4680-a7ca-43fe172d538d": "AcrPull"}
+# The role that somebody else can be given, by the number that Azure has for it.
+ROLES = {"4d97b98b-1d4f-4787-a291-c67834d212e7": "Network Contributor"}
 
 
 def check_identifiers():
@@ -730,6 +731,13 @@ def bootstrapped():
         (folder / "bin" / name).chmod(0o755)
     shutil.copy(TERRAFORM / "bootstrap.sh", folder)
     env = os.environ | {"PATH": f"{folder / 'bin'}:{os.environ['PATH']}", "FAKE_AZURE": str(folder / "azure.json")}
+    # As Azure is since the first session: with the group of the registry of Azure, which nothing uses any more (ADR 0027),
+    # and the permission of the identity of GitHub in it, to give.
+    az = lambda *words: run(folder / "bin" / "az", *words, "--output", "none", env=env, check=True)
+    az("group", "create", "--name", "boutique-registry", "--location", "spaincentral")
+    az("role", "assignment", "create", "--assignee-object-id", "00000000-0000-0000-0000-000000000004", "--assignee-principal-type",
+       "ServicePrincipal", "--role", "Role Based Access Control Administrator", "--scope",
+       "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/boutique-registry")
     runs = [run("bash", folder / "bootstrap.sh", env=env) for _ in range(2)]
     for i, out in enumerate(runs, 1):
         if out.returncode:
@@ -753,6 +761,8 @@ def check_bootstrap():
                      "environment azure, from main")
     if azure["locks"] != ["state"]:
         wrong.append("Nothing stops the state from being deleted: its group has no lock")
+    if "boutique-registry" in azure["groups"] or "deleted  group boutique-registry" not in runs[0].stdout:
+        wrong.append("The group of the registry of Azure, from before, is still there, with a permission of the identity of GitHub")
     for p in azure["permissions"]:
         who = p["who"], p["roleDefinitionName"], p["scope"].split("/")[-1]
         condition = p["condition"]
@@ -804,7 +814,7 @@ DOOR = {
     "something to delete": ("plan", "change or delete", lambda w: w.changes.update({"azurerm_subnet.nodes": ["delete", "create"]})),
     "a session that is open": ("plan", "already there", lambda w: w.changes.update({"azurerm_subnet.nodes": ["no-op"]})),
     "a plan that Azure refuses": ("plan", "AuthorizationFailed", lambda w: setattr(w, "error", "AuthorizationFailed")),
-    "a permission too many": ("permissions", "one too many: Contributor, in boutique-registry", lambda w: w.give("Contributor", f"{OVER}/resourceGroups/boutique-registry")),
+    "a permission too many": ("permissions", "one too many: Reader, in boutique-cluster", lambda w: w.give("Reader", f"{OVER}/resourceGroups/boutique-cluster")),
     "one over the whole subscription": ("permissions", "Reader, in the whole subscription", lambda w: w.give("Reader", OVER)),
     "a permission less": ("permissions", "doesn't have Contributor", lambda w: w.given.pop(1)),
     "one that gives any permission": ("permissions", "one too many", lambda w: w.given.append((*w.given.pop()[:2], None))),
@@ -815,7 +825,7 @@ DOOR = {
     "a permission in another group": ("permissions", "one too many: Reader, in boutique-state", lambda w: w.give("Reader", f"{OVER}/resourceGroups/boutique-state")),
     "something of another group in sight": ("beyond", "in boutique-state", lambda w: w.things.append(("boutique-state", "Microsoft.Storage/storageAccounts/x"))),
     "another group in sight": ("beyond", "boutique-nodes", lambda w: w.groups.append("boutique-nodes")),
-    "a role that can create a registry": ("beyond", "create a registry", lambda w: w.give("Contributor", f"{OVER}/resourceGroups/boutique-registry")),
+    "a role that can take away the locks": ("beyond", "take away the locks", lambda w: w.give("Owner", f"{OVER}/resourceGroups/boutique-cluster")),
     "a GitHub that doesn't answer": ("environment", "403", lambda w: setattr(w, "rates", False)),
 }
 
@@ -860,8 +870,10 @@ def judge_jobs(written, listed, policies):
             elif listed_job["does"] == "images":
                 wrong += images_job(file, where, workflow, job, triggers, environment, others, runs, text,
                                     policies.get(listed_job.get("trusted_by", ""), []), listed_job)
+            elif listed_job["does"] == "digests":
+                wrong += digests_job(file, where, workflow, job, triggers, environment, others, runs, text, listed_job)
             else:
-                wrong.append(f"ci/jobs.toml: the job {name} of {file} does {listed_job['does']}, and there are only azure and images")
+                wrong.append(f"ci/jobs.toml: the job {name} of {file} does {listed_job['does']}, and there are only azure, images and digests")
     wrong += [f"ci/jobs.toml has the job {name} of {file}, and it isn't there" for file, name in sorted(jobs.keys() - found)]
     return wrong, found
 
@@ -926,6 +938,39 @@ def images_job(file, where, workflow, job, triggers, environment, others, runs, 
     return wrong
 
 
+# What the pull request of the CD changes, and nothing else (ci/propose.py).
+COMPONENT = "kustomize/components/images-ghcr/kustomization.yaml"
+
+
+def digests_job(file, where, workflow, job, triggers, environment, others, runs, text, listed):
+    """The rules of the job that opens the pull request with the images that were signed: after the job that signs them, from
+    main only, and with a token that writes in the repository and nothing else."""
+    wrong = []
+    push = workflow["on"].get("push") or {} if isinstance(workflow["on"], dict) else {}
+    if not triggers <= {"push", "workflow_dispatch"} or push.get("branches") != ["main"]:
+        wrong.append(f"{where} runs by {json.dumps(workflow['on'])}: only when something is merged into main, or by hand")
+    if job.get("if") != "github.ref == 'refs/heads/main'":
+        wrong.append(f"{where} has to run only from main (if: github.ref == 'refs/heads/main'): from another branch it would propose images signed in vain")
+    needs = job.get("needs") or []
+    if listed.get("after") not in ([needs] if isinstance(needs, str) else needs):
+        wrong.append(f"{where} doesn't wait for {listed.get('after')}: it would take to git images that nobody has signed yet")
+    if environment:
+        wrong.append(f"{where} is of the environment {environment}: it needs none, and one with the pass of Azure would let it in there")
+    if job.get("permissions") != {"contents": "write", "pull-requests": "write", "actions": "write"}:
+        wrong.append(f"{where}: its permissions are {job.get('permissions')}, and it needs to push its branch, to open the pull request and to ask "
+                     "for the CI on it, and nothing else: neither the paper that signs, nor the packages")
+    if others:
+        wrong.append(f"{where} uses {', '.join(sorted(others))}: code of others next to a token that writes in the repository")
+    if re.search(r"\bsecrets\b", text):
+        wrong.append(f"{where} has a secret: it needs none, only the token of the job itself")
+    if not any("ci/propose.py" in r for r in runs):
+        wrong.append(f"{where} doesn't run ci/propose.py, which writes only the component, checked, and only to its own branch")
+    # The merge of its pull request must not build again: a build that opens a pull request whose merge builds, for ever.
+    if not push.get("paths") or any(fnmatch.fnmatch(COMPONENT, p) for p in push["paths"]):
+        wrong.append(f"{file} runs when {COMPONENT} changes: merging the pull request that it opens would build again, and open another one, for ever")
+    return wrong
+
+
 def policies_of(listed):
     return {j["trusted_by"]: objects((REPO / j["trusted_by"]).read_text()) for j in listed["job"]
             if j.get("trusted_by") and (REPO / j["trusted_by"]).exists()}
@@ -964,6 +1009,17 @@ TAMPER = {
     "Infra pushing images too": ("its permissions", lambda w, p: w["infra.yaml"]["jobs"]["plan"]["permissions"].update(packages="write")),
     "Infra on every push": ("only by hand", lambda w, p: w["infra.yaml"].update(on={"push": None, "workflow_dispatch": None})),
     "Infra out of its environment": ("isn't of the environment azure", lambda w, p: w["infra.yaml"]["jobs"]["plan"].pop("environment", None)),
+    "a job that can ask for workflows, and isn't on the list": ("can write", lambda w, p: w["ci.yaml"]["jobs"]["platform"].update(permissions={"actions": "write"})),
+    "the pull request of the images next to the paper": ("its permissions are", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["permissions"].update({"id-token": "write"})),
+    "the pull request of the images, pushing images": ("its permissions are", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["permissions"].update(packages="write")),
+    "the pull request of the images before they are signed": ("doesn't wait for images", lambda w, p: w["cd.yaml"]["jobs"]["digests"].pop("needs")),
+    "the pull request of the images from any branch": ("only from main", lambda w, p: w["cd.yaml"]["jobs"]["digests"].pop("if", None)),
+    "the pull request of the images with code of others": ("code of others next to a token", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["steps"].insert(
+        1, {"uses": "peter-evans/create-pull-request@" + "0" * 40})),
+    "the pull request of the images with a secret": ("has a secret", lambda w, p: secret(w["cd.yaml"]["jobs"]["digests"])),
+    "the pull request of the images with the environment of Azure": ("environment azure", lambda w, p: w["cd.yaml"]["jobs"]["digests"].update(environment="azure")),
+    "the pull request of the images not through propose.py": ("ci/propose.py", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["steps"].pop()),
+    "the CD built again by the merge of its own pull request": ("for ever", lambda w, p: w["cd.yaml"]["on"]["push"]["paths"].append("kustomize/**")),
 }
 
 
@@ -1133,6 +1189,80 @@ def check_gate():
     return f"{len(GATE)} cases: it signs all of them, or none, and says why"
 
 
+# What GitHub may say to ci/propose.py, how the component comes out, and what it has to do: a word of what it says, its exit
+# code, and whether the branch of the pull request has the new component.
+PROPOSALS = {
+    "the first time": ({}, "opened", 0, True),
+    "again, with other images": ({"open": [7]}, "brought up to date", 0, True),
+    "the same images": ({"same": True}, "nothing to propose", 0, False),
+    "a repository that doesn't let Actions open pull requests": ({"refuse": True}, "Allow GitHub Actions to create", 1, True),
+    "an image that the CD didn't sign": ({"unsigned": True}, "isn't written", 1, False),
+    "a CI that can't be asked for": ({"dispatch": 404}, "nothing will run it", 1, True),
+}
+
+
+def check_proposal():
+    """ci/propose.py, to a GitHub that isn't there: the pull request of the images, opened once and brought up to date, with the CI asked for on it, and pushing only to its branch"""
+    import unittest.mock
+    sys.path[:0] = [str(REPO / "ci")]
+    import component
+    import propose
+    wrong = []
+    for what, (given, word, code, pushed) in PROPOSALS.items():
+        where = WORK / "proposal" / re.sub(r"\W+", "-", what)
+        origin, tree, asked = where / "origin.git", where / "tree", []
+        git = lambda folder, *words: run("git", "-C", folder, *words, env=os.environ | propose.BOT)
+        run("git", "init", "--quiet", "--bare", "--initial-branch", "main", origin, check=True)
+        run("git", "init", "--quiet", "--initial-branch", "main", tree, check=True)
+        (tree / COMPONENT).parent.mkdir(parents=True)
+        (tree / COMPONENT).write_text("before\n")
+        for words in (["add", "."], ["commit", "--quiet", "--message", "main"], ["push", "--quiet", str(origin), "HEAD:refs/heads/main"]):
+            git(tree, *words).check_returncode()
+
+        def ask(method, url, token, body=None):
+            asked.append((method, url.split("/repos/o/r/")[1], body))
+            if method == "GET":
+                return 200, [{"number": n} for n in given.get("open", [])]
+            if method == "PATCH":
+                return 200, {}
+            if url.endswith("/pulls"):
+                return (403, {"message": "GitHub Actions is not permitted to create or approve pull requests."}) if given.get("refuse") else (201, {"number": 8})
+            return given.get("dispatch", 204), {"message": "Not Found"} if given.get("dispatch") else None
+
+        def write(tag, into):
+            if given.get("unsigned"):
+                return ["frontend: it isn't signed by the CD of main"]
+            into.write_text("before\n" if given.get("same") else f"the images of {tag}\n")
+            return []
+
+        with unittest.mock.patch.object(component, "write", write):
+            try:
+                said, got = propose.propose("abc", "a-token", "o/r", "https://api", str(origin), tree=tree, ask=ask), 0
+            except propose.No as why:
+                said, got = [str(why)], 1
+        said = "; ".join(said)
+        branches = git(origin, "for-each-ref", "--format=%(refname)").stdout.split()
+        proposed = git(origin, "show", f"refs/heads/{propose.BRANCH}:{COMPONENT}").stdout
+        if got != code or word not in said:
+            wrong.append(f"{what}: it ends with {got}, and has to be {code} saying «{word}»; it says «{said}»")
+        if pushed != (proposed == "the images of abc\n"):
+            wrong.append(f"{what}: the branch {propose.BRANCH} " + ("doesn't have the new component" if pushed else "was pushed"))
+        if set(branches) - {"refs/heads/main", f"refs/heads/{propose.BRANCH}"} or git(origin, "show", f"main:{COMPONENT}").stdout != "before\n":
+            wrong.append(f"{what}: it pushes somewhere else than its branch: {', '.join(branches)}")
+        posts = [a for a in asked if a[0] == "POST" and a[1] == "pulls"]
+        dispatched = [a for a in asked if a[1] == f"actions/workflows/{propose.WORKFLOW}/dispatches" and a[2] == {"ref": propose.BRANCH}]
+        if code == 0 and pushed and (len(posts) != (not given.get("open")) or len(dispatched) != 1):
+            wrong.append(f"{what}: it opens {len(posts)} pull requests and asks for the CI {len(dispatched)} times, and has to be "
+                         f"{int(not given.get('open'))} and 1")
+        if not pushed and asked:
+            wrong.append(f"{what}: it asks GitHub for {', '.join(a[1] for a in asked)}, with nothing to propose")
+        if "a-token" in said:
+            wrong.append(f"{what}: what it prints has the token")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(PROPOSALS)} cases: one pull request, brought up to date, with the CI asked for on it, and only its branch pushed"
+
+
 def check_infra():
     """azure/infra.py, to a GitHub and an Azure that aren't there: yes as it has to be, no to each thing that is different"""
     import unittest.mock
@@ -1213,7 +1343,7 @@ DIFFERENT = {
     "two API servers, started a while ago": ("counters", "went back 1", lambda c: [setattr(c, "born", [time.time() - 60, 1e9]), setattr(c, "jumps", 1)]),
     "an API server that was started again": (None, "", lambda c: [setattr(c, "born", [time.time() - 600]), setattr(c, "jumps", 1)]),
 }
-# What a session could leave behind, what azure/left.py is told to keep, its exit code, and a word of what it says.
+# What a session could leave behind, the groups that there are besides, its exit code, and a word of what azure/left.py says.
 NODES = {"resourceGroup": "boutique-nodes", "name": "x"}
 LEFT = {
     "nothing": ([], [], 0, "Nothing is left"),
@@ -1221,10 +1351,9 @@ LEFT = {
         [NODES | {"type": "Microsoft.Network/loadBalancers", "resourceGroup": "boutique-cluster", "late": True}], [], 1, "balancers: x"),
     "the machines": ([NODES | {"type": "Microsoft.Compute/virtualMachineScaleSets"}], [], 1, "2 CPUs in spaincentral"),
     "a disk": ([NODES | {"type": "Microsoft.Compute/disks", "late": True}], [], 1, "disks: x, in boutique-nodes"),
-    "the registry": ([NODES | {"type": "Microsoft.ContainerRegistry/registries", "resourceGroup": "boutique-registry"}], [], 1, "0.15 €"),
-    "the registry, kept on purpose": (
-        [NODES | {"type": "Microsoft.ContainerRegistry/registries", "resourceGroup": "boutique-registry"}], ["--keep", "registry"], 0, "The registry stays"),
-    "the registry gone, when it was to be kept": ([], ["--keep", "registry"], 1, "0 registries"),
+    "a registry, which nothing here makes any more": (
+        [NODES | {"type": "Microsoft.ContainerRegistry/registries", "resourceGroup": "boutique-cluster"}], [], 1, "0.15 €"),
+    "the group of the registry of Azure, empty": ([], ["boutique-registry"], 1, "terraform/bootstrap.sh deletes it"),
     "what Azure makes by itself with a network": ([NODES | {"type": "Microsoft.Network/networkWatchers", "resourceGroup": "NetworkWatcherRG"}], [], 0,
                                                   "Nothing is left"),
 }
@@ -1276,10 +1405,10 @@ def check_session():
     env, memory, _ = bootstrapped()
     before = json.loads(memory.read_text())
     # With a name of its own: by default it writes into the answers of the day, and on the day of a session those are real.
-    ask = lambda *options: run("python3", REPO / "azure/left.py", "--wait", "0", "--name", "ci-never", *options, env=env)
-    for what, (things, options, code, word) in LEFT.items():
-        memory.write_text(json.dumps(before | {"left": things}))
-        out = ask(*options)
+    ask = lambda: run("python3", REPO / "azure/left.py", "--wait", "0", "--name", "ci-never", env=env)
+    for what, (things, groups, code, word) in LEFT.items():
+        memory.write_text(json.dumps(before | {"left": things, "groups": before["groups"] + groups}))
+        out = ask()
         if out.returncode != code or word not in out.stdout:
             wrong.append(f"With {what} left, azure/left.py ends with {out.returncode}, and not {code}: {(out.stdout + out.stderr).strip()}")
     memory.unlink()
@@ -1325,10 +1454,10 @@ STORAGE = "https://storage.azure.com/"
 NETWORK = "azurerm_virtual_network.this"
 # A whole session as terraform/session.py goes through it: each step, with its exit code; and «there», with what the state of
 # that folder has then.
-SESSION = [("create", "budget", 0), ("create", "registry", 0), ("there", "registry", 1), ("create", "cluster", 0), ("there", "cluster", 0),
-           ("apply", "cluster", 0), ("there", "cluster", 7), ("create", "argocd", 0), ("there", "argocd", 5),
-           ("destroy", "argocd", 0), ("destroy", "cluster", 0), ("destroy", "registry", 0),
-           ("there", "argocd", 0), ("there", "cluster", 0), ("there", "registry", 0), ("there", "budget", 1)]
+SESSION = [("create", "budget", 0), ("create", "cluster", 0), ("there", "cluster", 0),
+           ("apply", "cluster", 0), ("there", "cluster", 6), ("create", "argocd", 0), ("there", "argocd", 5),
+           ("destroy", "argocd", 0), ("destroy", "cluster", 0),
+           ("there", "argocd", 0), ("there", "cluster", 0), ("there", "budget", 1)]
 # What can be different when a session creates or destroys: how the Terraform and the Azure that aren't there change, the
 # steps, and the words that say why.
 STEPS = {
@@ -1339,17 +1468,17 @@ STEPS = {
                           ("wouldn't create azurerm_subnet.nodes",)),
     "another name": (lambda t, a: t["code"]["cluster"].update({"azurerm_subnet.machines": t["code"]["cluster"].pop("azurerm_subnet.nodes")}),
                      [("create", "cluster", 1)], ("as well azurerm_subnet.machines", "wouldn't create azurerm_subnet.nodes")),
-    "a state that isn't the expected one": (lambda t, a: t["state"].update(cluster=[*t["code"]["cluster"], "azurerm_container_registry.this"]),
-                                            [("destroy", "cluster", 1), ("there", "cluster", 8)], ("isn't the state that was expected",)),
+    "a state that isn't the expected one": (lambda t, a: t["state"].update(cluster=[*t["code"]["cluster"], "azurerm_public_ip.extra"]),
+                                            [("destroy", "cluster", 1), ("there", "cluster", 7)], ("isn't the state that was expected",)),
     "a destroy that would leave something": (lambda t, a: [t["state"].update(cluster=list(t["code"]["cluster"])), t.update(keeps={"cluster": [NETWORK]})],
-                                             [("destroy", "cluster", 1), ("there", "cluster", 7)], (f"would leave {NETWORK}",)),
+                                             [("destroy", "cluster", 1), ("there", "cluster", 6)], (f"would leave {NETWORK}",)),
     "something there that it would change": (lambda t, a: [t["state"].update(cluster=[NETWORK]), t.update(changes={"cluster": {NETWORK: ["update"]}})],
                                              [("create", "cluster", 1)], ("would change what is there",)),
-    "a create cut halfway": (lambda t, a: t["state"].update(cluster=[NETWORK]), [("create", "cluster", 0), ("apply", "cluster", 0), ("there", "cluster", 7)],
+    "a create cut halfway": (lambda t, a: t["state"].update(cluster=[NETWORK]), [("create", "cluster", 0), ("apply", "cluster", 0), ("there", "cluster", 6)],
                              ("1 of them are already there",)),
-    "without the second factor": (lambda t, a: a.update(without=["arm"]), [("create", "registry", 1)], ("without the second factor",)),
-    "without it in the pass asked again": (lambda t, a: a.update(without=[STORAGE]), [("destroy", "registry", 1)], ("without the second factor",)),
-    "nobody in Azure": (lambda t, a: a.update(without=["all"]), [("create", "registry", 1)], ("az gives no pass",)),
+    "without the second factor": (lambda t, a: a.update(without=["arm"]), [("create", "budget", 1)], ("without the second factor",)),
+    "without it in the pass asked again": (lambda t, a: a.update(without=[STORAGE]), [("destroy", "cluster", 1)], ("without the second factor",)),
+    "nobody in Azure": (lambda t, a: a.update(without=["all"]), [("create", "budget", 1)], ("az gives no pass",)),
     "a plan changed once checked": (lambda t, a: None, [("create", "cluster", 0), ("change", "cluster", 0), ("apply", "cluster", 1), ("there", "cluster", 0)],
                                     ("isn't the one that was checked",)),
     "a yes without a plan": (lambda t, a: None, [("apply", "cluster", 1)], ("no checked plan",)),
@@ -1379,7 +1508,7 @@ def check_steps():
                     (plans / f"{folder}.tfplan").write_text((plans / f"{folder}.tfplan").read_text() + " ")
                     continue
                 else:
-                    got = session.step(command, folder, ["-var", "revision=session/2"] if folder == "argocd" and command != "apply" else [])
+                    got = session.step(command, folder, ["-var", "revision=main"] if folder == "argocd" and command != "apply" else [])
                 if got != expected:
                     wrong.append(f"{what}: {command} {folder} gives {got}, and not {expected}: {' '.join(said.getvalue().strip().splitlines()[-2:])}")
         text, remembered = said.getvalue(), json.loads(memory.read_text())
