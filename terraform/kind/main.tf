@@ -1,6 +1,5 @@
 module "argocd" {
   source   = "../modules/argocd"
-  context  = "kind-terraform"
   aks      = var.aks
   revision = var.revision
 }

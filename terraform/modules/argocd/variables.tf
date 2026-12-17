@@ -1,8 +1,3 @@
-variable "context" {
-  description = "The cluster, by the name that kubectl has for it."
-  type        = string
-}
-
 variable "revision" {
   description = "The branch, tag or commit of this repository that Argo CD deploys. It has to be on GitHub."
   type        = string

@@ -1,0 +1,97 @@
+{{- /*
+The end, inside the cluster (../../main.tf). Only in the release of the projects, and only when it is deleted: Helm runs these
+four objects before it deletes the projects, waits for the Job to end, and deletes them. The applications that Argo CD wrote
+by itself, those of the ApplicationSet, outlive the one that holds them; the Job deletes them while Argo CD is still there to
+delete what they deployed. With an account that may only do that, and nothing on the computer that destroys: neither kubectl
+nor a command of Terraform.
+*/ -}}
+{{- with .Values.nothingLeft }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: nothing-left
+  annotations:
+    helm.sh/hook: pre-delete
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nothing-left
+  annotations:
+    helm.sh/hook: pre-delete
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    verbs: [list, get, watch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nothing-left
+  annotations:
+    helm.sh/hook: pre-delete
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nothing-left
+subjects:
+  - kind: ServiceAccount
+    name: nothing-left
+    namespace: {{ $.Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nothing-left
+  annotations:
+    helm.sh/hook: pre-delete
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  # Once: if it fails, so does the destroy, which says it, and is repeated.
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ .seconds }}
+  template:
+    spec:
+      serviceAccountName: nothing-left
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kubectl
+          image: {{ .image }}
+          command: [/bin/kubectl]
+          # --wait: until Argo CD has deleted what each one deployed, and with it its finalizer. A minute before the Job
+          # is cut, so that it says what it was waiting for.
+          args: [delete, applications.argoproj.io, --all, --namespace, {{ $.Release.Namespace }}, --wait, --timeout, {{ printf "%ds" (sub (int .seconds) 60) }}]
+          env:
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

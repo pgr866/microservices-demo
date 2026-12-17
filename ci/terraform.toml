@@ -24,7 +24,6 @@ creates = [
     "helm_release.applications[\"tools\"]",
     "helm_release.argocd",
     "helm_release.projects",
-    "terraform_data.nothing_left",
 ]
 
 # What terraform/net.py destroys when a session is lost, in this order: each one before what it stands on, since Argo CD lives

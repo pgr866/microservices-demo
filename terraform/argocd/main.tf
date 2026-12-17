@@ -1,6 +1,5 @@
 module "argocd" {
   source   = "../modules/argocd"
-  context  = "boutique-aks"
   aks      = true
   revision = var.revision
 }

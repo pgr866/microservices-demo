@@ -685,6 +685,10 @@ def check_terraform():
                 ("the addresses of the Services", network["service_cidr"], re.search(r"serviceSubnet: (\S+)", kind)[1])):
             if here != there:
                 wrong.append(f"terraform/cluster: {what}: {here}, and in kind, {there}")
+    # The Job that deletes what Argo CD wrote by itself, before it goes, runs the kubectl of the CI: the version of the cluster.
+    kubectl = re.compile(r"registry\.k8s\.io/kubectl:[^\s\"]+")
+    if kubectl.findall((TERRAFORM / "modules/argocd/main.tf").read_text()) != kubectl.findall((REPO / "ci/Dockerfile").read_text()):
+        wrong.append("terraform/modules/argocd: the kubectl of the Job that deletes what is left isn't that of ci/Dockerfile, by its digest")
     if wrong:
         raise Failed(*wrong)
     return f"{sum(len(plan) for plan, _ in plans.values())} resources, {sum(n for _, n in plans.values())} tests"
@@ -1606,7 +1610,7 @@ NETWORK = "azurerm_virtual_network.this"
 # A whole session as terraform/session.py goes through it: each step, with its exit code; and «there», with what the state of
 # that folder has then.
 SESSION = [("create", "budget", 0), ("create", "cluster", 0), ("there", "cluster", 0),
-           ("apply", "cluster", 0), ("there", "cluster", 6), ("create", "argocd", 0), ("there", "argocd", 5),
+           ("apply", "cluster", 0), ("there", "cluster", 6), ("create", "argocd", 0), ("there", "argocd", 4),
            ("destroy", "argocd", 0), ("destroy", "cluster", 0),
            ("there", "argocd", 0), ("there", "cluster", 0), ("there", "budget", 1)]
 # What can be different when a session creates or destroys: how the Terraform and the Azure that aren't there change, the
