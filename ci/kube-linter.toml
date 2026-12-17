@@ -19,8 +19,8 @@ why = "The two replicas are spread by topologySpreadConstraints, which kube-lint
 
 [[expected]]
 checks = ["minimum-three-replicas"]
-found = { a0 = 11, a = 11, b = 11, c = 11, c-prime = 11, d = 11 }
-why = "One or two, by design. The check is on because it finds something in every scenario: B has nothing else, and nothing found looks the same as nothing looked at."
+found = { a0 = 11, a = 11, b = 11, c = 11, c-prime = 11, d = 11, staging = 11 }
+why = "One or two, by design; the staging, one, as B. The check is on because it finds something in every scenario: B has nothing else, and nothing found looks the same as nothing looked at."
 
 [[expected]]
 checks = ["unset-memory-requirements"]

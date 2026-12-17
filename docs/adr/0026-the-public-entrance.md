@@ -1,6 +1,6 @@
 # 0026. The public entrance is a Gateway of Istio in front of the scenario that plays production, C; and TLS ends there
 
-- Status: Accepted; the scenario of production is none by default since [0029](0029-the-cd-with-the-cluster.md)
+- Status: Accepted; the scenario of production is none by default since [0029](0029-the-cd-with-the-cluster.md), and in AKS the entrance is only there with one, probed by TCP, since [0030](0030-the-staging-and-the-way-into-the-cluster.md)
 - Date: 2026-12-06
 
 ## Context

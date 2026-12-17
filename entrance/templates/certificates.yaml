@@ -1,5 +1,6 @@
-{{- /* Who signs the certificate of the entrance. cert-manager makes it from the Gateway (gateway.yaml), and renews it. */ -}}
-{{- if .Values.aks }}
+{{- /* Who signs the certificate of the entrance. cert-manager makes it from the Gateway (gateway.yaml), and renews it. In AKS
+only with a scenario of production: without one there is no Gateway, and nothing to sign (ADR 0030). */ -}}
+{{- if and .Values.aks .Values.production }}
 # Let's Encrypt, which checks that whoever asks for the name has it: it asks for a file on that name, by plain HTTP, and
 # cert-manager answers it through the entrance itself, with a route of its own on its port 80 while it lasts (HTTP-01).
 # With no email: Let's Encrypt only writes to it before a certificate expires, and each session asks for a new one.
@@ -9,7 +10,7 @@ metadata:
   name: letsencrypt
 spec:
   acme:
-    server: https://acme-v02.api.letsencrypt.org/directory
+    server: {{ .Values.azure.letsEncrypt }}
     privateKeySecretRef:
       name: letsencrypt-account
     solvers:
@@ -19,7 +20,7 @@ spec:
               - name: shop
                 kind: Gateway
                 sectionName: http
-{{- else }}
+{{- else if not .Values.aks }}
 # A test authority of its own: a certificate that signs itself, which then signs that of the entrance. A browser doesn't
 # believe it, and whoever tries the entrance has to be given it (README.md).
 apiVersion: cert-manager.io/v1

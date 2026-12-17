@@ -8,8 +8,8 @@
 | [`tools.yaml`](tools.yaml) | The application `tools`, which holds those that stay in the cluster, also at rest |
 | [`tools/`](tools) | Prometheus and Grafana (wave 0), what the experiment reads of them (`observability/`, wave 1), Chaos Mesh and the namespace of k6 (wave 0) |
 | [`scenarios.yaml`](scenarios.yaml) | The application `scenarios`, which holds those of a session |
-| [`scenarios/`](scenarios) | The CRDs of Istio (wave 0); istiod, its node agent and Kyverno (1); Kyverno's policies (2); and the ApplicationSet with one application per scenario (3) |
-| [`session.sh`](session.sh) | Starts a session, and stops it without leaving anything |
+| [`scenarios/`](scenarios) | The CRDs of Istio (wave 0); istiod, its node agent and Kyverno (1); Kyverno's policies (2); and the ApplicationSet with one application per scenario and one for the staging of the CD (3) |
+| [`session.sh`](session.sh) | Starts a session, changes the scenario that plays production, and stops it without leaving anything |
 | [`scenario.py`](scenario.py) | Deploys a scenario from scratch, takes it down, and checks that it is what git says; `k6/run.sh` calls it |
 | [`lab/application-a.yaml`](lab/application-a.yaml) | Scenario A following git by itself, to see what that does and what it misses |
 
@@ -19,7 +19,7 @@
 
 **An app-of-apps** is an application whose objects are other applications: applying one brings the rest. `tools` and `scenarios` are two, each a directory of applications with two blanks, the revision and whether the cluster is that of AKS, which they take from the one that holds them: it is a Helm chart only for that.
 
-**An ApplicationSet** writes applications from one template and a list: the six scenarios differ in their overlay, and here in one word.
+**An ApplicationSet** writes applications from one template and a list: the six scenarios differ in their overlay, and here in one word. The staging of the CD is one more element of the list. And the one that plays production, when a session asks for one, gets the automated sync from a patch of the template (`templatePatch`) that only applies to it.
 
 **A wave** is the order within an application: the objects of wave 1 wait until those of wave 0 are healthy. For an application inside another one, healthy means synced too ([`kind/argocd-values.yaml`](../kind/argocd-values.yaml)).
 
@@ -37,8 +37,9 @@ The shop by hand (`boutique`) isn't in git for Argo CD: no project may write the
 ## A session
 
 ```sh
-argocd/session.sh start                                        # Istio, Kyverno, its policies, the entrance and the six applications: ~4 min
-argocd/session.sh start main boutique-d                        # the same, with the entrance to D; none, to nothing (the campaign)
+argocd/session.sh start                                        # Istio, Kyverno, its policies, the entrance and the seven applications: ~4 min
+argocd/session.sh start main c                                 # the same, with C as production
+argocd/session.sh production c                                 # with the session open, C plays production; none, nobody
 python3 argocd/scenario.py up boutique-a                       # from scratch, at the latest commit of its revision: 20 to 45 s
 FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-1          # checks it before and after (k6/README.md)
 python3 argocd/scenario.py up boutique-a                       # again, for the next run: down, an empty Redis, and up
@@ -46,9 +47,13 @@ python3 argocd/scenario.py down boutique-a
 argocd/session.sh stop                                         # also the scenarios that are up: 1 to 2 min
 ```
 
-The six applications are always there, and only what is asked for is deployed: the others show `OutOfSync` and `Missing`, which is how they should be. In kind two fit under load.
+The six applications of the scenarios and that of the staging are always there, and only what is asked for is deployed: the others show `OutOfSync` and `Missing`, which is how they should be. In kind two fit under load.
 
-**The public entrance** ([`entrance/`](../entrance/README.md)) goes with the session, after istiod and cert-manager, to the `frontend` of the scenario that plays production, C unless `start` says another one or none ([ADR 0026](../docs/adr/0026-the-public-entrance.md)). It is healthy once its Gateway accepts its route, also while that scenario isn't up: the check of the health of a route is ours ([`kind/argocd-values.yaml`](../kind/argocd-values.yaml)), since the one that Argo CD brings gave it as ill until then, and the session never ended.
+**The scenario that plays production** follows the revision of the session by itself, each new commit within 3 min, and is put back if somebody changes it: the only scenario with the automated sync. **None by default** ([ADR 0029](../docs/adr/0029-the-cd-with-the-cluster.md)): the campaign, `scenario.py` and the questions of a session refuse to work with one, since it would deploy a commit next to what is measured. `production` changes only that value, in place, also in AKS, where the application has another one that `start` doesn't know (`CONTEXT=boutique-aks argocd/session.sh production c`): Argo CD deploys the new one from scratch, and the one before is taken down. Moving an open session to another branch at the same commit, Argo CD kept what it had rendered by commit, and the scenarios went on reading the branch before (fault 65): `start` asks it to render again, and waits until they read the new one.
+
+**The staging of the CD** ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)) is scenario B, with the images of the pull request of the digests and the test of the shop, in `boutique-staging`. Its job asks for it ([`azure/staging.py`](../azure/staging.py)), next to the production, and takes it down after.
+
+**The public entrance** ([`entrance/`](../entrance/README.md)) goes with the session, after istiod and cert-manager, to the `frontend` of the scenario that plays production, if there is one ([ADR 0026](../docs/adr/0026-the-public-entrance.md)). It is healthy once its Gateway accepts its route, also while that scenario isn't up: the check of the health of a route is ours ([`kind/argocd-values.yaml`](../kind/argocd-values.yaml)), since the one that Argo CD brings gave it as ill until then, and the session never ended.
 
 **`up`** waits for the tools to be synced and healthy, deletes the scenario if it was there, asks git for the latest commit, syncs it and waits until `check` finds nothing.
 
@@ -104,7 +109,7 @@ It leaves alone what it didn't create: the Jobs in `k6`, the test pods in a scen
 Terraform installs Argo CD and gives it the same three files, with one parameter more in `tools` and in `scenarios`, `aks` ([`terraform/modules/argocd`](../terraform/modules/argocd/main.tf)). They pass it on, and with it:
 
 - **The values of [`aks/`](../aks) go over those of [`kind/`](../kind)** in four tools: what istiod, its agent and Kyverno reserve, so that everything that isn't the shop fits in one machine of 2 CPUs ([ADR 0017](../docs/adr/0017-three-machines-in-aks.md)); three replicas of Kyverno; and more memory for Prometheus.
-- **The public entrance has an address of the internet,** a name of Azure and a certificate of Let's Encrypt ([`entrance/`](../entrance/README.md)).
+- **The public entrance has an address of the internet,** a name of Azure and a certificate of Let's Encrypt, only while there is a production ([`entrance/`](../entrance/README.md)).
 
 The images are the same as in kind, from the registry of GitHub ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)). Without the parameter, what comes out is what kind has, byte by byte.
 
@@ -114,7 +119,7 @@ helm template scenarios argocd/scenarios --set aks=true        # what changes
 
 ### The images of the registry
 
-The six scenarios run the images that the CD signed, by their digest, from a registry, never those built on this computer: in B and D the others are refused. The registry is the one of GitHub, in kind and in AKS ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)), and the component is [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), written by [`ci/component.py`](../ci/component.py) after checking each signature, in the pull request that the CD opens ([ADR 0028](../docs/adr/0028-the-pull-request-of-the-digests.md)). In the template of the ApplicationSet:
+The six scenarios and the staging run the images that the CD signed, by their digest, from a registry, never those built on this computer: in B and D the others are refused. The registry is the one of GitHub, in kind and in AKS ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)), and the component is [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), written by [`ci/component.py`](../ci/component.py) after checking each signature, in the pull request that the CD opens ([ADR 0028](../docs/adr/0028-the-pull-request-of-the-digests.md)). In the template of the ApplicationSet:
 
 ```yaml
       source:

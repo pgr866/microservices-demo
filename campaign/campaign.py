@@ -172,6 +172,10 @@ def session_at(head):
                    "this branch (argocd/README.md)")
     if problems := scenario.missing_tools():
         raise Stop("the session isn't ready (argocd/session.sh start): " + "; ".join(problems))
+    # A scenario that follows git by itself would deploy each commit when it comes, also in the middle of a run, next to the
+    # one that is measured; and with the public entrance, the internet would reach it (ADR 0029).
+    if following := scenario.production():
+        raise Stop(f"{following} plays production, and follows git by itself: argocd/session.sh production none")
 
 
 def deployed(name, components=None):
@@ -263,7 +267,8 @@ def clean():
         if kubectl("get", f"{kind}.chaos-mesh.org", name, "-n", where, "--ignore-not-found", "-o", "name"):
             say(f"Chaos Mesh can't undo it: {left} is taken off by force, and its pods go with their scenario")
             kubectl("patch", f"{kind}.chaos-mesh.org", name, "-n", where, "--type", "merge", "-p", '{"metadata":{"finalizers":null}}')
-    for s in sorted(SCENARIOS):
+    # And the staging of the CD, if its job was cut before it could take it down: it isn't measured, and it takes room.
+    for s in sorted(SCENARIOS | {"staging"}):
         if scenario.get("namespace", f"boutique-{s}"):
             say(f"left from before: boutique-{s}, taken down")
             scenario.down(f"boutique-{s}")

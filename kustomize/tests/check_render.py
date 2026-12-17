@@ -7,8 +7,9 @@ object it should and no other, that every image is the expected one, and that no
 object points at another namespace, that every port is one where somebody listens, and that every
 pod of the shop goes to the app pool. Then it
 compares the scenarios two by two: each factor must add exactly the same in both pairs that differ
-by it (A to B as C to D, A to C as B to D), A0 must be A without the mesh and C' must be C without
-the circuit breaker. It prints what each factor adds. Last, the base must render the shop by hand
+by it (A to B as C to D, A to C as B to D), A0 must be A without the mesh, C' must be C without
+the circuit breaker, and the staging of the CD must be B in another namespace, without Chaos Mesh nor the public
+entrance, and with the test of the shop. It prints what each factor adds. Last, the base must render the shop by hand
 of kubernetes-manifests/ without its requests and limits.
 
 Run from the root of the repo: python3 kustomize/tests/check_render.py
@@ -33,6 +34,8 @@ SCENARIOS = {
     "d": {"mesh", "chaos", "security", "resilience", "circuit-breaker"},
     "a0": set(),
     "c-prime": {"mesh", "chaos", "resilience"},
+    # The staging of the CD (ADR 0030): B, with the test of the shop as a hook of Argo CD, and nothing to break it.
+    "staging": {"mesh", "security", "e2e"},
 }
 
 SERVICES = [
@@ -168,7 +171,9 @@ def check_scenario(name, objects, factors):
                   for r in spec.get("egress", []) for to in r.get("to", []) if "namespaceSelector" not in to]
         for app, rule in rules:
             for port in rule.get("ports", []) if app else []:
-                check(port["port"] in ports.get(app, ()), name,
+                # 15090 is where the proxy of the mesh gives its metrics, in any pod that has one: the Job of the test too.
+                proxy = {15090} if "mesh" in factors else set()
+                check(port["port"] in ports.get(app, set()) | proxy, name,
                       f"NetworkPolicy {pol_name}: {app} doesn't listen on {port['port']} (fault 13)")
 
     # The only way in from outside the cluster is the public entrance (Task 10), and k6 goes to the
@@ -219,8 +224,9 @@ def check_scenario(name, objects, factors):
                           for r in ("cpu", "memory")), name,
                       f"{dep_name}/{c['name']} without requests and limits (fault 29)")
         netpols = policies["NetworkPolicy"]
+        # The Job of the test of the shop brings its own, to get to frontend through the deny-all.
         check({"deny-all", "allow-dns", "allow-istiod", "allow-prometheus"} | set(DEPLOYMENTS)
-              == set(netpols), name,
+              | ({"e2e"} if "e2e" in factors else set()) == set(netpols), name,
               f"NetworkPolicies {sorted(netpols)}")
         check(list(policies["LimitRange"]) == ["shop"], name, "LimitRange")
         check(list(policies["ResourceQuota"]) == ["shop"], name, "ResourceQuota")
@@ -237,6 +243,17 @@ def check_scenario(name, objects, factors):
                       f"{dep_name}/{c['name']} has requests or limits without the security factor")
         for kind, objs in policies.items():
             check(not objs, name, f"{kind} without the security factor: {sorted(objs)}")
+
+    # The test of the shop, only in the staging: a hook that Argo CD runs once the rest is synced and healthy, and
+    # whose failure is that of the sync. Without the annotation it would be one more object, run at once, against a
+    # shop that isn't up yet; and nothing would wait for it.
+    jobs = of_kind(objects, "Job")
+    check(sorted(jobs) == (["e2e"] if "e2e" in factors else []), name, f"Jobs {sorted(jobs)}")
+    for job in jobs.values():
+        hook = job["metadata"].get("annotations", {})
+        check(hook.get("argocd.argoproj.io/hook") == "PostSync", name, "the test of the shop isn't a hook PostSync")
+        check(hook.get("argocd.argoproj.io/hook-delete-policy") == "BeforeHookCreation", name,
+              "the Job of the test of the shop doesn't stay until the next sync, to read its log")
 
     # Resilience: two replicas, the spread, the pause and the startup probe for the ten services
     # that keep no state, never for redis-cart; a PDB for each of the ten.
@@ -366,6 +383,15 @@ def main():
         "mesh and chaos": [("a0", "a")],
         "circuit breaker": [("c-prime", "c")],
     }
+    # The staging is B in its own namespace: without the annotation of Chaos Mesh nor the ReferenceGrant of the public
+    # entrance, and with the test of the shop. Anything else would be trying something that isn't B.
+    diff = difference(norm["b"], norm["staging"])
+    added = sorted(k.split("/")[0] for k in diff["added"])
+    check(added == ["ConfigMap", "Job", "NetworkPolicy"], "staging", f"B to the staging adds {added}")
+    check(diff["removed"] == ["ReferenceGrant/entrance"], "staging", f"B to the staging takes away {diff['removed']}")
+    check(list(diff["changed"]) == ["Namespace/<ns>"] and list(diff["changed"]["Namespace/<ns>"])
+          == ["metadata.annotations.chaos-mesh.org/inject"], "staging", f"B to the staging changes {diff['changed']}")
+    print(f"\nstaging (B to the staging):\n{summary(diff)}")
     for factor, pair_list in pairs.items():
         diffs = [difference(norm[x], norm[y]) for x, y in pair_list]
         label = " and ".join(f"{x.upper()} to {y.upper()}" for x, y in pair_list)

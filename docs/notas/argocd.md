@@ -39,6 +39,8 @@ It compares the fields that are in git, as `kubectl diff` does, and a field with
 
 **The scenarios wait to be asked for** (ADR 0008): the ApplicationSet lists the six, and `scenario.py up` deploys one, from scratch and at the latest commit. Nothing follows git in the middle of a run.
 
+**Except the one that plays production, when a session asks for one** (Task 10, [ADR 0029](../adr/0029-the-cd-with-the-cluster.md) and [0030](../adr/0030-the-staging-and-the-way-into-the-cluster.md)): a patch of the template of the ApplicationSet gives it alone the automated sync, and the campaign refuses to measure while there is one. None by default. And the staging of the CD is one more element of the list, deployed only when its job asks for it.
+
 **One line says the revision.** In git, always `main`. In the cluster, the branch that is being tried, or the tag of the campaign. The two applications that hold the rest pass theirs on to them, which is why each is a small Helm chart.
 
 **In the order they need.** The waves of an application wait until the ones before are healthy; for an application inside another, Argo CD has no opinion unless it is given one, and the one in its documentation, that of its objects, wasn't enough: an application was healthy while its sync was still running, and Kyverno's policies went before Kyverno was done. Now it counts as healthy once it is synced too. A session is up in 2 to 4 min, much of it the API server taking in 37 new kinds of objects.
@@ -80,6 +82,7 @@ Checked with the same run (E2b in C) before and after: the 24 rules gave the sam
 | A scenario out of the list (fault 46) | Its namespace gone in 30 s, and what was in it and not in git | The Namespace is one of its objects |
 | A script of k6 applied by hand (fault 47) | Gone in 3 s | `selfHeal` |
 | A scenario before `istiod` (fault 48) | 21 pods without proxy, `Synced` and `Healthy`, and faster than the real one | The proxy is only added as a pod is created |
+| A session moved to another branch at the same commit (fault 65) | `Synced`, and what it holds reading the branch before | Argo CD keeps what it renders by commit; the name of the branch isn't in the key |
 
 Four lessons come out of it:
 

@@ -1,5 +1,5 @@
 # The scenarios and what they need, which is only up during a session: Istio, Kyverno with its policies,
-# and the ApplicationSet with one application per scenario. An app-of-apps as tools.yaml. See README.md.
+# the public entrance with cert-manager, and the ApplicationSet with one application per scenario and the staging. An app-of-apps as tools.yaml. See README.md.
 #
 # It brings Istio and Kyverno by itself, in the order they need. The shop of a scenario it doesn't: its
 # applications wait until argocd/scenario.py asks for one (ADR 0008).
@@ -21,9 +21,10 @@ spec:
         - name: revision
           value: $ARGOCD_APP_SOURCE_TARGET_REVISION
           forceString: true
-        # The scenario whose frontend the public entrance shows (../entrance): the one that plays production.
+        # The scenario that plays production: it follows the revision by itself, and the public entrance shows it
+        # (../entrance). None by default, as in the campaign (ADR 0029); session.sh gives one.
         - name: production
-          value: boutique-c
+          value: ""
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

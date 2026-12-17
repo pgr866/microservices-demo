@@ -7,6 +7,7 @@ revision: main
 # Terraform gives it (../../terraform/modules/argocd). In kind nobody does.
 aks: false
 
-# The scenario that plays production: the one whose frontend the public entrance shows (../../entrance). C, ADR 0026.
-# argocd/session.sh start gives another one.
-production: boutique-c
+# The scenario that plays production: the one that follows its revision by itself, and whose frontend the public entrance
+# shows (../../entrance). None by default, as in the campaign, which refuses to measure with one (ADR 0029). argocd/session.sh
+# gives one: start, or production, which changes it without starting the session again.
+production: ""
