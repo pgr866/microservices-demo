@@ -98,4 +98,6 @@ gh run list -R pgr866/microservices-demo --workflow infra.yaml --limit 1        
 
 A run that is cancelled leaves the state free, and what Terraform did in it: the same run again goes on from there.
 
+**On 17 December 2026** ([the run](https://github.com/pgr866/microservices-demo/actions/runs/50126817464)), six yes, and Azure gives the pass for the clusters. And two «no» that were right, until the bootstrap of the second session deletes what they see: `permissions` and `beyond`, both of the group of the old registry of Azure, with a permission of the identity in it ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)).
+
 **Here, after `az login`,** `python3 azure/infra.py` asks the same to the author: `paper` and `door` aren't looked at, and `permissions` and `beyond` have to say no, since the owner may do everything. Creating and destroying, here, are of [`terraform/session.py`](../terraform/session.py).
