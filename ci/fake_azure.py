@@ -110,6 +110,13 @@ def az(command, o):
         if "principalId" in where:
             o.pop("--all")
         answer = [p for p in state["permissions"] if where.items() <= p.items()]
+    elif command == "role assignment delete":
+        gone = {"principalId": o.pop("--assignee"), "scope": o.pop("--scope")}
+        state["permissions"] = [p for p in state["permissions"] if not gone.items() <= p.items()]
+    elif command == "group delete":
+        o.pop("--yes")
+        name = o.pop("--name")
+        state["groups"] = [g for g in state["groups"] if g != name]
     elif command == "role assignment create":
         o.pop("--condition-version", None)
         who = {ME: "user", GITHUB["principalId"]: "github"}[o["--assignee-object-id"]]

@@ -6,16 +6,11 @@
 lives = "always, and it is free"
 creates = ["azurerm_consumption_budget_subscription.credit"]
 
-[registry]
-lives = "from the session that needs the images until the last one, at 0.15 € a day"
-creates = ["azurerm_container_registry.this"]
-
 [cluster]
 lives = "one session, at 0.40 € an hour, and terraform destroy takes all of it"
 creates = [
     "azurerm_kubernetes_cluster.this",
     "azurerm_kubernetes_cluster_node_pool.app",
-    "azurerm_role_assignment.images",
     "azurerm_role_assignment.network",
     "azurerm_subnet.nodes",
     "azurerm_user_assigned_identity.cluster",
@@ -33,11 +28,11 @@ creates = [
 ]
 
 # What terraform/net.py destroys when a session is lost, in this order: each one before what it stands on, since Argo CD lives
-# in the cluster and the cluster downloads its images from the registry. And what it never touches: the warning. Each folder
+# in the cluster. And what it never touches: the warning. Each folder
 # that has its state in Azure is in one of the two, or it would be left on. checks.py runs the net against a Terraform that
 # isn't there, and compares what it does with this.
 [net]
-destroys = ["argocd", "cluster", "registry"]
+destroys = ["argocd", "cluster"]
 never = ["budget"]
 
 # Those of bootstrap.sh, in the order in which it gives them. None is over the whole subscription. may_give: the only role
@@ -79,13 +74,6 @@ role = "Role Based Access Control Administrator"
 where = "boutique-cluster"
 may_give = "Network Contributor"
 why = "azurerm_role_assignment.network: the cluster, over its network."
-
-[[permission]]
-who = "github"
-role = "Role Based Access Control Administrator"
-where = "boutique-registry"
-may_give = "AcrPull"
-why = "azurerm_role_assignment.images: the machines, to download the images."
 
 # What Trivy finds in terraform/ and has to find, as kube-linter in the manifests. With the rules that it has inside, which
 # change with its version and not from one day to the next.

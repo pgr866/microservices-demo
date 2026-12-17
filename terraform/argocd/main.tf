@@ -6,11 +6,6 @@ module "argocd" {
 }
 
 variable "revision" {
-  description = "What Argo CD deploys. A branch with the images of the session (../push-images.sh); in the campaign, its tag."
+  description = "What Argo CD deploys: main, with the images that the CD signed (ADR 0027), or in the campaign its tag."
   type        = string
-
-  validation {
-    condition     = var.revision != "main"
-    error_message = "main follows every change, and has no images for AKS yet: a branch or a tag."
-  }
 }

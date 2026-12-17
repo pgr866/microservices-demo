@@ -104,9 +104,9 @@ It leaves alone what it didn't create: the Jobs in `k6`, the test pods in a scen
 Terraform installs Argo CD and gives it the same three files, with one parameter more in `tools` and in `scenarios`, `aks` ([`terraform/modules/argocd`](../terraform/modules/argocd/main.tf)). They pass it on, and with it:
 
 - **The values of [`aks/`](../aks) go over those of [`kind/`](../kind)** in four tools: what istiod, its agent and Kyverno reserve, so that everything that isn't the shop fits in one machine of 2 CPUs ([ADR 0017](../docs/adr/0017-three-machines-in-aks.md)); three replicas of Kyverno; and more memory for Prometheus.
-- **The images come from the registry of Azure:** a component with them by digest, which the ApplicationSet adds to every scenario instead of that of the registry of GitHub, which it adds in kind.
+- **The public entrance has an address of the internet,** a name of Azure and a certificate of Let's Encrypt ([`entrance/`](../entrance/README.md)).
 
-Without it, what comes out is what kind has, byte by byte.
+The images are the same as in kind, from the registry of GitHub ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)). Without the parameter, what comes out is what kind has, byte by byte.
 
 ```sh
 helm template scenarios argocd/scenarios --set aks=true        # what changes
@@ -114,13 +114,13 @@ helm template scenarios argocd/scenarios --set aks=true        # what changes
 
 ### The images of the registry
 
-The six scenarios run the images that the CD signed, by their digest, from a registry, never those built on this computer: in B and D the others are refused. In kind, from the registry of GitHub: the component is [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), written by [`ci/component.py`](../ci/component.py) after checking each signature. In AKS, `kustomize/components/images-acr`, which isn't in `main`: the CD will write it there (Task 10), and for the first session [`terraform/push-images.sh`](../terraform/push-images.sh) wrote it in a branch. In the template of the ApplicationSet:
+The six scenarios run the images that the CD signed, by their digest, from a registry, never those built on this computer: in B and D the others are refused. The registry is the one of GitHub, in kind and in AKS ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)), and the component is [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), written by [`ci/component.py`](../ci/component.py) after checking each signature, in the pull request that the CD opens ([ADR 0028](../docs/adr/0028-the-pull-request-of-the-digests.md)). In the template of the ApplicationSet:
 
 ```yaml
       source:
         path: "kustomize/overlays/{{ .overlay }}"
         kustomize:
-          components: [../../components/images-ghcr]      # images-acr in AKS
+          components: [../../components/images-ghcr]
 ```
 
 Argo CD adds it to the list of components of each overlay before rendering it: the ten images of the shop change, with their pull policy, and Redis goes to the copy that the CD keeps, with the same digest. Against one more overlay per scenario on top of each, there is one place that says it, and the CD pipeline changes one file, the component. What `kubectl kustomize` renders from an overlay alone isn't a scenario that runs: the CI renders each one with its component, as Argo CD does, since an entry that matches no image says nothing (fault 25), and checks the signature of each image of B and D.

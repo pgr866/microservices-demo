@@ -5,7 +5,6 @@ It asks Azure and not Terraform, nor the cluster, which by then is gone: «Destr
 remembers having created, and of nothing else. It only reads, and it is free.
 
     python3 azure/left.py                   # at the end of a session
-    python3 azure/left.py --keep registry   # the same, when the images are kept for the next one (0.15 € a day)
 
 Four questions, none of which is enough alone:
 
@@ -36,13 +35,14 @@ from public import public
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 STATE = "boutique-state"
-# The groups that stay, two of them empty; and the one that Azure makes by itself the first time that there is a network, free.
-GROUPS = {STATE, "boutique-cluster", "boutique-registry"}
+# The groups that stay, one of them empty; and the one that Azure makes by itself the first time that there is a network, free.
+GROUPS = {STATE, "boutique-cluster"}
 AZURES = "NetworkWatcherRG"
 # What stays, with the group it is in. Case isn't always the same in what Azure answers.
 STAYS = {("microsoft.storage/storageaccounts", STATE), ("microsoft.managedidentity/userassignedidentities", STATE),
          ("microsoft.network/networkwatchers", AZURES.lower())}
-REGISTRY = ("microsoft.containerregistry/registries", "boutique-registry")
+# The group that the registry of Azure had, until the images came from the registry of GitHub in AKS too (ADR 0027).
+OLD = "boutique-registry"
 # What is paid for, with who is asked for it, what it costs, and who should have taken it.
 PAID = {
     "the cluster": (["aks", "list"], "0.40 € an hour, with its machines", "cluster"),
@@ -53,7 +53,8 @@ PAID = {
     "public addresses": (["network", "public-ip", "list"], "0.005 € an hour each", "cluster"),
     "balancers": (["network", "lb", "list"], "0.02 € an hour each", "cluster"),
     "ways out to the internet": (["network", "nat", "gateway", "list"], "0.04 € an hour each", "cluster"),
-    "registries": (["acr", "list"], "0.15 € a day", "registry"),
+    # Nothing here makes one any more (ADR 0027): one that is there was made by hand.
+    "registries": (["acr", "list"], "0.15 € a day", None),
 }
 
 
@@ -74,7 +75,7 @@ def regions():
     return re.findall(r'"(\w+)"', re.search(r"regions\s*=\s*\[(.*?)\]", (ROOT / "terraform/cluster/limits.tf").read_text())[1])
 
 
-def look(keep):
+def look():
     """What is left, a line for each thing; and what was looked at."""
     asked = {"groups": ["group", "list"], "resources": ["resource", "list"], **{name: command for name, (command, *_) in PAID.items()}}
     for region in regions():
@@ -85,7 +86,6 @@ def look(keep):
         found = dict(zip(asked, together.map(lambda command: az(*command), asked.values())))
 
     kind = lambda r: (r["type"].lower(), r["resourceGroup"].lower())
-    stays = STAYS | ({REGISTRY} if keep else set())
     there = {kind(r) for r in found["resources"]}
     always = {t for t in STAYS if t[1] == STATE}
     if not always <= there or STATE not in {g["name"] for g in found["groups"]}:
@@ -94,29 +94,26 @@ def look(keep):
 
     left = {}
     for group in sorted({g["name"] for g in found["groups"]} - GROUPS - {AZURES}):
-        left[f"group {group}"] = ("the one that Azure makes for the machines: it goes with the cluster" if group == "boutique-nodes" else
-                                  "nobody here makes it", "cluster")
+        left[f"group {group}"] = (("the one that Azure makes for the machines: it goes with the cluster", "cluster") if group == "boutique-nodes" else
+                                  ("the one that the registry of Azure had, which is no more: terraform/bootstrap.sh deletes it", None) if group == OLD else
+                                  ("nobody here makes it", "cluster"))
     for r in found["resources"]:
-        if kind(r) not in stays:
-            left[f"{r['type']} {r['name']}, in {r['resourceGroup']}"] = ("in the list of the subscription", "registry" if kind(r) == REGISTRY else "cluster")
+        if kind(r) not in STAYS:
+            left[f"{r['type']} {r['name']}, in {r['resourceGroup']}"] = ("in the list of the subscription", "cluster")
     for name, (_, costs, folder) in PAID.items():
         for thing in found[name]:
-            if not (keep and folder == "registry"):
-                left[f"{name}: {thing['name']}, in {thing.get('resourceGroup') or thing['id'].split('/')[4]}"] = (costs, folder)
+            left[f"{name}: {thing['name']}, in {thing.get('resourceGroup') or thing['id'].split('/')[4]}"] = (costs, folder)
     for name in (n for n in found if " in " in n and n not in PAID):
         wanted = "cores" if name.startswith("CPUs") else "PublicIPAddresses"
         for usage in found[name]:
             if usage["name"]["value"] == wanted and int(usage["currentValue"]):
                 left[f"{usage['currentValue']} {name}, used"] = ("Azure counts them, whoever has them", "cluster")
-    if keep and len(found["registries"]) != 1:
-        left[f"{len(found['registries'])} registries, and one was to be kept"] = ("the images of the next session were in it", None)
     return left, f"{len(found['groups'])} groups, {len(found['resources'])} things in them, {len(PAID)} kinds of what is paid for, and the use of " \
                  f"{len(regions())} regions"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--keep", choices=["registry"], help="what stays on purpose")
     parser.add_argument("--wait", type=int, default=300, help="s that it goes on asking before it says no (300)")
     parser.add_argument("--name", help="of the file of the answers of the session (aks-<date>), where this one goes too if it is there")
     args = parser.parse_args()
@@ -125,7 +122,7 @@ def main():
         account = az("account", "show")
         print(f"In the subscription «{account['name']}»:")
         while True:
-            left, looked = look(args.keep)
+            left, looked = look()
             if not left or time.time() > deadline:
                 break
             print(f"  {len(left)} still there, asking again: {next(iter(left))}", flush=True)
@@ -143,9 +140,10 @@ def main():
                       "destroy, Terraform doesn't remember it: az resource delete --resource-group <its group> --name <its name> --resource-type <its type>. "
                       "Never the group: the permissions of terraform/bootstrap.sh are in it. Then, ask again.")
             if len(folders) < len({folder for _, folder in left.values()}):
-                print("What to do: nothing costs, and nothing is lost but time: step 3 again, before the next session (terraform/README.md).")
+                print("What to do with what nothing here makes any more: the group of the old registry, terraform/bootstrap.sh; anything else, "
+                      "by hand, in the portal. Then, ask again.")
         else:
-            print(f"Nothing is left. Looked at: {looked}." + (" The registry stays, at 0.15 € a day." if args.keep else ""))
+            print(f"Nothing is left. Looked at: {looked}.")
             print("Now, az logout, and tomorrow the cost in the portal, which arrives 8 to 24 hours late.")
         answer, code = {"answer": "no" if left else "yes", "said": "; ".join(left) or looked}, int(bool(left))
     file = HERE / "answers" / f"{args.name or f'aks-{datetime.date.today()}'}.json"

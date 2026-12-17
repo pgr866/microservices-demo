@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The net of a session in Azure: if the session is lost, at the time that was fixed when it was armed, it destroys Argo
-CD, the cluster and the registry, in that order, and then asks Azure whether anything is left (ADR 0021).
+CD and the cluster, in that order, and then asks Azure whether anything is left (ADR 0021).
 
     python3 terraform/net.py arm 18:30              # or "2026-12-12 18:30", or +4h; armed again, it moves
     python3 terraform/net.py look                   # when, whether the computer is kept awake, whether it could get in, what it did
@@ -12,8 +12,8 @@ those of its user. A timer, which goes off at its time and, after a restart, at 
 which the timer starts; and a lock that keeps the computer from going to sleep by itself until the net has run. Closing the
 lid isn't by itself: on this computer it sleeps all the same.
 
-Argo CD goes first, and for 5 min at most: the cluster takes it with it anyway. Then the cluster and the registry, three
-times each if they fail. If Azure doesn't answer, it asks again each minute, for two hours. What it does is written in
+Argo CD goes first, and for 5 min at most: the cluster takes it with it anyway. Then the cluster, three times if it
+fails. If Azure doesn't answer, it asks again each minute, for two hours. What it does is written in
 ~/.local/state/boutique-net/log, without whose the account is. It destroys what the states have, whatever it is: a net that
 refused would leave the cluster on. Only the standard library of Python, Terraform and az, signed in.
 """
@@ -33,11 +33,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "azure"))
 from public import public  # noqa: E402
 
-# Each one before what it stands on: Argo CD lives in the cluster, and the cluster downloads its images from the registry.
-# Never the budget, which is the warning. The CI compares it with ci/terraform.toml, and with what the net does.
-ORDER = ("argocd", "cluster", "registry")
+# Each one before what it stands on: Argo CD lives in the cluster. Never the budget, which is the warning. The CI compares
+# it with ci/terraform.toml, and with what the net does.
+ORDER = ("argocd", "cluster")
 # How many times, and for how long each one at most.
-TRIES = {"argocd": (1, 300), "cluster": (3, None), "registry": (3, None)}
+TRIES = {"argocd": (1, 300), "cluster": (3, None)}
 # What its folder needs to be told, and destroying doesn't use.
 VARIABLES = {"argocd": ["-var", "revision=destroyed"]}
 NAME = "boutique-net"
@@ -166,7 +166,7 @@ def fire(rehearse=False):
         log(f"== {datetime.datetime.now():%Y-%m-%d %H:%M:%S} the rehearsal has run")
         code = 0
     elif not reach(log):
-        log("== NOBODY COULD GET IN, and nothing has been destroyed. From any device, the portal: the cluster boutique, Delete; then the registry")
+        log("== NOBODY COULD GET IN, and nothing has been destroyed. From any device, the portal: the cluster boutique, Delete")
         code = 1
     else:
         undone = [folder for folder in ORDER if not destroy(folder, log)]

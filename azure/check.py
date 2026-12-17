@@ -537,7 +537,7 @@ def reserved(s):
     return total
 
 
-@asks("images", "Every image gets to every machine that needs it; in AKS, the shop's from the registry", 0.2, MEND, ["cluster"])
+@asks("images", "Every image gets to every machine that needs it, the shop's from the registry of GitHub", 0.2, MEND, ["cluster"])
 def images(s):
     if s.pulling is None:
         s.pull()
@@ -548,17 +548,17 @@ def images(s):
     if error:
         refused = re.search(r"\b40[13]\b|unauthorized|denied|authorization", str(error), re.IGNORECASE)
         raise No(str(error), "Docker Hub gives so many downloads to each address, and this one has had them. It is over by itself in some hours: the rest of the "
-                 "questions, if what is missing isn't of the shop, go on alone" if "toomanyrequests" in str(error) else "The registry doesn't let the machines in: the permission that terraform/cluster gives them (AcrPull) takes up to 10 min. "
-                 "Ask again; if it goes on, it isn't there" if refused else
-                 "The image isn't where it is asked for: terraform/push-images.sh, and its commit in the branch of the session")
+                 "questions, if what is missing isn't of the shop, go on alone" if "toomanyrequests" in str(error) else "The registry of GitHub doesn't let the machines in "
+                 "without a password: its packages have to be public, as they were born (ADR 0023). Look at them on GitHub" if refused else
+                 "The image isn't where it is asked for: the component of the images names a digest that the CD didn't push (ci/component.py)")
     shop = {which: campaign.deployed(which, s.plan["components"]) for which in sorted({which for which, *_ in RUNS.values()})}
     used = sorted(set(re.findall(r"^\s*(?:- )?image: (\S+)\s*$", "\n".join(shop.values()), re.MULTILINE)))
-    registry = [i for i in used if ".azurecr.io/" in i]
+    registry = [i for i in used if i.startswith("ghcr.io/")]
     s.fact("images", {"of_the_shop": used, "seconds": s.pulling["seconds"]})
     loose = [i for i in used if s.plan["components"] and "@sha256:" not in i]
     if loose:
-        raise No(f"{listed(loose)}: not by digest", "terraform/push-images.sh writes the component of the images: is it in the branch of the session?")
-    return f"{len(used)} of the shop, {len(registry)} of them from the registry of Azure, in {s.pulling['seconds']} s"
+        raise No(f"{listed(loose)}: not by digest", "ci/component.py writes the component of the images, in the pull request of the CD: is it in the revision that Argo CD reads?")
+    return f"{len(used)} of the shop, {len(registry)} of them from the registry of GitHub, in {s.pulling['seconds']} s"
 
 
 def syncs():

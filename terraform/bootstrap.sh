@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # What has to be in Azure before Terraform can create anything there, once, for cents a month: the services
 # turned on, the place where Terraform keeps its state, the identity that GitHub Actions comes in with, and two
-# empty groups, with who may do what in each. What each thing is for: README.md#the-bootstrap.
+# empty group for the cluster, with who may do what in each. What each thing is for: README.md#the-bootstrap.
 #
 #   az login                       # in the browser, with the second factor
 #   terraform/bootstrap.sh         # again whenever: it says what was there and creates only what is missing
@@ -13,7 +13,9 @@ cd "$(dirname "$0")"
 
 LOCATION=${LOCATION:-spaincentral}
 REPO=pgr866/microservices-demo
-STATE=boutique-state CLUSTER=boutique-cluster REGISTRY=boutique-registry
+STATE=boutique-state CLUSTER=boutique-cluster
+# What an older version made, and nothing uses any more: the images come from the registry of GitHub (ADR 0027).
+OLD=boutique-registry
 # The only jobs that GitHub lets in to Azure: those of this environment, which somebody has to approve.
 ENVIRONMENT=azure
 
@@ -26,7 +28,7 @@ echo "In the subscription «$(az account show --query name)», in $LOCATION:"
 
 # Azure refuses to create anything of a service that isn't registered in the subscription. The provider of
 # Terraform no longer does it by itself since its version 5.
-for service in Compute ContainerService ContainerRegistry Network Storage ManagedIdentity Consumption; do
+for service in Compute ContainerService Network Storage ManagedIdentity Consumption; do
   if [[ $(az provider show --namespace "Microsoft.$service" --query registrationState) == Registered ]]; then
     there "service $service"
   else
@@ -37,7 +39,7 @@ done
 
 # A group holds resources, and costs nothing. Here and not in Terraform, so that what applies it needs no rights
 # over the whole subscription, only inside of them.
-for group in $STATE $CLUSTER $REGISTRY; do
+for group in $STATE $CLUSTER; do
   if [[ $(az group exists --name "$group") == true ]]; then
     there "group $group"
   else
@@ -140,10 +142,15 @@ grant ServicePrincipal "$github" "Azure Kubernetes Service RBAC Cluster Admin" "
 grant ServicePrincipal "$github" "Contributor" "$root/$CLUSTER"
 grant ServicePrincipal "$github" "Role Based Access Control Administrator" "$root/$CLUSTER" \
   "$(only 4d97b98b-1d4f-4787-a291-c67834d212e7)" # Network Contributor
-grant ServicePrincipal "$github" "Role Based Access Control Administrator" "$root/$REGISTRY" \
-  "$(only 7f951dda-4ed3-4680-a7ca-43fe172d538d)" # AcrPull
+# The group of the registry of Azure, empty, with a permission of the identity of GitHub to give in it: free, but one
+# permission more. The permission first, so that it doesn't depend on Azure taking it with the group.
+if [[ $(az group exists --name "$OLD") == true ]]; then
+  az role assignment delete --assignee "$github" --scope "$root/$OLD" --output none
+  az group delete --name "$OLD" --yes --output none
+  echo "  deleted  group $OLD, of the registry that there is no more"
+fi
 # And nothing else, given by hand some other day.
-extra=$(($(az role assignment list --all --assignee-object-id "$github" --fill-principal-name false --query "length(@)") - 5))
+extra=$(($(az role assignment list --all --assignee-object-id "$github" --fill-principal-name false --query "length(@)") - 4))
 [[ $extra == 0 ]] || { echo "the identity of GitHub has $extra permissions that aren't in this script" >&2 && exit 1; }
 
 # None of the four is a password, but the repository is public: as secrets, GitHub hides them in its logs. The last one is
@@ -155,7 +162,7 @@ az identity show --name boutique-github --resource-group $STATE --query clientId
 printf %s "$account" | gh secret set AZURE_STATE_ACCOUNT --repo $REPO --env $ENVIRONMENT
 
 # What this account may have, which can only be asked once the services are on. The cluster takes the 6 CPUs, 4
-# of one family and 2 of another, and one public address; the entry from outside will take a second one.
+# of one family and 2 of another, and one public address; the entrance from outside takes a second one.
 echo "Limits in $LOCATION (used, of how many):"
 az vm list-usage --location "$LOCATION" \
   --query "[?name.value=='cores' || name.value=='standardDDSv4Family' || name.value=='standardEDSv4Family'].[name.localizedValue, currentValue, limit]"

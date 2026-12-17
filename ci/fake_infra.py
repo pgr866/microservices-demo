@@ -20,7 +20,8 @@ SUBJECT = "repo:owner@1/repository@2:environment:azure"
 ONLY = ("((!(ActionMatches{{'x/write'}})) OR (@Request[x:RoleDefinitionId] GuidEquals {{{0}}} AND @Request[x:PrincipalType] y {{'ServicePrincipal'}})) AND "
         "((!(ActionMatches{{'x/delete'}})) OR (@Resource[x:RoleDefinitionId] GuidEquals {{{0}}} AND @Resource[x:PrincipalType] y {{'ServicePrincipal'}}))")
 # What each role lets do, as far as it is asked.
-LETS = {"Contributor": {"actions": ["*"], "notActions": ["Microsoft.Authorization/*/Delete", "Microsoft.Authorization/*/Write"]},
+LETS = {"Owner": {"actions": ["*"]},
+        "Contributor": {"actions": ["*"], "notActions": ["Microsoft.Authorization/*/Delete", "Microsoft.Authorization/*/Write"]},
         "Role Based Access Control Administrator": {"actions": ["Microsoft.Authorization/roleAssignments/write", "Microsoft.Authorization/roleAssignments/delete", "*/read"]}}
 
 
@@ -45,7 +46,7 @@ class World:
         for p in permissions:
             if p["who"] == "github" and p["where"] != "tfstate":
                 self.give(p["role"], f"/subscriptions/{SUBSCRIPTION}/resourceGroups/{p['where']}", ONLY.format(self.number(p["may_give"])) if "may_give" in p else None)
-        self.groups, self.things, self.told, self.rates = ["boutique-cluster", "boutique-registry"], [], [], True
+        self.groups, self.things, self.told, self.rates = ["boutique-cluster"], [], [], True
         self.asked, self.ran = set(), []
 
     def number(self, role):

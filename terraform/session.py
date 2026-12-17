@@ -3,11 +3,11 @@
 repository, is compared with what was decided, and only that file is applied, which asks nothing (ADR 0021).
 
     python3 terraform/session.py enter                    # the second factor, in the pass and in one asked for again
-    python3 terraform/session.py create registry          # plans, compares with ci/terraform.toml and, if it is the same, applies
+    python3 terraform/session.py create budget            # plans, compares with ci/terraform.toml and, if it is the same, applies
     python3 terraform/session.py create cluster           # the same, but it stops at the summary, for the author's yes; then
     python3 terraform/session.py apply cluster            #   the plan that was checked, and no other
-    python3 terraform/session.py create argocd -var revision=session/2
-    python3 terraform/session.py destroy argocd -var revision=session/2       # compares with the state, and applies
+    python3 terraform/session.py create argocd -var revision=main
+    python3 terraform/session.py destroy argocd -var revision=main            # compares with the state, and applies
     python3 terraform/session.py clean                    # at the end: whatever plan is left
 
 To create, the plan has to make what ci/terraform.toml lists for its folder, by name, and touch nothing else; what of that
@@ -43,7 +43,7 @@ sys.path.insert(0, str(ROOT / "azure"))
 from public import public  # noqa: E402
 
 # Each folder with its state in Azure, with its list in ci/terraform.toml and what its addresses begin with.
-FOLDERS = {"budget": ("budget", ""), "registry": ("registry", ""), "cluster": ("cluster", ""), "argocd": ("modules/argocd", "module.argocd.")}
+FOLDERS = {"budget": ("budget", ""), "cluster": ("cluster", ""), "argocd": ("modules/argocd", "module.argocd.")}
 ASKS = {"cluster"}
 STORAGE = "https://storage.azure.com/"
 PLANS = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / "boutique-plans"

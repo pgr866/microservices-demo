@@ -3,7 +3,7 @@
 context = "boutique-aks"        # the name that terraform/cluster gives it in the kubeconfig
 provider = "azure"              # what each machine says of itself (spec.providerID)
 euros_an_hour = 0.40            # with everything on (terraform/README.md)
-components = ["../../components/images-acr"]    # what Argo CD adds to each scenario: the images of the registry
+components = ["../../components/images-ghcr"]   # what Argo CD adds to each scenario: the images of the registry of GitHub
 
 [pools.app]
 machines = 2

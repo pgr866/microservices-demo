@@ -7,10 +7,6 @@ mock_provider "azurerm" {
   mock_data "azurerm_resource_group" {
     defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/group" }
   }
-  override_data {
-    target = data.azurerm_resource_group.registry
-    values = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/boutique-registry" }
-  }
   mock_resource "azurerm_subnet" {
     defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/group/providers/Microsoft.Network/virtualNetworks/boutique/subnets/nodes" }
   }
@@ -22,9 +18,6 @@ mock_provider "azurerm" {
   }
   mock_resource "azurerm_kubernetes_cluster" {
     defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/group/providers/Microsoft.ContainerService/managedClusters/boutique" }
-  }
-  mock_data "azurerm_kubernetes_cluster" {
-    defaults = { kubelet_identity = [{ object_id = "00000000-0000-0000-0000-000000000000" }] }
   }
 }
 
@@ -119,10 +112,6 @@ run "what_the_cluster_may_do" {
   assert {
     condition     = azurerm_role_assignment.network.role_definition_name == "Network Contributor" && azurerm_role_assignment.network.scope == azurerm_subnet.nodes.id
     error_message = "The cluster may change its network, and nothing else."
-  }
-  assert {
-    condition     = azurerm_role_assignment.images.role_definition_name == "AcrPull" && endswith(azurerm_role_assignment.images.scope, "/resourceGroups/boutique-registry")
-    error_message = "The machines may download images from the registry, and nothing else."
   }
 }
 
