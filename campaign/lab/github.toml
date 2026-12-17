@@ -1,0 +1,24 @@
+# Lab: the rehearsal of the pipeline of the experiment in GitHub, with kind inside a machine of 4 CPUs (campaign/rehearse.sh,
+# ADR 0033). The runs of the short plan, the pod-kill in the four scenarios and the intruder in A and B, in two rounds, so that
+# the jobs go from one round to the next and one of them stops halfway. Half the rate, for the 4 CPUs, and no [machine]: it
+# looks at the desktop of a laptop, which a machine of GitHub doesn't have. Its numbers aren't worth anything; that everything
+# fits together, yes. ~50 min of runs, and ~15 to bring kind up.
+name = "github"
+sessions = [2]
+seed = "github"
+attempts = 3
+
+[load]
+rate = 10
+witness = 1
+warmup = "30s"
+duration = "2m30s"
+fault_at = "1m"
+
+[experiments.e2]
+scenarios = ["a", "b", "c", "d"]
+fault = "chaos/e2-pod-kill.yaml"
+
+[experiments.e3i]
+scenarios = ["a", "b"]
+fault = "isolation/e3-intruder.yaml"

@@ -634,6 +634,15 @@ def kube(job, path):
     return status, json.loads(text) if text.startswith(("{", "[")) else text
 
 
+def kubeconfig(server, authority, bearer):
+    """The way into the cluster, as kubectl and the provider of Helm read it: where it is, its certificate and the pass, under
+    the name that terraform/argocd gives it. The pipeline of the experiment writes the same (campaign/pipeline.py)."""
+    return {"apiVersion": "v1", "kind": "Config", "current-context": CONTEXT,
+            "clusters": [{"name": CONTEXT, "cluster": {"server": server, "certificate-authority-data": base64.b64encode(authority.encode()).decode()}}],
+            "users": [{"name": "github", "user": {"token": bearer.removeprefix("Bearer ")}}],
+            "contexts": [{"name": CONTEXT, "context": {"cluster": CONTEXT, "user": "github"}}]}
+
+
 def way_in(job):
     """Where the cluster is, its certificate, and a new pass for it, written where the provider of Helm looks for them, under
     the name that terraform/argocd gives it: the same code as from the computer of the author, which has kubelogin in its place.
@@ -641,14 +650,10 @@ def way_in(job):
     if job.github:
         fresh(job, AZURE, AKS)
     server, authority, bearer = job.cluster()
-    config = {"apiVersion": "v1", "kind": "Config", "current-context": CONTEXT,
-              "clusters": [{"name": CONTEXT, "cluster": {"server": server, "certificate-authority-data": base64.b64encode(authority.encode()).decode()}}],
-              "users": [{"name": "github", "user": {"token": bearer.removeprefix("Bearer ")}}],
-              "contexts": [{"name": CONTEXT, "context": {"cluster": CONTEXT, "user": "github"}}]}
     (HOME / ".kube").mkdir(mode=0o700, exist_ok=True)
     file = HOME / ".kube/config"
     file.touch(mode=0o600)
-    file.write_text(json.dumps(config))
+    file.write_text(json.dumps(kubeconfig(server, authority, bearer)))
     job.kube = server, ssl.create_default_context(cadata=authority), bearer
     began = time.time()
     while (status := kube(job, "/api/v1/namespaces/kube-system")[0]) in (401, 403) and time.time() - began < TAKES:

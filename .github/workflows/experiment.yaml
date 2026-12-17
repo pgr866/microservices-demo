@@ -1,0 +1,213 @@
+# The experiment, by hand: a session of the campaign in the cluster of AKS, a round in each job, or its rehearsal with kind inside
+# a machine of GitHub (campaign/pipeline.py, ADR 0033). Never by itself: the cluster exists only during a session.
+#
+#   gh workflow run experiment.yaml --ref main -f cluster=aks -f plan=campaign/<plan>.toml -f session=1 -f revision=<tag>
+#   gh workflow run experiment.yaml --ref <branch>                     # the rehearsal, kind, with that branch: ~1 h
+#
+# In AKS the author approves each round when it begins, in the page of the run: one job each, ~3 h 20 min, since GitHub cuts a
+# job at 6 h. The cluster and Argo CD at that tag are of infra.yaml (-f revision=<tag>), and its net is the computer of the
+# author. What each round measured is kept in the storage of the state, under campaign/<plan>/, and the next job, or the next
+# session, goes on from there; the job analysis, with no pass, analyses all of it at the end.
+#
+# The jobs round only exist once this is in main, since the environment azure admits no other branch; the rehearsal runs
+# from any branch that has this file, once GitHub knows it. The CI tries the script with a GitHub, an Azure and a storage
+# that aren't there, and looks at what is written here (ci/checks.py, jobs and experiment).
+name: Experiment
+on:
+  workflow_dispatch:
+    inputs:
+      cluster:
+        description: aks (the campaign, approved round by round) or kind (its rehearsal, in the machine of GitHub)
+        type: choice
+        options: [kind, aks]
+        default: kind
+      plan:
+        description: The plan, a file of campaign/ (in kind, one without [machine])
+        type: string
+        default: campaign/lab/github.toml
+      session:
+        description: The session of the plan, from 1
+        type: number
+        default: 1
+      revision:
+        description: In AKS, the tag of the campaign, which Argo CD reads; in kind, empty is this commit
+        type: string
+        default: ""
+
+permissions: {}
+
+# Two at once would measure in the same cluster, and keep in the same place. The second one waits.
+concurrency:
+  group: experiment
+  cancel-in-progress: false
+
+jobs:
+  # What is measured, and at which commit, with no pass: the plan, the session, and in AKS a revision of the history of main,
+  # which the jobs round check out and run next to the pass. This job runs the code of main, not that of the revision.
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      rounds: ${{ steps.plan.outputs.rounds }}
+      plan: ${{ steps.plan.outputs.plan }}
+      name: ${{ steps.plan.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The image
+        run: docker build --target pipeline --tag pipeline campaign
+
+      # What is typed in the form goes by the environment, never written into the command.
+      - name: What is measured
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CLUSTER: ${{ inputs.cluster }}
+          PLAN: ${{ inputs.plan }}
+          SESSION: ${{ inputs.session }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$GITHUB_STEP_SUMMARY:/summary" \
+            --volume "$GITHUB_OUTPUT:/output" --env GITHUB_ACTIONS --env GITHUB_REPOSITORY --env GITHUB_SHA --env GITHUB_TOKEN \
+            --env CLUSTER --env PLAN --env SESSION --env REVISION \
+            pipeline plan --summary /summary --output /output
+
+  # The rehearsal: kind inside this machine, the tools and a session at this commit, and the plan round by round as the jobs
+  # round would do it. No pass, no secret: what it measured goes as an artifact.
+  rehearsal:
+    name: rehearsal
+    if: inputs.cluster == 'kind'
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    outputs:
+      measures: ${{ steps.rehearse.outputs.measures }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: The image
+        run: docker build --target kind --tag rehearsal campaign
+
+      # The Docker of the machine, for kind, and its network: the API server of kind is at 127.0.0.1.
+      - name: Rehearse
+        id: rehearse
+        env:
+          REVISION: ${{ needs.plan.outputs.sha }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+          SESSION: ${{ inputs.session }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/work"
+          docker run --rm --user "$(id -u):$(id -g)" --group-add "$(stat -c %g /var/run/docker.sock)" --network host \
+            --volume /var/run/docker.sock:/var/run/docker.sock --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/work:/work" \
+            --volume "$GITHUB_STEP_SUMMARY:/summary" --volume "$GITHUB_OUTPUT:/output" \
+            --env GITHUB_ACTIONS --env REVISION --env PLAN --env SESSION --env WORK=/work --env SUMMARY=/summary --env OUTPUT=/output \
+            rehearsal
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: rehearsal
+          path: ${{ runner.temp }}/work/results
+          retention-days: 14
+
+  # A round of the session in each job, one after another, each approved by the author when it begins: the first round with
+  # something left to do. With the pass of the identity of GitHub; what it may do is what campaign/pipeline.py does.
+  round:
+    name: round
+    if: inputs.cluster == 'aks'
+    needs: plan
+    runs-on: ubuntu-24.04
+    # What GitHub gives a job. The campaign stops beginning runs at 5 h 15 min.
+    timeout-minutes: 360
+    # What Azure looks at. Its rules, which Azure doesn't see, are of GitHub: somebody approves it, and only from main.
+    environment: azure
+    permissions:
+      contents: read
+      # To ask GitHub for the paper that says who this job is. It lets write nothing.
+      id-token: write
+    strategy:
+      matrix:
+        round: ${{ fromJSON(needs.plan.outputs.rounds) }}
+      max-parallel: 1
+      fail-fast: true
+    outputs:
+      measures: ${{ steps.round.outputs.measures }}
+    steps:
+      # The only code of others in the job that has the pass. The commit that plan checked: of the history of main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: The image
+        run: docker build --target pipeline --tag pipeline campaign
+
+      - name: A folder for the results
+        run: mkdir -p "$RUNNER_TEMP/results"
+
+      # exec: to cancel a run, GitHub tells only the shell; the script has to hear it, to keep what was measured.
+      - name: The next round
+        id: round
+        env:
+          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          STATE_ACCOUNT: ${{ secrets.AZURE_STATE_ACCOUNT }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+          SESSION: ${{ inputs.session }}
+          EXPECTED: ${{ needs.plan.outputs.sha }}
+        run: |
+          exec docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/results:/results" \
+            --volume "$GITHUB_STEP_SUMMARY:/summary" --volume "$GITHUB_OUTPUT:/output" \
+            --env GITHUB_ACTIONS --env GITHUB_REPOSITORY --env GITHUB_TOKEN \
+            --env ACTIONS_ID_TOKEN_REQUEST_URL --env ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            --env ARM_CLIENT_ID --env ARM_TENANT_ID --env ARM_SUBSCRIPTION_ID --env STATE_ACCOUNT --env PLAN --env SESSION --env EXPECTED \
+            pipeline round --cluster aks --results /results --summary /summary --output /output
+
+  # The analysis of what there is, at the end, with no pass: measures.csv from the last job, small and with nothing of the
+  # account, in the image of analysis/. Its report goes to the page of the run, and with the index and the tables, as an artifact.
+  analysis:
+    name: analysis
+    needs: [plan, rehearsal, round]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.rehearsal.result == 'success' || needs.round.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: The image
+        run: docker build --tag analysis analysis
+
+      - name: The analysis
+        env:
+          MEASURES: ${{ needs.round.outputs.measures || needs.rehearsal.outputs.measures }}
+          NAME: ${{ needs.plan.outputs.name }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/results"
+          base64 -d <<<"$MEASURES" | tar -xz --no-same-owner -C "$RUNNER_TEMP/results"
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/results:/results" \
+            analysis python3 analysis/analysis.py "/results/$NAME/measures.csv"
+          cat "$RUNNER_TEMP/results/$NAME/analysis/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: analysis
+          path: ${{ runner.temp }}/results
+          retention-days: 90
