@@ -907,11 +907,16 @@ def copies(s):
         kills.append(began)
         time.sleep(max(0, began + APART - time.time()))
     time.sleep(campaign.LATE)
+    # The counters of each copy as they were read last before the kill, and 50 s after: what they went up is the new pod alone,
+    # since the next kill comes 75 s after. Not increase(), which guesses what goes beyond the readings, nor a window that
+    # begins with the kill: the first reading after it may already have the new pod in it, and then it went up nothing.
     of = 'resource_kind="Pod", resource_request_operation="create"'
+    read = lambda what, at: {m["pod"]: v for m, v in s.ask(f"kyverno_admission_review_duration_seconds_{what}{{{of}}}", at)}
     each = []
     for began in kills:
-        took = {m["pod"]: v for m, v in s.ask(f"sum by (pod) (increase(kyverno_admission_review_duration_seconds_sum{{{of}}}[{APART - 5}s]))", began + APART - 5) if v}
-        asked = sum(v for _, v in s.ask(f"sum(increase(kyverno_admission_review_duration_seconds_count{{{of}}}[{APART - 5}s]))", began + APART - 5))
+        before, after = ({w: read(w, at) for w in ("sum", "count")} for at in (began - 1, began + 50))
+        took = {c: after["sum"][c] - before["sum"].get(c, 0) for c in after["sum"] if after["sum"][c] > before["sum"].get(c, 0)}
+        asked = sum(after["count"].values()) - sum(before["count"].values())
         each.append({"seconds": round(sum(took.values()), 3), "questions": round(asked), "copies": sorted(public(c) for c in took)})
     s.fact("copies", {"of_kyverno": len(replicas), "kills": each})
     if not any(k["questions"] for k in each):
@@ -1187,7 +1192,7 @@ def stage(s):
     if done.returncode:
         raise No(listed([line for line in lines if not line.startswith("yes")] or done.stderr.strip().splitlines()[-1:]),
                  f"results/azure/{s.out.name}/staging.txt has all that it said")
-    if get("namespace", "boutique-staging"):
+    if scenario.get("namespace", "boutique-staging"):
         raise No("the staging is still up", "azure/staging.py takes it down: kubectl delete application boutique-staging -n argocd")
     deployed = next((line.split(": ", 1)[1] for line in lines if line.startswith("yes, deploy: ")), "")
     return f"{deployed}; next to boutique-{PRODUCTION}, in {time.time() - began:.0f} s, and nothing of it is left"
