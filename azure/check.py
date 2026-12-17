@@ -1158,7 +1158,9 @@ def entrance(s):
     status, headers, certificate = request(address, https, host, context)
     said = lambda name: [v for k, v in headers if k.lower() == name]
     issuer = dict(x[0] for x in certificate["issuer"])
-    if " 200 " not in f"{status} ":
+    if " 404 " in f"{status} ":
+        wrong.append(f"by HTTPS it says {status}: the entrance goes to no scenario, and production is {scenario.production() or 'none'}")
+    elif " 200 " not in f"{status} ":
         wrong.append(f"by HTTPS it says {status}")
     if not said("strict-transport-security"):
         wrong.append("without HSTS")
