@@ -1185,9 +1185,27 @@ def check_gate():
             wrong.append(f"{what}: it ends with {code}")
         if word and word not in said.getvalue():
             wrong.append(f"{what}: it doesn't say why: {said.getvalue().strip().splitlines()[-1:] }")
+    # The push, to a registry that refuses it in passing («unknown blob», on the second day of the CD): twice, and it goes on;
+    # three times, and it stops, saying why.
+    for fails, stops in ((2, False), (3, True)):
+        tries = []
+
+        def docker(*command, **kwargs):
+            if command[1] == "push":
+                tries.append(command)
+                return subprocess.CompletedProcess(command, int(len(tries) <= fails), "", "unknown blob")
+            return subprocess.CompletedProcess(command, 0, json.dumps(["r/boutique/frontend@sha256:1"]), "")
+
+        with unittest.mock.patch.object(scanner, "run", docker), unittest.mock.patch("time.sleep"), contextlib.redirect_stdout(io.StringIO()):
+            try:
+                got = publish.push({"frontend": "r/boutique/frontend:t"})
+            except SystemExit as end:
+                got = str(end.code)
+        if stops != ("couldn't be pushed: unknown blob" in str(got)) or (not stops and got != {"frontend": "r/boutique/frontend@sha256:1"}):
+            wrong.append(f"a push refused {fails} times: it gives {got}, after {len(tries)} tries")
     if wrong:
         raise Failed(*wrong)
-    return f"{len(GATE)} cases: it signs all of them, or none, and says why"
+    return f"{len(GATE)} cases: it signs all of them, or none, and says why; and a push refused in passing is tried again, up to three times"
 
 
 # What GitHub may say to ci/propose.py, how the component comes out, and what it has to do: a word of what it says, its exit
