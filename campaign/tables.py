@@ -126,6 +126,8 @@ def spread(groups, relative):
     """How much the same thing varies from one round to another: the deviation within each group, all of them
     together. Relative, as a share of the value; its degrees of freedom."""
     change = math.log if relative else float
+    # A number that was worse than any that could be measured (infinite) varies by nothing that can be said.
+    groups = [[v for v in g if math.isfinite(v)] for g in groups]
     groups = [[change(v) for v in g] for g in groups if len(g) > 1 and (not relative or min(g) > 0)]
     free = sum(len(g) - 1 for g in groups)
     if not free:

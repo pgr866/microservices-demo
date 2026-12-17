@@ -20,12 +20,13 @@ It writes, in results/<plan>/:
     index.csv       a row for each attempt of each run, and one for each run that is missing: what it was, when,
                     the commit it measured, whether it counts, why not, and its main number
     measures.csv    every number of the runs that count, one a row, with the factors of its scenario: what the
-                    analysis reads
+                    analysis reads. inf is a number worse than any that could be measured; empty, one that is missing
 
 Only the standard library of Python.
 """
 import csv
 import json
+import math
 import pathlib
 import re
 import statistics
@@ -88,6 +89,13 @@ def total(points):
 
 def rounded(value, digits):
     return None if value is None else round(value, digits)
+
+
+def worst(value, censored):
+    """A number that a valid run couldn't give because it was worse than any that could be measured: infinite, and not
+    empty, which is a number that is missing. The witness never served again within the run, or the slowest pages of a
+    stretch had more than 5 % failed. Dropped, the worst run of a scenario would make it look better (ADR 0032)."""
+    return math.inf if value is None and censored else value
 
 
 # Whether it counts
@@ -262,7 +270,13 @@ def with_load(where, plan, cell):
 def nothing(where, pages, first, at):
     """No fault: the same two stretches as the neighbor's, 2 min and 2 min. How far from 1 is nothing (ADR 0010)."""
     before, after = slowdown.stretch(pages, first, first + at), slowdown.stretch(pages, first + at, first + 2 * at)
-    return {"times_slower_p95": slowdown.ratio(after, before, "p95_ms"), "times_slower_p50": slowdown.ratio(after, before, "p50_ms")}
+    return {f"times_slower_{k}": worst(slowdown.ratio(after, before, f"{k}_ms"), too_many_failed(before, after, f"{k}_ms"))
+            for k in ("p95", "p50")}
+
+
+def too_many_failed(before, during, key):
+    """There was a percentile before, and none while it was on: too many pages failed to give one."""
+    return bool(before and before[key] and during and during[key] is None)
 
 
 def admission(where, since, rule):
@@ -280,7 +294,7 @@ def kill(where, pages, first, at):
     # new pod to admit, and in B and D only if Kyverno says so: otherwise the number can't be read.
     injection = admission(where, since, "istiod:sidecar_injection_duration_seconds:mean_rate1m")
     kyverno = admission(where, since, "kyverno:pod_admission_duration_seconds:mean_rate1m")
-    return {"served_again_s": cost["served_again_s"], "pod_ready_s": max(p["ready_s"] for p in cost["new_pods"]),
+    return {"served_again_s": worst(cost["served_again_s"], True), "pod_ready_s": max(p["ready_s"] for p in cost["new_pods"]),
             "purchases_failed": cost["witness_after"]["failed"], "kyverno_ms": kyverno if security else 0 if injection is not None else None,
             "injection_ms": injection,
             # The whole creation, as the API server saw it: where it is one, as in kind; empty in AKS.
@@ -290,7 +304,7 @@ def kill(where, pages, first, at):
 def gray(where, pages, first, at):
     cost = load(where / "mttr.json")
     ejected = [p["value"] for p in series(where, "namespace_service:outlier_ejections_active:max") if p["service"] == "productcatalogservice"]
-    return {"failed_while_on": cost["witness_during"]["share_failed"], "served_again_after_end_s": cost["served_again_after_end_s"],
+    return {"failed_while_on": cost["witness_during"]["share_failed"], "served_again_after_end_s": worst(cost["served_again_after_end_s"], True),
             "purchases_failed": cost["witness_during"]["failed"], "ejected": max(ejected, default=None)}
 
 
@@ -301,8 +315,11 @@ def neighbor(where, pages, first, at):
     for p in within(series(where, "namespace_pod_container:cpu_waiting_seconds:rate1m"), since + 60, until):
         if p["pod"] in fault["victims"] and p["container"] == "server":
             waited.setdefault(p["pod"], []).append(p["value"])
-    return {"times_slower_p95": cost["times_slower_p95"], "times_slower_p50": cost["times_slower_p50"],
-            "before_p95_ms": cost["before"]["p95_ms"], "while_on_p95_ms": cost["while_on"]["p95_ms"], "neighbor_cpu": fault["used_cpu"],
+    slow = {f"times_slower_{k}": worst(cost[f"times_slower_{k}"], too_many_failed(cost["before"], cost["while_on"], f"{k}_ms"))
+            for k in ("p95", "p50")}
+    return {**slow, "before_p95_ms": cost["before"]["p95_ms"],
+            "while_on_p95_ms": worst(cost["while_on"]["p95_ms"], too_many_failed(cost["before"], cost["while_on"], "p95_ms")),
+            "neighbor_cpu": fault["used_cpu"],
             "services_on_its_node": len(fault["shop_on_its_node"]),
             "frontend_waited": rounded(max((statistics.fmean(v) for v in waited.values()), default=None), 4)}
 
