@@ -159,7 +159,11 @@ def family(campaign, hypothesis, test, comparisons):
     if test == "interval":
         for row in out:
             row["p"] = None
-            if "estimate" in row:
+            if "estimate" not in row:
+                continue
+            if row["coverage"] == 1 and row["low"] == -math.inf and row["high"] == math.inf:
+                row["verdict"] = f"can't with {row['n']} v {row['m']}"
+            else:
                 row["verdict"] = "no upper end" if row["high"] == math.inf else f"at most {shown(row['high'])}"
         return out
     for row, adjusted in zip(out, stats.holm([row.get("p") for row in out])):
@@ -296,6 +300,8 @@ def head(row):
 def interval_text(row, ratio):
     if row.get("estimate") is None:
         return "–"
+    if row["high"] == math.inf and row["low"] == (0 if ratio else -math.inf) and row["coverage"] == 1:
+        return f"{shown(row['estimate'], ratio)} (no interval: with so few, it would be every number)"
     return f"{shown(row['estimate'], ratio)} ({shown(row['low'], ratio)} to {shown(row['high'], ratio)}, covers {100 * row['coverage']:.0f} %)"
 
 
