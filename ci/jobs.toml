@@ -16,6 +16,10 @@
 #   staging gets into the cluster of AKS, as an administrator, to stage the pull request of the digests: by hand, approved,
 #           from the environment azure, without the secret of the state, and the cluster is told only what writes says
 #           (azure/staging.py). Its pass lets it do anything there: what limits it is the script.
+#   experiment
+#           a round of the campaign in the cluster of AKS, as an administrator: by hand, approved, from the environment azure,
+#           one round after another, only the commit that the job after checked without any pass (of the history of main),
+#           and the storage of the state is told only what writes says (campaign/pipeline.py).
 
 [[job]]
 workflow = "infra.yaml"
@@ -66,3 +70,12 @@ does = "staging"
 writes = ["PATCH /apis/argoproj.io/v1alpha1/namespaces/argocd/applications/boutique-staging",
           "DELETE /apis/argoproj.io/v1alpha1/namespaces/argocd/applications/boutique-staging"]
 why = "The staging of the CD (ADR 0029 and 0030): with the approval of the author, it gets into Azure and from there into the cluster of AKS, and asks Argo CD to deploy scenario B with the images of the pull request of the digests in its own namespace, with the test of the shop, and then deletes it. It reads the pull request (pull-requests: read) and writes nothing in GitHub. Its pass is that of the identity of GitHub, which is an administrator of the cluster: in it, it may only ask for the sync of the staging and delete it."
+
+[[job]]
+workflow = "experiment.yaml"
+name = "round"
+does = "experiment"
+when = "inputs.cluster == 'aks'"
+after = "plan"
+writes = ["PUT tfstate/campaign/<plan>/<run>.tar.gz and campaign.json"]
+why = "A round of a session of the campaign (ADR 0033), approved by the author when it begins: it gets into Azure and from there into the cluster of AKS, with the pass of the identity of GitHub, and gives the campaign only a kubeconfig with that cluster. It checks out the commit that plan checked, with no pass, to be in the history of main; it keeps what was measured in the storage of the state, under campaign/, where the identity already writes the states, and never a state nor a delete. It writes nothing in GitHub."
