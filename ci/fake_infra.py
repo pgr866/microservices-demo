@@ -47,6 +47,7 @@ class World:
             if p["who"] == "github" and p["where"] != "tfstate":
                 self.give(p["role"], f"/subscriptions/{SUBSCRIPTION}/resourceGroups/{p['where']}", ONLY.format(self.number(p["may_give"])) if "may_give" in p else None)
         self.groups, self.things, self.told, self.rates = ["boutique-cluster"], [], [], True
+        self.cluster = True                     # whether there is a cluster of AKS, and Azure gives its credentials
         self.asked, self.ran = set(), []
 
     def number(self, role):
@@ -86,7 +87,20 @@ class World:
         if at.hostname == f"{ACCOUNT}.blob.core.windows.net":
             return (200, None, {"ETag": str(self.version), "x-ms-lease-state": self.lease}) if self.reads else (403, None, {"x-ms-error-code": "AuthorizationPermissionMismatch"})
         assert at.hostname == "management.azure.com", at.hostname
+        if method == "POST":
+            return self.credentials(at.path.removeprefix(f"/subscriptions/{SUBSCRIPTION}")) + ({},)
         return self.azure(at.path.removeprefix(f"/subscriptions/{SUBSCRIPTION}"), urllib.parse.parse_qs(at.query)) + ({},)
+
+    def credentials(self, path):
+        """What Azure gives to whoever may get into the cluster: a kubeconfig, with where it is and its certificate. 404 if there
+        is none, as between sessions."""
+        assert path == "/resourceGroups/boutique-cluster/providers/Microsoft.ContainerService/managedClusters/boutique/listClusterUserCredential", path
+        if not self.cluster:
+            return 404, {"error": {"code": "ResourceNotFound", "message": f"The Resource 'boutique' under group 'boutique-cluster' of {SUBSCRIPTION} was not found."}}
+        config = (f"apiVersion: v1\nclusters:\n- cluster:\n    certificate-authority-data: {base64.b64encode(b'the authority').decode()}\n"
+                  f"    server: https://boutique-{ME[-8:]}.hcp.spaincentral.azmk8s.io:443\n  name: boutique\nusers:\n- name: clusterUser\n  user:\n"
+                  "    exec:\n      command: kubelogin\n")
+        return 200, {"kubeconfigs": [{"name": "clusterUser", "value": base64.b64encode(config.encode()).decode()}]}
 
     def github(self, path):
         if path == "environments/azure":

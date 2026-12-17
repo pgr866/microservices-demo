@@ -1,0 +1,62 @@
+# The staging of the pull request of the digests, by hand and during a session: scenario B with the images that it proposes,
+# in a namespace of its own of the cluster of AKS, with the test of the shop, and then nothing, whether it passed or not
+# (azure/staging.py, ADR 0029 and 0030). Never by itself: only a session has a cluster, and a merge in the middle of the
+# campaign would deploy it next to what is measured.
+#
+#   gh workflow run staging.yaml --ref main -f pull=63     # and the author approves it, in the page of the run
+#
+# It only exists once it is in main, and the environment admits no other branch. The CI tries the script with a GitHub, an
+# Azure and a cluster that aren't there, and looks at what is written here (ci/checks.py, jobs and staging).
+name: Staging
+on:
+  workflow_dispatch:
+    inputs:
+      pull:
+        description: The number of the pull request of the digests
+        required: true
+        type: number
+
+permissions: {}
+
+# Two at once would put up two stagings, and there is room for one.
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    name: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # What Azure looks at. Its rules, which Azure doesn't see, are of GitHub: somebody approves it, and only from main.
+    environment: azure
+    permissions:
+      contents: read
+      # To read the pull request: which branch, what it changes, and whether GitHub would merge it. It writes nothing.
+      pull-requests: read
+      # To ask GitHub for the paper that says who this job is. It lets write nothing.
+      id-token: write
+    steps:
+      # The only code of others in the job that has the pass. No cache either: what another job left isn't brought here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tools
+        run: docker build --target infra --tag infra ci
+
+      # exec: to cancel a run, GitHub tells only the shell; the script has to hear it, to take the staging down. The number
+      # goes by the environment, never written into the command: what is typed in a form isn't code.
+      - name: Get into the cluster, and stage it
+        env:
+          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PULL: ${{ inputs.pull }}
+        run: |
+          exec docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$GITHUB_STEP_SUMMARY:/summary" \
+            --env GITHUB_ACTIONS --env GITHUB_REPOSITORY --env GITHUB_TOKEN \
+            --env ACTIONS_ID_TOKEN_REQUEST_URL --env ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            --env ARM_CLIENT_ID --env ARM_TENANT_ID --env ARM_SUBSCRIPTION_ID \
+            --entrypoint python3 infra azure/staging.py "$PULL" --summary /summary

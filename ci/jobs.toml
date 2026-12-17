@@ -12,6 +12,9 @@
 #   digests opens the pull request that takes the images that were signed to git: after the job that signs, in the same
 #           workflow, never next to its paper, from main only, with no environment and no secret; and that workflow never
 #           runs for the component that it writes.
+#   staging gets into the cluster of AKS, as an administrator, to stage the pull request of the digests: by hand, approved,
+#           from the environment azure, without the secret of the state, and the cluster is told only what writes says
+#           (azure/staging.py). Its pass lets it do anything there: what limits it is the script.
 
 [[job]]
 workflow = "infra.yaml"
@@ -33,3 +36,11 @@ name = "digests"
 does = "digests"
 after = "images"
 why = "The pull request of the CD (ADR 0024 and 0028): it pushes the branch cd/images with the component of the images (contents: write), and opens the pull request or brings it up to date (pull-requests: write); its CI GitHub holds until the author approves it. It doesn't push images nor sign: who may write in the repository doesn't sit next to the paper that signs."
+
+[[job]]
+workflow = "staging.yaml"
+name = "staging"
+does = "staging"
+writes = ["PATCH /apis/argoproj.io/v1alpha1/namespaces/argocd/applications/boutique-staging",
+          "DELETE /apis/argoproj.io/v1alpha1/namespaces/argocd/applications/boutique-staging"]
+why = "The staging of the CD (ADR 0029 and 0030): with the approval of the author, it gets into Azure and from there into the cluster of AKS, and asks Argo CD to deploy scenario B with the images of the pull request of the digests in its own namespace, with the test of the shop, and then deletes it. It reads the pull request (pull-requests: read) and writes nothing in GitHub. Its pass is that of the identity of GitHub, which is an administrator of the cluster: in it, it may only ask for the sync of the staging and delete it."

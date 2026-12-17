@@ -47,7 +47,11 @@ STATE = "boutique-state"                                # and where the state is
 
 # Who GitHub has to sign for. With another one, Azure refuses the paper: it isn't for it.
 AUDIENCE = "api://AzureADTokenExchange"
-AZURE, STORAGE = "https://management.azure.com", "https://storage.azure.com"
+# The three doors of Azure that it gets a pass for: what there is, what is inside of the storage, and the clusters of AKS. That
+# of the clusters is an application of Microsoft that every AKS with Entra ID believes; the same number in every directory.
+AZURE, STORAGE, AKS = "https://management.azure.com", "https://storage.azure.com", "6dae42f8-4368-4678-94ff-3960e28e3630"
+# The cluster of terraform/cluster: its group and its name.
+CLUSTER = ("boutique-cluster", "boutique")
 # What the job is given, with the secret that each one is in (terraform/bootstrap.sh).
 GIVEN = {"ARM_CLIENT_ID": "AZURE_CLIENT_ID", "ARM_TENANT_ID": "AZURE_TENANT_ID", "ARM_SUBSCRIPTION_ID": "AZURE_SUBSCRIPTION_ID",
          "STATE_ACCOUNT": "AZURE_STATE_ACCOUNT"}
@@ -164,7 +168,7 @@ class Job:
         return f"/subscriptions/{self.env['ARM_SUBSCRIPTION_ID']}"
 
     def bearer(self, of):
-        """The pass of Azure for one of its two doors: what there is, and what is inside of the storage."""
+        """The pass of Azure for one of its three doors: what there is, what is inside of the storage, and the clusters."""
         if of not in self.passes:
             if self.github:
                 raise NotLooked("Azure hasn't let it in")
@@ -180,6 +184,29 @@ class Job:
         url = f"{AZURE}{path}?{urllib.parse.urlencode({'api-version': version} | {'$' + k: v for k, v in query.items()})}"
         status, _, text = http("GET", url, self.bearer(AZURE))
         return status, json.loads(text) if text.startswith("{") else {}
+
+    def cluster(self):
+        """The way into the cluster of AKS, without kubelogin nor az, here and in GitHub: where it is, the certificate that
+        its API server shows, which Azure gives to whoever may get in, and a pass of Entra ID for it. It is the only request
+        to Azure that isn't a GET, and it changes nothing: Azure asks for a POST to give credentials. The pass is that of the
+        identity, which the bootstrap lets into the cluster as an administrator: what limits who uses it is their code. The
+        staging of the CD uses it (azure/staging.py), and so will the pipeline of the infrastructure, to install Argo CD."""
+        group, name = CLUSTER
+        url = (f"{AZURE}{self.subscription}/resourceGroups/{group}/providers/Microsoft.ContainerService/managedClusters/{name}"
+               "/listClusterUserCredential?api-version=2024-09-01")
+        status, _, text = http("POST", url, self.bearer(AZURE))
+        if status == 404:
+            raise No("there is no cluster", "the staging and everything that goes inside the cluster only during a session: terraform/README.md")
+        if status != 200:
+            answer = json.loads(text) if text.startswith("{") else {}
+            raise No(f"Azure doesn't give its credentials ({status}, {answer.get('error', {}).get('code', 'no reason')})",
+                     "its permission over the group of the cluster: terraform/bootstrap.sh")
+        config = base64.b64decode(json.loads(text)["kubeconfigs"][0]["value"]).decode()
+        server = re.search(r"^\s+server: (\S+)\s*$", config, re.MULTILINE)
+        authority = re.search(r"^\s+certificate-authority-data: (\S+)\s*$", config, re.MULTILINE)
+        if not server or not authority:
+            raise No("what Azure gives isn't a kubeconfig with the address of the cluster and its certificate", "look at it from the computer of the author")
+        return server[1], base64.b64decode(authority[1]).decode(), self.bearer(AKS)["Authorization"]
 
     def every(self, path, *args, **query):
         status, answer = self.ask(path, *args, **query)
@@ -213,29 +240,35 @@ def paper(job):
     return f"«{says['sub']}», signed by {says['iss'].removeprefix('https://')}, for {says['aud']}, and worth {(says['exp'] - says['iat']) / 60:.0f} min"
 
 
+def enter(job, *doors):
+    """The paper of GitHub changed for a pass of Azure, for each of these doors: one request each."""
+    for of in doors:
+        status, _, text = http("POST", f"https://login.microsoftonline.com/{job.env['ARM_TENANT_ID']}/oauth2/v2.0/token", form={
+            "grant_type": "client_credentials", "client_id": job.env["ARM_CLIENT_ID"], "scope": f"{of}/.default",
+            "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", "client_assertion": job.paper})
+        answer = json.loads(text) if text.startswith("{") else {}
+        if status != 200:
+            why = answer.get("error_description", "without a reason").split(" Trace ID:")[0].split("\r\n")[0]
+            raise No(f"Azure refuses it ({status}): {why}", "what it believes is in the identity boutique-github, and terraform/bootstrap.sh writes it: "
+                     "it has to be, letter by letter, what the paper says")
+        job.passes[of] = answer["access_token"]
+
+
 @asks("door", "Azure changes that paper for a pass of its own", ["paper"])
 def door(job):
     if missing := [secret for name, secret in GIVEN.items() if not job.env.get(name)]:
         raise No(f"the job doesn't have {', '.join(missing)}",
                  f"they are secrets of the environment {ENVIRONMENT}, which only its jobs get, and terraform/bootstrap.sh writes them")
     if job.github:
-        for of in (AZURE, STORAGE):
-            status, _, text = http("POST", f"https://login.microsoftonline.com/{job.env['ARM_TENANT_ID']}/oauth2/v2.0/token", form={
-                "grant_type": "client_credentials", "client_id": job.env["ARM_CLIENT_ID"], "scope": f"{of}/.default",
-                "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", "client_assertion": job.paper})
-            answer = json.loads(text) if text.startswith("{") else {}
-            if status != 200:
-                why = answer.get("error_description", "without a reason").split(" Trace ID:")[0].split("\r\n")[0]
-                raise No(f"Azure refuses it ({status}): {why}", "what it believes is in the identity boutique-github, and terraform/bootstrap.sh writes it: "
-                         "it has to be, letter by letter, what the paper says")
-            job.passes[of] = answer["access_token"]
+        enter(job, AZURE, STORAGE, AKS)
     seen = job.every("/subscriptions", "2022-12-01")
     if [f"/subscriptions/{s['subscriptionId']}" for s in seen] != [job.subscription]:
         raise No(f"it sees {len(seen)} subscriptions, and it has to be only this one", "its permissions: terraform/bootstrap.sh")
     if not job.github:
         raise NotLooked("it was az who let us in, and not GitHub")
     says = claims(job.passes[AZURE])
-    return f"a pass for what there is and another one for the state, each worth {(says['exp'] - time.time()) / 3600:.1f} h, in a single subscription"
+    return (f"a pass for what there is, another one for the state and another for the clusters, each worth {(says['exp'] - time.time()) / 3600:.1f} h, "
+            "in a single subscription")
 
 
 @asks("environment", "Only a job of main that somebody has approved gets in, and main is protected")

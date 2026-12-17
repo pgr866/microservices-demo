@@ -135,7 +135,10 @@ def applications(aks=False):
     for path in sorted([*REPO.glob("argocd/*.yaml"), *REPO.glob("argocd/lab/*.yaml")]):
         found += objects(path.read_text())
     for chart in ("tools", "scenarios"):
-        out = run("helm", "template", chart, REPO / "argocd" / chart, "--set", f"aks={str(aks).lower()}")
+        # In AKS, as in the second session: with C as production, so that the entrance is there, with its public address and
+        # Let's Encrypt, and what it reserves is counted. Without one, in AKS there is no entrance at all (ADR 0030).
+        production = ["--set", "production=boutique-c"] if aks and chart == "scenarios" else []
+        out = run("helm", "template", chart, REPO / "argocd" / chart, "--set", f"aks={str(aks).lower()}", *production)
         if out.returncode:
             raise Failed(f"argocd/{chart}: {out.stderr.strip()}")
         found += objects(out.stdout)
@@ -544,7 +547,7 @@ def check_kyverno():
         these = objects(text)
         namespaces = [o for o in these if o["kind"] == "Namespace"]
         on = any(n["metadata"]["labels"].get("security") == "on" for n in namespaces)
-        expected = number * sum(o["kind"] == "Deployment" for o in these) if on else 0
+        expected = number * sum(o["kind"] in ("Deployment", "Job") for o in these) if on else 0
         passed, failed, said = kyverno(policies, text, namespaces)
         looked += passed
         if failed:
@@ -682,7 +685,9 @@ ROLES = {"4d97b98b-1d4f-4787-a291-c67834d212e7": "Network Contributor"}
 
 def check_identifiers():
     """No identifier of an account, which Azure writes everywhere, is in what is public"""
-    known, wrong, looked = {*ROLES, "12345678-1234-1234-1234-123456789123"}, [], 0      # the last one, of a test of frontend
+    # Those that are the same for everybody: the roles of Azure, the application of Microsoft that every AKS with Entra ID
+    # believes (azure/infra.py, AKS), and one of a test of frontend.
+    known, wrong, looked = {*ROLES, "6dae42f8-4368-4678-94ff-3960e28e3630", "12345678-1234-1234-1234-123456789123"}, [], 0
     for folder in ("*", ".github/**/*", "aks/*", "argocd/**/*", "azure/**/*", "campaign/**/*", "ci/*", "docs/**/*", "kind/**/*", "kustomize/**/*",
                    "terraform/**/*"):
         for path in sorted(REPO.glob(folder)):
@@ -872,8 +877,10 @@ def judge_jobs(written, listed, policies):
                                     policies.get(listed_job.get("trusted_by", ""), []), listed_job)
             elif listed_job["does"] == "digests":
                 wrong += digests_job(file, where, workflow, job, triggers, environment, others, runs, text, listed_job)
+            elif listed_job["does"] == "staging":
+                wrong += staging_job(where, job, triggers, environment, others, runs, text, listed_job)
             else:
-                wrong.append(f"ci/jobs.toml: the job {name} of {file} does {listed_job['does']}, and there are only azure, images and digests")
+                wrong.append(f"ci/jobs.toml: the job {name} of {file} does {listed_job['does']}, and there are only azure, images, digests and staging")
     wrong += [f"ci/jobs.toml has the job {name} of {file}, and it isn't there" for file, name in sorted(jobs.keys() - found)]
     return wrong, found
 
@@ -900,6 +907,36 @@ def azure_job(where, job, triggers, environment, others, runs, text, listed):
         wrong.append(f"{where} asks for the secrets {', '.join(sorted(asked))}, and terraform/bootstrap.sh writes {', '.join(sorted(there))}. One that isn't there is empty, and nothing says so")
     if list(infra.RUNS) != listed["runs"]:
         wrong.append(f"azure/infra.py may tell Terraform {', '.join(infra.RUNS)}, and ci/jobs.toml says {', '.join(listed['runs'])}")
+    return wrong
+
+
+def staging_job(where, job, triggers, environment, others, runs, text, listed):
+    """The rules of the job that stages the pull request of the digests: what ADR 0030 decided. It gets into Azure as the
+    other one, and from there into the cluster, as an administrator: what it does there is what azure/staging.py says."""
+    import staging
+    wrong = []
+    if environment != "azure":
+        wrong.append(f"{where} isn't of the environment azure: nobody would be asked, and Azure wouldn't let it in")
+    if triggers != {"workflow_dispatch"}:
+        wrong.append(f"{where} runs by {', '.join(sorted(triggers))}, and it has to be only by hand")
+    if job.get("permissions") != {"contents": "read", "pull-requests": "read", "id-token": "write"}:
+        wrong.append(f"{where}: its permissions are {job.get('permissions')}, and it needs to read the repository and the pull request, and to ask "
+                     "for the paper (id-token: write); nothing that writes in GitHub")
+    if others:
+        wrong.append(f"{where} uses {', '.join(sorted(others))}: code of others, next to the pass")
+    if not any(r.startswith("exec docker run ") for r in runs):
+        wrong.append(f"{where}: its last step has to begin with exec docker run, or cancelling it leaves the staging up")
+    if re.search(r"\b(terraform|az|kubectl|helm)\b", "\n".join(runs)) or not any("azure/staging.py" in r for r in runs):
+        wrong.append(f"{where} runs something by itself: only azure/staging.py does, which is what is tried here")
+    # What is typed in the form of a run, written into a command, is code that anybody who may start it writes.
+    if any("${{" in r for r in runs):
+        wrong.append(f"{where} writes what is typed into a command: it goes by the environment (env), never into run")
+    written = {s.removeprefix("azure/") for s in json.loads(bootstrapped()[1].read_text())["secrets"]}
+    asked = set(re.findall(r"secrets\.(\w+)", text))
+    if asked - written or "AZURE_STATE_ACCOUNT" in asked:
+        wrong.append(f"{where} asks for the secrets {', '.join(sorted(asked))}: only those of the bootstrap, and not that of the state, which it doesn't touch")
+    if sorted(f"{m} {p}" for m, p in staging.WRITES) != sorted(listed.get("writes", [])):
+        wrong.append(f"azure/staging.py may write {sorted(f'{m} {p}' for m, p in staging.WRITES)} in the cluster, and ci/jobs.toml says {listed.get('writes')}")
     return wrong
 
 
@@ -1021,6 +1058,22 @@ TAMPER = {
     "the pull request of the images with the environment of Azure": ("environment azure", lambda w, p: w["cd.yaml"]["jobs"]["digests"].update(environment="azure")),
     "the pull request of the images not through propose.py": ("ci/propose.py", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["steps"].pop()),
     "the CD built again by the merge of its own pull request": ("for ever", lambda w, p: w["cd.yaml"]["on"]["push"]["paths"].append("kustomize/**")),
+    "the staging out of its environment": ("isn't of the environment azure", lambda w, p: w["staging.yaml"]["jobs"]["staging"].pop("environment")),
+    "the staging on every push": ("only by hand", lambda w, p: w["staging.yaml"].update(on={"push": None, "workflow_dispatch": None})),
+    "the staging that may write in the pull requests": ("nothing that writes", lambda w, p: w["staging.yaml"]["jobs"]["staging"]["permissions"].update(
+        {"pull-requests": "write"})),
+    "the staging pushing images": ("nothing that writes", lambda w, p: w["staging.yaml"]["jobs"]["staging"]["permissions"].update(packages="write")),
+    "the staging with code of others": ("code of others, next to the pass", lambda w, p: w["staging.yaml"]["jobs"]["staging"]["steps"].insert(
+        1, {"uses": "azure/login@" + "0" * 40})),
+    "the staging with the secret of the state": ("not that of the state", lambda w, p: w["staging.yaml"]["jobs"]["staging"]["steps"][-1]["env"].update(
+        STATE_ACCOUNT="${{ secrets.AZURE_STATE_ACCOUNT }}")),
+    "the staging with a secret of somebody else": ("only those of the bootstrap", lambda w, p: secret(w["staging.yaml"]["jobs"]["staging"])),
+    "the staging that runs kubectl by itself": ("runs something by itself", lambda w, p: w["staging.yaml"]["jobs"]["staging"]["steps"].insert(
+        -1, {"run": "kubectl delete namespace boutique-c"})),
+    "the staging that can't be cut": ("exec docker run", lambda w, p: w["staging.yaml"]["jobs"]["staging"]["steps"][-1].update(
+        run=w["staging.yaml"]["jobs"]["staging"]["steps"][-1]["run"].replace("exec docker", "docker"))),
+    "the staging with what is typed in its command": ("what is typed", lambda w, p: w["staging.yaml"]["jobs"]["staging"]["steps"][-1].update(
+        run=w["staging.yaml"]["jobs"]["staging"]["steps"][-1]["run"].replace('"$PULL"', "${{ inputs.pull }}"))),
 }
 
 
@@ -1091,7 +1144,7 @@ def check_published():
     copies = {f"{registry}/{name}@{source.split('@')[1]}": source for source, name in publish.others().items()}
     # The scenarios with security as Argo CD deploys them, the Job of e2e/ and the pods of E3, which run in their
     # namespace, and the proxy that istiod adds to every pod there.
-    running = set().union(*(images_of(deployed()[s]) for s in ("b", "d")), images_of(kustomizations()["e2e"]),
+    running = set().union(*(images_of(deployed()[s]) for s in ("b", "d", "staging")), images_of(kustomizations()["e2e"]),
                           *(images_of((REPO / f).read_text()) for f in alone() if f.startswith("isolation/")))
     istiod = to_dict((REPO / "kind/istiod-values.yaml").read_text())["global"]
     running |= {istiod["proxy"]["image"], istiod["proxy_init"]["image"]}
@@ -1318,6 +1371,77 @@ def check_infra():
     if wrong:
         raise Failed(*wrong)
     return f"{len(infra.QUESTIONS)} questions, and {len(DOOR)} things that are different, each one noticed"
+
+
+# What can be different in a GitHub, an Azure and a cluster that aren't there (fake_staging.py), the step of azure/staging.py
+# that has to say no, a word of why, and what it writes in the cluster: nothing before it has deployed, and if it has, it
+# takes it down, however it went.
+STAGED = {
+    "the pull request merged": ("pull", "merged", lambda w, c: w.pull.update(state="closed", merged_at="2026-12-17"), []),
+    "a pull request of another branch": ("pull", "only the pull request of the digests", lambda w, c: w.pull["head"].update(ref="x"), []),
+    "a pull request from a fork": ("pull", "only the pull request of the digests", lambda w, c: w.pull["head"].update(repo={"full_name": "x/y"}), []),
+    "a pull request that changes something else too": ("pull", "and nothing else", lambda w, c: w.files.append("src/frontend/main.go"), []),
+    "a pull request without all of main": ("pull", "Update branch", lambda w, c: setattr(w, "behind", 2), []),
+    "a pull request whose CI isn't green": ("pull", "Approve workflows to run", lambda w, c: w.pull.update(mergeable_state="blocked"), []),
+    "a job of another branch": ("door", "refs/heads/x", lambda w, c: setattr(w, "ref", "refs/heads/x"), []),
+    "an identity that Azure doesn't believe": ("door", "AADSTS700213", lambda w, c: setattr(w, "believed", "repo:x"), []),
+    "no cluster": ("door", "there is no cluster", lambda w, c: setattr(w, "cluster", False), []),
+    "no session": ("room", "no session", lambda w, c: c.apps.pop("scenarios"), []),
+    "a session from before the staging": ("room", "no staging", lambda w, c: c.apps.pop("boutique-staging"), []),
+    "D up": ("room", "B doesn't fit next to D", lambda w, c: c.namespaces.add("boutique-d"), []),
+    "D as production": ("room", "only A or C", lambda w, c: c.produce("boutique-d"), []),
+    "a run going on": ("room", "a run of the experiment", lambda w, c: c.runs.append("ref-1-0-1-load"), []),
+    "the test of the shop fails": ("deploy", "wrong: ✗ cart", lambda w, c: (setattr(c, "ends", "Failed"), setattr(c, "log", "  ✗ cart has 1 item\n")),
+                                   ["PATCH", "DELETE"]),
+    "a pod refused by a policy": ("deploy", "refuses its pods", lambda w, c: setattr(c, "ends", "refused"), ["PATCH", "DELETE"]),
+    "cut halfway": ("deploy", "Cut halfway", lambda w, c: setattr(c, "cut_at", 6), ["PATCH", "DELETE"]),
+    "a staging left from before": (None, "taken down first", lambda w, c: c.namespaces.add("boutique-staging"), ["DELETE", "PATCH", "DELETE"]),
+}
+
+
+def check_staging():
+    """azure/staging.py, to a GitHub, an Azure and a cluster that aren't there: yes as it has to be, no to each thing that is different, and
+    nothing left in the cluster"""
+    import unittest.mock
+    # fake_staging from the repository: the image of the CI copies a list of files, and that list is in ci/Dockerfile, which
+    # the CD builds from.
+    sys.path[:0] = [str(HERE), str(REPO / "ci"), str(REPO / "azure")]
+    import fake_infra
+    import fake_staging
+    import infra
+    import staging
+    listed, wrong = tomllib.loads((HERE / "terraform.toml").read_text()), []
+    for what, (which, word, change, writes) in {"as it has to be": (None, "", lambda w, c: None, ["PATCH", "DELETE"]), **STAGED}.items():
+        world, cluster = fake_staging.World(listed["cluster"]["creates"], listed["permission"], ROLES), fake_staging.Cluster()
+        change(world, cluster)
+        said = io.StringIO()
+        with unittest.mock.patch.object(infra, "http", world.http), unittest.mock.patch.object(staging, "REPO", "owner/repository"), \
+                unittest.mock.patch.object(staging.Cluster, "call", lambda self, method, path, body=None: cluster.call(method, path, body)), \
+                unittest.mock.patch.object(staging.ssl, "create_default_context", lambda **_: None), \
+                unittest.mock.patch.dict(os.environ, world.env, clear=True), unittest.mock.patch("time.sleep"), \
+                unittest.mock.patch("sys.argv", ["staging.py", "63"]), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+            code = staging.main()
+        out = said.getvalue()
+        expected = 130 if what == "cut halfway" else 0 if which is None else 1
+        if code != expected:
+            wrong.append(f"{what}: it ends with {code}, and not {expected}: {out.strip().splitlines()[-3:]}")
+        if which and not (re.search(rf"^(NO|NOT LOOKED AT), {which}: ", out, re.MULTILINE) or what == "cut halfway") or word not in out:
+            wrong.append(f"{what}: {which} doesn't say no with «{word}»: {out.strip().splitlines()[-4:]}")
+        if [m for m, _ in cluster.writes] != writes:
+            wrong.append(f"{what}: it writes {cluster.writes} in the cluster, and it should write {writes}")
+        if "boutique-staging" in cluster.namespaces:
+            wrong.append(f"{what}: the staging is left up")
+        if leaked := [s for s in (*fake_infra.SECRET, "azmk8s.io") if s in out]:
+            wrong.append(f"{what}: {len(leaked)} identifiers of the account would be in a public log")
+    # And what it may write is all that it can write: anything else, refused before it gets to the cluster.
+    try:
+        staging.Cluster("http://nowhere").call("DELETE", "/api/v1/namespaces/boutique-c")
+        wrong.append("azure/staging.py would delete another namespace")
+    except SystemExit:
+        pass
+    if wrong:
+        raise Failed(*wrong)
+    return f"5 steps, and {len(STAGED)} things that are different, each one noticed, and the staging taken down whenever it went up"
 
 
 # What can be different in an AKS that isn't there (fake_aks.py), the question that has to notice it, and a word of why.
@@ -1687,30 +1811,52 @@ def check_capacity():
           "the intruder": objects((REPO / "isolation/e3-intruder.yaml").read_text())}
     used = lambda machine: sum(r[0] for r in machine.values())
     fullest = {"carga": ("", inside["carga"])}
-    for scenario, text in scenarios().items():
-        these = objects(text)
+    def placed(machines, scenario):
+        """The pods of a scenario on its two machines: the pairs, one on each; the others, where there is more room. And
+        how its namespace asks: what its LimitRange gives, and the proxy."""
+        these = objects(scenarios()[scenario])
         mesh = any(o["metadata"].get("labels", {}).get("istio-injection") == "enabled" for o in these if o["kind"] == "Namespace")
         given = next((part.get("defaultRequest", part.get("default")) for o in these if o["kind"] == "LimitRange"
                       for part in o["spec"]["limits"] if part["type"] == "Container"), None)
         asks = lambda pod: reserved(pod["spec"], given, mesh and pod["metadata"].get("labels", {}).get("sidecar.istio.io/inject") != "false" and proxy)
-        # Its pods on its two machines: the pairs, one on each; the others, where there is more room.
-        machines, alone = [dict(inside["app"]) for _ in range(app["node_count"])], {}
+        alone = {}
         for o in (o for o in these if o["kind"] == "Deployment"):
             each = asks(o["spec"]["template"])
             if o["spec"].get("replicas", 1) == len(machines):
                 for machine in machines:
-                    machine[o["metadata"]["name"]] = each
+                    machine[f"{scenario}/{o['metadata']['name']}"] = each
             else:
-                alone[o["metadata"]["name"]] = each
+                alone[f"{scenario}/{o['metadata']['name']}"] = each
         for who, each in sorted(alone.items(), key=lambda a: -a[1][0]):
             min(machines, key=used)[who] = each
+        return asks, these
+
+    for scenario in (s for s in scenarios() if s != "staging"):
+        machines = [dict(inside["app"]) for _ in range(app["node_count"])]
+        asks, _ = placed(machines, scenario)
         # Then each part of E3 where the scheduler would put it: of the machines where it may go, that with more room.
         for part, pods in e3.items():
-            where = [m for m in machines if "frontend" in m] if part == "the noisy neighbor" else machines
+            where = [m for m in machines if f"{scenario}/frontend" in m] if part == "the noisy neighbor" else machines
             chosen = min(where, key=used)
             top = max((m | {p["metadata"]["name"]: asks(p) for p in pods} if m is chosen else m for m in machines), key=used)
             if used(top) > used(fullest.get("app", ("", {}))[1]):
                 fullest["app"] = (f", with scenario {scenario} and {part}", top)
+    # The staging of the CD, next to what may play production while it lasts, A or C (azure/staging.py, NEIGHBORS): never
+    # with E3, nor with another scenario. Its test goes to carga, where it takes less than k6, which never runs with it.
+    sys.path[:0] = [str(REPO / "azure")]
+    import staging
+    staged = 0
+    for neighbor in sorted(staging.NEIGHBORS):
+        machines = [dict(inside["app"]) for _ in range(app["node_count"])]
+        placed(machines, neighbor.removeprefix("boutique-"))
+        asks, these = placed(machines, "staging")
+        top = max(machines, key=used)
+        staged = max(staged, used(top))
+        if used(top) > used(fullest.get("app", ("", {}))[1]):
+            fullest["app"] = (f", with the staging next to {neighbor}", top)
+        test = sum(asks(o["spec"]["template"])[0] for o in these if o["kind"] == "Job")
+        if test > inside["carga"]["k6 (load)"][0] + inside["carga"]["k6 (witness)"][0]:
+            fullest["carga"] = (", with the test of the staging", {**inside["carga"], "the test of the staging": [test, 0]})
     wrong, said = [], []
     for pool, (when, these) in sorted(fullest.items()):
         for i, (what, unit) in enumerate((("CPU", "m"), ("memory", " MiB"))):
@@ -1722,7 +1868,7 @@ def check_capacity():
                              f"would stay Pending. Who reserves the most: {most}")
     if wrong:
         raise Failed(*wrong)
-    return ", ".join(said)
+    return ", ".join(said) + f"; the staging next to A or C, at most {staged:.0f} of {room['app'][0]:.0f}m"
 
 
 WORDS = {"and", "bool", "by", "group_left", "group_right", "ignoring", "offset", "on", "or", "unless", "without"}
