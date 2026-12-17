@@ -80,7 +80,8 @@ let_go() { [[ -z $(automated "$1") ]]; }
 gone() { ! kubectl get namespace "$1" >/dev/null 2>&1; }
 
 production() {
-  # Only the value of the parameter changes, in place: in AKS the application has others (aks) that start doesn't know.
+  # Only the value of the parameter changes, in place: in AKS the application has others (aks) that start doesn't know. «add»,
+  # which also writes it where it isn't: Kubernetes keeps an empty value as no value at all.
   local new old index names i
   new=$(named "${1:?which scenario plays production, or none}")
   old=$(parameter production)
@@ -93,7 +94,7 @@ production() {
   for i in "${!names[@]}"; do [[ ${names[$i]} != production ]] || index=$i; done
   ((index >= 0)) || { echo "no session open, or one without the parameter production: start it again" >&2 && exit 1; }
   kubectl patch application.argoproj.io scenarios -n argocd --type json \
-    -p "[{\"op\": \"replace\", \"path\": \"/spec/source/helm/parameters/$index/value\", \"value\": \"$new\"}]" >/dev/null
+    -p "[{\"op\": \"add\", \"path\": \"/spec/source/helm/parameters/$index/value\", \"value\": \"$new\"}]" >/dev/null
   wait_for "the session" 300 up
   if [[ -n $old ]]; then
     # The one before stops following git, and is taken down, with its namespace: no production is none at all. The
