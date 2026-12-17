@@ -12,10 +12,12 @@ halfway, by hand, by a pipeline or by a power cut, the same command goes on with
     python3 campaign/campaign.py run campaign/pilot.toml        # all of it, or what is missing
     python3 campaign/campaign.py index campaign/pilot.toml      # a row for each run, and what is missing
 
-run takes --session N or --run ID (several), to do a part: a job of the pipeline. It needs a session open
-(argocd/session.sh start) at the commit of this checkout, with nothing in it changed. Exit code: 0 if every run
-it was asked for is there and valid; 1 if one is missing; 2 if it couldn't go on. See README.md. Only the
-standard library of Python, and kubectl on the cluster.
+run takes --session N, --round N or --run ID (several), to do a part; --round next is the first round that has
+something left to do, and --for 5h15m begins no attempt that couldn't end within that time: a job of the pipeline,
+which GitHub cuts at 6 h (campaign/pipeline.py). It needs a session open (argocd/session.sh start) at the commit of
+this checkout, with nothing in it changed. Exit code: 0 if every run it was asked for is there and valid; 1 if one
+is missing; 2 if it couldn't go on; 3 if its time was up first, and the same command goes on. See README.md. Only
+the standard library of Python, and kubectl on the cluster.
 """
 import argparse
 import contextlib
@@ -55,6 +57,10 @@ PAUSE = "registry.k8s.io/pause:3.10"
 
 class Stop(Exception):
     """The campaign can't go on, whatever the next run is."""
+
+
+class TimeUp(Exception):
+    """The time that it was given is over before the next attempt could end: the same command goes on."""
 
 
 def say(text):
@@ -106,6 +112,22 @@ def roles(cell):
     if cell.get("steps"):
         return ["calibration"]
     return [] if "intruder" in cell.get("fault", "") else ["load", "witness"]
+
+
+def pending(out, plan, cell):
+    """Whether a run still has something to do: no attempt of it counts, and it may be tried again."""
+    tried = results.found(out, plan, cell)
+    return not any(results.judge(d, plan, cell)["valid"] for d in tried) and len(tried) < plan["attempts"]
+
+
+def next_round(out, plan, todo):
+    """The first round, in the order of the plan, with a run that has something left to do; None if there is none."""
+    return next((c["round"] for c in todo if pending(out, plan, c)), None)
+
+
+def fits(deadline, plan, cell):
+    """Whether an attempt of the run can end before the time that was given is over: never one that the job would cut."""
+    return not deadline or time.time() + length(plan, cell) + OVERHEAD + LATE <= deadline
 
 
 def length(plan, cell):
@@ -465,6 +487,16 @@ def run(args, plan, out):
     todo = [c for c in cells(plan) if (not args.session or c["session"] == args.session) and (not args.run or c["id"] in args.run)]
     if args.run and (unknown := set(args.run) - {c["id"] for c in todo}):
         raise Stop(f"not in the plan: {', '.join(sorted(unknown))}")
+    # A round, with the reference runs that open and close it: what a job of the pipeline does (campaign/pipeline.py).
+    if args.round:
+        number = next_round(out, plan, todo) if args.round == "next" else int(args.round)
+        if number is None:
+            say("nothing left to do" + (f" in session {args.session}" if args.session else ""))
+            return 0
+        if not (todo := [c for c in todo if c["round"] == number]):
+            raise Stop(f"there is no round {number}" + (f" in session {args.session}" if args.session else ""))
+        say(f"round {number}: {len(todo)} runs")
+    deadline = time.time() + seconds(args.budget) if args.budget else None
     same_campaign(out, args.plan, plan, head, args.why)
     session_at(head)
     images(plan)
@@ -482,6 +514,9 @@ def run(args, plan, out):
                 break
             if commit() != head:
                 raise Stop("this checkout is at another commit than when it was started")
+            # Never an attempt that the job would cut: it would count as one of the three.
+            if not fits(deadline, plan, cell):
+                raise TimeUp(f"{cell['id']} wouldn't end within the time given ({args.budget}): what is left goes on with the same command")
             say(f"{place} of {len(todo)}: {cell['id']}, attempt {len(tried) + 1}, {length(plan, cell) / 60:.0f} min")
             where = attempt(out, plan, cell, len(tried) + 1, head)
             export(where)
@@ -512,10 +547,16 @@ def main():
     parser.add_argument("--out", help="where the results go (results/<name of the plan>)")
     parser.add_argument("--session", type=int, help="run: only this session of the plan")
     parser.add_argument("--run", action="append", metavar="ID", help="run: only this run of the plan; several")
+    parser.add_argument("--round", help="run: only this round of the plan, with its reference runs; next, the first that has something left to do")
+    parser.add_argument("--for", dest="budget", metavar="TIME", help="run: begin no attempt that couldn't end within this time, as 5h15m")
     parser.add_argument("--why", help="run: why it goes on at another commit than the one it was begun at")
     args = parser.parse_args()
     # A pipeline that is cancelled sends SIGTERM: as Ctrl+C.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
+    if args.round and args.round != "next" and not args.round.isdigit():
+        parser.error("--round is a number, or next")
+    if args.budget and not seconds(args.budget):
+        parser.error("--for is a time, as 5h15m")
     try:
         plan = read_plan(args.plan)
         out = pathlib.Path(args.out or ROOT / "results" / plan["name"]).resolve()
@@ -528,6 +569,9 @@ def main():
     except (Stop, scenario.Problem, RuntimeError) as problem:
         say(f"STOPPED: {problem}")
         sys.exit(2)
+    except TimeUp as up:
+        say(f"TIME IS UP: {up}")
+        sys.exit(3)
     except KeyboardInterrupt:
         say("CUT: what was going on is kept as such, and the same command goes on from there")
         sys.exit(130)
