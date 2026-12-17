@@ -277,7 +277,8 @@ def limits(campaign):
     text.append(f"- **Whether two scenarios differ** (Mann-Whitney, {r} v {r}): the smallest p there can be is {smallest:.4f}"
                 + (", over 5 %: no difference can be shown, however far apart they are." if smallest >= ALPHA else
                    f"; in a family of four, after Holm, {4 * smallest:.4f}."))
-    text.append(f"- **How much** (Hodges-Lehmann): the interval of {r} v {r} covers {100 * covers:.1f} % of the times, not 95 %.")
+    text.append(f"- **How much** (Hodges-Lehmann): the interval of {r} v {r} covers {100 * covers:.1f} % of the times"
+                + (": with so few, no interval short of the whole line covers 95 %, and how much is only the estimate." if covers == 1 else "."))
     if r >= 2:
         text.append(f"- **Whether they are the same** (TOST, H1): the 90 % interval of the mean of {r} quotients, with Student's t on {r - 1} "
                     "degree" + ("s" if r > 2 else "") + " of freedom" + (": with so few, it rests entirely on their being normal." if r < 5 else "."))

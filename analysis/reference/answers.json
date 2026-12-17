@@ -1,0 +1,181 @@
+{
+  "r": "4.6.2",
+  "ARTool": "0.11.2",
+  "coin": "1.4.6",
+  "datasets": {
+    "art-crossed.csv": {
+      "sha256": "481827031b1fd643fb5a454bac941e14bb729398bead0d62c991d5a099ec6c56",
+      "answers": {
+        "security.f": 215.827338129496,
+        "security.p": 4.92950996946635e-09,
+        "security.df_error": 12,
+        "resilience.f": 148.246648793566,
+        "resilience.p": 4.11232064961549e-08,
+        "resilience.df_error": 12,
+        "security:resilience.f": 195.439739413681,
+        "security:resilience.p": 8.67161658979737e-09,
+        "security:resilience.df_error": 12
+      }
+    },
+    "art-null.csv": {
+      "sha256": "bb286e6072b5260c16512deb9860dfb31a8586956188407fe441f5c1ab912174",
+      "answers": {
+        "security.f": 0.0703296703296706,
+        "security.p": 0.795358099425515,
+        "security.df_error": 12,
+        "resilience.f": 214.285714285714,
+        "resilience.p": 5.13530221890102e-09,
+        "resilience.df_error": 12,
+        "security:resilience.f": 0.266851980542043,
+        "security:resilience.p": 0.614838285445575,
+        "security:resilience.df_error": 12
+      }
+    },
+    "art-pilot-cpu.csv": {
+      "sha256": "af45fdb01cdf4d297c15ba1746d891db61ed5bfe8182c227b8e5ff82693af89c",
+      "answers": {
+        "security.f": 48,
+        "security.p": 0.00616537313883716,
+        "security.df_error": 3,
+        "resilience.f": 48.0000000000001,
+        "resilience.p": 0.00616537313883714,
+        "resilience.df_error": 3,
+        "security:resilience.f": 10.8,
+        "security:resilience.p": 0.0462050913533632,
+        "security:resilience.df_error": 3
+      }
+    },
+    "art-pilot-p95.csv": {
+      "sha256": "a7ea6e84c67a3c0f266558f211603cd484e4c9f05970bd80c2adefc720226d6b",
+      "answers": {
+        "security.f": 10.8,
+        "security.p": 0.0462050913533633,
+        "security.df_error": 3,
+        "resilience.f": 5.32481111024183e-31,
+        "resilience.p": 0.999999999999999,
+        "resilience.df_error": 3,
+        "security:resilience.f": 2.69999999999999,
+        "security:resilience.p": 0.198892188137306,
+        "security:resilience.df_error": 3
+      }
+    },
+    "art-pilot-slower.csv": {
+      "sha256": "36bc3158dc09b3170c01c6a7ca8d693e8b8e37aaf95f8c1b4cc1e989dbb7a328",
+      "answers": {
+        "security.f": 10.24,
+        "security.p": 0.0493318429626962,
+        "security.df_error": 3,
+        "resilience.f": 15.0588235294118,
+        "resilience.p": 0.0303118797493417,
+        "resilience.df_error": 3,
+        "security:resilience.f": 15.0588235294118,
+        "security:resilience.p": 0.0303118797493417,
+        "security:resilience.df_error": 3
+      }
+    },
+    "holm.csv": {
+      "sha256": "d77a4aa609b1272a154bedbae6c4c14627cd7a72f04ab7740fd675384a2d20ec",
+      "answers": {
+        "p0": 0.04,
+        "p1": 0.09,
+        "p2": 0.09,
+        "p3": 0.025,
+        "p4": 0.2
+      }
+    },
+    "mw-apart.csv": {
+      "sha256": "4998d45a5c79f601990cefb5848c786c7a30d6a8303e90c0829b01df0aa7c2eb",
+      "answers": {
+        "p": 0.00793650793650794,
+        "estimate": 2.9,
+        "low": 2.2,
+        "high": 3.6,
+        "coverage": 0.968253968253968
+      }
+    },
+    "mw-inf.csv": {
+      "sha256": "51215e8d38dfa5570eec85c7dfa0ae7a64f2c88c0a4250e5b67e3e623be1ff9b",
+      "answers": {
+        "p": 0.00793650793650794
+      }
+    },
+    "mw-overlap.csv": {
+      "sha256": "8a714756f0a87dafa6c828dd23dcef48693ea1a34f3c18339d532279eaff1479",
+      "answers": {
+        "p": 0.547619047619048,
+        "estimate": 0.5,
+        "low": -1.7,
+        "high": 3,
+        "coverage": 0.968253968253968
+      }
+    },
+    "mw-short.csv": {
+      "sha256": "49e9a5c4a1132852d54951cb2e87b62bce6b04dd5913faf5c12d3ebbe78e8f1a",
+      "answers": {
+        "p": 0.0158730158730159,
+        "estimate": 6.79,
+        "low": 5.43,
+        "high": 7.29,
+        "coverage": 0.968253968253968
+      }
+    },
+    "mw-ties.csv": {
+      "sha256": "23ff51111cf28e39a7f75fed0c223065e9e008a55b5d47364dcb7fa770562ea8",
+      "answers": {
+        "p": 0.0714285714285714
+      }
+    },
+    "mw-two.csv": {
+      "sha256": "629159e8da6ba60b7e1267455ec64134ae19c2d1a45098956cfd54120b6068cd",
+      "answers": {
+        "p": 0.666666666666667,
+        "estimate": -0.3,
+        "low": "-Inf",
+        "high": "Inf",
+        "coverage": 1
+      }
+    },
+    "mw-zeros.csv": {
+      "sha256": "7a4cd9753f7b8c109da075859166a85572563bcb88649e1401a6d3259c881f05",
+      "answers": {
+        "p": 0.00793650793650794
+      }
+    },
+    "t-five.csv": {
+      "sha256": "d1f8c850ecf8bdd34159d2ff6dee6365df00a4c97d9acd3beeeaa3755ed01bac",
+      "answers": {
+        "mean": 0.02906,
+        "low": 0.021721181300861,
+        "high": 0.036398818699139,
+        "tost": 2.14820891695894e-05
+      }
+    },
+    "t-pilot-ba.csv": {
+      "sha256": "80363c3e36b4e3cec2b8fbb52267dfac8e8559ae486931525d621559eedbc96e",
+      "answers": {
+        "mean": 0.025608,
+        "low": -0.0358563709953615,
+        "high": 0.0870723709953615,
+        "tost": 0.0441712263568323
+      }
+    },
+    "t-pilot-dc.csv": {
+      "sha256": "c6dc380d5975d9fa4393333616d3a470ccff59209793e9eb219fed732faee43f",
+      "answers": {
+        "mean": 0.0540325,
+        "low": -0.0329488977419206,
+        "high": 0.141013897741921,
+        "tost": 0.10253624961951
+      }
+    },
+    "t-wide.csv": {
+      "sha256": "116ae8d8b1ccc648825081ad08f9d15d926dd08af454488a7903d317944c0c3b",
+      "answers": {
+        "mean": 0.06496,
+        "low": -0.0574977887139751,
+        "high": 0.187417788713975,
+        "tost": 0.312602343003632
+      }
+    }
+  }
+}

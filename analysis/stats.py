@@ -76,21 +76,23 @@ def middle(values):
 
 def hodges_lehmann(x, y, level=0.95):
     """How much larger x is than y: the median of the differences of every pair, one value of each, and the interval
-    of R's wilcox.test with exact=TRUE: from the qu-th smallest difference to the qu-th largest, qu the first W whose
-    chance reaches half of what is left out. Exact with no ties; with ties, it covers at least as much. coverage is
-    what it really covers, which with few values can be much less than level."""
+    of R's wilcox.test with exact=TRUE (R 4.6): from the qu-th smallest difference to the qu-th largest, qu the first W
+    whose chance passes half of what is left out. If not even the smallest and the largest differences are enough, the
+    interval is the whole line: with 2 against 2, the 95 % says nothing of how much. Exact with no ties; with ties, it
+    covers at least as much. coverage is what it really covers, which is more than level."""
     n, m = len(x), len(y)
     if not n or not m:
         return None
     diffs = sorted(difference(a, b) for a in x for b in y)
-    counts, ways = null_w(n, m), math.comb(n + m, n)
-    below, qu = 0, 0
+    counts, ways, half = null_w(n, m), math.comb(n + m, n), (1 - level) / 2
+    below, qu = 0, len(counts)
     for q, c in enumerate(counts):
-        if (below + c) / ways >= (1 - level) / 2:
-            qu = q
-            break
         below += c
-    qu = max(qu, 1)
+        if below / ways >= half:
+            qu = q + 1 if below / ways <= half + 1e-14 else q
+            break
+    if qu == 0:
+        return {"estimate": middle(diffs), "low": -math.inf, "high": math.inf, "coverage": 1.0}
     left_out = 2 * sum(counts[:qu]) / ways
     return {"estimate": middle(diffs), "low": diffs[qu - 1], "high": diffs[n * m - qu], "coverage": 1 - left_out}
 
