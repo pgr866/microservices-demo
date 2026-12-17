@@ -956,9 +956,9 @@ def digests_job(file, where, workflow, job, triggers, environment, others, runs,
         wrong.append(f"{where} doesn't wait for {listed.get('after')}: it would take to git images that nobody has signed yet")
     if environment:
         wrong.append(f"{where} is of the environment {environment}: it needs none, and one with the pass of Azure would let it in there")
-    if job.get("permissions") != {"contents": "write", "pull-requests": "write", "actions": "write"}:
-        wrong.append(f"{where}: its permissions are {job.get('permissions')}, and it needs to push its branch, to open the pull request and to ask "
-                     "for the CI on it, and nothing else: neither the paper that signs, nor the packages")
+    if job.get("permissions") != {"contents": "write", "pull-requests": "write"}:
+        wrong.append(f"{where}: its permissions are {job.get('permissions')}, and it needs to push its branch and to open the pull request, and "
+                     "nothing else: neither the paper that signs, nor the packages, nor to start other workflows")
     if others:
         wrong.append(f"{where} uses {', '.join(sorted(others))}: code of others next to a token that writes in the repository")
     if re.search(r"\bsecrets\b", text):
@@ -1012,6 +1012,7 @@ TAMPER = {
     "a job that can ask for workflows, and isn't on the list": ("can write", lambda w, p: w["ci.yaml"]["jobs"]["platform"].update(permissions={"actions": "write"})),
     "the pull request of the images next to the paper": ("its permissions are", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["permissions"].update({"id-token": "write"})),
     "the pull request of the images, pushing images": ("its permissions are", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["permissions"].update(packages="write")),
+    "the pull request of the images, starting workflows": ("its permissions are", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["permissions"].update(actions="write")),
     "the pull request of the images before they are signed": ("doesn't wait for images", lambda w, p: w["cd.yaml"]["jobs"]["digests"].pop("needs")),
     "the pull request of the images from any branch": ("only from main", lambda w, p: w["cd.yaml"]["jobs"]["digests"].pop("if", None)),
     "the pull request of the images with code of others": ("code of others next to a token", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["steps"].insert(
@@ -1190,19 +1191,19 @@ def check_gate():
 
 
 # What GitHub may say to ci/propose.py, how the component comes out, and what it has to do: a word of what it says, its exit
-# code, and whether the branch of the pull request has the new component.
+# code, and whether the branch of the pull request has the new component. Its CI GitHub holds for the author's approval.
 PROPOSALS = {
     "the first time": ({}, "opened", 0, True),
     "again, with other images": ({"open": [7]}, "brought up to date", 0, True),
     "the same images": ({"same": True}, "nothing to propose", 0, False),
     "a repository that doesn't let Actions open pull requests": ({"refuse": True}, "Allow GitHub Actions to create", 1, True),
     "an image that the CD didn't sign": ({"unsigned": True}, "isn't written", 1, False),
-    "a CI that can't be asked for": ({"dispatch": 404}, "nothing will run it", 1, True),
+    "a GitHub that doesn't say which are open": ({"list": 502}, "doesn't say which pull requests are open", 1, True),
 }
 
 
 def check_proposal():
-    """ci/propose.py, to a GitHub that isn't there: the pull request of the images, opened once and brought up to date, with the CI asked for on it, and pushing only to its branch"""
+    """ci/propose.py, to a GitHub that isn't there: the pull request of the images, opened once and brought up to date, saying that its CI waits for an approval, and pushing only to its branch"""
     import unittest.mock
     sys.path[:0] = [str(REPO / "ci")]
     import component
@@ -1222,12 +1223,11 @@ def check_proposal():
         def ask(method, url, token, body=None):
             asked.append((method, url.split("/repos/o/r/")[1], body))
             if method == "GET":
-                return 200, [{"number": n} for n in given.get("open", [])]
+                return (given["list"], {"message": "Bad Gateway"}) if "list" in given else (200, [{"number": n} for n in given.get("open", [])])
             if method == "PATCH":
                 return 200, {}
-            if url.endswith("/pulls"):
-                return (403, {"message": "GitHub Actions is not permitted to create or approve pull requests."}) if given.get("refuse") else (201, {"number": 8})
-            return given.get("dispatch", 204), {"message": "Not Found"} if given.get("dispatch") else None
+            assert url.endswith("/pulls"), url
+            return (403, {"message": "GitHub Actions is not permitted to create or approve pull requests."}) if given.get("refuse") else (201, {"number": 8})
 
         def write(tag, into):
             if given.get("unsigned"):
@@ -1250,17 +1250,15 @@ def check_proposal():
         if set(branches) - {"refs/heads/main", f"refs/heads/{propose.BRANCH}"} or git(origin, "show", f"main:{COMPONENT}").stdout != "before\n":
             wrong.append(f"{what}: it pushes somewhere else than its branch: {', '.join(branches)}")
         posts = [a for a in asked if a[0] == "POST" and a[1] == "pulls"]
-        dispatched = [a for a in asked if a[1] == f"actions/workflows/{propose.WORKFLOW}/dispatches" and a[2] == {"ref": propose.BRANCH}]
-        if code == 0 and pushed and (len(posts) != (not given.get("open")) or len(dispatched) != 1):
-            wrong.append(f"{what}: it opens {len(posts)} pull requests and asks for the CI {len(dispatched)} times, and has to be "
-                         f"{int(not given.get('open'))} and 1")
+        if code == 0 and pushed and (len(posts) != (not given.get("open")) or "Approve workflows to run" not in said):
+            wrong.append(f"{what}: it opens {len(posts)} pull requests, and has to be {int(not given.get('open'))}, saying that its CI waits for an approval")
         if not pushed and asked:
             wrong.append(f"{what}: it asks GitHub for {', '.join(a[1] for a in asked)}, with nothing to propose")
         if "a-token" in said:
             wrong.append(f"{what}: what it prints has the token")
     if wrong:
         raise Failed(*wrong)
-    return f"{len(PROPOSALS)} cases: one pull request, brought up to date, with the CI asked for on it, and only its branch pushed"
+    return f"{len(PROPOSALS)} cases: one pull request, brought up to date, its CI waiting for an approval, and only its branch pushed"
 
 
 def check_infra():

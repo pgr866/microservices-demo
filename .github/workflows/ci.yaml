@@ -7,9 +7,6 @@ on:
   pull_request:
   push:
     branches: [main]
-  # The CD asks for it on the pull request that takes its images to git: GitHub doesn't run by itself the workflows of a
-  # pull request opened by a workflow (ci/propose.py).
-  workflow_dispatch:
 
 permissions:
   contents: read
