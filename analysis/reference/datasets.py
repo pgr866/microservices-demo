@@ -70,6 +70,8 @@ def main():
         save(f"t-pilot-{''.join(pair)}.csv", ["value"], [(round(math.log(v), 6),) for v in quotients.values()])
     save("t-five.csv", ["value"], [(v,) for v in (0.0312, 0.0198, 0.0405, 0.0251, 0.0287)])
     save("t-wide.csv", ["value"], [(v,) for v in (0.1702, -0.0911, 0.0598, 0.2133, -0.0274)])
+    # Near the lower end of the margin, where 0.90 and 1 / 1.10 are not the same thing.
+    save("t-lower.csv", ["value"], [(v,) for v in (-0.0712, -0.0895, -0.0634, -0.0811, -0.0757)])
     save("holm.csv", ["p"], [(v,) for v in (0.01, 0.04, 0.03, 0.005, 0.2)])
     print(f"In {OUT}: {len(list(OUT.glob('*.csv')))} datasets")
 

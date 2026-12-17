@@ -1,6 +1,6 @@
 # What every pull request has to pass: the ten services, one by one (services), the shop made of their images
-# (shop) and what is deployed and run in the cluster, without one (platform). docs/notas/ci.md and
-# docs/notas/ci-platform.md tell how and why.
+# (shop), what is deployed and run in the cluster, without one (platform), and the analysis of the campaign
+# (analysis). docs/notas/ci.md, docs/notas/ci-platform.md and docs/notas/analysis.md tell how and why.
 name: CI
 on:
   # With no filter of paths: a required check that doesn't run leaves the pull request waiting.
@@ -408,10 +408,28 @@ jobs:
           retention-days: 1
           overwrite: true
 
+  # The analysis of the campaign (analysis/): that its statistics give what R gave, that it finds what was planted in
+  # campaigns made up and not what wasn't, and that it reads the pilot as campaign/tables.py does. In its own image,
+  # with numpy, scipy and matplotlib by their hashes, which isn't one of those that the CD builds.
+  analysis:
+    name: analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The image
+        run: docker build --tag analysis analysis
+
+      - name: Run the checks
+        run: docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" analysis
+
   # The only check that a pull request requires. Every other job of this workflow goes in needs.
   ci:
     name: ci
-    needs: [services, shop, platform]
+    needs: [services, shop, platform, analysis]
     # Without it, a failure before this job would skip it, and GitHub takes a skipped one as passed.
     if: always()
     runs-on: ubuntu-24.04

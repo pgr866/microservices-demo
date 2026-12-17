@@ -14,6 +14,7 @@
   rounds that move a lot and the other factor moving everything) and how often H1 shows what is.
 - tables: its numbers are those of campaign/tables.py, on the pilot.
 - pilot: the analysis of the pilot runs and says what it said when this was written.
+- reader: an infinite number and an empty one, as campaign/results.py writes them and the analysis reads them.
 - holm: Holm's correction, on p-values whose answer is worked out by hand.
 
 Exit code: 1 if a check fails; each failure says why.
@@ -296,6 +297,32 @@ def pilot():
     return wrong
 
 
+def reader():
+    """What campaign/results.py writes of a number worse than any that could be measured (infinite) and of one that is
+    missing (empty), and that the analysis reads both for what they are."""
+    import results
+    wrong = []
+    if results.worst(None, True) != math.inf or results.worst(None, False) is not None or results.worst(2.5, True) != 2.5:
+        wrong.append("results.py: a censored number isn't infinite, or a missing one isn't empty, or a number isn't itself")
+    before, during = {"p95_ms": 40.0}, {"p95_ms": None}
+    if not results.too_many_failed(before, during, "p95_ms") or results.too_many_failed({"p95_ms": None}, during, "p95_ms"):
+        wrong.append("results.py: too many failed isn't a percentile before and none while it was on")
+    drawn = fake.draw(fake.PILOT, seed=1)
+    for r in drawn:
+        if (r["experiment"], r["measure"], r["scenario"], r["round"]) == ("e2", "served_again_s", "a", 2):
+            r["value"] = math.inf
+        if (r["experiment"], r["measure"], r["scenario"], r["round"]) == ("e2", "kyverno_ms", "b", 3):
+            r["value"] = ""
+    with tempfile.TemporaryDirectory() as folder:
+        campaign = analysis.Campaign(fake.save(pathlib.Path(folder) / "measures.csv", drawn))
+    if campaign.of("e2", "served_again_s")["a"].get(2) != math.inf:
+        wrong.append("an infinite value in measures.csv isn't read as infinite")
+    if 3 in campaign.of("e2", "kyverno_ms")["b"] or campaign.empty.get(("e2", "kyverno_ms", "b")) != {3}:
+        wrong.append("an empty value in measures.csv is read as a number, or isn't said to be empty")
+    print("reader: infinite and empty, written by results.py and read by the analysis")
+    return wrong
+
+
 def holm():
     """Holm's correction, worked out by hand: 0.005 × 4, 0.01 × 3, 0.03 × 2 and then never less than that, 0.04 × 1."""
     found, wrong = stats.holm([0.01, 0.04, 0.03, 0.005, None]), []
@@ -307,7 +334,7 @@ def holm():
     return wrong
 
 
-CHECKS = {"reference": reference, "known": known, "rates": rates, "tables": tables_same, "pilot": pilot, "holm": holm}
+CHECKS = {"reference": reference, "known": known, "rates": rates, "tables": tables_same, "pilot": pilot, "reader": reader, "holm": holm}
 
 
 def main():
