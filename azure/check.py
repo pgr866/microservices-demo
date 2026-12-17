@@ -30,6 +30,7 @@ kubectl, and from a checkout at the commit that Argo CD reads.
 """
 import argparse
 import atexit
+import base64
 import collections
 import datetime
 import fcntl
@@ -39,6 +40,8 @@ import os
 import pathlib
 import re
 import signal
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -76,7 +79,12 @@ NOTICED = 1.5           # times slower the slowest pages have to be for the neig
                         # limit and from 3.9 to 8.5 without it (AGENTS.md, H3)
 SAVED = 0.5             # the most purchases that may fail while a replica doesn't answer, with the circuit breaker. In kind, 8 to
                         # 18 of every 100 with it, and 81 to 88 without it (ADR 0007)
-OURS = re.compile(r"argocd|boutique.*|chaos-mesh|default|istio-system|k6|kyverno|monitoring")       # namespaces; the others, of who runs the cluster
+OURS = re.compile(r"argocd|boutique.*|cert-manager|chaos-mesh|default|entrance|istio-system|k6|kyverno|monitoring")       # namespaces; the others, of who runs the cluster
+COPIES = 6              # pod-kills of the catalog, to see how often the new pod waits seconds for the signature (ADR 0029)
+APART = 75              # s from one to the next: each one alone in what Prometheus reads, 15 s apart
+PAID = 1.0              # s of Kyverno with a pod that are the signature checked again, and not remembered: ~2 ms otherwise
+ENTRANCE_TIMEOUT = 600  # s for the address, the name and the certificate: Let's Encrypt asks through the entrance itself
+PRODUCTION = "c"        # the scenario that plays production in the second session (ADR 0029)
 
 # The load of these runs: half of that of kind, since the limits of the shop aren't sized for these machines yet, and what
 # is asked is whether things work, not how much. Their numbers aren't results of the experiment.
@@ -150,7 +158,7 @@ class Session:
         self.file, self.out = HERE / "answers" / f"{name}.json", ROOT / "results/azure" / name
         self.record = json.loads(self.file.read_text()) if self.file.exists() else {
             "cluster": cluster, "begun": iso(time.time()), "facts": {}, "answers": {}}
-        self.scenario, self.dirty, self.runs, self.pulling = None, False, {}, None
+        self.scenario, self.dirty, self.runs, self.pulling, self.producing = None, False, {}, None, None
 
     @functools.cached_property
     def head(self):
@@ -208,6 +216,21 @@ class Session:
             scenario.down(f"boutique-{self.scenario}")
             self.scenario = None
 
+    def produce(self, which):
+        """The scenario that plays production, or none, as a session gives it (argocd/session.sh): Argo CD deploys it by
+        itself, and the entrance goes to it. Next to it only the staging, and nothing that is measured."""
+        if self.producing == which:
+            return None
+        if which:
+            self.down()
+        began = time.time()
+        done = subprocess.run([str(ROOT / "argocd/session.sh"), "production", f"boutique-{which}" if which else "none"],
+                              capture_output=True, text=True)
+        if done.returncode:
+            raise No(f"argocd/session.sh production says: {(done.stderr or done.stdout).strip()[-400:]}", "kubectl get applications -n argocd says what it waits for")
+        self.producing = which
+        return round(time.time() - began)
+
     def run(self, name):
         """A run of the experiment, once: its files, and what its own scripts say is wrong with it."""
         if name in self.runs:
@@ -256,6 +279,11 @@ class Session:
         """Nothing of this stays in the cluster, however it ends: what does, if anything."""
         mine, wrong = ["daemonset/images-app", "daemonset/images-carga", "pod/check-dns"], []
         kubectl("delete", *mine, "-n", "default", "--ignore-not-found", check=False)
+        if self.producing:
+            try:
+                self.produce(None)
+            except No as no:
+                wrong.append(no.why)
         if self.scenario:
             try:
                 campaign.clean()
@@ -264,6 +292,7 @@ class Session:
                 wrong = [str(error)]
         left = wrong + kubectl("get", *mine, "-n", "default", "--ignore-not-found", "-o", "name", check=False).split()
         left += kubectl("get", "jobs", "-n", "k6", "--ignore-not-found", "-o", "name", check=False).split()
+        left += [f"production: {p}" for p in [scenario.production()] if p]
         return left + [n for n in kubectl("get", "namespaces", "-o", "name", check=False).split() if "/boutique-" in n]
 
 
@@ -579,6 +608,9 @@ def argocd(s):
     if not scenario.get("application.argoproj.io", "scenarios", "-n", "argocd"):
         raise No("no session is open: the application that holds Istio, Kyverno and the scenarios isn't there",
                  "In AKS, terraform/argocd (terraform/README.md, step 5). In kind, argocd/session.sh start <this branch>")
+    # The questions deploy D and A, which don't fit next to a production, and put one themselves when they need it.
+    if following := scenario.production():
+        raise No(f"{following} plays production, and follows git by itself", "argocd/session.sh production none: the questions put it themselves at the end")
     began = changed = time.time()
     seen = None
     while wrong := waiting_for(s):
@@ -855,6 +887,41 @@ def kill(s):
     return f"{said}; Kyverno took {took['kyverno']} ms with it, and istiod {took['istiod']} ms"
 
 
+@asks("copies", "With the copies of Kyverno that there are, how often the new pod of a pod-kill waits seconds for the signature", 8, NOTE, ["shop"])
+def copies(s):
+    # Each copy of Kyverno remembers the images whose signature it has checked, for an hour; the new pod of a pod-kill may go to
+    # one that never saw its image, and pay seconds of going to the registry and to Sigstore. In kind there is one copy, and
+    # it never happens; in AKS three. It is measured as it is: it is what a cluster with the signature pays, and what H4b asks
+    # (ADR 0029). Here, how often: COPIES kills of the catalog in D, each one alone in what Prometheus reads.
+    s.shop("d")
+    replicas = sorted(p["metadata"]["name"] for p in get("pods", "-n", "kyverno", "-l", "app.kubernetes.io/component=admission-controller")["items"])
+    catalog = lambda: [p for p in get("pods", "-n", "boutique-d", "-l", "app=productcatalogservice")["items"] if "deletionTimestamp" not in p["metadata"]]
+    kills = []
+    for _ in range(COPIES):
+        began = time.time()
+        victim = catalog()[0]["metadata"]["name"]
+        # As Chaos Mesh does it in E2: deleted at once, with no wait, and the ReplicaSet makes another.
+        kubectl("delete", "pod", victim, "-n", "boutique-d", "--grace-period=0", "--force", "--wait=false")
+        if not poll(time.time() + SETTLE, lambda: len([p for p in catalog() if ready(p)]) == 2 and victim not in [p["metadata"]["name"] for p in catalog()], every=1):
+            raise No(f"no pod took the place of {victim} in {SETTLE} s", "kubectl get events -n boutique-d")
+        kills.append(began)
+        time.sleep(max(0, began + APART - time.time()))
+    time.sleep(campaign.LATE)
+    of = 'resource_kind="Pod", resource_request_operation="create"'
+    each = []
+    for began in kills:
+        took = {m["pod"]: v for m, v in s.ask(f"sum by (pod) (increase(kyverno_admission_review_duration_seconds_sum{{{of}}}[{APART - 5}s]))", began + APART - 5) if v}
+        asked = sum(v for _, v in s.ask(f"sum(increase(kyverno_admission_review_duration_seconds_count{{{of}}}[{APART - 5}s]))", began + APART - 5))
+        each.append({"seconds": round(sum(took.values()), 3), "questions": round(asked), "copies": sorted(public(c) for c in took)})
+    s.fact("copies", {"of_kyverno": len(replicas), "kills": each})
+    if not any(k["questions"] for k in each):
+        raise No(f"Kyverno said nothing of {COPIES} new pods", "its time isn't read: sources, and the list of observability/monitors.yaml", MEND)
+    paid = [k["seconds"] for k in each if k["seconds"] >= PAID]
+    said = (f"{len(paid)} of {COPIES} new pods waited more than {PAID:g} s for Kyverno, with {len(replicas)} copies: "
+            + ", ".join(f"{1000 * k['seconds']:.0f} ms" for k in each))
+    return said + (". It is a result of H4b: the runs that pay it are written down with it" if paid else "")
+
+
 @asks("fits", "The noisy neighbor has a place next to scenario D", 4.5, MEND, ["shop"])
 def fits(s):
     run = s.run("neighbor")
@@ -992,6 +1059,135 @@ def steady(s):
     if wrong := waiting_for(s):
         raise No(listed(wrong), "kubectl describe application <its name> -n argocd says what is different")
     return f"{len(now)} applications, the last of them synced {(time.time() - max(at for at, _ in now.values())) / 60:.0f} min ago"
+
+
+@asks("production", "A scenario plays production: Argo CD deploys it by itself, at the commit that it reads, and the campaign refuses to measure", 4, MEND, ["argocd"])
+def production(s):
+    took = s.produce(PRODUCTION)
+    app = scenario.application(f"boutique-{PRODUCTION}")
+    op, (sync, health, revision) = app["status"].get("operationState", {}), scenario.state(app)
+    s.fact("production", {"scenario": PRODUCTION, "seconds": took})
+    if not op.get("operation", {}).get("initiatedBy", {}).get("automated"):
+        raise No(f"boutique-{PRODUCTION} was deployed by {op.get('operation', {}).get('initiatedBy')}, and not by Argo CD by itself",
+                 "the ApplicationSet doesn't give it the automated sync: argocd/scenarios/templates/scenarios.yaml")
+    if revision != s.head or (sync, health) != ("Synced", "Healthy"):
+        raise No(f"boutique-{PRODUCTION} is {sync} and {health}, at {revision[:8]}", "kubectl describe application boutique-c -n argocd")
+    if problems := scenario.untouched(f"boutique-{PRODUCTION}"):
+        raise No(listed(problems), "what Argo CD doesn't look at: argocd/scenario.py check boutique-c")
+    try:
+        campaign.session_at(s.head)
+        raise No("the campaign would measure with it", "campaign/campaign.py, session_at")
+    except campaign.Stop as stop:
+        refused = str(stop)
+    return f"boutique-{PRODUCTION}, by itself, in {took} s, at {revision[:8]}; and the campaign says: {refused}"
+
+
+def request(address, port, host, context=None, path="/"):
+    """What a server answers to GET, by HTTP or HTTPS, asked as host: its first line, its headers, and the certificate."""
+    with socket.create_connection((address, port), timeout=15) as plain:
+        with (context.wrap_socket(plain, server_hostname=host) if context else plain) as conn:
+            conn.sendall(f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: azure/check.py\r\nConnection: close\r\n\r\n".encode())
+            data = b""
+            while b"\r\n\r\n" not in data and (chunk := conn.recv(65536)):
+                data += chunk
+            certificate = conn.getpeercert() if context else None
+    head = data.split(b"\r\n\r\n")[0].decode(errors="replace").split("\r\n")
+    return head[0], [tuple(h.split(": ", 1)) for h in head[1:] if ": " in h], certificate
+
+
+def forwarded(port):
+    """A port of the entrance, here, as kubectl port-forward gives it: in kind it has no address of outside."""
+    child = subprocess.Popen(["kubectl", "port-forward", "-n", "entrance", "svc/shop-istio", f":{port}"], stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True)
+    atexit.register(child.terminate)
+    line = child.stdout.readline()
+    if not (local := re.search(r"127\.0\.0\.1:(\d+)", line)):
+        raise NotLooked(f"kubectl port-forward didn't start: {line.strip()}")
+    return "127.0.0.1", int(local[1]), child
+
+
+@asks("entrance", "From the internet, by its name, the production by HTTPS with a certificate that a browser believes, and HTTP sends there", 5, MEND, ["production"])
+def entrance(s):
+    s.produce(PRODUCTION)
+    values = (ROOT / "entrance/values.yaml").read_text()
+    began, wrong, last = time.time(), [], "it was never asked"
+    if s.plan["provider"] == "kind":
+        host = re.search(r"^\s+host: (\S+)", values, re.MULTILINE)[1]
+        # The test authority that cert-manager made in the cluster: no browser believes it, and here it is believed by hand.
+        if not poll(time.time() + SETTLE, lambda: (get("secret", "shop-tls", "-n", "entrance") or {}).get("data", {}).get("ca.crt"), every=2):
+            raise No("cert-manager hasn't made the certificate of the entrance", "kubectl describe certificate -n entrance")
+        authority = base64.b64decode(get("secret", "shop-tls", "-n", "entrance")["data"]["ca.crt"]).decode()
+        address, https, _ = forwarded(443)
+        _, plain, _ = forwarded(80)
+        context, where = ssl.create_default_context(cadata=authority), "through a port-forward and with the test authority of the cluster: kind has no address of outside"
+    else:
+        label, region = (re.search(rf"^\s+{k}: (\S+)", values, re.MULTILINE)[1] for k in ("label", "region"))
+        host, https, plain, context = f"{label}.{region}.cloudapp.azure.com", 443, 80, ssl.create_default_context()
+        where = "from this computer, by its name, as anybody on the internet, with the authorities that it believes"
+
+        def there():
+            nonlocal last
+            service = get("service", "shop-istio", "-n", "entrance") or {}
+            ingress = (service.get("status", {}).get("loadBalancer", {}).get("ingress") or [{}])[0].get("ip")
+            try:
+                named = {a[4][0] for a in socket.getaddrinfo(host, 443, socket.AF_INET)}
+            except OSError as error:
+                last = f"the name isn't known yet: {error}"
+                return None
+            if ingress not in named:
+                last = f"the name goes to {', '.join(sorted(named))}, and the entrance has {ingress or 'no address yet'}"
+                return None
+            try:
+                request(ingress, https, host, context)
+            except (OSError, ssl.SSLError) as error:
+                last = f"by HTTPS: {error}"
+                return None
+            return ingress
+
+        if not (address := poll(time.time() + ENTRANCE_TIMEOUT, there, every=10)):
+            raise No(f"after {ENTRANCE_TIMEOUT // 60} min, {last}", "kubectl describe gateway,certificate,challenge -n entrance --context boutique-aks says where it "
+                     "stopped. Let's Encrypt asks for its file through the entrance by plain HTTP: the balancer of Azure has to let it in")
+    status, headers, certificate = request(address, https, host, context)
+    said = lambda name: [v for k, v in headers if k.lower() == name]
+    issuer = dict(x[0] for x in certificate["issuer"])
+    if " 200 " not in f"{status} ":
+        wrong.append(f"by HTTPS it says {status}")
+    if not said("strict-transport-security"):
+        wrong.append("without HSTS")
+    if not any("Secure" in c for c in said("set-cookie")):
+        wrong.append(f"its cookie isn't Secure: {said('set-cookie')}")
+    redirect, sent, _ = request(address, plain, host)
+    location = next((v for k, v in sent if k.lower() == "location"), "")
+    if " 301 " not in f"{redirect} " or not location.startswith(f"https://{host}"):
+        wrong.append(f"by plain HTTP it says {redirect} {location}, and not 301 to https://{host}")
+    if s.plan["provider"] != "kind" and issuer.get("organizationName") != "Let's Encrypt":
+        wrong.append(f"its certificate is signed by {issuer}, and not by Let's Encrypt")
+    s.fact("entrance", {"host": host, "issuer": issuer, "seconds": round(time.time() - began), "hsts": said("strict-transport-security")})
+    if wrong:
+        raise No(listed(wrong), "frontend makes its cookie Secure and sends HSTS when the entrance says that the request came by HTTPS "
+                 "(src/frontend/README.md, behind TLS); the redirection and the certificate are of entrance/templates")
+    return (f"{host}, {where}: 200 with HSTS and the cookie Secure, signed by {issuer.get('organizationName') or issuer.get('commonName')}; "
+            f"by plain HTTP, 301 to HTTPS; after {time.time() - began:.0f} s")
+
+
+@asks("staging", "The staging of the CD goes up next to the production, passes the test of the shop, and leaves nothing", 6, MEND, ["production"])
+def stage(s):
+    # The same script that the job of GitHub runs, from here and with what kubectl has: the job only adds its way in, which
+    # is tried when it runs in the session (.github/workflows/staging.yaml). At this commit, without a pull request.
+    s.produce(PRODUCTION)
+    began = time.time()
+    env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_ACTIONS", "GITHUB_TOKEN")}
+    done = subprocess.run([sys.executable, str(HERE / "staging.py"), "--revision", s.head], capture_output=True, text=True, cwd=ROOT, env=env)
+    (s.out / "staging.txt").write_text(done.stdout + done.stderr)
+    lines = [line for line in done.stdout.splitlines() if re.match(r"^(yes|NO|NOT LOOKED AT), \w+: ", line)]
+    s.fact("staging", {"seconds": round(time.time() - began), "steps": lines})
+    if done.returncode:
+        raise No(listed([line for line in lines if not line.startswith("yes")] or done.stderr.strip().splitlines()[-1:]),
+                 f"results/azure/{s.out.name}/staging.txt has all that it said")
+    if get("namespace", "boutique-staging"):
+        raise No("the staging is still up", "azure/staging.py takes it down: kubectl delete application boutique-staging -n argocd")
+    deployed = next((line.split(": ", 1)[1] for line in lines if line.startswith("yes, deploy: ")), "")
+    return f"{deployed}; next to boutique-{PRODUCTION}, in {time.time() - began:.0f} s, and nothing of it is left"
 
 
 # Asking
