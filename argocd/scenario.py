@@ -121,7 +121,7 @@ def production():
     there is none or no session."""
     app = get("application.argoproj.io", "scenarios", "-n", ARGOCD) or {}
     parameters = app.get("spec", {}).get("source", {}).get("helm", {}).get("parameters", [])
-    named = next((p["value"] for p in parameters if p["name"] == "production"), "")
+    named = next((p.get("value", "") for p in parameters if p["name"] == "production"), "")
     # And any scenario that Argo CD would sync by itself, whatever the parameter says: it would be the same.
     following = sorted(a["metadata"]["name"] for a in get("applications.argoproj.io", "-n", ARGOCD)["items"]
                        if a["metadata"]["name"].startswith("boutique-") and "automated" in (a["spec"].get("syncPolicy") or {}))
