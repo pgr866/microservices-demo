@@ -73,7 +73,7 @@ A job that the author asks for and approves gets into Azure without any password
 
 ### Before that day, for free
 
-**`main` as it will be used,** with its CI in green; kind at rest, or stopped; and nobody else with the state: `gh workflow run infra.yaml --ref main`, which the author approves, has to say **7 yes**. It also says that the plan is still that of 6 things, and that nothing is on.
+**`main` as it will be used,** with its CI in green; kind at rest, or stopped; and nobody else with the state: `gh workflow run infra.yaml --ref main`, which the author approves, has to say **7 yes**. It also says that the plan is still that of 6 things, that nothing is on, and, since 17 December 2026, that Azure gives it a pass for the clusters too, which is what the staging gets in with.
 
 On this computer, `az` (the command line of Azure) and `kubelogin` (which turns who is in Azure into who is in the cluster). Microsoft has no package for Debian 13, and the one for 12 works, tried in a clean one:
 
@@ -151,7 +151,7 @@ kubectl --context boutique-aks get nodes -L pool
 python3 terraform/session.py create argocd -var revision=main
 ```
 
-5 to add, and it applies them. `main`, with the images that the CD signed; a branch of the session, if something has to be put right there; in the campaign, its tag. What it brings takes ~6 min more, and nobody has to wait for it: what comes next does, while the machines download the images. `kubectl` stays on kind, so that nothing done by hand goes to the wrong cluster. To look at this one, `--context boutique-aks`.
+5 to add, and it applies them. `main`, with the images that the CD signed; a branch of the session, if something has to be put right there; in the campaign, its tag. With no scenario of production, and so with no entrance from the internet: step 7 puts one when it is its turn. What it brings takes ~6 min more, and nobody has to wait for it: what comes next does, while the machines download the images. `kubectl` stays on kind, so that nothing done by hand goes to the wrong cluster. To look at this one, `--context boutique-aks`.
 
 ### 7. What the session is for
 
@@ -172,7 +172,21 @@ The checkout has to be at the revision that Argo CD reads, pushed. It asks 25 qu
 
 **In the first two minutes** it says whether the cluster is the one that was asked for, and what it is like. If that is a «no», Ctrl+C and step 8: the rest isn't going to be worth its time. Ctrl+C leaves nothing of the questions in the cluster.
 
-**In the second,** what section 2 of AGENTS.md says: calibrate the rate, fix the requests, limits and quota, the CD from end to end, with the staging and TLS, and a short round as the campaign will be. Its commands are written before that day, as the questions of the first were, with the CD (Task 10).
+**In the second,** what section 2 of AGENTS.md says: the questions again, with the four of the CD at their end; calibrate the rate, fix the requests, limits and quota; the CD from end to end, with the staging and TLS; and a short round as the campaign will be. The part of the CD, with C as production ([ADR 0029](../docs/adr/0029-the-cd-with-the-cluster.md) and [0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)):
+
+```sh
+python3 azure/check.py aks                                   # the 29; production, entrance and staging last, with C as production, and then none
+CONTEXT=boutique-aks argocd/session.sh production c          # C plays production: Argo CD deploys it, and it follows main by itself
+gh workflow run staging.yaml -R pgr866/microservices-demo --ref main -f pull=<the pull request of the digests>
+```
+
+**You:** approve the staging in the page of its run (the environment `azure`); ~5 min, and its summary says what each step saw. If it passed, merge the pull request of the digests: C takes the new images within 3 min, without stopping (in kind, 2 min 52 s and not one page failed). The entrance, `https://boutique-tfm.spaincentral.cloudapp.azure.com`, shows it meanwhile. Then, before the short round, which refuses to measure with a production:
+
+```sh
+CONTEXT=boutique-aks argocd/session.sh production none       # C taken down, and the entrance, its address and its certificate with it
+```
+
+The pull request of the digests has to be open that day, with all of `main` and its CI green: if there is none, `gh workflow run cd.yaml` the day before opens one.
 
 ### 8. Destroy it
 

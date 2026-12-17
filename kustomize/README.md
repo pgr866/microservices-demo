@@ -13,11 +13,11 @@
 | [`components/resilience`](components/resilience/kustomization.yaml) | The resilience factor (C and D): two replicas of the ten services that keep no state, spread over the nodes, with a pause before stopping and a startup probe; a PDB for each; the circuit breaker of the catalog. |
 | [`components/entrance`](components/entrance/kustomization.yaml) | Lets the public entrance ([`entrance/`](../entrance/README.md)), in its own namespace, reach the `frontend` of the scenario: a `ReferenceGrant`, with no pod and no traffic of its own. |
 | [`policies/`](policies/kustomization.yaml) | What the security factor installs once for the whole cluster, with Kyverno: its three policies, which act on the namespaces that `components/security` labels. |
-| [`overlays/`](overlays) | One per scenario, each in a namespace it creates: `a`, `b`, `c` and `d`, and the variants `a0` (A without the mesh, for the performance test) and `c-prime` (C without the circuit breaker, for the gray failure). |
+| [`overlays/`](overlays) | One per scenario, each in a namespace it creates: `a`, `b`, `c` and `d`, and the variants `a0` (A without the mesh, for the performance test) and `c-prime` (C without the circuit breaker, for the gray failure). And `staging`, the staging of the CD, which is never measured. |
 | [`tests/`](tests/README.md) | The check of what each overlay renders. |
 | [`kustomization.yaml`](kustomization.yaml) | The base on its own, for CI. |
 
-Every overlay also has `entrance`:
+Every scenario also has `entrance`:
 
 | Overlay | Namespace | Components |
 |---|---|---|
@@ -27,6 +27,8 @@ Every overlay also has `entrance`:
 | [`d`](overlays/d/kustomization.yaml) | `boutique-d` | mesh, chaos, security, resilience |
 | [`a0`](overlays/a0/kustomization.yaml) | `boutique-a0` | none |
 | [`c-prime`](overlays/c-prime/kustomization.yaml) | `boutique-c-prime` | mesh, chaos, resilience, without the circuit breaker |
+
+**The staging of the CD** ([`staging`](overlays/staging/kustomization.yaml), in `boutique-staging`) is B without `chaos` nor `entrance`, and with the test of the shop ([`e2e/`](../e2e/README.md)) as a hook of Argo CD: a Job that it runs once everything is synced and healthy, and whose end is that of the sync ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). B and not D: next to C, which plays production, D doesn't fit in the two machines of the shop. CI checks that it is B and nothing else.
 
 What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`kind/istiod-values.yaml`](../kind/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`policies/`](policies/kyverno-policies.yaml)).
 

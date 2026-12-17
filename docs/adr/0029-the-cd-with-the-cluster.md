@@ -1,6 +1,6 @@
 # 0029. The CD with the cluster: the staging by hand, a production only when it is asked for, and the signature measured as it is
 
-- Status: Accepted
+- Status: Accepted; the staging is B and not D, since [0030](0030-the-staging-and-the-way-into-the-cluster.md)
 - Date: 2026-12-17
 
 ## Context

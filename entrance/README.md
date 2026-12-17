@@ -7,7 +7,7 @@ The door of the shop from the internet, with TLS: one Gateway of Gateway API, wh
 | [`templates/gateway.yaml`](templates/gateway.yaml) | The Gateway: by HTTP and by HTTPS, for one name, with the certificate that cert-manager makes from it |
 | [`templates/routes.yaml`](templates/routes.yaml) | By HTTPS, to the `frontend` of the scenario of `production`, if there is one; by HTTP, to the same address by HTTPS |
 | [`templates/certificates.yaml`](templates/certificates.yaml) | Who signs the certificate: a test authority of its own in kind, Let's Encrypt in AKS |
-| [`values.yaml`](values.yaml) | The scenario that plays production, and whether it is AKS |
+| [`values.yaml`](values.yaml) | The scenario that plays production, whether it is AKS, and the server of Let's Encrypt |
 
 ## How it works
 
@@ -17,14 +17,14 @@ The door of the shop from the internet, with TLS: one Gateway of Gateway API, wh
 
 **Each scenario lets it reach its `frontend`** from the namespace `entrance` (a `ReferenceGrant`, [`kustomize/components/entrance`](../kustomize/components/entrance)): Gateway API only follows a route to another namespace if that one says so.
 
-**With no scenario of production** (`argocd/session.sh start <revision> none`, as in the campaign) there is no route by HTTPS: what comes from the internet reaches nothing.
+**With no scenario of production,** the default and the campaign's ([ADR 0029](../docs/adr/0029-the-cd-with-the-cluster.md)), there is no route by HTTPS: what comes from the internet reaches nothing. In AKS there isn't even an entrance: no Gateway, no public address and no certificate asked for ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). `argocd/session.sh production c` puts one.
 
 ## In kind
 
 No address of outside: the Service is a ClusterIP, and the certificate is signed by a test authority of its own, which no browser believes. To try it, from a pod of the cluster, with the authority:
 
 ```sh
-argocd/session.sh start main boutique-d && python3 argocd/scenario.py up boutique-d
+argocd/session.sh start main d
 kubectl get secret shop-tls -n entrance -o jsonpath='{.data.ca\.crt}' | base64 -d > /tmp/test-authority.crt
 kubectl port-forward -n entrance svc/shop-istio 8443:443 &
 curl -sD - -o /dev/null --cacert /tmp/test-authority.crt --resolve boutique.test:8443:127.0.0.1 https://boutique.test:8443/
@@ -36,4 +36,8 @@ The test of the shop goes through it too: `smoke.js` with `BASE_URL=https://bout
 
 ## In AKS
 
-`aks=true`, which Terraform gives: a LoadBalancer with its own public address, the free name `<label>.<region>.cloudapp.azure.com` on it, and a certificate of Let's Encrypt, which checks the name by asking for a file through the entrance itself, on its port 80. To be tried in the second session.
+`aks=true`, which Terraform gives, and a scenario of production: a LoadBalancer with its own public address, the free name `<label>.<region>.cloudapp.azure.com` on it, and a certificate of Let's Encrypt, which checks the name by asking for a file through the entrance itself, on its port 80. To be tried in the second session (`python3 azure/check.py aks entrance`).
+
+**The balancer of Azure probes its two ports by TCP.** By default it would probe them as istiod marks them, `http` and `https`, with a GET of `/` that has to answer 200 (seen in the Service that istiod makes in kind, and in [the documentation of the cloud provider of Azure](https://cloud-provider-azure.sigs.k8s.io/topics/loadbalancer/)). The entrance answers 301 by HTTP, and by HTTPS only to whoever says its name: Azure would take it for down, and let nothing in. Two annotations on the Service, which istiod copies from the Gateway; the CI looks that every port has its own.
+
+**Let's Encrypt gives 50 certificates a week to each registered domain,** and the free names of Azure aren't on the list that says which are: unless it has an exception for them, they all count as `azure.com`, with everybody's. If it refuses one for that, `azure.letsEncrypt` goes to its staging server, which checks the name in the same way and has room, though no browser believes what it signs. A push.

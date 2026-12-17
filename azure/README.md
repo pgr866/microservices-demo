@@ -4,10 +4,11 @@ What is asked of the cluster on the day that it is on, at 0.40 € an hour, with
 
 | File | What it holds |
 |---|---|
-| [`check.py`](check.py) | Asks the 25 questions, in order, and writes down the answers |
+| [`check.py`](check.py) | Asks the 29 questions, in order, and writes down the answers |
 | [`aks.toml`](aks.toml), [`kind.toml`](kind.toml) | What has to be true of each cluster: its context, its machines, what is put in them |
 | [`left.py`](left.py) | Asks Azure whether anything of a session is still there. It needs no cluster |
-| [`infra.py`](infra.py) | What GitHub does in Azure: it gets in, says what it may do there and what it may not, and plans the cluster. It creates nothing |
+| [`infra.py`](infra.py) | What GitHub does in Azure: it gets in, says what it may do there and what it may not, and plans the cluster. It creates nothing. And the way into the cluster of AKS from a pass of Azure, which the staging uses |
+| [`staging.py`](staging.py) | The staging of the pull request of the digests: scenario B with its images, by Argo CD, with the test of the shop, and then nothing ([`ci/README.md`](../ci/README.md#the-staging)) |
 | [`public.py`](public.py) | Takes out of what is written down whatever says whose account it is. The other three use it |
 | [`answers/`](answers) | What each session answered, with the versions of everything. The one of kind is the rehearsal; `aks-2026-12-05`, the first session ([what it said](../docs/notas/azure-session.md#the-first-session)) |
 
@@ -15,7 +16,7 @@ What is asked of the cluster on the day that it is on, at 0.40 € an hour, with
 
 ```sh
 python3 azure/check.py list                     # the questions, how long each takes, and the worst that its «no» can mean
-python3 azure/check.py aks                      # all of them, ~30 min
+python3 azure/check.py aks                      # all of them, ~50 min
 python3 azure/check.py aks breaker mesh         # only these: what they need from the others, they do by themselves
 python3 azure/check.py compare azure/answers/aks-2026-12-10.json azure/answers/aks-2027-01-14.json
 
@@ -64,6 +65,8 @@ Only what the two `.toml` say. The questions are the same code. What kind can't 
 
 **Some «no» are expected in AKS.** `counters` says no there, since the API server is two copies with their own counters: it is only written down, if the rules that read them say nothing, as they should. The time of the admission of a pod (H4b) comes from Kyverno and istiod ([ADR 0022](../docs/adr/0022-the-time-of-the-admission.md)), and `kill` says whether they gave it for the pod that took the place of the one killed.
 
+**Four questions for the second session,** at the end, since they put a production and D doesn't fit next to it ([ADR 0029](../docs/adr/0029-the-cd-with-the-cluster.md) and [0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). Before them, `copies`, in D: six pod-kills of the catalog, a minute and a quarter apart, and for each new pod how long Kyverno took and which of its copies answered. With one copy, as in kind, it never pays the signature; with three, as in AKS, it may, and it is a result of H4b: it is only written down. Then `production`, C deployed by Argo CD by itself, at this commit, and the campaign refusing to measure; `entrance`, the production by HTTPS from this computer, by its name, with a certificate that it believes, HSTS and the cookie `Secure`, and 301 by HTTP (in kind, through a port-forward and with the test authority of the cluster); and `staging`, the script of the staging, from here, next to C. At the end the production goes, as everything else. **The questions don't start with a production:** they deploy D and A, which don't fit next to one.
+
 **A new question** goes in its place of `check.py`: what it needs, and the worst that its «no» can mean, go with it. It isn't finished until it has been seen to say no.
 
 ## From GitHub
@@ -80,7 +83,7 @@ It takes 40 s from the approval, costs nothing, and the answers are in the summa
 | Question | What it looks at | If it says no |
 |---|---|---|
 | `paper` | GitHub signs who the job is, and it is of the environment, from `main` | The job, in `infra.yaml`, or the rules of the environment |
-| `door` | Azure changes that paper for a pass, and only sees this subscription | Azure says why. What it believes and what the paper says are different in some letter |
+| `door` | Azure changes that paper for three passes, what there is, the state and the clusters, and only sees this subscription | Azure says why. What it believes and what the paper says are different in some letter |
 | `environment` | Somebody has to approve it, it only admits `main`, and `main` is protected | `terraform/bootstrap.sh` puts the first two back |
 | `state` | The state of Terraform is read, locked while it plans, and left free | Locked: a session that is open, or one that was cut |
 | `plan` | It would create what `ci/terraform.toml` says, and touch nothing else | The code has changed, or the cluster is already there, costing |
