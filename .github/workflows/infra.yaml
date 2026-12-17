@@ -1,13 +1,30 @@
-# The infrastructure in Azure, by hand. For now it creates nothing: it gets in without any password, says what it may do
-# there, and plans the cluster for real (azure/infra.py). Creating and destroying go here later (AGENTS.md, Task 11).
+# The infrastructure in Azure, by hand: it gets in without any password, says what its identity may do there, plans the
+# cluster for real and, when it is asked, creates or destroys the cluster and Argo CD (azure/infra.py, ADR 0020 and 0031).
 #
-#   gh workflow run infra.yaml        # and the author approves it, in the page of the run
+#   gh workflow run infra.yaml                                  # ask: the questions. It creates nothing
+#   gh workflow run infra.yaml -f do=create -f revision=main    # plan, and once its summary has been seen, create
+#   gh workflow run infra.yaml -f do=destroy                    # Argo CD and the cluster, and what it sees then
+#
+# The author approves each job, in the page of the run: to create, two, the one that plans and, once its summary is read, the one
+# that pays. Never by itself: a merge would create a cluster outside of a session. Its net is that of the computer of the author,
+# armed before creating (terraform/README.md).
 #
 # It only exists once it is in main, and the environment admits no other branch: it can't be tried in a pull request. The CI
-# tries the script with a GitHub and an Azure that aren't there, and looks at what is written here (ci/checks.py, infra).
+# tries the script with a GitHub, an Azure and a Terraform that aren't there, and looks at what is written here (ci/checks.py,
+# jobs, infra and pipeline).
 name: Infra
 on:
   workflow_dispatch:
+    inputs:
+      do:
+        description: ask (what it may do, and the plan), create (the cluster and Argo CD) or destroy (both)
+        type: choice
+        options: [ask, create, destroy]
+        default: ask
+      revision:
+        description: To create, what Argo CD deploys, a branch or a tag of this repository (main; the tag in the campaign)
+        type: string
+        default: main
 
 permissions: {}
 
@@ -19,6 +36,7 @@ concurrency:
 jobs:
   plan:
     name: plan
+    if: inputs.do != 'destroy'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # What Azure looks at. Its rules, which Azure doesn't see, are of GitHub: somebody approves it, and only from main.
@@ -27,6 +45,10 @@ jobs:
       contents: read
       # To ask GitHub for the paper that says who this job is. It lets write nothing.
       id-token: write
+    # The summary of what it would create, which the author approves in the next job: never the plan, which has the numbers
+    # of the account, and doesn't go from one job to another.
+    outputs:
+      approved: ${{ steps.plan.outputs.approved }}
     steps:
       # The only code of others in the job that has the pass. No cache either: what another job left isn't brought here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,8 +58,81 @@ jobs:
       - name: The tools
         run: docker build --target infra --tag infra ci
 
-      # exec: to cancel a run, GitHub tells only the shell, and Terraform has to know to let go of the state.
+      # exec: to cancel a run, GitHub tells only the shell, and Terraform has to know to let go of the state. What is typed in
+      # the form goes by the environment, never written into the command.
       - name: Get into Azure, and plan
+        id: plan
+        env:
+          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          STATE_ACCOUNT: ${{ secrets.AZURE_STATE_ACCOUNT }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DO: ${{ inputs.do }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          exec docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$GITHUB_STEP_SUMMARY:/summary" \
+            --volume "$GITHUB_OUTPUT:/output" \
+            --env GITHUB_ACTIONS --env GITHUB_REPOSITORY --env GITHUB_TOKEN \
+            --env ACTIONS_ID_TOKEN_REQUEST_URL --env ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            --env ARM_CLIENT_ID --env ARM_TENANT_ID --env ARM_SUBSCRIPTION_ID --env STATE_ACCOUNT --env REVISION \
+            infra ask --for "$DO" --summary /summary --output /output
+
+  create:
+    name: create
+    if: inputs.do == 'create'
+    needs: plan
+    runs-on: ubuntu-24.04
+    # The cluster, ~7 min; Argo CD, 1; and up to 5 for the cluster to take the pass.
+    timeout-minutes: 40
+    environment: azure
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tools
+        run: docker build --target infra --tag infra ci
+
+      # Only if its plan is the one that was approved, and from the moment it applies, 0.40 € an hour.
+      - name: Create the cluster and Argo CD
+        env:
+          ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          STATE_ACCOUNT: ${{ secrets.AZURE_STATE_ACCOUNT }}
+          GITHUB_TOKEN: ${{ github.token }}
+          APPROVED: ${{ needs.plan.outputs.approved }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          exec docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$GITHUB_STEP_SUMMARY:/summary" \
+            --env GITHUB_ACTIONS --env GITHUB_REPOSITORY --env GITHUB_TOKEN \
+            --env ACTIONS_ID_TOKEN_REQUEST_URL --env ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            --env ARM_CLIENT_ID --env ARM_TENANT_ID --env ARM_SUBSCRIPTION_ID --env STATE_ACCOUNT --env APPROVED --env REVISION \
+            infra create --summary /summary
+
+  destroy:
+    name: destroy
+    if: inputs.do == 'destroy'
+    runs-on: ubuntu-24.04
+    # Argo CD, 15 min at most; the cluster, ~6; and up to 5 for Azure to stop counting what it had.
+    timeout-minutes: 40
+    environment: azure
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tools
+        run: docker build --target infra --tag infra ci
+
+      - name: Destroy Argo CD and the cluster
         env:
           ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -49,4 +144,4 @@ jobs:
             --env GITHUB_ACTIONS --env GITHUB_REPOSITORY --env GITHUB_TOKEN \
             --env ACTIONS_ID_TOKEN_REQUEST_URL --env ACTIONS_ID_TOKEN_REQUEST_TOKEN \
             --env ARM_CLIENT_ID --env ARM_TENANT_ID --env ARM_SUBSCRIPTION_ID --env STATE_ACCOUNT \
-            infra --summary /summary
+            infra destroy --summary /summary

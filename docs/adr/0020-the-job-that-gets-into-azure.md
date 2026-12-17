@@ -1,6 +1,6 @@
 # 0020. One job of GitHub gets into Azure, with no code of others, and shows a summary instead of the plan
 
-- Status: Accepted
+- Status: Accepted; since [0031](0031-the-pipeline-that-creates-and-destroys.md), three jobs, and those that create and destroy apply the plan that they compared
 - Date: 2026-12-05
 
 ## Context

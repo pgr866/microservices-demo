@@ -7,8 +7,10 @@ its JSON, so that what is applied can be told from what was checked. What it pro
 Terraform says, and what they ask of it. Not that Terraform would say so.
 
 What who tries it can change, for each folder: "code" (each address that the code creates, with its values), "state",
-"changes" (what it would do with something that is there, as {address: actions}), "keeps" (what a destroy would leave)
-and "fails" (how many times destroy fails before it works).
+"changes" (what it would do with something that is there, as {address: actions}), "keeps" (what a destroy would leave),
+"fails" (how many times destroy fails before it works) and "stops" (after how many things an apply stops, and why, once).
+And "kubeconfig": the name of the cluster that the provider of Helm looks for in $HOME/.kube/config, as that of terraform/argocd
+does: without it there, with a token, the folder argocd can't be planned nor applied.
 """
 import hashlib
 import json
@@ -47,8 +49,24 @@ def out(option):
     return next(o.split("=", 1)[1] for o in options if o.startswith(f"{option}="))
 
 
+def reach():
+    """What the provider of Helm needs to plan and apply in a cluster: the way in, under the name that it looks for."""
+    file = pathlib.Path(os.environ.get("HOME", "/nowhere")) / ".kube/config"
+    try:
+        config = json.loads(file.read_text())
+        context = next(c["context"] for c in config["contexts"] if c["name"] == world["kubeconfig"])
+        assert next(u["user"] for u in config["users"] if u["name"] == context["user"])["token"]
+        assert next(c["cluster"] for c in config["clusters"] if c["name"] == context["cluster"])["certificate-authority-data"]
+    except (OSError, ValueError, KeyError, StopIteration, AssertionError):
+        sys.exit(f"Error: Kubernetes cluster unreachable: context \"{world['kubeconfig']}\" not found in {file}")
+
+
+if folder == "argocd" and world.get("kubeconfig") and command in ("plan", "apply"):
+    reach()
 if command == "init":
-    if not any(o.startswith("-backend-config=") and pathlib.Path(o.split("=", 1)[1]).is_file() for o in options):
+    # The storage of the state, in a file (terraform/session.py and net.py) or by its name (azure/infra.py).
+    if not any(o.startswith("-backend-config=") and (pathlib.Path(o.split("=", 1)[1]).is_file() or o.startswith("-backend-config=storage_account_name="))
+               for o in options):
         sys.exit("Error: Backend initialization required")
 elif command == "plan":
     pathlib.Path(out("-out")).write_text(json.dumps(plan("-destroy" in options)))
@@ -64,7 +82,11 @@ elif command == "apply":
     file = pathlib.Path(options[-1])
     world.setdefault("applied", []).append([folder, str(file), hashlib.sha256(file.read_bytes()).hexdigest()])
     changes = {r["address"]: r["change"]["actions"] for r in json.loads(file.read_text())["resource_changes"] if r["mode"] == "managed"}
-    for address, actions in changes.items():
+    stops = world.get("stops", {}).pop(folder, None)
+    for done, (address, actions) in enumerate(changes.items()):
+        if stops and done == stops[0]:
+            FILE.write_text(json.dumps(world))
+            sys.exit(f"│ Error: {stops[1]} {said(address)}")
         print(f"{address}: Still {'creating' if 'create' in actions else 'destroying'}... [10s elapsed]")
         print(f"{address}: {'Creation' if 'create' in actions else 'Destruction'} complete after 1s [id={said(address)}]")
         state[:] = [a for a in state if not ("delete" in actions and a == address)] + ([address] if "create" in actions else [])

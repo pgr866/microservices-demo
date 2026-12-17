@@ -1,6 +1,6 @@
 # 0021. A session with the clock on applies only the plan that was checked, and a net destroys it at its limit
 
-- Status: Accepted
+- Status: Accepted; for the identity of GitHub, which has no second factor, what takes its place is in [0031](0031-the-pipeline-that-creates-and-destroys.md)
 - Date: 2026-12-05
 
 ## Context

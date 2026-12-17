@@ -5,8 +5,9 @@
 # Kyverno, which believe only main. This is for main.
 #
 # does: what it does with them, and so which rules it has to keep.
-#   azure   gets into Azure: by hand, approved, from the environment azure, and Terraform is told only what runs says
-#           (azure/infra.py).
+#   azure   gets into Azure: by hand, approved, from the environment azure, only azure/infra.py with its command, and Terraform
+#           is told only what runs says for it (RUNS). when: the choice of the form for which it runs; after: the job that has
+#           to have ended well before, in the same run, and given it what was approved.
 #   images  pushes to the registry of GitHub and signs with its own name: only from main, with no environment and no
 #           secret. trusted_by is the policy that believes its signature, and only it.
 #   digests opens the pull request that takes the images that were signed to git: after the job that signs, in the same
@@ -20,8 +21,29 @@
 workflow = "infra.yaml"
 name = "plan"
 does = "azure"
+command = "ask"
+when = "inputs.do != 'destroy'"
 runs = ["init", "plan", "show", "state list"]
-why = "The beginning of the pipeline of the infrastructure (Task 11): it says whether GitHub gets in, and what it would create. It creates nothing."
+why = "The questions of the pipeline of the infrastructure (Task 11): whether GitHub gets in, what it may do and what it would create. It creates nothing; to create, it writes the summary that the author approves before the next job."
+
+[[job]]
+workflow = "infra.yaml"
+name = "create"
+does = "azure"
+command = "create"
+when = "inputs.do == 'create'"
+after = "plan"
+runs = ["init", "plan", "show", "state list", "apply"]
+why = "The cluster and Argo CD (ADR 0031), approved by the author once the summary of plan has been seen: it plans again, and applies only if the summary is the same and what ci/terraform.toml lists. From there it gets into the cluster with the pass of the identity, to install Argo CD."
+
+[[job]]
+workflow = "infra.yaml"
+name = "destroy"
+does = "azure"
+command = "destroy"
+when = "inputs.do == 'destroy'"
+runs = ["init", "plan", "show", "state list", "apply"]
+why = "Argo CD and the cluster (ADR 0031), each only if its plan deletes what its state has; then what the identity sees of what is left. Whether nothing is left, only the author sees."
 
 [[job]]
 workflow = "cd.yaml"

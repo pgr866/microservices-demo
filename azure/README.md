@@ -71,14 +71,16 @@ Only what the two `.toml` say. The questions are the same code. What kind can't 
 
 ## From GitHub
 
-The beginning of the pipeline that will create and destroy the cluster (AGENTS.md, Task 11). How it gets in without a password, and what each barrier is for: [the note](../docs/notas/terraform.md#how-github-gets-in-without-a-password).
+The pipeline that creates and destroys the cluster and Argo CD (AGENTS.md, Task 11; [ADR 0031](../docs/adr/0031-the-pipeline-that-creates-and-destroys.md)). How it gets in without a password, and what each barrier is for: [the note](../docs/notas/terraform.md#how-github-gets-in-without-a-password); how it creates and destroys: [the note too](../docs/notas/terraform.md#the-pipeline-that-creates-and-destroys).
 
 ```sh
-gh workflow run infra.yaml -R pgr866/microservices-demo --ref main
-gh run list -R pgr866/microservices-demo --workflow infra.yaml --limit 1        # the page of the run, where the author approves it
+gh workflow run infra.yaml -R pgr866/microservices-demo --ref main                                  # ask: it creates nothing
+gh workflow run infra.yaml -R pgr866/microservices-demo --ref main -f do=create -f revision=main   # in a session
+gh workflow run infra.yaml -R pgr866/microservices-demo --ref main -f do=destroy                   # at its end
+gh run list -R pgr866/microservices-demo --workflow infra.yaml --limit 1        # the page of the run, where the author approves each job
 ```
 
-It takes 40 s from the approval, costs nothing, and the answers are in the summary of the run:
+**To ask,** it takes 40 s from the approval, costs nothing, and the answers are in the summary of the run:
 
 | Question | What it looks at | If it says no |
 |---|---|---|
@@ -86,10 +88,14 @@ It takes 40 s from the approval, costs nothing, and the answers are in the summa
 | `door` | Azure changes that paper for three passes, what there is, the state and the clusters, and only sees this subscription | Azure says why. What it believes and what the paper says are different in some letter |
 | `environment` | Somebody has to approve it, it only admits `main`, and `main` is protected | `terraform/bootstrap.sh` puts the first two back |
 | `state` | The state of Terraform is read, locked while it plans, and left free | Locked: a session that is open, or one that was cut |
-| `plan` | It would create what `ci/terraform.toml` says, and touch nothing else | The code has changed, or the cluster is already there, costing |
+| `plan` | It would create what `ci/terraform.toml` says, and touch nothing else. To create, what is already there it leaves | The code has changed, or the cluster is already there, costing |
 | `permissions` | Those of `ci/terraform.toml`, and no other that it can see | Somebody gave one by hand |
 | `beyond` | It sees nothing outside of its groups, and can't do what isn't of its work | First, what the owner sees: the end of `terraform/bootstrap.sh` |
+| `deletes` | Its roles let it create and delete each kind of thing that `terraform/cluster` creates. What a policy of Azure says, only doing it says | `terraform/bootstrap.sh`: without it, a session could be created and not destroyed |
+| `revision` | To create, what Argo CD will deploy is a branch, a tag or a commit of this repository | A name that isn't on GitHub, or isn't a name |
 
-A run that is cancelled leaves the state free.
+**To create,** the same job `plan` writes in the summary what it would create; the author reads it and approves `create`, whose steps are `paper`, `door`, `approved` (what `plan` wrote), `revision`, `cluster` (only if its plan says the same), `inside` (the cluster takes the pass, up to 5 min) and `argocd`. **To destroy,** one job: `paper`, `door`, `argocd` (if it doesn't go, it says what holds it, and the next one goes on), `cluster` and `left`, what the identity still sees. Whether nothing is left, only `left.py` says, from the computer of the author.
 
-**Here, after `az login`,** `python3 azure/infra.py` asks the same to the author: `paper` and `door` aren't looked at, and `permissions` and `beyond` have to say no, since the owner may do everything.
+A run that is cancelled leaves the state free, and what Terraform did in it: the same run again goes on from there.
+
+**Here, after `az login`,** `python3 azure/infra.py` asks the same to the author: `paper` and `door` aren't looked at, and `permissions` and `beyond` have to say no, since the owner may do everything. Creating and destroying, here, are of [`terraform/session.py`](../terraform/session.py).

@@ -212,7 +212,7 @@ In the first session both were scripts of that day, outside the repository ([ADR
 - **It can't delete the registry,** on purpose ([ADR 0020](../adr/0020-the-job-that-gets-into-azure.md)).
 - **GitHub stopped running the workflows of this fork on the day of the first session, without a word.** A net that can be paused like that isn't one.
 
-What is lost: the net needs this computer on and with the network; if not, the portal, and the limit of the account, as before. ADR 0021 doesn't change: it already said that the net is neither in Azure nor in GitHub. When the pipeline of the infrastructure creates (Task 11), the comparison will be that of `session.py`; and a net in GitHub can come once its identity has created and destroyed something.
+What is lost: the net needs this computer on and with the network; if not, the portal, and the limit of the account, as before. ADR 0021 doesn't change: it already said that the net is neither in Azure nor in GitHub. **Since 17 December 2026 the pipeline of the infrastructure creates and destroys** ([ADR 0031](../adr/0031-the-pipeline-that-creates-and-destroys.md)), with the comparison of `session.py`: in the second session it is GitHub that creates and destroys, and this computer is behind it, with the net armed and `session.py` for whatever GitHub can't do ([the steps](../../terraform/README.md#a-session)). A net in GitHub can come once its identity has created and destroyed something.
 
 ### The plan that is checked
 
@@ -274,4 +274,5 @@ The same day, at home, what the session left that touches what is measured (faul
 ## Pending
 
 - **The plan that is checked and the net:** done, in the repository and on this computer ([above](#the-plan-that-is-checked-and-the-net-in-the-repository)). Their test with nothing to destroy, at the start of the second session.
+- **The pipeline that creates and destroys, with this computer behind:** written and tried against what isn't there ([the note](terraform.md#the-pipeline-that-creates-and-destroys)); for real, in the second session.
 - **That the campaign names its cluster too.** Its scripts still use the one that `kubectl` is on.
