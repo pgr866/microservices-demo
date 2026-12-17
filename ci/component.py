@@ -6,8 +6,9 @@ signature is checked as Kyverno will check it, in B and D: a digest that the CD 
 
     python3 ci/component.py 84dacc52916f              # the tag of a run of the CD: the first 12 characters of its commit
 
-It writes kustomize/components/images-ghcr/kustomization.yaml. Exit code: 0 if every image was there and signed; 1
-otherwise, and then it writes nothing. Later the CD will run it itself, in a pull request (ADR 0024).
+It writes kustomize/components/images-ghcr/kustomization.yaml, the same in kind and in AKS (ADR 0027). Exit code: 0 if
+every image was there and signed; 1 otherwise, and then it writes nothing. The CD runs it itself after signing, in the pull
+request that brings its images to git (ci/propose.py, ADR 0028).
 """
 import argparse
 import concurrent.futures
@@ -38,16 +39,16 @@ def signed(reference):
     return None if out.returncode == 0 else (out.stderr.strip().splitlines() or ["?"])[-1]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("tag", help="the tag of a run of the CD: the first 12 characters of the commit that it built")
-    parser.add_argument("--registry", default=f"ghcr.io/{REPOSITORY.split('/')[0]}/boutique")
-    args = parser.parse_args()
-    scanner.run("docker", "build", "--quiet", "--target", "cosign", "--tag", "ci-cosign", "ci", check=True)
+REGISTRY = f"ghcr.io/{REPOSITORY.split('/')[0]}/boutique"
 
+
+def write(tag, registry=REGISTRY, into=COMPONENT):
+    """The component, with the images of this tag, each one checked before: what is wrong, a line each, or nothing, once it
+    is written."""
+    scanner.run("docker", "build", "--quiet", "--target", "cosign", "--tag", "ci-cosign", str(ROOT / "ci"), check=True)
     shop = sorted(p.parent.name for p in ROOT.glob("src/*/Dockerfile"))
-    wanted = {f"boutique/{s}": f"{args.registry}/{s}:{args.tag}" for s in shop}
-    wanted |= {source.split("@")[0].rsplit(":", 1)[0]: f"{args.registry}/{name}" + "@" + source.split("@")[1]
+    wanted = {f"boutique/{s}": f"{registry}/{s}:{tag}" for s in shop}
+    wanted |= {source.split("@")[0].rsplit(":", 1)[0]: f"{registry}/{name}" + "@" + source.split("@")[1]
                for source, name in publish.others().items()}
     found = {name: (image.rsplit(":", 1)[0] if "@" not in image else image.split("@")[0],
                     digest(image) if "@" not in image else image.split("@")[1]) for name, image in wanted.items()}
@@ -57,12 +58,11 @@ def main():
             checks = dict(zip(found, pool.map(lambda item: signed(f"{item[0]}@{item[1]}"), found.values())))
         wrong = [f"{name}: {found[name][0]}@{found[name][1]} isn't signed by the CD of main: {why}" for name, why in checks.items() if why]
     if wrong:
-        print(*wrong, sep="\n", file=sys.stderr)
-        sys.exit(1)
+        return wrong
 
     lines = ["# The images of the scenarios, from the registry of GitHub, each one by its digest: those of the shop as the CD of main",
-             f"# signed them from the commit {args.tag}, and those of others by the copy that the CD keeps (ci/mirrors.toml). Argo CD adds it to",
-             "# every scenario (argocd/scenarios). Written by ci/component.py, which checks each signature before writing it.",
+             f"# signed them from the commit {tag}, and those of others by the copy that the CD keeps (ci/mirrors.toml). Argo CD adds it to",
+             "# every scenario, in kind and in AKS (argocd/scenarios). Written by ci/component.py, which checks each signature before writing it.",
              "apiVersion: kustomize.config.k8s.io/v1alpha1", "kind: Component", "images:"]
     for name, (where, d) in found.items():
         if name.startswith("boutique/"):
@@ -77,9 +77,20 @@ def main():
     lines += ["patches:", "# In kind the images built here are loaded into the nodes and never downloaded; these are. redis-cart has none.",
               "- target:", "    kind: Deployment", "    labelSelector: app!=redis-cart", "  patch: |-",
               "    - op: replace", "      path: /spec/template/spec/containers/0/imagePullPolicy", "      value: IfNotPresent"]
-    COMPONENT.parent.mkdir(parents=True, exist_ok=True)
-    COMPONENT.write_text("\n".join(lines) + "\n")
-    print(f"written: {COMPONENT.relative_to(ROOT)}, {len(found)} images, each one signed by {SIGNER}")
+    into.parent.mkdir(parents=True, exist_ok=True)
+    into.write_text("\n".join(lines) + "\n")
+    return []
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("tag", help="the tag of a run of the CD: the first 12 characters of the commit that it built")
+    parser.add_argument("--registry", default=REGISTRY)
+    args = parser.parse_args()
+    if wrong := write(args.tag, args.registry):
+        print(*wrong, sep="\n", file=sys.stderr)
+        sys.exit(1)
+    print(f"written: {COMPONENT.relative_to(ROOT)}, each image signed by {SIGNER}")
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ import collections
 import concurrent.futures
 import contextlib
 import copy
+import fnmatch
 import functools
 import io
 import json
@@ -869,8 +870,10 @@ def judge_jobs(written, listed, policies):
             elif listed_job["does"] == "images":
                 wrong += images_job(file, where, workflow, job, triggers, environment, others, runs, text,
                                     policies.get(listed_job.get("trusted_by", ""), []), listed_job)
+            elif listed_job["does"] == "digests":
+                wrong += digests_job(file, where, workflow, job, triggers, environment, others, runs, text, listed_job)
             else:
-                wrong.append(f"ci/jobs.toml: the job {name} of {file} does {listed_job['does']}, and there are only azure and images")
+                wrong.append(f"ci/jobs.toml: the job {name} of {file} does {listed_job['does']}, and there are only azure, images and digests")
     wrong += [f"ci/jobs.toml has the job {name} of {file}, and it isn't there" for file, name in sorted(jobs.keys() - found)]
     return wrong, found
 
@@ -935,6 +938,39 @@ def images_job(file, where, workflow, job, triggers, environment, others, runs, 
     return wrong
 
 
+# What the pull request of the CD changes, and nothing else (ci/propose.py).
+COMPONENT = "kustomize/components/images-ghcr/kustomization.yaml"
+
+
+def digests_job(file, where, workflow, job, triggers, environment, others, runs, text, listed):
+    """The rules of the job that opens the pull request with the images that were signed: after the job that signs them, from
+    main only, and with a token that writes in the repository and nothing else."""
+    wrong = []
+    push = workflow["on"].get("push") or {} if isinstance(workflow["on"], dict) else {}
+    if not triggers <= {"push", "workflow_dispatch"} or push.get("branches") != ["main"]:
+        wrong.append(f"{where} runs by {json.dumps(workflow['on'])}: only when something is merged into main, or by hand")
+    if job.get("if") != "github.ref == 'refs/heads/main'":
+        wrong.append(f"{where} has to run only from main (if: github.ref == 'refs/heads/main'): from another branch it would propose images signed in vain")
+    needs = job.get("needs") or []
+    if listed.get("after") not in ([needs] if isinstance(needs, str) else needs):
+        wrong.append(f"{where} doesn't wait for {listed.get('after')}: it would take to git images that nobody has signed yet")
+    if environment:
+        wrong.append(f"{where} is of the environment {environment}: it needs none, and one with the pass of Azure would let it in there")
+    if job.get("permissions") != {"contents": "write", "pull-requests": "write", "actions": "write"}:
+        wrong.append(f"{where}: its permissions are {job.get('permissions')}, and it needs to push its branch, to open the pull request and to ask "
+                     "for the CI on it, and nothing else: neither the paper that signs, nor the packages")
+    if others:
+        wrong.append(f"{where} uses {', '.join(sorted(others))}: code of others next to a token that writes in the repository")
+    if re.search(r"\bsecrets\b", text):
+        wrong.append(f"{where} has a secret: it needs none, only the token of the job itself")
+    if not any("ci/propose.py" in r for r in runs):
+        wrong.append(f"{where} doesn't run ci/propose.py, which writes only the component, checked, and only to its own branch")
+    # The merge of its pull request must not build again: a build that opens a pull request whose merge builds, for ever.
+    if not push.get("paths") or any(fnmatch.fnmatch(COMPONENT, p) for p in push["paths"]):
+        wrong.append(f"{file} runs when {COMPONENT} changes: merging the pull request that it opens would build again, and open another one, for ever")
+    return wrong
+
+
 def policies_of(listed):
     return {j["trusted_by"]: objects((REPO / j["trusted_by"]).read_text()) for j in listed["job"]
             if j.get("trusted_by") and (REPO / j["trusted_by"]).exists()}
@@ -973,6 +1009,17 @@ TAMPER = {
     "Infra pushing images too": ("its permissions", lambda w, p: w["infra.yaml"]["jobs"]["plan"]["permissions"].update(packages="write")),
     "Infra on every push": ("only by hand", lambda w, p: w["infra.yaml"].update(on={"push": None, "workflow_dispatch": None})),
     "Infra out of its environment": ("isn't of the environment azure", lambda w, p: w["infra.yaml"]["jobs"]["plan"].pop("environment", None)),
+    "a job that can ask for workflows, and isn't on the list": ("can write", lambda w, p: w["ci.yaml"]["jobs"]["platform"].update(permissions={"actions": "write"})),
+    "the pull request of the images next to the paper": ("its permissions are", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["permissions"].update({"id-token": "write"})),
+    "the pull request of the images, pushing images": ("its permissions are", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["permissions"].update(packages="write")),
+    "the pull request of the images before they are signed": ("doesn't wait for images", lambda w, p: w["cd.yaml"]["jobs"]["digests"].pop("needs")),
+    "the pull request of the images from any branch": ("only from main", lambda w, p: w["cd.yaml"]["jobs"]["digests"].pop("if", None)),
+    "the pull request of the images with code of others": ("code of others next to a token", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["steps"].insert(
+        1, {"uses": "peter-evans/create-pull-request@" + "0" * 40})),
+    "the pull request of the images with a secret": ("has a secret", lambda w, p: secret(w["cd.yaml"]["jobs"]["digests"])),
+    "the pull request of the images with the environment of Azure": ("environment azure", lambda w, p: w["cd.yaml"]["jobs"]["digests"].update(environment="azure")),
+    "the pull request of the images not through propose.py": ("ci/propose.py", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["steps"].pop()),
+    "the CD built again by the merge of its own pull request": ("for ever", lambda w, p: w["cd.yaml"]["on"]["push"]["paths"].append("kustomize/**")),
 }
 
 
@@ -1140,6 +1187,80 @@ def check_gate():
     if wrong:
         raise Failed(*wrong)
     return f"{len(GATE)} cases: it signs all of them, or none, and says why"
+
+
+# What GitHub may say to ci/propose.py, how the component comes out, and what it has to do: a word of what it says, its exit
+# code, and whether the branch of the pull request has the new component.
+PROPOSALS = {
+    "the first time": ({}, "opened", 0, True),
+    "again, with other images": ({"open": [7]}, "brought up to date", 0, True),
+    "the same images": ({"same": True}, "nothing to propose", 0, False),
+    "a repository that doesn't let Actions open pull requests": ({"refuse": True}, "Allow GitHub Actions to create", 1, True),
+    "an image that the CD didn't sign": ({"unsigned": True}, "isn't written", 1, False),
+    "a CI that can't be asked for": ({"dispatch": 404}, "nothing will run it", 1, True),
+}
+
+
+def check_proposal():
+    """ci/propose.py, to a GitHub that isn't there: the pull request of the images, opened once and brought up to date, with the CI asked for on it, and pushing only to its branch"""
+    import unittest.mock
+    sys.path[:0] = [str(REPO / "ci")]
+    import component
+    import propose
+    wrong = []
+    for what, (given, word, code, pushed) in PROPOSALS.items():
+        where = WORK / "proposal" / re.sub(r"\W+", "-", what)
+        origin, tree, asked = where / "origin.git", where / "tree", []
+        git = lambda folder, *words: run("git", "-C", folder, *words, env=os.environ | propose.BOT)
+        run("git", "init", "--quiet", "--bare", "--initial-branch", "main", origin, check=True)
+        run("git", "init", "--quiet", "--initial-branch", "main", tree, check=True)
+        (tree / COMPONENT).parent.mkdir(parents=True)
+        (tree / COMPONENT).write_text("before\n")
+        for words in (["add", "."], ["commit", "--quiet", "--message", "main"], ["push", "--quiet", str(origin), "HEAD:refs/heads/main"]):
+            git(tree, *words).check_returncode()
+
+        def ask(method, url, token, body=None):
+            asked.append((method, url.split("/repos/o/r/")[1], body))
+            if method == "GET":
+                return 200, [{"number": n} for n in given.get("open", [])]
+            if method == "PATCH":
+                return 200, {}
+            if url.endswith("/pulls"):
+                return (403, {"message": "GitHub Actions is not permitted to create or approve pull requests."}) if given.get("refuse") else (201, {"number": 8})
+            return given.get("dispatch", 204), {"message": "Not Found"} if given.get("dispatch") else None
+
+        def write(tag, into):
+            if given.get("unsigned"):
+                return ["frontend: it isn't signed by the CD of main"]
+            into.write_text("before\n" if given.get("same") else f"the images of {tag}\n")
+            return []
+
+        with unittest.mock.patch.object(component, "write", write):
+            try:
+                said, got = propose.propose("abc", "a-token", "o/r", "https://api", str(origin), tree=tree, ask=ask), 0
+            except propose.No as why:
+                said, got = [str(why)], 1
+        said = "; ".join(said)
+        branches = git(origin, "for-each-ref", "--format=%(refname)").stdout.split()
+        proposed = git(origin, "show", f"refs/heads/{propose.BRANCH}:{COMPONENT}").stdout
+        if got != code or word not in said:
+            wrong.append(f"{what}: it ends with {got}, and has to be {code} saying «{word}»; it says «{said}»")
+        if pushed != (proposed == "the images of abc\n"):
+            wrong.append(f"{what}: the branch {propose.BRANCH} " + ("doesn't have the new component" if pushed else "was pushed"))
+        if set(branches) - {"refs/heads/main", f"refs/heads/{propose.BRANCH}"} or git(origin, "show", f"main:{COMPONENT}").stdout != "before\n":
+            wrong.append(f"{what}: it pushes somewhere else than its branch: {', '.join(branches)}")
+        posts = [a for a in asked if a[0] == "POST" and a[1] == "pulls"]
+        dispatched = [a for a in asked if a[1] == f"actions/workflows/{propose.WORKFLOW}/dispatches" and a[2] == {"ref": propose.BRANCH}]
+        if code == 0 and pushed and (len(posts) != (not given.get("open")) or len(dispatched) != 1):
+            wrong.append(f"{what}: it opens {len(posts)} pull requests and asks for the CI {len(dispatched)} times, and has to be "
+                         f"{int(not given.get('open'))} and 1")
+        if not pushed and asked:
+            wrong.append(f"{what}: it asks GitHub for {', '.join(a[1] for a in asked)}, with nothing to propose")
+        if "a-token" in said:
+            wrong.append(f"{what}: what it prints has the token")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(PROPOSALS)} cases: one pull request, brought up to date, with the CI asked for on it, and only its branch pushed"
 
 
 def check_infra():

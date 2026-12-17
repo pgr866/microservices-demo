@@ -9,6 +9,9 @@
 #           (azure/infra.py).
 #   images  pushes to the registry of GitHub and signs with its own name: only from main, with no environment and no
 #           secret. trusted_by is the policy that believes its signature, and only it.
+#   digests opens the pull request that takes the images that were signed to git: after the job that signs, in the same
+#           workflow, never next to its paper, from main only, with no environment and no secret; and that workflow never
+#           runs for the component that it writes.
 
 [[job]]
 workflow = "infra.yaml"
@@ -23,3 +26,10 @@ name = "images"
 does = "images"
 trusted_by = "kustomize/policies/verify-images.yaml"
 why = "The CD (Task 10): it pushes the images to the packages of this repository (packages: write) and signs them with the name of this job at main (id-token: write), which is what Kyverno believes in B and D. Azure doesn't let it in: it believes only the environment azure, and this job has none."
+
+[[job]]
+workflow = "cd.yaml"
+name = "digests"
+does = "digests"
+after = "images"
+why = "The pull request of the CD (ADR 0024 and 0028): it pushes the branch cd/images with the component of the images (contents: write), opens the pull request or brings it up to date (pull-requests: write), and asks for the CI on it (actions: write), which GitHub wouldn't run by itself. It doesn't push images nor sign: who may write in the repository doesn't sit next to the paper that signs."
