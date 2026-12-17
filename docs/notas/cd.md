@@ -261,7 +261,9 @@ So one component of images, the same in both, and the registry of Azure leaves T
 
 **The run of that fix stopped pushing the images:** the registry refused one of the ten in passing («unknown blob»), and nothing was signed, as it has to be. Started again, the same job went green, and brought the pull request up to date: the same one, with only the component, and its CI held again. The copies of the images of others were tried up to three times since fault 63; the push of the shop wasn't, and is now, the same way.
 
-**What is left to see:** that the CI approved by the author counts for the rule of `main`, and that the merge of the pull request doesn't build again. Both are the author's: approving the CI, and merging, which is the approval to deploy.
+**Then the author approved its CI and merged it** (#59): the CI of the pull request ran green once approved, and its check was the one that let the rule of `main` merge it. After the merge only the CI of `main` ran, not the CD: nothing was built again. Argo CD read the new commit, synced and healthy; the scenarios take the new images the next time that they are deployed.
+
+**To be seen on the next one:** whether GitHub holds its CI again, or runs it by itself now that the job has a merged contribution.
 
 ## Lessons
 
