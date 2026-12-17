@@ -3,9 +3,9 @@
 the images, written by ci/component.py, which checks each signature before writing it, on a branch of its own, cd/images,
 from the commit that the CD built. Merging it is the approval to deploy them (ADR 0024 and 0028).
 
-GitHub doesn't run the workflows of a pull request opened with the token of a workflow, so that one workflow can't wake up
-another one for ever. It does run one that is asked for by hand: this asks for the CI on the branch, and the check that
-main requires shows on its commit.
+GitHub creates the CI of a pull request opened with the token of a workflow, and holds it until somebody who may write in
+the repository approves it: in the pull request, «Approve workflows to run». Then it runs as in any other, and its check is
+the one that main requires. A CI asked for by hand on the branch ran green, and didn't count for the pull request (ADR 0028).
 
     python3 ci/propose.py 84dacc52916f        # in the CD, once it has signed: the tag, the first 12 characters of its commit
 
@@ -27,7 +27,7 @@ import urllib.request
 import component
 
 ROOT = component.ROOT
-BRANCH, BASE, WORKFLOW = "cd/images", "main", "ci.yaml"
+BRANCH, BASE = "cd/images", "main"
 # Who the commit is: the job, with the name that GitHub gives to its token.
 BOT = {"GIT_AUTHOR_NAME": "github-actions[bot]", "GIT_AUTHOR_EMAIL": "41898282+github-actions[bot]@users.noreply.github.com"}
 BOT |= {"GIT_COMMITTER_NAME": BOT["GIT_AUTHOR_NAME"], "GIT_COMMITTER_EMAIL": BOT["GIT_AUTHOR_EMAIL"]}
@@ -87,7 +87,8 @@ def propose(tag, token, repository, api, remote, tree=ROOT, ask=http, run=None):
         "Written by `ci/component.py`, which checked each signature as Kyverno will. **Merging it is the approval to deploy them** "
         "(ADR 0024): Argo CD takes them to each scenario that is deployed from then on, and to the one that plays production. Going "
         "back is reverting it. Its merge doesn't build again: the CD doesn't run for this file.",
-        "The CI was asked for by the CD: GitHub doesn't run by itself the workflows of a pull request opened by a workflow (ADR 0028)."])
+        "**The CI waits for an approval:** GitHub holds the workflows of a pull request opened by a workflow until somebody who may "
+        "write in the repository lets them run, with «Approve workflows to run» (ADR 0028)."])
     owner = repository.split("/")[0]
     status, found = ask("GET", f"{api}/repos/{repository}/pulls?state=open&base={BASE}&head={owner}:{BRANCH}", token)
     if status != 200:
@@ -106,11 +107,7 @@ def propose(tag, token, repository, api, remote, tree=ROOT, ask=http, run=None):
             raise No(f"the pull request isn't opened: {status} {(said or {}).get('message', '')}")
         number = said["number"]
         done.append(f"the pull request #{number}, opened")
-    status, said = ask("POST", f"{api}/repos/{repository}/actions/workflows/{WORKFLOW}/dispatches", token, {"ref": BRANCH})
-    if status != 204:
-        raise No(f"the CI isn't asked for on #{number}, and nothing will run it: {status} {(said or {}).get('message', '')}. "
-                 f"By hand: gh workflow run {WORKFLOW} --ref {BRANCH}")
-    done.append(f"the CI, asked for on {BRANCH}")
+    done.append(f"its CI waits for an approval: «Approve workflows to run», in #{number}")
     return done
 
 

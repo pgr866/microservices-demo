@@ -2,8 +2,8 @@
 # in B and D, built once, tried with the shop, scanned in the registry of GitHub, and signed with the list of what each one
 # carries, all of them or none (ci/publish.py). What it publishes is only used where a signature is asked for: Kyverno, in B
 # and D, believes this job and nobody else (kustomize/policies/verify-images.yaml). Then another job opens the pull request
-# that takes those images to git, by their digest, and asks for the CI on it (ci/propose.py): merging it is the approval to
-# deploy them. docs/notas/cd.md tells how and why.
+# that takes those images to git, by their digest (ci/propose.py): its CI waits for the author's approval, and merging it is
+# the approval to deploy them. docs/notas/cd.md tells how and why.
 #
 #   gh workflow run cd.yaml           # to build again with the same code: what cures most vulnerabilities
 name: CD
@@ -86,10 +86,9 @@ jobs:
     permissions:
       # To push the branch cd/images; main takes nothing but pull requests, from nobody.
       contents: write
-      # To open the pull request with the component of the images, or to bring it up to date.
+      # To open the pull request with the component of the images, or to bring it up to date. Its CI GitHub creates, and
+      # holds until the author approves it.
       pull-requests: write
-      # To ask for the CI on it: GitHub doesn't run by itself the workflows of a pull request opened by a workflow.
-      actions: write
     defaults:
       run:
         shell: bash
