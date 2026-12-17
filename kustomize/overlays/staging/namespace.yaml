@@ -1,0 +1,8 @@
+# The namespace of the staging, part of the overlay, as in the scenarios (../b/namespace.yaml): deleting the application
+# deletes it, and everything inside.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: boutique-staging
+  labels:
+    kubernetes.io/metadata.name: boutique-staging

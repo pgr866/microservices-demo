@@ -2,6 +2,13 @@
 # for each element of its list, and keeps them as the template says. What differs between two scenarios is
 # in their overlays (kustomize/overlays), never here. The double braces are of the ApplicationSet: the
 # backquotes keep Helm, which fills in the revision, from reading them.
+#
+# One more application, boutique-staging, for the staging of the CD (ADR 0030): deployed only when its job asks for
+# it, at the commit of the pull request of the digests, and deleted after. It is never production.
+{{- $scenarios := list "a" "b" "c" "d" "a0" "c-prime" }}
+{{- if and .Values.production (not (and (hasPrefix "boutique-" .Values.production) (has (trimPrefix "boutique-" .Values.production) $scenarios))) }}
+{{- fail (printf "production is %q: it has to be one of the scenarios, boutique-a to boutique-c-prime, or nothing" .Values.production) }}
+{{- end }}
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -20,12 +27,10 @@ spec:
   generators:
     - list:
         elements:
-          - overlay: a
-          - overlay: b
-          - overlay: c
-          - overlay: d
-          - overlay: a0
-          - overlay: c-prime
+          {{- range append $scenarios "staging" }}
+          - overlay: {{ . }}
+            production: {{ eq (printf "boutique-%s" .) $.Values.production }}
+          {{- end }}
   template:
     metadata:
       name: {{ `boutique-{{ .overlay }}` | quote }}
@@ -43,7 +48,7 @@ spec:
         repoURL: https://github.com/pgr866/microservices-demo.git
         path: {{ `kustomize/overlays/{{ .overlay }}` | quote }}
         targetRevision: {{ .Values.revision }}
-        # The images of the registry of GitHub, by digest, over each scenario, the same in the six, in kind and in AKS: those
+        # The images of the registry of GitHub, by digest, over each scenario and the staging, in kind and in AKS: those
         # that the CD signed, written by its pull request (../../../ci/component.py, ADR 0027). Argo CD adds it to the
         # components of the overlay.
         kustomize:
@@ -54,6 +59,25 @@ spec:
       # No "automated": a scenario is deployed when a run asks for it, and then nobody touches it until it
       # is over. With it, a commit in the middle of a measurement would be a rollout in the middle of a
       # measurement (ADR 0008). Argo CD still compares it with git, and says when they differ.
+  # But the one that plays production, if a session asks for one (none by default, ADR 0029): it follows its revision by
+  # itself, each new commit within 3 min, and is put back as git says if somebody changes it. The campaign refuses to
+  # measure with one (campaign/campaign.py). The retries ask git again: without it, the commit that fixes a bad one waits
+  # for the retries of the bad one to run out (fault 44).
+  templatePatch: |
+    {{`{{- if .production }}`}}
+    spec:
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        retry:
+          limit: 10
+          refresh: true
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+    {{`{{- end }}`}}
   syncPolicy:
     # It may write and update applications, never delete one: an element that leaves the list in git
     # would take its shop with it, in the middle of a run or not (fault 46). Nor does it when it is deleted

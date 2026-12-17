@@ -1,0 +1,29 @@
+# The staging of the CD: scenario B, with the images of the pull request of the digests, in a namespace of its own, and
+# the test of the shop (e2e/) once it is up. B has all the security of D, which is what a change of images can break:
+# the signature, the admission, the policies of the network and of the mesh, the quota. It doesn't have the resilience,
+# which the scenario that plays production has, C; and D doesn't fit next to C in the two machines of the shop (ADR 0030).
+#
+# Argo CD deploys it when the job of the staging asks for it (.github/workflows/staging.yaml, azure/staging.py), at the
+# commit of the pull request, and deletes it after, whatever happened. Never in the campaign: Chaos Mesh can't touch it,
+# and the public entrance doesn't go to it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: boutique-staging
+resources:
+- ../../base
+- namespace.yaml
+- ../../../e2e
+components:
+- ../../components/mesh
+- ../../components/security
+patches:
+# The test of the shop, as a hook of Argo CD: it runs once the rest is synced and healthy, and its end is the end of the
+# sync. If it fails, the sync fails. Its Job stays until the staging is deleted, to read its log.
+- patch: |-
+    apiVersion: batch/v1
+    kind: Job
+    metadata:
+      name: e2e
+      annotations:
+        argocd.argoproj.io/hook: PostSync
+        argocd.argoproj.io/hook-delete-policy: BeforeHookCreation

@@ -17,6 +17,7 @@ spec:
           port: 80
 ---
 {{- end }}
+{{- if or (not .Values.aks) .Values.production }}
 # By plain HTTP, to the same address by HTTPS. A route that is more precise wins over this one: that of cert-manager, for
 # the file that Let's Encrypt asks for.
 apiVersion: gateway.networking.k8s.io/v1
@@ -33,3 +34,4 @@ spec:
           requestRedirect:
             scheme: https
             statusCode: 301
+{{- end }}

@@ -116,6 +116,24 @@ def missing_tools():
     return problems
 
 
+def production():
+    """The scenario that plays production in the session that is open: it follows git by itself (ADR 0029). Nothing, if
+    there is none or no session."""
+    app = get("application.argoproj.io", "scenarios", "-n", ARGOCD) or {}
+    parameters = app.get("spec", {}).get("source", {}).get("helm", {}).get("parameters", [])
+    named = next((p["value"] for p in parameters if p["name"] == "production"), "")
+    # And any scenario that Argo CD would sync by itself, whatever the parameter says: it would be the same.
+    following = sorted(a["metadata"]["name"] for a in get("applications.argoproj.io", "-n", ARGOCD)["items"]
+                       if a["metadata"]["name"].startswith("boutique-") and "automated" in (a["spec"].get("syncPolicy") or {}))
+    return ", ".join(dict.fromkeys([named] * bool(named) + following))
+
+
+def not_production(namespace):
+    if namespace in production().split(", "):
+        raise Problem(f"{namespace} plays production: Argo CD keeps it as git says by itself, and would deploy it again "
+                      "whatever this did (argocd/session.sh production none)")
+
+
 def proxies(pod):
     spec = pod["spec"]
     return [c["name"] for c in spec.get("initContainers", []) + spec["containers"] if c["name"] == "istio-proxy"]
@@ -180,6 +198,7 @@ def check(namespace, since=None):
 
 def down(namespace):
     """Delete the application, and with it the shop; the new, empty application."""
+    not_production(namespace)
     uid = application(namespace)["metadata"]["uid"]
     started = time.time()
     kubectl("delete", "application.argoproj.io", namespace, "-n", ARGOCD, f"--timeout={DOWN_TIMEOUT}s")
@@ -200,6 +219,7 @@ def down(namespace):
 
 def up(namespace):
     """Deploy the scenario from nothing, at the commit its branch or tag has now."""
+    not_production(namespace)
     app = application(namespace)
     poll(TOOLS_TIMEOUT, lambda: not missing_tools(), every=5)
     if problems := missing_tools():
