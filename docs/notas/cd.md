@@ -347,7 +347,7 @@ With a session at the branch, and C as production:
 
 ### Tried before merging, and what only after
 
-**Before, here and in the CI:** everything above, in kind; the script of the staging and its rules, against what isn't there; the entrance of AKS rendered, with its two probes; and the short plan, again in kind, since the scenarios are now deployed by a template with one more field (below).
+**Before, here and in the CI:** everything above, in kind; the script of the staging and its rules, against what isn't there; the entrance of AKS rendered, with its two probes; and **the short plan, again in kind** (decided by the author), since the scenarios are now deployed by a template with one more field, and the campaign refuses a production: the six runs valid at the first try. A and B served the user again 3.9 and 3.7 s after the kill (3.3 and 4.5 the time before); C and D, nothing; the intruder in A and not in B. Kyverno, 5.8 ms with the new pod in D, and 134.6 ms in B, in a minute when the whole admission was slow (144 ms): milliseconds, not the seconds of a signature checked again, as D's 28.6 ms in the short plan before.
 
 **Only once merged:** that GitHub runs `staging.yaml` from `main`, gives the job its paper and lets it read the pull request. Without a cluster it would get into Azure and say that there is none: a test that doesn't need the second session, but enters Azure.
 
