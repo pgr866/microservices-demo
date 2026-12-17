@@ -1400,6 +1400,8 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Fix:** the images of others are copied with Docker (`docker buildx imagetools`), the same way in as the push that worked, which keeps the digest; and each copy is tried up to three times, since what was uploaded stays. The second run copied the four at the first try, in packages that already existed: a package born in the middle of a copy has to be seen again the day that a new one appears.
 
+**And the push too.** On 17 December 2026 a run stopped pushing one of the ten images of the shop, into a package that existed: «unknown blob», a refusal of the registry in passing. Nothing was signed, and the same job, started again, went green. The push is tried up to three times since then, as the copies.
+
 ## 64. An entrance ill until production is up
 
 **Seen in kind, putting up the first session with the public entrance** ([`entrance/`](../entrance/README.md)), which sends to the `frontend` of the scenario that plays production. The scenarios are deployed when a run asks for them ([ADR 0008](adr/0008-scenarios-deployed-on-request.md)), so at the start of a session none is.
