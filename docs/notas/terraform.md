@@ -163,9 +163,14 @@ What it protected against, a pass that creates and can't delete, is read before 
 - **Six breaks on purpose, in the script:** not comparing with the summary, not deleting its home, without the question `deletes`, a line of Terraform without the filter, going on after a «no», and not waiting for the cluster. The CI said no to each.
 - **On a kind of its own,** [`terraform/kind`](../../terraform/kind/cluster.yaml): from the image of the job, which has no `kubectl`, with a token of an account of Kubernetes in place of the pass of Azure. Argo CD installed in 42 s; destroyed in 20, with an application left behind that the Job deleted, and its namespace with it. With one held by a finalizer, the destroy stopped and the job said which, and why; repeated once it let go, it ended in 10 s. And the code of the job itself, its way in and its compared plan, did the same.
 
+### The first run after merging
+
+**Azure gives the third pass, that of the clusters,** worth 24 hours like the other two: the first run of `ask`, the same 17 December 2026 ([the run](https://github.com/pgr866/microservices-demo/actions/runs/50126817464)), without creating anything. Six yes, `deletes` among them: its roles let it create and delete the six kinds of things of the cluster.
+
+**And two «no», of the same thing,** which were right: `permissions` (one too many: the role that gives permissions, in the group of the old registry of Azure, to give the one that downloads images) and `beyond` (it sees that group). The group and that permission are what was left of the registry of Azure, which AKS doesn't use since [ADR 0027](../adr/0027-aks-reads-the-registry-of-github.md); [`terraform/bootstrap.sh`](../../terraform/bootstrap.sh) deletes both, and it runs in step 2 of the second session. Until then, those two say no: the steps say so.
+
 ### What isn't known yet
 
-- **That Azure gives the third pass,** that of the clusters: the first run of `ask` after merging says it, without creating anything.
 - **That the permissions are enough:** to create the cluster (AKS makes the group of its machines by itself), to give it the permission over its network, and to delete it all. And that no policy of Azure refuses a delete to the identity.
 - **That the new cluster takes the pass of the identity,** and how long it takes.
 - **That the Job runs in AKS,** with its image from the registry of Kubernetes, and what Azure tells the identity of the addresses used.
