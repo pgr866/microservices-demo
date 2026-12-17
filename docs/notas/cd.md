@@ -219,25 +219,27 @@ So one component of images, the same in both, and the registry of Azure leaves T
 2. **If nothing changed, nothing more.** With the same images, there is nothing to propose.
 3. **Commits it alone, on its own branch,** `cd/images`, from the commit that the CD built, and pushes it, written again each time.
 4. **Opens the pull request, or brings up to date the one that is open:** one at most.
-5. **Asks for the CI on it.**
+5. **Says that its CI waits for an approval** ([below](#who-runs-its-ci)).
 
 **Every run that signs proposes** (decided by the author, [ADR 0028](../adr/0028-the-pull-request-of-the-digests.md)). Each build gives other digests, also with the same code, so each run of the CD has something to propose; the code of the services is frozen, so there will be few.
 
 **Merging it deploys nothing by itself.** A scenario takes the new images when it is deployed again ([ADR 0008](../adr/0008-scenarios-deployed-on-request.md)); the one that plays production, when a session asks for one, within 3 min ([ADR 0029](../adr/0029-the-cd-with-the-cluster.md)). Going back is reverting it.
 
-### Why the CD asks for the CI
+### Who runs its CI
 
-**GitHub doesn't run the workflows of a pull request opened with the token of a workflow.** It is on purpose: otherwise a workflow that opens a pull request could start another one, and that one another, for ever. The CI wouldn't run on it, and `main` requires the check `ci`: the pull request would wait for good.
+**GitHub's documentation says that it doesn't run the workflows of a pull request opened with the token of a workflow,** so that one workflow can't start another, and that one another, for ever. And `main` requires the check `ci`: without it, the pull request would wait for good. The same documentation names the way out: a workflow asked for by hand (`workflow_dispatch`) does run. So the first version asked for the CI on the branch.
 
-**It does run a workflow that is asked for by hand** (`workflow_dispatch`), also by that token. So the CD asks for the CI on the branch, and its check shows on the commit of the branch, which is the one of the pull request. The other ways were a key of a person or an application of GitHub, a secret that writes in the repository, or the author closing and opening each pull request by hand.
+**What GitHub did, on the first run:** it created the CI of the pull request, and held it, as it holds that of a first contribution to the repository, until somebody who may write in it approves it. The CI asked for by hand ran green on the same commit, and didn't count: the pull request showed no check, and the rule of `main` kept it blocked. What a document says of a service is a hypothesis until the service is asked.
+
+**So the author lets it run:** «Approve workflows to run», in the pull request, and then it runs as in any other, and its check is the one that counts. The CI asked for by hand, and the permission to ask for it, went in the next pull request. The other ways were a key of a person or of an application of GitHub, kept as a secret that writes in the repository; one click is cheaper, and it is a look at what the CD proposes before the merge approves it.
 
 **Its merge doesn't build again.** The CD runs only when what goes into an image changes, and the component isn't among it. If it were, each merge would build, sign and open another pull request, for ever: the CI checks that it isn't.
 
 ### Who may do what
 
-**The job that writes isn't the one that signs:** whoever may write in the repository doesn't sit next to the paper that signs, nor next to who may push images. `digests` may push its branch, open the pull request and ask for the CI (three permissions, to write), and nothing else. `main` stops it anyway: it takes nothing but pull requests, also from GitHub Actions.
+**The job that writes isn't the one that signs:** whoever may write in the repository doesn't sit next to the paper that signs, nor next to who may push images. `digests` may push its branch and open the pull request (two permissions, to write), and nothing else. `main` stops it anyway: it takes nothing but pull requests, also from GitHub Actions.
 
-**The CI keeps it so** ([`ci/jobs.toml`](../../ci/jobs.toml)): ten more ways of giving it too much, each one noticed, and 31 in all. With the paper that signs, with the packages, before the images are signed, from any branch, with code of others, a secret or the environment of Azure, not through `propose.py`, and a CD that runs for its own component. And one more for every other job: the permission to ask for workflows.
+**The CI keeps it so** ([`ci/jobs.toml`](../../ci/jobs.toml)): eleven more ways of giving it too much, each one noticed, and 32 in all. With the paper that signs, with the packages, starting other workflows, before the images are signed, from any branch, with code of others, a secret or the environment of Azure, not through `propose.py`, and a CD that runs for its own component. And one more for every other job: the permission to ask for workflows.
 
 **The repository has to let GitHub Actions open pull requests,** a setting that only the author can turn on. Without it, the CD says which one, and fails.
 
@@ -245,11 +247,19 @@ So one component of images, the same in both, and the registry of Azure leaves T
 
 **Before, here and in the CI:**
 
-- **Against a GitHub and a repository that aren't there,** in six cases: the first time, again with other images, with the same ones, an image that isn't signed, a repository that doesn't let Actions open pull requests, and a CI that can't be asked for. Each one says why, and only its branch is pushed.
-- **Broken on purpose three ways,** each one noticed: pushing to `main`, opening a second pull request instead of bringing up to date the first, and not asking for the CI.
+- **Against a GitHub and a repository that aren't there,** in six cases: the first time, again with other images, with the same ones, an image that isn't signed, a repository that doesn't let Actions open pull requests, and a GitHub that doesn't say which are open. Each one says why, and only its branch is pushed.
+- **Broken on purpose,** each time noticed: pushing to `main`, opening a second pull request instead of bringing up to date the first, and, in the first version, not asking for the CI.
 - **The component, for real,** against the registry and Sigstore, from the last run of the CD: the 14 signatures checked, and nothing different but the comment at its head.
 
-**Only once merged:** that GitHub lets the token of the job open the pull request and ask for the CI, and that the check of that run counts for the rule of `main`. The first run after merging this branch says it.
+**Only once merged:** that GitHub lets the token of the job open the pull request, and how its CI runs.
+
+### The first run
+
+**The CD of the merge, green in its two jobs:** the fourteen images built, tried, scanned and signed, and then the branch `cd/images` with the new component, the pull request opened, by `github-actions`, with that file alone changed, and the CI asked for. The setting that lets Actions open pull requests was what made it possible.
+
+**And its CI, as told [above](#who-runs-its-ci):** the one asked for by hand, green and not counted; the one of the pull request, held for the author. Fixed in the next pull request, which takes the CD again: its run brings the same pull request up to date with new images.
+
+**What is left to see:** that the CI approved by the author counts for the rule of `main`, and that the merge of the pull request doesn't build again. Both are the author's: approving the CI, and merging, which is the approval to deploy.
 
 ## Lessons
 
@@ -258,6 +268,7 @@ So one component of images, the same in both, and the registry of Azure leaves T
 3. **Asking for something of some images lets the others in.** The proxy isn't among the containers, nor in our registry.
 4. **A slow «yes» isn't a «no»,** but a deadline turns it into one.
 5. **A pipeline that writes to git has to know what it doesn't run for.** Otherwise its own merge starts it again.
+6. **What a document says of a service is a hypothesis until the service is asked.** GitHub's way to run the CI of a pull request of a workflow ran, and didn't count.
 
 ## Pending
 
