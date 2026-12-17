@@ -10,7 +10,7 @@ metadata:
   name: letsencrypt
 spec:
   acme:
-    server: https://acme-v02.api.letsencrypt.org/directory
+    server: {{ .Values.azure.letsEncrypt }}
     privateKeySecretRef:
       name: letsencrypt-account
     solvers:

@@ -1145,8 +1145,11 @@ def entrance(s):
             return ingress
 
         if not (address := poll(time.time() + ENTRANCE_TIMEOUT, there, every=10)):
-            raise No(f"after {ENTRANCE_TIMEOUT // 60} min, {last}", "kubectl describe gateway,certificate,challenge -n entrance --context boutique-aks says where it "
-                     "stopped. Let's Encrypt asks for its file through the entrance by plain HTTP: the balancer of Azure has to let it in")
+            raise No(f"after {ENTRANCE_TIMEOUT // 60} min, {last}", "kubectl describe gateway,certificate,order,challenge -n entrance --context boutique-aks says where it "
+                     "stopped. Let's Encrypt asks for its file through the entrance by plain HTTP: the balancer of Azure has to let it in, and it probes each port "
+                     "by TCP (entrance/templates/gateway.yaml). If Let's Encrypt says that too many certificates were issued for azure.com, the free names of Azure "
+                     "count as azure.com: its staging server (entrance/values.yaml, letsEncrypt), a push, and this question again, which will say that no browser "
+                     "believes it, as it is")
     status, headers, certificate = request(address, https, host, context)
     said = lambda name: [v for k, v in headers if k.lower() == name]
     issuer = dict(x[0] for x in certificate["issuer"])

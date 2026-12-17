@@ -16,3 +16,8 @@ azure:
   # nobody else has the label in that region. It is in the public logs of every certificate.
   label: boutique-tfm
   region: spaincentral
+  # Let's Encrypt gives 50 certificates a week to each registered domain, and the free names of Azure aren't on the list
+  # that says which are (the public suffix list, 16 December 2026): if it has no exception for them, they all count as
+  # azure.com, shared with everybody. If it refuses one for that, its staging server checks the name in the same way and
+  # has room, but no browser believes what it signs: https://acme-staging-v02.api.letsencrypt.org/directory.
+  letsEncrypt: https://acme-v02.api.letsencrypt.org/directory

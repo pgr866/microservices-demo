@@ -213,7 +213,10 @@ def deploy(cluster, revision):
         raise No(f"Argo CD deployed {deployed[:12]}, and not {revision[:12]}", "the pull request has moved: ask again")
     test = tested(cluster)
     if op["phase"] != "Succeeded":
-        raise No(f"{op.get('message', 'Argo CD says nothing')[:300]}. {test}", "the log of the test, above; and what Argo CD says, in the application boutique-staging, while it lasts")
+        said = op.get("message", "Argo CD says nothing")
+        raise No(f"{said[:300]}. {test}", "the image isn't one that the CD of main signed: the pull request names what nobody may run in B" if "signed" in said
+                 else "what the admission says, above" if REFUSED.search(said) else "the log of the test, above; and what Argo CD says, in the application "
+                 "boutique-staging, while it lasts")
     return f"{deployed[:12]} up, and {test}"
 
 

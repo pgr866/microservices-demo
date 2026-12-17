@@ -25,6 +25,12 @@ spec:
     annotations:
       # On the Service that istiod makes: Azure gives its public address the name <label>.<region>.cloudapp.azure.com.
       service.beta.kubernetes.io/azure-dns-label-name: {{ .Values.azure.label }}
+      # How the balancer of Azure knows that the entrance is there. It asks each port as its appProtocol says, and istiod
+      # writes http and https: a GET of /, which has to answer 200. By HTTP the entrance answers 301, and by HTTPS it only
+      # speaks to whoever says its name: Azure would take both for down, and let nothing in, without a word (seen in the
+      # Service that istiod made in kind, and in the documentation of the cloud provider of Azure). A connection is enough.
+      service.beta.kubernetes.io/port_80_health-probe_protocol: Tcp
+      service.beta.kubernetes.io/port_443_health-probe_protocol: Tcp
   {{- end }}
   listeners:
     # By plain HTTP only to be sent to HTTPS (routes.yaml), and, in AKS, for Let's Encrypt to check the name.

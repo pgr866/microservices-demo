@@ -35,6 +35,10 @@ wait_for() { # until a command says yes, or the time is up
 
 up() { [[ $(state scenarios) == "Synced Healthy Succeeded" ]] && kubectl get applicationset scenarios -n argocd >/dev/null 2>&1; }
 
+reading() { # the scenarios read this revision
+  [[ $(kubectl get applicationset scenarios -n argocd -o jsonpath='{.spec.template.spec.source.targetRevision}') == "$1" ]]
+}
+
 named() { # none or a scenario, as the parameter has it
   [[ $1 == none ]] && return
   [[ $1 == boutique-* ]] && echo "$1" || echo "boutique-$1"
@@ -48,10 +52,14 @@ start() {
   sed -e "s|targetRevision: main\$|targetRevision: ${1:-main}|" \
     -e "/- name: production\$/{n;s|value: .*|value: \"$production\"|}" scenarios.yaml |
     kubectl apply -f -
+  # Over a session that is open, another branch at the same commit isn't rendered again: Argo CD keeps what it rendered by
+  # commit, and the scenarios would go on reading the branch before (fault 65). Asked to read git again, it does.
+  kubectl annotate application.argoproj.io scenarios -n argocd argocd.argoproj.io/refresh=hard --overwrite >/dev/null
   local began=$SECONDS
   # Its applications go up one wave after another, each once the one before is synced and healthy: 2 to
   # 4 min in kind.
   wait_for "the session" 900 up
+  wait_for "the scenarios at ${1:-main}" 300 reading "${1:-main}"
   [[ -z $production ]] || wait_for "$production" 900 following "$production"
   echo "session up in $((SECONDS - began)) s, at ${1:-main}, production ${production:-none}: python3 argocd/scenario.py up boutique-a"
 }

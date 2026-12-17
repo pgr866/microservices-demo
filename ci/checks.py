@@ -288,6 +288,17 @@ def check_argocd():
         to = spec["destination"]["namespace"]
         if not any(re.fullmatch(d["namespace"].replace("*", ".*"), to) for d in project["destinations"]):
             wrong.append(f"{who}: its project, {spec['project']}, doesn't let it write in {to}")
+    # In AKS the balancer of Azure probes each port of the entrance as istiod marks it, http or https: a GET of / that has to
+    # answer 200. The entrance answers 301 by HTTP, and by HTTPS only to its own name: without a probe by TCP, Azure would let
+    # nothing in, without a word (ADR 0030).
+    gateways = [o for o in objects(charts(True)["entrance"][0]) if o["kind"] == "Gateway"]
+    if not gateways:
+        wrong.append("entrance: in AKS, with a scenario of production, there is no Gateway")
+    for gateway in gateways:
+        notes = gateway["spec"].get("infrastructure", {}).get("annotations", {})
+        wrong += [f"entrance: in AKS the balancer of Azure would probe the port {listener['port']} by {listener['protocol']}, and take it for down: "
+                  f"service.beta.kubernetes.io/port_{listener['port']}_health-probe_protocol: Tcp" for listener in gateway["spec"]["listeners"]
+                  if notes.get(f"service.beta.kubernetes.io/port_{listener['port']}_health-probe_protocol") != "Tcp"]
     for group in (a for a in applications() if a["kind"] == "ApplicationSet"):
         listed = {e["overlay"] for e in group["spec"]["generators"][0]["list"]["elements"]}
         if listed != set(scenarios()):
