@@ -8,7 +8,7 @@ Task 10, but for what needs the cluster. When something is merged into `main`, t
 
 1. **Builds the ten images once,** as the CI does, with [`e2e/compose.yaml`](../../e2e/compose.yaml), named after the registry and tagged with the commit.
 2. **Tries the shop with them** ([`e2e/run.sh`](../../e2e/run.sh)): the same five tests as in every pull request.
-3. **Pushes them,** and copies to the same registry the four images of others that run in B and D: Redis, the proxy of Istio, k6 (the Job of `e2e/`) and the noisy neighbor of E3. A copy keeps the digest, the fingerprint of the content: it is the same image, in another place. The copy is made with Docker, the same way in as the push, and tried up to three times (fault 63).
+3. **Pushes them,** and copies to the same registry the four images of others that run in B and D: Redis, the proxy of Istio, k6 (the Job of `e2e/`) and the noisy neighbor of E3. A copy keeps the digest, the fingerprint of the content: it is the same image, in another place. The copy is made with Docker, the same way in as the push, and both are tried up to three times (fault 63).
 4. **Scans the fourteen in the registry,** by the digest that will be signed, with Trivy.
 5. **Stops if one doesn't pass:** a critical vulnerability, a secret of any kind, or an image of which Trivy couldn't read the whole. Then nothing is signed.
 6. **Signs the fourteen and attaches to each the list of what it carries** (the SBOM), and checks both as Kyverno will.
@@ -258,6 +258,8 @@ So one component of images, the same in both, and the registry of Azure leaves T
 **The CD of the merge, green in its two jobs:** the fourteen images built, tried, scanned and signed, and then the branch `cd/images` with the new component, the pull request opened, by `github-actions`, with that file alone changed, and the CI asked for. The setting that lets Actions open pull requests was what made it possible.
 
 **And its CI, as told [above](#who-runs-its-ci):** the one asked for by hand, green and not counted; the one of the pull request, held for the author. Fixed in the next pull request, which takes the CD again: its run brings the same pull request up to date with new images.
+
+**The run of that fix stopped pushing the images:** the registry refused one of the ten in passing («unknown blob»), and nothing was signed, as it has to be. Started again, the same job went green, and brought the pull request up to date: the same one, with only the component, and its CI held again. The copies of the images of others were tried up to three times since fault 63; the push of the shop wasn't, and is now, the same way.
 
 **What is left to see:** that the CI approved by the author counts for the rule of `main`, and that the merge of the pull request doesn't build again. Both are the author's: approving the CI, and merging, which is the approval to deploy.
 

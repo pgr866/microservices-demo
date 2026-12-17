@@ -68,11 +68,18 @@ def http(image):
 
 
 def push(images):
-    """Each image of the shop, pushed, by its digest. docker remembers which digest each one was given."""
+    """Each image of the shop, pushed, by its digest. docker remembers which digest each one was given. The registry may refuse
+    a push in passing (an «unknown blob», once, on the second day of the CD), so up to three tries, as the copies: what was
+    uploaded stays, and nothing is signed until every one is there."""
     pushed = {}
     for service, image in images.items():
-        out = scanner.run("docker", "push", "--quiet", image)
-        if out.returncode:
+        for wait in (10, 30, 0):
+            out = scanner.run("docker", "push", "--quiet", image)
+            if out.returncode == 0:
+                break
+            print(f"{service}: the push failed, again in {wait} s: {(out.stderr.strip().splitlines() or ['?'])[-1]}")
+            time.sleep(wait)
+        else:
             raise SystemExit(f"{service}: it couldn't be pushed: {(out.stderr.strip().splitlines() or ['?'])[-1]}")
         digests = scanner.run("docker", "image", "inspect", image, "--format", "{{json .RepoDigests}}").stdout
         digest = [d for d in json.loads(digests or "[]") if d.startswith(image.rsplit(":", 1)[0] + "@")]
