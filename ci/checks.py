@@ -846,6 +846,9 @@ DOOR = {
     "something of another group in sight": ("beyond", "in boutique-state", lambda w: w.things.append(("boutique-state", "Microsoft.Storage/storageAccounts/x"))),
     "another group in sight": ("beyond", "boutique-nodes", lambda w: w.groups.append("boutique-nodes")),
     "a role that can take away the locks": ("beyond", "take away the locks", lambda w: w.give("Owner", f"{OVER}/resourceGroups/boutique-cluster")),
+    "a role that creates and can't delete": ("deletes", "delete managedClusters", lambda w: w.lets.update(
+        Contributor={"actions": ["*"], "notActions": ["*/delete", "Microsoft.Authorization/*/Write"]})),
+    "a role that can't give the permission of the network": ("deletes", "create roleAssignments", lambda w: w.lets.pop("Role Based Access Control Administrator")),
     "a GitHub that doesn't answer": ("environment", "403", lambda w: setattr(w, "rates", False)),
 }
 
@@ -886,7 +889,7 @@ def judge_jobs(written, listed, policies):
             others = {s["uses"].split("@")[0] for s in job["steps"] if "uses" in s} - {"actions/checkout"}
             runs = [s.get("run", "") for s in job["steps"]]
             if listed_job["does"] == "azure":
-                wrong += azure_job(where, job, triggers, environment, others, runs, text, listed_job)
+                wrong += azure_job(where, workflow, job, triggers, environment, others, runs, text, listed_job)
             elif listed_job["does"] == "images":
                 wrong += images_job(file, where, workflow, job, triggers, environment, others, runs, text,
                                     policies.get(listed_job.get("trusted_by", ""), []), listed_job)
@@ -900,8 +903,8 @@ def judge_jobs(written, listed, policies):
     return wrong, found
 
 
-def azure_job(where, job, triggers, environment, others, runs, text, listed):
-    """The rules of a job that gets into Azure: what ADR 0020 decided."""
+def azure_job(where, workflow, job, triggers, environment, others, runs, text, listed):
+    """The rules of a job that gets into Azure: what ADR 0020 decided, and ADR 0031 for those that create and destroy."""
     import infra
     wrong = []
     if environment != "azure":
@@ -913,15 +916,37 @@ def azure_job(where, job, triggers, environment, others, runs, text, listed):
     if others:
         wrong.append(f"{where} uses {', '.join(sorted(others))}: code of others, next to the pass, or a file that leaves this machine")
     # GitHub tells only the shell that the run is cancelled: without exec, Docker doesn't know, and the state stays locked.
-    if not any(r.startswith("exec docker run ") for r in runs):
+    if not runs or not runs[-1].startswith("exec docker run "):
         wrong.append(f"{where}: its last step has to begin with exec docker run, or cancelling it leaves the state of Terraform locked")
     if re.search(r"\b(terraform|az|kubectl|helm)\b", "\n".join(runs)):
         wrong.append(f"{where} runs something by itself: only azure/infra.py does, which is what is tried here")
+    # What is typed in the form of a run, written into a command, is code that anybody who may start it writes.
+    if any("${{" in r for r in runs):
+        wrong.append(f"{where} writes what is typed into a command: it goes by the environment (env), never into run")
     written = json.loads(bootstrapped()[1].read_text())["secrets"]
     if (asked := set(re.findall(r"secrets\.(\w+)", text))) != (there := {s.removeprefix("azure/") for s in written}):
         wrong.append(f"{where} asks for the secrets {', '.join(sorted(asked))}, and terraform/bootstrap.sh writes {', '.join(sorted(there))}. One that isn't there is empty, and nothing says so")
-    if list(infra.RUNS) != listed["runs"]:
-        wrong.append(f"azure/infra.py may tell Terraform {', '.join(infra.RUNS)}, and ci/jobs.toml says {', '.join(listed['runs'])}")
+    command = listed.get("command")
+    if command not in infra.RUNS:
+        wrong.append(f"ci/jobs.toml: the job {where} does {command}, and azure/infra.py does {', '.join(infra.RUNS)}")
+        return wrong
+    if list(infra.RUNS[command]) != listed["runs"]:
+        wrong.append(f"azure/infra.py may tell Terraform {', '.join(infra.RUNS[command])} to {command}, and ci/jobs.toml says {', '.join(listed['runs'])}")
+    if not runs or not re.search(rf"\binfra {command}( |$)", runs[-1]):
+        wrong.append(f"{where} doesn't run azure/infra.py {command}, which is what ci/jobs.toml says it does")
+    if job.get("if") != listed.get("when"):
+        wrong.append(f"{where} runs when {job.get('if')}, and it has to be when {listed.get('when')}: what the author chose in the form")
+    # Create, only after the job that plans has ended well, and only what it said, which the author has read before approving.
+    if after := listed.get("after"):
+        needs = job.get("needs") or []
+        if after not in ([needs] if isinstance(needs, str) else needs):
+            wrong.append(f"{where} doesn't wait for {after}: it would create what nobody has read")
+        if (job["steps"][-1].get("env") or {}).get("APPROVED") != f"${{{{ needs.{after}.outputs.approved }}}}":
+            wrong.append(f"{where} doesn't take what was approved from {after} (APPROVED): it would compare its plan with nothing")
+        if "approved" not in (workflow["jobs"].get(after, {}).get("outputs") or {}):
+            wrong.append(f"{where}: {after} doesn't give what was approved to the jobs after it (outputs.approved)")
+    elif command != "ask" and job.get("needs"):
+        wrong.append(f"{where} waits for {job['needs']}, and ci/jobs.toml says nothing of it")
     return wrong
 
 
@@ -1061,6 +1086,23 @@ TAMPER = {
     "Infra pushing images too": ("its permissions", lambda w, p: w["infra.yaml"]["jobs"]["plan"]["permissions"].update(packages="write")),
     "Infra on every push": ("only by hand", lambda w, p: w["infra.yaml"].update(on={"push": None, "workflow_dispatch": None})),
     "Infra out of its environment": ("isn't of the environment azure", lambda w, p: w["infra.yaml"]["jobs"]["plan"].pop("environment", None)),
+    "Infra creating without waiting for its plan": ("doesn't wait for plan", lambda w, p: w["infra.yaml"]["jobs"]["create"].pop("needs")),
+    "Infra creating what nobody approved": ("doesn't take what was approved", lambda w, p: w["infra.yaml"]["jobs"]["create"]["steps"][-1]["env"].pop("APPROVED")),
+    "Infra planning without giving what it approves": ("doesn't give what was approved", lambda w, p: w["infra.yaml"]["jobs"]["plan"].pop("outputs")),
+    "Infra creating when it is asked to ask": ("has to be when", lambda w, p: w["infra.yaml"]["jobs"]["create"].update({"if": "inputs.do != 'destroy'"})),
+    "Infra destroying always": ("has to be when", lambda w, p: w["infra.yaml"]["jobs"]["destroy"].pop("if")),
+    "Infra creating in the job that asks": ("doesn't run azure/infra.py ask", lambda w, p: w["infra.yaml"]["jobs"]["plan"]["steps"][-1].update(
+        run=w["infra.yaml"]["jobs"]["plan"]["steps"][-1]["run"].replace("infra ask ", "infra create "))),
+    "Infra with what is typed in its command": ("what is typed", lambda w, p: w["infra.yaml"]["jobs"]["plan"]["steps"][-1].update(
+        run=w["infra.yaml"]["jobs"]["plan"]["steps"][-1]["run"].replace('"$DO"', "${{ inputs.do }}"))),
+    "Infra destroying with code of others": ("code of others", lambda w, p: w["infra.yaml"]["jobs"]["destroy"]["steps"].insert(
+        1, {"uses": "hashicorp/setup-terraform@" + "0" * 40})),
+    "Infra destroying out of its environment": ("isn't of the environment azure", lambda w, p: w["infra.yaml"]["jobs"]["destroy"].pop("environment")),
+    "Infra creating that may push images": ("its permissions", lambda w, p: w["infra.yaml"]["jobs"]["create"]["permissions"].update(packages="write")),
+    "Infra destroying that runs Terraform by itself": ("runs something by itself", lambda w, p: w["infra.yaml"]["jobs"]["destroy"]["steps"].insert(
+        -1, {"run": "terraform -chdir=terraform/cluster destroy -auto-approve"})),
+    "Infra creating that can't be cut": ("exec docker run", lambda w, p: w["infra.yaml"]["jobs"]["create"]["steps"][-1].update(
+        run=w["infra.yaml"]["jobs"]["create"]["steps"][-1]["run"].replace("exec docker", "docker"))),
     "a job that can ask for workflows, and isn't on the list": ("can write", lambda w, p: w["ci.yaml"]["jobs"]["platform"].update(permissions={"actions": "write"})),
     "the pull request of the images next to the paper": ("its permissions are", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["permissions"].update({"id-token": "write"})),
     "the pull request of the images, pushing images": ("its permissions are", lambda w, p: w["cd.yaml"]["jobs"]["digests"]["permissions"].update(packages="write")),
@@ -1354,13 +1396,25 @@ def check_infra():
     import fake_infra
     import infra
     listed, wrong = tomllib.loads((HERE / "terraform.toml").read_text()), []
-    # What it does.
-    for command in ("apply", "destroy", "state rm", "import", "force-unlock"):
-        try:
-            infra.terraform("cluster", *command.split(), "-help")
-            wrong.append(f"azure/infra.py lets Terraform run {command}")
-        except SystemExit:
-            pass
+    # What it does: to ask, nothing that changes Azure; to create or destroy, apply only of a plan that it made and compared, and
+    # never what would apply without one, plan less than all of a folder, or change what the folder of the cluster is told.
+    never = {"ask": ["apply x.tfplan", "destroy", "state rm x", "import x y", "force-unlock x"],
+             "create": ["apply x.tfplan", "apply -auto-approve", "destroy -auto-approve", "plan -target=x", "plan -replace=x", "plan -var zone=2",
+                        "plan -var-file=x", "plan -lock=false", "state rm x", "force-unlock x", "plan -var"]}
+    never["destroy"] = never["create"]
+    for command, refused in never.items():
+        infra.ALLOWED = infra.RUNS[command]
+        for words in refused:
+            try:
+                infra.terraform("cluster", *words.split())
+                wrong.append(f"azure/infra.py, to {command}, lets Terraform run {words}")
+            except SystemExit:
+                pass
+    infra.ALLOWED = infra.RUNS["ask"]
+    if missing := {a.split(".")[0] for a in listed["cluster"]["creates"]} - infra.KINDS.keys():
+        wrong.append(f"azure/infra.py doesn't know what Azure calls {', '.join(sorted(missing))}, so it can't read whether it may delete it: KINDS")
+    if f'config_context = "{infra.CONTEXT}"' not in (TERRAFORM / "argocd/versions.tf").read_text():
+        wrong.append(f"azure/infra.py writes the way into the cluster as {infra.CONTEXT}, and terraform/argocd looks for another name")
     for what, (which, word, change) in {"as it has to be": (None, "", lambda w: None), **DOOR}.items():
         world = fake_infra.World(listed["cluster"]["creates"], listed["permission"], ROLES)
         change(world)
@@ -1381,11 +1435,125 @@ def check_infra():
             wrong.append(f"{what}: it would say who has the state locked")
         if other := {(m, host) for m, host in world.asked if m not in ("GET", "HEAD") and host != "login.microsoftonline.com"}:
             wrong.append(f"{what}: it does more than read: {other}")
-        if other := {r for r in world.ran if not any(r == run or r.startswith(f"{run} ") for run in infra.RUNS)}:
+        if other := {r for r in world.ran if not any(r == run or r.startswith(f"{run} ") for run in infra.RUNS["ask"])}:
             wrong.append(f"{what}: it tells Terraform {', '.join(other)}")
     if wrong:
         raise Failed(*wrong)
     return f"{len(infra.QUESTIONS)} questions, and {len(DOOR)} things that are different, each one noticed"
+
+
+# What the pipeline of the infrastructure may find when it creates and destroys (azure/infra.py, ADR 0031), against a Terraform
+# (fake_terraform.py) and an Azure (fake_infra.py) that aren't there: how both change before, the runs one after another, and
+# words that it has to say. A run is ask (ask --for create, which writes what is approved), create (with what the last ask
+# approved), destroy, or then: a change between two runs, as somebody else or the time would make it. And how many things each
+# state has at the end. full: a session that is open, with all of it created.
+FULL = lambda t, w: t["state"].update({name: list(code) for name, code in t["code"].items()})
+STOP = lambda folder, after, why: ("then", lambda t, w: t.setdefault("stops", {}).update({folder: [after, why]}))
+PIPELINE = {
+    "as it has to be": (lambda t, w: None, [("ask", 0), ("create", 0), ("destroy", 0)], {"cluster": 0, "argocd": 0, "budget": 1},
+                        ["6 to add", "takes its pass", "4 to add", "Apply complete", "6 to destroy", "no CPU nor public address used"]),
+    "a session that is open": (FULL, [("ask", 0), ("create", 0)], {"cluster": 6, "argocd": 4}, ["6 of them are already there", "nothing to change"]),
+    "one resource more": (lambda t, w: t["code"]["cluster"].update({"azurerm_public_ip.extra": {}}), [("ask", 1)], {"cluster": 0},
+                          ["as well azurerm_public_ip.extra"]),
+    # The same names, with other values: the list lets it through, and only the summary that the author read stops it.
+    "a plan changed once approved": (lambda t, w: None, [("ask", 0), ("then", lambda t, w: t["code"]["cluster"]["azurerm_kubernetes_cluster_node_pool.app"].update(
+        node_count=3)), ("create", 1)], {"cluster": 0}, ["isn't the one that was approved", "3 × Standard_D2ds_v4"]),
+    "something created between the approval and the create": (lambda t, w: None, [("ask", 0), ("then", lambda t, w: t["state"].update(
+        cluster=["azurerm_virtual_network.this"])), ("create", 1)], {"cluster": 1}, ["isn't the one that was approved", "1 of them are already there"]),
+    "one resource more once approved": (lambda t, w: None, [("ask", 0), ("then", lambda t, w: t["code"]["cluster"].update({"azurerm_public_ip.extra": {}})),
+                                                            ("create", 1)], {"cluster": 0}, ["as well azurerm_public_ip.extra"]),
+    "a create cut halfway": (lambda t, w: None, [("ask", 0), STOP("cluster", 3, "context canceled"), ("create", 1), ("ask", 0), ("create", 0)],
+                             {"cluster": 6, "argocd": 4}, ["stopped halfway", "3 of them are already there"]),
+    "a permission that is missing halfway": (lambda t, w: None, [("ask", 0), STOP("argocd", 1, "AuthorizationFailed: no authorization over"), ("create", 1),
+                                                                 ("destroy", 0)], {"cluster": 0, "argocd": 0}, ["AuthorizationFailed", "the net"]),
+    "a cluster that takes the pass late": (lambda t, w: setattr(w, "refuses", 3), [("ask", 0), ("create", 0)], {"cluster": 6, "argocd": 4},
+                                           ["takes its pass, after 45 s"]),
+    "a cluster that never takes the pass": (lambda t, w: setattr(w, "refuses", 10 ** 6), [("ask", 0), ("create", 1)], {"cluster": 6, "argocd": 0},
+                                            ["doesn't take the pass", "The cluster is on, and costs"]),
+    "a destroy cut halfway": (FULL, [STOP("cluster", 2, "context canceled"), ("destroy", 1), ("destroy", 0)], {"cluster": 0, "argocd": 0},
+                              ["stopped halfway with terraform/cluster"]),
+    "Argo CD that doesn't go": (lambda t, w: [FULL(t, w), w.apps.update(stuck="example.org/held")],
+                                [STOP("argocd", 3, "job nothing-left failed: BackoffLimitExceeded"), ("destroy", 1), ("then", lambda t, w: w.apps.clear()),
+                                 ("destroy", 0)], {"cluster": 0, "argocd": 1},
+                                ["stuck (being deleted, held by example.org/held)", "timed out waiting for the condition on applications/stuck",
+                                 "the cluster takes it anyway", "went with it"]),
+    "something left that it sees": (lambda t, w: [FULL(t, w), w.left.append(("cores", "2"))], [("destroy", 1)], {"cluster": 0},
+                                    ["it still sees 2 CPUs used in spaincentral", "azure/left.py"]),
+    "nothing approved": (lambda t, w: None, [("create", 1)], {"cluster": 0}, ["there is no plan approved"]),
+    "a revision that isn't there": (lambda t, w: w.env.update(REVISION="nope"), [("ask", 1)], {"cluster": 0}, ["there is no nope"]),
+    "a revision with a command in it": (lambda t, w: w.env.update(REVISION="main; rm -rf /"), [("ask", 1)], {"cluster": 0}, ["isn't a name"]),
+    "a role that creates and can't delete": (lambda t, w: w.lets.update(Contributor={"actions": ["*"], "notActions": ["*/delete"]}), [("ask", 1)],
+                                             {"cluster": 0}, ["don't let it delete managedClusters"]),
+}
+
+
+class Clock:
+    """The time of azure/infra.py: each wait passes at once."""
+
+    def __init__(self):
+        self.now = time.time()
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+def check_pipeline():
+    """azure/infra.py creating and destroying, against a Terraform and an Azure that aren't there: only the plan that was approved and compared, and no to each thing different"""
+    import unittest.mock
+    sys.path[:0] = [str(HERE), str(REPO / "azure")]
+    import fake_infra
+    import infra
+    listed, wrong = tomllib.loads((HERE / "terraform.toml").read_text()), []
+    homes = lambda: set(pathlib.Path(tempfile.gettempdir()).glob("infra-*"))
+    before = homes()
+    for what, (change, runs, expected, words) in PIPELINE.items():
+        where = WORK / "pipeline" / re.sub(r"\W+", "-", what)
+        world = fake_infra.World(listed["cluster"]["creates"], listed["permission"], ROLES)
+        env, (memory, _) = pretend(where, lambda t, a: [t.update(kubeconfig=infra.CONTEXT), change(t, world)])
+        world.terraform_file, approved, said = memory, None, io.StringIO()
+        for command, code in runs:
+            if command == "then":
+                remembered = json.loads(memory.read_text())
+                code(remembered, world)
+                memory.write_text(json.dumps(remembered))
+                continue
+            output = where / "output"
+            output.unlink(missing_ok=True)
+            args = ["ask", "--for", "create", "--output", str(output)] if command == "ask" else [command]
+            given = world.env | {"PATH": env["PATH"], "FAKE_TERRAFORM": env["FAKE_TERRAFORM"], "HOME": env["HOME"]} | (
+                {"APPROVED": approved} if command == "create" and approved else {})
+            with unittest.mock.patch.multiple(infra, http=world.http, REPO="owner/repository", time=Clock()), \
+                    unittest.mock.patch.object(infra.ssl, "create_default_context", lambda **_: None), \
+                    unittest.mock.patch.dict(os.environ, given, clear=True), unittest.mock.patch.object(sys, "argv", ["infra.py", *args]), \
+                    contextlib.redirect_stdout(said):
+                got = infra.main()
+            if command == "ask" and output.exists():
+                approved = output.read_text().strip().removeprefix("approved=")
+            if got != code:
+                wrong.append(f"{what}: {command} gives {got}, and not {code}: {' '.join(said.getvalue().strip().splitlines()[-3:])}")
+        text, remembered = said.getvalue(), json.loads(memory.read_text())
+        wrong += [f"{what}: it doesn't say «{word}»" for word in words if word not in text]
+        for folder, count in expected.items():
+            if (there := len(remembered["state"].get(folder, []))) != count:
+                wrong.append(f"{what}: the state of {folder} has {there} things, and not {count}")
+        if leaked := [s for s in (*fake_infra.SECRET, "00000000-0000-0000-0000-000000000001", "azmk8s.io") if s in text]:
+            wrong.append(f"{what}: {len(leaked)} identifiers of the account would be in a public log")
+        checked = {(file, fingerprint) for _, file, fingerprint in remembered.get("planned", [])}
+        for folder, file, fingerprint in remembered.get("applied", []):
+            if (file, fingerprint) not in checked or pathlib.Path(file).resolve().is_relative_to(REPO):
+                wrong.append(f"{what}: it applies terraform/{folder} from a file that isn't a plan that it made: {file}")
+        allowed = set(infra.RUNS["create"]) | set(infra.RUNS["destroy"])
+        for folder, command in remembered.get("ran", []):
+            if not any(command == run or command.startswith(f"{run} ") for run in allowed) or any(c.startswith(infra.NEVER) for c in command.split()):
+                wrong.append(f"{what}: it tells Terraform «{command}» in terraform/{folder}")
+    if left := homes() - before:
+        wrong.append(f"The home of Terraform, with the way into the cluster, is left in {', '.join(map(str, left))}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"created and destroyed, and {len(PIPELINE) - 1} things different, each one noticed"
 
 
 # What can be different in a GitHub, an Azure and a cluster that aren't there (fake_staging.py), the step of azure/staging.py
