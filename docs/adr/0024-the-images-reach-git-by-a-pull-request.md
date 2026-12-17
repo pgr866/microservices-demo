@@ -1,6 +1,6 @@
 # 0024. The digests that the CD publishes reach git by a pull request of the CD
 
-- Status: Accepted
+- Status: Accepted; when it is opened and how its CI runs, in [0028](0028-the-pull-request-of-the-digests.md), without the cluster
 - Date: 2026-12-05
 
 ## Context

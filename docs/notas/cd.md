@@ -1,6 +1,6 @@
 # The CD: what goes out, and who believes it
 
-The first three blocks of Task 10. When something is merged into `main`, the images of the shop go out to a registry, scanned and signed, and Kyverno, in B and D, lets in only what has that signature. Here, what a signature says and what it doesn't, how a job of GitHub signs without a key, what a scanner can stop, why the images of others go out with ours, and what asking for a signature costs a new pod. Until the second session in Azure, the registry is the one of GitHub (GHCR) instead of ACR: the rest is the same, and only the address and the way in change. The third block puts a public entrance with TLS in front of the shop. The decisions are in ADR [0023](../adr/0023-what-a-signature-says.md), [0024](../adr/0024-the-images-reach-git-by-a-pull-request.md), [0025](../adr/0025-the-scenarios-run-the-images-of-the-registry.md) and [0026](../adr/0026-the-public-entrance.md); how to run it, in [`ci/README.md`](../../ci/README.md#the-cd) and [`kind/README.md`](../../kind/README.md#the-signature-of-the-cd).
+Task 10, but for what needs the cluster. When something is merged into `main`, the images of the shop go out to a registry, scanned and signed, and Kyverno, in B and D, lets in only what has that signature. Here, what a signature says and what it doesn't, how a job of GitHub signs without a key, what a scanner can stop, why the images of others go out with ours, and what asking for a signature costs a new pod. The registry is the one of GitHub (GHCR), in kind and in AKS. The third block puts a public entrance with TLS in front of the shop, and the fourth takes the images that were signed to git by a pull request of the CD. The decisions are in ADR [0023](../adr/0023-what-a-signature-says.md), [0024](../adr/0024-the-images-reach-git-by-a-pull-request.md), [0025](../adr/0025-the-scenarios-run-the-images-of-the-registry.md), [0026](../adr/0026-the-public-entrance.md), [0027](../adr/0027-aks-reads-the-registry-of-github.md), [0028](../adr/0028-the-pull-request-of-the-digests.md) and [0029](../adr/0029-the-cd-with-the-cluster.md); how to run it, in [`ci/README.md`](../../ci/README.md#the-cd) and [`kind/README.md`](../../kind/README.md#the-signature-of-the-cd).
 
 ## What goes out, and when
 
@@ -138,7 +138,7 @@ The second block. Until then the scenarios of kind ran the images built on this 
 
 **Where each scenario names its images.** The six run those of the registry, by their digest, so that the four keep running the same ones:
 
-- **The shop:** a component with each image by the digest that the CD signed from a commit, which the ApplicationSet adds to each scenario, as it adds that of ACR in AKS. It is written by [`ci/component.py`](../../ci/component.py), which checks each signature as Kyverno will, before writing it: a digest that the CD of `main` didn't sign never gets into git.
+- **The shop:** a component with each image by the digest that the CD signed from a commit, which the ApplicationSet adds to each scenario, the same in AKS ([below](#one-registry-for-both-clusters)). It is written by [`ci/component.py`](../../ci/component.py), which checks each signature as Kyverno will, before writing it: a digest that the CD of `main` didn't sign never gets into git.
 - **The images of others,** by the copy that the CD keeps, with the same digest: Redis through the same component, since the base still names it where it comes from; the proxy of Istio, k6 and the neighbor in their own files. Where each one comes from is on a list, [`ci/mirrors.toml`](../../ci/mirrors.toml), which is what the CD copies.
 - **The base, and the shop by hand,** go on with the images built here. Applied by hand, a scenario without its component is refused in B and D: a scenario is deployed with Argo CD.
 
@@ -197,15 +197,70 @@ The third block: the door of the shop from the internet, with TLS, for the CD to
 
 **What it costs:** a session takes ~4 min to be up in kind instead of ~2. In AKS, on the machine of the tools, 20m for the proxy and 30m for cert-manager; 141m remain of the 191m. cainjector, one of the three pods of cert-manager, uses 94 MiB: it keeps in memory every Secret that may hold a certificate.
 
+## The pull request of the digests
+
+The fourth block, its first half. Argo CD only deploys what is in git, and `main` takes nothing but pull requests, from nobody: so the images that the CD signs reach git by a pull request of the CD, whose merge is the approval to deploy them ([ADR 0024](../adr/0024-the-images-reach-git-by-a-pull-request.md)). It doesn't need the cluster: it was built before it, and it is the same in kind and in AKS.
+
+### One registry for both clusters
+
+**AKS runs the images of the registry of GitHub, the same digests as kind** (decided by the author, [ADR 0027](../adr/0027-aks-reads-the-registry-of-github.md)). The plan was a registry of Azure for AKS, and three things that are known now weighed against it:
+
+- **Kyverno has to read the signatures.** The registry of Azure, in its cheapest tier, lets nobody read without a credential: Kyverno would have needed one. The one of GitHub is public.
+- **Pushing to Azure means getting into Azure,** and the only door asks the author for an approval each time ([ADR 0020](../adr/0020-the-job-that-gets-into-azure.md)). The CD would have waited for it, also on the days with no registry.
+- **The images of others are named by their copy in their own files** (the proxy, k6, the neighbor, the intruder): they would have needed another version for AKS.
+
+So one component of images, the same in both, and the registry of Azure leaves Terraform with its permission: 5 to 9 € less, one permission less for the identity of GitHub, and what is measured in kind and in AKS runs the same bytes. The machines of AKS download the images from GitHub before the first run, as they did from Azure. What was left of it in Azure, an empty group with a permission of the identity of GitHub to give, the bootstrap deletes at the beginning of the second session.
+
+### What the job does
+
+**A second job of the CD, `digests`, after the one that signs** ([`ci/propose.py`](../../ci/propose.py)):
+
+1. **Writes the component** with `ci/component.py`, which checks each signature as Kyverno will. If one is missing, it stops.
+2. **If nothing changed, nothing more.** With the same images, there is nothing to propose.
+3. **Commits it alone, on its own branch,** `cd/images`, from the commit that the CD built, and pushes it, written again each time.
+4. **Opens the pull request, or brings up to date the one that is open:** one at most.
+5. **Asks for the CI on it.**
+
+**Every run that signs proposes** (decided by the author, [ADR 0028](../adr/0028-the-pull-request-of-the-digests.md)). Each build gives other digests, also with the same code, so each run of the CD has something to propose; the code of the services is frozen, so there will be few.
+
+**Merging it deploys nothing by itself.** A scenario takes the new images when it is deployed again ([ADR 0008](../adr/0008-scenarios-deployed-on-request.md)); the one that plays production, when a session asks for one, within 3 min ([ADR 0029](../adr/0029-the-cd-with-the-cluster.md)). Going back is reverting it.
+
+### Why the CD asks for the CI
+
+**GitHub doesn't run the workflows of a pull request opened with the token of a workflow.** It is on purpose: otherwise a workflow that opens a pull request could start another one, and that one another, for ever. The CI wouldn't run on it, and `main` requires the check `ci`: the pull request would wait for good.
+
+**It does run a workflow that is asked for by hand** (`workflow_dispatch`), also by that token. So the CD asks for the CI on the branch, and its check shows on the commit of the branch, which is the one of the pull request. The other ways were a key of a person or an application of GitHub, a secret that writes in the repository, or the author closing and opening each pull request by hand.
+
+**Its merge doesn't build again.** The CD runs only when what goes into an image changes, and the component isn't among it. If it were, each merge would build, sign and open another pull request, for ever: the CI checks that it isn't.
+
+### Who may do what
+
+**The job that writes isn't the one that signs:** whoever may write in the repository doesn't sit next to the paper that signs, nor next to who may push images. `digests` may push its branch, open the pull request and ask for the CI (three permissions, to write), and nothing else. `main` stops it anyway: it takes nothing but pull requests, also from GitHub Actions.
+
+**The CI keeps it so** ([`ci/jobs.toml`](../../ci/jobs.toml)): ten more ways of giving it too much, each one noticed, and 31 in all. With the paper that signs, with the packages, before the images are signed, from any branch, with code of others, a secret or the environment of Azure, not through `propose.py`, and a CD that runs for its own component. And one more for every other job: the permission to ask for workflows.
+
+**The repository has to let GitHub Actions open pull requests,** a setting that only the author can turn on. Without it, the CD says which one, and fails.
+
+### Tried before merging, and what only after
+
+**Before, here and in the CI:**
+
+- **Against a GitHub and a repository that aren't there,** in six cases: the first time, again with other images, with the same ones, an image that isn't signed, a repository that doesn't let Actions open pull requests, and a CI that can't be asked for. Each one says why, and only its branch is pushed.
+- **Broken on purpose three ways,** each one noticed: pushing to `main`, opening a second pull request instead of bringing up to date the first, and not asking for the CI.
+- **The component, for real,** against the registry and Sigstore, from the last run of the CD: the 14 signatures checked, and nothing different but the comment at its head.
+
+**Only once merged:** that GitHub lets the token of the job open the pull request and ask for the CI, and that the check of that run counts for the rule of `main`. The first run after merging this branch says it.
+
 ## Lessons
 
 1. **A signature is a promise about a moment, by one digest.** What it promises is written in the order of the job: signed last, and only if all passed.
 2. **The boundary is who may sign, not who may push.** Pushing is open to any workflow of the repository; signing as `main`, only to one job, with nothing of others next to it.
 3. **Asking for something of some images lets the others in.** The proxy isn't among the containers, nor in our registry.
 4. **A slow «yes» isn't a «no»,** but a deadline turns it into one.
+5. **A pipeline that writes to git has to know what it doesn't run for.** Otherwise its own merge starts it again.
 
 ## Pending
 
-- **What needs the cluster,** prepared without Azure and checked in the second session: ACR instead of GHCR (also for the images of others), the staging namespace with D, the approval, and the pull request with the digests, written by `ci/component.py` ([ADR 0024](../adr/0024-the-images-reach-git-by-a-pull-request.md)); and the entrance with its public address, the free name of Azure and Let's Encrypt.
-- **The time of the signature with three copies of Kyverno,** in the second session.
+- **What needs the cluster,** prepared without Azure and checked in the second session ([ADR 0029](../adr/0029-the-cd-with-the-cluster.md)): the staging with D, by hand and with the approval of the environment; the scenario that plays production following `main`, only when a session asks for one; and the entrance with its public address, the free name of Azure and Let's Encrypt.
+- **The time of the signature with three copies of Kyverno,** measured as it is in the second session: how often the new pod pays the seconds.
 - **A critical vulnerability with no fix** would stop the CD until there is one. If it happens, it is accepted with its reason in a file, as the findings of `kube-linter`.

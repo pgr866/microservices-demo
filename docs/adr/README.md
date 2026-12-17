@@ -30,6 +30,9 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0024](0024-the-images-reach-git-by-a-pull-request.md) | The digests that the CD publishes reach git by a pull request of the CD |
 | [0025](0025-the-scenarios-run-the-images-of-the-registry.md) | The scenarios of kind run the images of the registry, B and D ask for their signature, and Kyverno's time is counted per pod (H4b) |
 | [0026](0026-the-public-entrance.md) | The public entrance is a Gateway of Istio in front of the scenario that plays production, C; and TLS ends there |
+| [0027](0027-aks-reads-the-registry-of-github.md) | AKS runs the images of the registry of GitHub, as kind does; the registry of Azure goes |
+| [0028](0028-the-pull-request-of-the-digests.md) | The pull request of the digests: opened by every CD that signs, on one branch, with the CI asked for by the CD |
+| [0029](0029-the-cd-with-the-cluster.md) | The CD with the cluster: the staging by hand, a production only when it is asked for, and the signature measured as it is |
 
 ## Template
 

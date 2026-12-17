@@ -93,6 +93,6 @@ Each overlay went in the same way: the namespace alone, a bare pod and the overl
 
 - **The requests, limits and quota of the campaign,** from what each service uses at the rate calibrated in AKS.
 - ~~The pools in kind~~ and the toleration and affinity of the overlays: done in the block of Prometheus and Grafana ([observability note](observability.md#the-node-pools)).
-- **The component of images for AKS** (Task 10): the check of the images changes with it, from `boutique/<service>:local` to ACR by digest.
+- **The component of images** (Task 10, done): the check of the images changed with it, from `boutique/<service>:local` to the registry of GitHub by digest, in kind and in AKS.
 - **Argo CD** (Task 13, done): an `ApplicationSet` over these overlays, which deploys one when it is asked to. It doesn't bring back a field that only `kubectl replace` wrote (faults 31 and 43; [argocd.md](argocd.md)).
 - **The fields and the bad practices of the overlays,** with their Istio objects: done later, in the CI ([ci-platform.md](ci-platform.md)), instead of Kubevious, which only saw the base.

@@ -124,5 +124,5 @@ Alone, A gives the numbers of before; next to another scenario, a second more, w
 ## Pending
 
 - **AKS** (Task 7, written and tried on kind, [terraform.md](terraform.md)): Terraform installs Argo CD and applies the three files of `argocd/` by hand here; what changes there (what some tools reserve, three replicas of Kyverno, the memory of Prometheus, the images) goes in with one parameter, `aks`, of the two applications that hold the rest.
-- **The images of ACR** (Task 10): one component, which the ApplicationSet adds to every scenario ([`argocd/README.md`](../../argocd/README.md#the-images-of-the-registry)); in kind, that of the registry of GitHub, since the second block of Task 10.
+- **The images of the registry** (Task 10): one component, which the ApplicationSet adds to every scenario ([`argocd/README.md`](../../argocd/README.md#the-images-of-the-registry)), that of the registry of GitHub, in kind since the second block of Task 10 and in AKS too ([ADR 0027](../adr/0027-aks-reads-the-registry-of-github.md)).
 - **`main` protected** on GitHub, once CI is there (Task 6).
