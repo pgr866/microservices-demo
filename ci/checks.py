@@ -1867,6 +1867,18 @@ def check_experiment():
             tried(ids, times)
         if (got := campaign.next_round(out, plan, cells)) != expected:
             wrong.append(f"campaign.py, {what}: the next round is {got}, and not {expected}")
+    # A campaign.py that breaks couldn't go on: with the 1 of Python, the job would take it for a round that ended (fault 68).
+    broken = io.StringIO()
+    with unittest.mock.patch.object(campaign, "run", lambda *_: None["items"]), contextlib.redirect_stdout(broken), contextlib.redirect_stderr(broken), \
+            unittest.mock.patch.object(sys, "argv", ["campaign.py", "run", str(REPO / "campaign/lab/github.toml"), "--out", str(out)]):
+        try:
+            campaign.main()
+        except SystemExit as ended:
+            if ended.code != 2:
+                wrong.append(f"campaign.py: when it breaks it ends with {ended.code}, and a job would take it for a round that ended with runs missing")
+        except Exception as error:
+            wrong.append(f"campaign.py: when it breaks ({error!r}) it ends with the 1 of Python, and a job would take it for a round that ended "
+                         "with runs missing")
     run = next(c for c in cells if c["experiment"] == "e2")
     for given, expected in ((None, True), (time.time() + 60, False), (time.time() + 3600, True)):
         if campaign.fits(given, plan, run) != expected:

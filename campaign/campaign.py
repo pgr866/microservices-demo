@@ -36,6 +36,7 @@ import tempfile
 import threading
 import time
 import tomllib
+import traceback
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 for folder in ("argocd", "chaos", "campaign"):
@@ -568,6 +569,12 @@ def main():
             sys.exit(results.print_index(results.write_index(out, plan, cells(plan)), out))
     except (Stop, scenario.Problem, RuntimeError) as problem:
         say(f"STOPPED: {problem}")
+        sys.exit(2)
+    except Exception:
+        # A script that breaks couldn't go on either: with Python's own 1 it would say that the runs ended and some are missing,
+        # and a job of the pipeline would go on with the next round (fault 68).
+        traceback.print_exc()
+        say("STOPPED: it broke, above. The same command goes on from there, once it is put right")
         sys.exit(2)
     except TimeUp as up:
         say(f"TIME IS UP: {up}")
