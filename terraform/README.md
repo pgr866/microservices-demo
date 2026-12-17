@@ -52,20 +52,22 @@ Its node offers the CPU that the third machine of AKS leaves for what is ours ([
 
 ## From GitHub
 
-A job that the author asks for and approves gets into Azure without any password, plans [`cluster/`](cluster) with the real state, and creates nothing: `gh workflow run infra.yaml --ref main` ([what it asks, and what each answer means](../azure/README.md#from-github)). It has said yes to everything since 5 December 2026. That its permissions are enough to create and to destroy isn't known yet: the sessions are from this computer, with `session.py` and `net.py` (below).
+A job that the author asks for and approves gets into Azure without any password, says what its identity may do, and plans [`cluster/`](cluster) with the real state: `gh workflow run infra.yaml --ref main` ([what it asks, and what each answer means](../azure/README.md#from-github)). It has said yes to everything since 5 December 2026.
+
+**Since 17 December 2026 it also creates and destroys** the cluster and Argo CD ([ADR 0031](../docs/adr/0031-the-pipeline-that-creates-and-destroys.md)): `-f do=create` and `-f do=destroy`. To create, two approvals: the job `plan` writes a summary in the page of the run, and the job `create`, approved once it has been read, plans again and applies only if it says the same. Nothing has been created with it yet: the second session does it, with this computer behind, `session.py` and `net.py` (below), in case its identity can't.
 
 ## A session
 
-<a id="the-first-session"></a>Up to half a day, as the second will be; the first one, on 5 December 2026, kept two hours free and had the machines on for 56 minutes, ~0.52 € ([how it went](../docs/notas/azure-session.md#the-first-session)). It creates everything, uses it and destroys it. **You** are the author, the only one who can enter Azure: a page in the browser, with the second factor. Everything else are commands that anybody runs.
+<a id="the-first-session"></a>Up to half a day, as the second will be; the first one, on 5 December 2026, kept two hours free and had the machines on for 56 minutes, ~0.52 € ([how it went](../docs/notas/azure-session.md#the-first-session)). It creates everything, uses it and destroys it. **You** are the author, the only one who can enter Azure from this computer, with the second factor, and the only one who approves the jobs of GitHub. Everything else are commands that anybody runs.
 
-**Nobody types «yes» to Terraform** ([ADR 0021](../docs/adr/0021-a-session-with-the-clock-on.md)). [`session.py`](session.py) writes each plan to a file outside the repository, compares it with [`ci/terraform.toml`](../ci/terraform.toml) to create, or with the state to destroy, in number and by name, and applies that file and no other; the file has the identifiers of the account, and is deleted once applied or refused. **Your only yes is to the cluster,** once you have seen its summary. **And a net,** [`net.py`](net.py), armed before anything is created, destroys everything at the time that you fix, if the session is lost: a timer of this computer, outside of whatever runs the session.
+**Nobody types «yes» to Terraform** ([ADR 0021](../docs/adr/0021-a-session-with-the-clock-on.md)). **In the second session the cluster and Argo CD are created and destroyed by GitHub** ([ADR 0031](../docs/adr/0031-the-pipeline-that-creates-and-destroys.md)): the job compares each plan with [`ci/terraform.toml`](../ci/terraform.toml) to create, or with the state to destroy, and applies that plan and no other. **Your yes is to the job that creates,** once you have read the summary of the one that plans. **Behind it, this computer,** as in the first session: [`session.py`](session.py), which does the same from here, if GitHub can't; and **a net,** [`net.py`](net.py), armed before anything is created, which destroys everything at the time that you fix, if the session is lost: a timer of this computer, outside of whatever runs the session.
 
 | | How long, in the first | With the machines on |
 |---|---|---|
 | 1 to 3. Enter, the bootstrap and the net | ~5 min | No |
 | 4. The warning | 1 min | No |
-| 5. The cluster | 7 min | Yes, from the first minute |
-| 6. Argo CD | 1 min; what it brings takes 6 more | Yes |
+| 5. The cluster and Argo CD, from GitHub | 7 min and 1 in the first, from this computer; what Argo CD brings takes 6 more | Yes, from the first minute |
+| 6. The same from this computer, if GitHub can't | | Yes |
 | 7. What the session is for | 35 min, the questions | Yes |
 | 8. Destroy it, and look that nothing is left | 8 min | Until the cluster is gone |
 
@@ -73,7 +75,7 @@ A job that the author asks for and approves gets into Azure without any password
 
 ### Before that day, for free
 
-**`main` as it will be used,** with its CI in green; kind at rest, or stopped; and nobody else with the state: `gh workflow run infra.yaml --ref main`, which the author approves, has to say **7 yes**. It also says that the plan is still that of 6 things, that nothing is on, and, since 17 December 2026, that Azure gives it a pass for the clusters too, which is what the staging gets in with.
+**`main` as it will be used,** with its CI in green; kind at rest, or stopped; and nobody else with the state: `gh workflow run infra.yaml --ref main`, which the author approves, has to say **8 yes**. It also says that the plan is still that of 6 things, that nothing is on, that its roles let it create and delete each of them, and that Azure gives it a pass for the clusters too, which is what the job that creates and the staging get in with.
 
 On this computer, `az` (the command line of Azure) and `kubelogin` (which turns who is in Azure into who is in the cluster). Microsoft has no package for Debian 13, and the one for 12 works, tried in a clean one:
 
@@ -128,30 +130,45 @@ python3 terraform/session.py create budget         # nothing to change: it is th
 
 The images are already in the registry of GitHub, signed by the CD, and `main` names them by their digest: what the cluster runs is what kind runs ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)). In the first session they went from this computer to a registry of Azure, in a branch of the session.
 
-### 5. The cluster
+### 5. The cluster and Argo CD, from GitHub
 
 ```sh
-python3 terraform/session.py create cluster        # its plan, compared, and its summary: it applies nothing
+gh workflow run infra.yaml -R pgr866/microservices-demo --ref main -f do=create -f revision=main
 ```
 
-**You:** the summary has to say **6 to add, 0 to change, 0 to destroy**, Kubernetes 1.36.4, one `Standard_E2ds_v4` (carga) and two `Standard_D2ds_v4` (app), in one zone. Then your yes, and:
+**You:** in the page of the run, approve `plan` (the environment `azure`). In a minute it says its questions and, in its summary, what it would create: it has to say **6 to add, 0 to change, 0 to destroy**, Kubernetes 1.36.4, one `Standard_E2ds_v4` (carga) and two `Standard_D2ds_v4` (app), in one zone. Only then, approve `create`: it plans again, and applies only if its summary is the same. **From that moment, 0.40 € an hour,** also if it fails halfway. The cluster, ~7 min; then it waits until the cluster takes its pass, and installs Argo CD at that revision, with no scenario of production, and so with no entrance from the internet. What Argo CD brings takes ~6 min more, and the job doesn't wait for it.
+
+`main`, with the images that the CD signed; a branch of the session, if something has to be put right there, pushed; in the campaign, its tag. Then, on this computer:
 
 ```sh
-python3 terraform/session.py apply cluster         # the plan that you saw, and no other: ~7 min
 eval "$(terraform -chdir=terraform/cluster output -raw credentials)"
 kubectl config use-context kind-boutique           # az has just left kubectl on the new one
 kubectl --context boutique-aks get nodes -L pool
 ```
 
-**From the apply on, 0.40 € an hour,** also if it fails halfway: `create cluster` again goes on from what it made. Three nodes, two of `app` and one of `carga`. If there are no machines free (`AllocationFailed`, `SkuNotAvailable`, `OverconstrainedZonalAllocationRequest`), `create cluster -var zone=2`, and then `-var location=belgiumcentral`.
+Three nodes, two of `app` and one of `carga`. `kubectl` stays on kind, so that nothing done by hand goes to the wrong cluster. To look at this one, `--context boutique-aks`.
 
-### 6. Argo CD
+| What it says | What to do |
+|---|---|
+| `plan` says no | Nothing has been created, and `create` doesn't run. What it says first |
+| `create` says that the plan isn't the one that was approved | Nothing has been applied: something changed between the two. The run again, and read the summary again |
+| It stops halfway, cut or with an error | What it made is in the state, and costs. The run again: it goes on from there. If it is a permission, or a second time, step 6 |
+| There are no machines free (`AllocationFailed`, `SkuNotAvailable`, `OverconstrainedZonalAllocationRequest`) | Step 6, with `-var zone=2`, and then `-var location=belgiumcentral`: the form has no zone |
+| The cluster doesn't take its pass | It is on: the run again, or step 6 for Argo CD |
+
+### 6. The same from this computer, if GitHub can't
+
+As in the first session, and with the same comparison:
 
 ```sh
+python3 terraform/session.py create cluster        # its plan, compared, and its summary: it applies nothing
+python3 terraform/session.py apply cluster         # once you have said yes to the summary: ~7 min
+eval "$(terraform -chdir=terraform/cluster output -raw credentials)"
+kubectl config use-context kind-boutique
 python3 terraform/session.py create argocd -var revision=main
 ```
 
-5 to add, and it applies them. `main`, with the images that the CD signed; a branch of the session, if something has to be put right there; in the campaign, its tag. With no scenario of production, and so with no entrance from the internet: step 7 puts one when it is its turn. What it brings takes ~6 min more, and nobody has to wait for it: what comes next does, while the machines download the images. `kubectl` stays on kind, so that nothing done by hand goes to the wrong cluster. To look at this one, `--context boutique-aks`.
+`create cluster` goes on from what GitHub made, if it made something: what is already there it leaves. 4 to add for Argo CD, and it applies them.
 
 ### 7. What the session is for
 
@@ -191,14 +208,23 @@ The pull request of the digests has to be open that day, with all of `main` and 
 ### 8. Destroy it
 
 ```sh
+gh workflow run infra.yaml -R pgr866/microservices-demo --ref main -f do=destroy
+```
+
+**You:** approve `destroy`. Argo CD and then the cluster, each only if its plan deletes what its state has: 4 and 6. If Argo CD doesn't go in 15 min, it says what holds it and goes on: the cluster takes it with it. At the end it says what the identity still sees: the cluster, what is in its group, and the CPUs and public addresses that Azure counts. **That isn't that nothing is left:** the group of the machines and the rest of the subscription it doesn't see. If it ends with an error, the run again; if it can't, from this computer:
+
+```sh
 python3 terraform/session.py destroy argocd -var revision=main     # if it takes more than 5 min, Ctrl+C and go on
 python3 terraform/session.py destroy cluster
+```
+
+Then, always:
+
+```sh
 python3 azure/left.py                              # «Nothing is left»: the session is over
 python3 terraform/net.py off
 python3 terraform/session.py clean
 ```
-
-Each `destroy` deletes what the state has, and says no if the state has something that its folder doesn't create; it has to be what was created, 5 and 6.
 
 **And look that nothing is left.** `Destroy complete!` speaks of what is in the state, and of nothing else; `left.py` asks Azure. If something is, it says what, what it costs and how to delete it, and it is asked again. `NOBODY KNOWS` isn't a yes. Only then the net goes, and the plans that are left, if any. And then the rest:
 
@@ -217,7 +243,8 @@ git push origin --delete session/2; git switch main; git branch -D session/2    
 
 | What | What to do |
 |---|---|
-| `session.py` says NO | Nothing has been applied, and the plan is deleted: what Terraform would do isn't what was decided. Look at what it says before going on; with the cluster on, that is the only thing to look at |
+| `session.py` or a job of `infra.yaml` says NO | Nothing has been applied, and the plan is deleted: what Terraform would do isn't what was decided. Look at what it says before going on; with the cluster on, that is the only thing to look at |
+| GitHub doesn't run the job | GitHub may pause the workflows of this fork without a word: its page of Actions says so. Or this computer, steps 6 and 8 |
 | `apply` fails halfway | What was created is in the state, and costs. `create` again: it goes on from there. Or `destroy` |
 | `net.py look` says AZURE | az has lost its pass, and at its time the net would destroy nothing: step 1 again, now |
 | The net goes off in the middle | It was its time: let it end, `net.py look`, and then `left.py`. If the session needed more, it was decided before |
@@ -226,5 +253,5 @@ git push origin --delete session/2; git switch main; git branch -D session/2    
 | It can't write the state, and leaves `errored.tfstate` | **Don't delete it:** it is the only one that knows what was created. `terraform state push errored.tfstate` |
 | The state is lost | The version before: in the portal, `boutique-state`, the container `tfstate`. Otherwise, delete by hand what there is in `boutique-cluster`; `boutique-nodes` goes with the cluster |
 | `destroy` is refused (`RequestDisallowedByPolicy`) | The session didn't have the second factor: `az logout`, and step 1 again |
-| Argo CD doesn't go | `destroy` the cluster, which takes it. In the next session, `create argocd` sees that it isn't there and installs it |
+| Argo CD doesn't go | The job says which application holds it, and what the Job that deletes them said ([fault 66](../docs/fault-catalog.md#66-a-hook-that-fails-says-only-its-name)). `destroy` the cluster, which takes it. In the next session, `create argocd` sees that it isn't there and installs it |
 | This computer is lost with the cluster on | If it is on and with the network, the net at its time. If not, from any device, the portal: the cluster `boutique`, *Delete*. Terraform sees it the next time |

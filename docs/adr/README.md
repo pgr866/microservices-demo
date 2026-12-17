@@ -34,6 +34,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0028](0028-the-pull-request-of-the-digests.md) | The pull request of the digests: opened by every CD that signs, on one branch, and its CI approved by the author |
 | [0029](0029-the-cd-with-the-cluster.md) | The CD with the cluster: the staging by hand, a production only when it is asked for, and the signature measured as it is |
 | [0030](0030-the-staging-and-the-way-into-the-cluster.md) | The staging is B, asked of Argo CD by a job that gets into the cluster with the pass of Azure; and the entrance of AKS only with a production |
+| [0031](0031-the-pipeline-that-creates-and-destroys.md) | The pipeline of the infrastructure creates and destroys: the author approves the summary, and only that plan is applied |
 
 ## Template
 

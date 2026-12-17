@@ -117,6 +117,59 @@ Then, **the three logs were downloaded whole and searched** for ten values: the 
 - **It can't create the registry,** and it shouldn't: the images outlive each session. The author creates it. To push images will be another permission, when the CD comes (Task 10).
 - **One is wider than needed.** To create and destroy in its group it has a role that can delete the group as well, with three of its five permissions inside. Nothing would be lost: the bootstrap makes it again. A narrower role would have to be written by hand, with each action, and would break the first time that the provider asks for a new one.
 
+## The pipeline that creates and destroys
+
+On 17 December 2026 [`infra.yaml`](../../.github/workflows/infra.yaml) learned to create and destroy the cluster and Argo CD ([ADR 0031](../adr/0031-the-pipeline-that-creates-and-destroys.md)). It is written and tried against what isn't there; nothing has been created with it yet. Its first real run is the second session, with the net of this computer armed and [`terraform/session.py`](../../terraform/session.py) behind: if the identity lacks a permission halfway, the account of the author destroys it.
+
+### Three jobs, and two approvals to create
+
+The form says what to do: ask, which is what it did until now, create or destroy; and to create, the revision that Argo CD deploys.
+
+- **`plan`** asks the questions, nine now. To create, it also plans the cluster and compares it with [`ci/terraform.toml`](../../ci/terraform.toml), with the code of `session.py`: what is already there it leaves, so that a create cut halfway is repeated. It writes a summary in the page of the run: what it would add, the version, the region, the zone and the machines.
+- **`create`** is approved by the author once that summary has been read. It plans again, and applies only if its summary is the same and the list is that of `ci/terraform.toml`, and only that plan, from a file that the same process made and compared. Then it gets into the cluster, and does the same with Argo CD.
+- **`destroy`,** one approval: Argo CD and the cluster, each only if its plan deletes what its state has. Then what it sees.
+
+**Why two approvals.** With one, the author approves before the plan exists, and what stops it is only the list, which goes by names. A plan with the same names and other values passes it: three machines of the shop instead of two, or another zone. Only the summary that the author read stops that. The CI tries it.
+
+**What goes from one job to the other is the summary, never the plan.** As an output of the job, which GitHub passes on and doesn't show; the plan has the numbers of the account, and stays in the memory of each job. GitHub drops an output that has a secret in it: the summary has none.
+
+### How Terraform gets into the cluster
+
+**With a kubeconfig written with the pass,** the file that says to kubectl and to the provider of Helm where a cluster is, its certificate and who is getting in. The job writes it in a folder of its own, which Terraform takes as its home and which is deleted at the end, under the same name that [`terraform/argocd`](../../terraform/argocd/versions.tf) looks for. From this computer that name has kubelogin behind it; from the job, the third pass of Azure. Nothing of Terraform changes.
+
+**Then it waits until the cluster takes the pass,** up to 5 min: a permission over a cluster born a minute ago may take a while to count. The permission was given before the cluster existed, over its group.
+
+### Argo CD goes with a Job inside the cluster
+
+An application that is deleted stays until Argo CD has deleted what it deployed. Those that Argo CD wrote by itself, those of the ApplicationSet, outlive the one that holds them. Until now, Terraform ran `kubectl` on the computer that destroys to delete them, and the job has none.
+
+**Now it is a hook of Helm:** before the projects go, Helm creates a Job in `argocd`, with the `kubectl` of the CI by its digest and an account that may only list and delete applications, waits for it to end, and deletes it. It is the same from this computer, the net and GitHub, and nothing that Terraform runs on any of them, next to the pass of Azure or not. Argo CD is 4 things now, and not 5.
+
+**When it fails, Helm says only its name** ([fault 66](../fault-catalog.md#66-a-hook-that-fails-says-only-its-name)): `job nothing-left failed`. The reason is in the cluster, in the log of the Job and in the application that holds it. So the job asks the cluster itself, says what holds Argo CD, and goes on to the cluster, which takes it with it.
+
+### What takes the place of the second factor
+
+`session.py` doesn't plan without the second factor, since a policy of the university lets the author create without it and refuses to delete. **The identity has none, and Azure demands it of people, not of identities,** in Microsoft's words: «Workload identities, such as managed identities and service principals, aren't impacted». A hypothesis until the second session.
+
+What it protected against, a pass that creates and can't delete, is read before creating: the question `deletes` looks at whether the roles of the identity let it create and delete each kind of thing of the cluster. What a policy of Azure says isn't in those roles: only doing it says it, and the net of this computer, with the author's second factor, is behind. **That it is the author who acts is now the approval in GitHub,** which is worth what the author's sign-in in GitHub is worth.
+
+### What it says once it has destroyed
+
+**What it sees:** the cluster, what is in its group, and how many CPUs and public addresses Azure counts as used in its two regions, asked again for up to 5 min. Green if all of that is nothing. It can't say that nothing is left: the group of the machines and the rest of the subscription it doesn't see, and it isn't given them ([ADR 0020](../adr/0020-the-job-that-gets-into-azure.md)). That is still [`azure/left.py`](../../azure/left.py), from this computer, before the net is taken away.
+
+### How it was tried
+
+- **In the CI, against a Terraform and an Azure of lies:** a session created and destroyed, and sixteen things different: one already open, a resource more, before and after the approval, a plan with other values once approved, something created between the approval and the create, a create cut halfway that is repeated, a permission that is missing halfway, a cluster that takes the pass late and one that never does, a destroy cut that is repeated, Argo CD that doesn't go, something left that it sees, nothing approved, a revision that isn't there and one with a command in it, and a role that creates and can't delete. Each one with its «no» and its reason, and no identifier in the log. And fifteen ways of giving the three jobs more than they need.
+- **Six breaks on purpose, in the script:** not comparing with the summary, not deleting its home, without the question `deletes`, a line of Terraform without the filter, going on after a «no», and not waiting for the cluster. The CI said no to each.
+- **On a kind of its own,** [`terraform/kind`](../../terraform/kind/cluster.yaml): from the image of the job, which has no `kubectl`, with a token of an account of Kubernetes in place of the pass of Azure. Argo CD installed in 42 s; destroyed in 20, with an application left behind that the Job deleted, and its namespace with it. With one held by a finalizer, the destroy stopped and the job said which, and why; repeated once it let go, it ended in 10 s. And the code of the job itself, its way in and its compared plan, did the same.
+
+### What isn't known yet
+
+- **That Azure gives the third pass,** that of the clusters: the first run of `ask` after merging says it, without creating anything.
+- **That the permissions are enough:** to create the cluster (AKS makes the group of its machines by itself), to give it the permission over its network, and to delete it all. And that no policy of Azure refuses a delete to the identity.
+- **That the new cluster takes the pass of the identity,** and how long it takes.
+- **That the Job runs in AKS,** with its image from the registry of Kubernetes, and what Azure tells the identity of the addresses used.
+
 ## What can be known without creating anything
 
 | What | With what | What it is worth |
@@ -230,4 +283,5 @@ Over a copy, and five of them in a pull request that was closed. The eight that 
 - **The first session:** done on 5 December 2026, from this computer: there were machines in zone 1, the permissions of the author were enough, the system of the machines was Ubuntu 24.04 with Linux 6.8, and the second plan of the warning was empty. What it answered, in [its note](azure-session.md#the-first-session). Still not known: whether the identity of GitHub can create and destroy.
 - **The identity of GitHub, tried for the first time:** done, [above](#how-github-gets-in-without-a-password).
 - **The plan that is checked and the net:** in the repository, and run from this computer, also in the second session (decided on 5 December 2026; [why, and how they were tried](azure-session.md#the-plan-that-is-checked-and-the-net-in-the-repository)). A session never types «yes» to Terraform.
-- **The pipeline that creates and destroys it** (Task 11), from `infra.yaml`, comparing its plan as [`terraform/session.py`](../../terraform/session.py) does. A net in GitHub, once its identity has created and destroyed something.
+- **The pipeline that creates and destroys it** (Task 11): written and tried against what isn't there ([above](#the-pipeline-that-creates-and-destroys)). It creates and destroys for real in the second session, with the net of this computer and `session.py` behind.
+- **A net in GitHub,** with an identity that may only delete, before the campaign: once this one has created and destroyed something.
