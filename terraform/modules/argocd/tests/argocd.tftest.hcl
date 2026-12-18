@@ -10,8 +10,8 @@ run "the_same_as_by_hand" {
     error_message = "With nothing said, the two applications have to be those of argocd/tools.yaml and argocd/scenarios.yaml, and nothing else."
   }
   assert {
-    condition     = toset([for p in local.projects : p.metadata.name]) == toset(["default", "apps", "tools", "scenarios"])
-    error_message = "The four projects of argocd/projects.yaml have to be there: without one, its applications are refused, and without the empty default one, an application that names none may do anything."
+    condition     = toset([for p in local.projects : p.metadata.name]) == toset(["default", "apps", "metrics", "tools", "scenarios"])
+    error_message = "The five projects of argocd/projects.yaml have to be there: without one, its applications are refused, and without the empty default one, an application that names none may do anything."
   }
   assert {
     condition     = yamldecode(helm_release.projects.values[0]).nothingLeft.image == local.kubectl && alltrue([for app in helm_release.applications : !can(yamldecode(app.values[0]).nothingLeft)])
