@@ -203,6 +203,14 @@ gh workflow run staging.yaml -R pgr866/microservices-demo --ref main -f pull=<th
 CONTEXT=boutique-aks argocd/session.sh production none       # C taken down, and the entrance, its address and its certificate with it
 ```
 
+**The short round, as the campaign will be, from GitHub** ([ADR 0033](../docs/adr/0033-the-pipeline-of-the-experiment.md)): a plan of one round with the rate that was calibrated, pushed to `main`, and then
+
+```sh
+gh workflow run experiment.yaml -R pgr866/microservices-demo --ref main -f cluster=aks -f plan=campaign/lab/<the short round>.toml -f session=1 -f revision=main
+```
+
+**You:** approve the round in the page of its run. It keeps what it measures in the storage of the state, under `campaign/<plan>/`, and the job `analysis` writes what so few runs can say ([`campaign/README.md`](../campaign/README.md#the-pipeline)).
+
 The pull request of the digests has to be open that day, with all of `main` and its CI green: if there is none, `gh workflow run cd.yaml` the day before opens one.
 
 ### 8. Destroy it
