@@ -11,7 +11,8 @@ args:
   # to read.
   - --kubelet-insecure-tls
 
+# What it uses in kind, with the scenarios up: 3m and 63 MiB. It reserves that, and not the 100m and 200 MiB of the chart.
 resources:
   requests:
     cpu: 10m
-    memory: 40Mi
+    memory: 64Mi

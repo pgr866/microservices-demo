@@ -331,6 +331,7 @@ def main():
     parser.add_argument("--warmup", default="3m")
     parser.add_argument("--out", type=pathlib.Path, default=ROOT / "results/autoscaling")
     args = parser.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)     # its lines among those of the scripts it runs, in order
     args.out.mkdir(parents=True, exist_ok=True)
     try:
         problem = metrics()

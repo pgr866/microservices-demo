@@ -2430,6 +2430,14 @@ def check_autoscaling():
         elif what["target"]["type"] == "Utilization" and what["name"] not in container.get("resources", {}).get("requests", {}):
             wrong.append(f"autoscaling/hpa-frontend.yaml: {what['container']} reserves no {what['name']} in D, and a share of "
                          "nothing can't be read: the autoscaler would do nothing (fault 71)")
+    # Whom the autoscaler asks: metrics-server, in kind by Argo CD, and in AKS none of ours, since AKS brings its own and two
+    # would fight for the same API.
+    for aks, expected in ((False, 1), (True, 0)):
+        found = [a["metadata"]["name"] for a in applications(aks) if a["kind"] == "Application" and any(
+            s.get("chart") == "metrics-server" for s in a["spec"].get("sources", [a["spec"].get("source", {})]))]
+        if len(found) != expected:
+            wrong.append(f"argocd: {len(found)} applications install metrics-server in {'AKS' if aks else 'kind'}, and it has to be "
+                         f"{expected}: {'AKS brings its own' if aks else 'without it, the autoscaler reads nothing (fault 70)'}")
     if spec["minReplicas"] != deployment["spec"].get("replicas", 1):
         wrong.append(f"autoscaling/hpa-frontend.yaml: its minimum is {spec['minReplicas']}, and D has "
                      f"{deployment['spec'].get('replicas', 1)} pods of {target['name']}")
