@@ -60,6 +60,12 @@ def get(*args):
     return json.loads(out) if out.strip() else None
 
 
+def every(*args):
+    """A list of objects, empty if there are none: with --ignore-not-found kubectl prints nothing for an empty list, and get
+    would take it for a list that isn't there (fault 68)."""
+    return json.loads(kubectl("get", *args, "-o", "json"))["items"]
+
+
 def application(name):
     app = get("application.argoproj.io", name, "-n", ARGOCD)
     if app is None:
@@ -107,7 +113,7 @@ def poll(timeout, what, every=1):
 
 def missing_tools():
     """What the scenarios need and isn't there, synced and healthy."""
-    apps = {a["metadata"]["name"]: a for a in get("applications.argoproj.io", "-n", ARGOCD)["items"]}
+    apps = {a["metadata"]["name"]: a for a in every("applications.argoproj.io", "-n", ARGOCD)}
     problems = [f"{name}, which the scenarios need, isn't there" for name in sorted(NEEDED - apps.keys())]
     for name in sorted(NEEDED & apps.keys()):
         sync, health, _ = state(apps[name])
@@ -123,7 +129,7 @@ def production():
     parameters = app.get("spec", {}).get("source", {}).get("helm", {}).get("parameters", [])
     named = next((p.get("value", "") for p in parameters if p["name"] == "production"), "")
     # And any scenario that Argo CD would sync by itself, whatever the parameter says: it would be the same.
-    following = sorted(a["metadata"]["name"] for a in get("applications.argoproj.io", "-n", ARGOCD)["items"]
+    following = sorted(a["metadata"]["name"] for a in every("applications.argoproj.io", "-n", ARGOCD)
                        if a["metadata"]["name"].startswith("boutique-") and "automated" in (a["spec"].get("syncPolicy") or {}))
     return ", ".join(dict.fromkeys([named] * bool(named) + following))
 
@@ -145,7 +151,7 @@ def untouched(namespace):
     ns = get("namespace", namespace)
     if ns is None:
         return [f"{namespace} isn't deployed"]
-    deployments = get("deployments", "-n", namespace)["items"]
+    deployments = every("deployments", "-n", namespace)
     if not deployments:
         return [f"{namespace} has no Deployment"]
     for d in deployments:
@@ -159,7 +165,7 @@ def untouched(namespace):
             problems.append(f"{name} has {status.get('availableReplicas', 0)} replicas available of {wanted}")
     # Those of the shop belong each to a ReplicaSet. Any other is a test: if it is still running, a load or the
     # noisy neighbor of E3, it is measured with the shop.
-    pods = get("pods", "-n", namespace)["items"]
+    pods = every("pods", "-n", namespace)
     shop = [p for p in pods if any(o["kind"] == "ReplicaSet" for o in p["metadata"].get("ownerReferences", []))]
     others = [p["metadata"]["name"] for p in pods if p not in shop and p["status"].get("phase") not in ("Succeeded", "Failed")]
     if others:
@@ -175,7 +181,7 @@ def untouched(namespace):
 def synced_since(since):
     """The applications that Argo CD synced since a moment: nothing may change during a run."""
     late = []
-    for app in get("applications.argoproj.io", "-n", ARGOCD)["items"]:
+    for app in every("applications.argoproj.io", "-n", ARGOCD):
         op = app.get("status", {}).get("operationState", {})
         if "operation" in app or (op and when(op.get("finishedAt") or op["startedAt"]) >= when(since)):
             late.append(app["metadata"]["name"])

@@ -8,7 +8,10 @@ Every experiment, on every scenario, several times, one after another, with one 
 | [`campaign.py`](campaign.py) | Goes through a plan: deploys each scenario from scratch, runs the experiment, takes it down, exports it, and repeats what doesn't count |
 | [`results.py`](results.py) | Says whether each run counts and what its numbers are, from its files, and writes the index |
 | [`tables.py`](tables.py) | A table for each hypothesis, how much each number varies, and the same numbers from the CSV and from Prometheus |
-| [`lab/`](lab) | Short plans: to see `campaign.py` fail (`short.toml`), and those behind the decisions on E1 and the warm-up |
+| [`pipeline.py`](pipeline.py) | The jobs of the pipeline of the experiment, in GitHub: which commit and which rounds, and then a round in each job, with what was measured kept from one job to the next ([below](#the-pipeline)) |
+| [`Dockerfile`](Dockerfile) | Its image: Python, kubectl, git and the GNU tools that the scripts were written with; and, for the rehearsal, kind, Helm and the command of Cilium |
+| [`rehearse.sh`](rehearse.sh) | The rehearsal of the pipeline, with kind inside a machine of GitHub |
+| [`lab/`](lab) | Short plans: to see `campaign.py` fail (`short.toml`), to rehearse the pipeline in GitHub (`github.toml`), and those behind the decisions on E1 and the warm-up |
 
 ## Running it
 
@@ -39,7 +42,38 @@ boutique-a: down in 13 s
 
 **While it runs, don't push** to the branch that Argo CD reads, nor change a file of this checkout. It would stop before the next run: a campaign is measured at one commit. To go on at another one on purpose, `--why 'the reason'`, which stays with the results.
 
-**For a pipeline:** `--session 1` runs one day of the plan, and `--run r1-e2-a`, one run (several, if repeated). Each is a command of its own, with nothing to pass to the next but `results/`. It exits with 0 if every run it was asked for is there and valid, 1 if one is missing, 2 if it couldn't go on, and 130 if it was stopped.
+**A part of it:** `--session 1` runs one day of the plan, `--round 2` one round with the reference runs that open and close it, `--round next` the first round that has something left to do, and `--run r1-e2-a`, one run (several, if repeated). `--for 5h15m` begins no attempt that couldn't end within that time. Each is a command of its own, with nothing to pass to the next but `results/`. It exits with 0 if every run it was asked for is there and valid, 1 if one is missing, 2 if it couldn't go on or broke, 3 if its time was up first, and 130 if it was stopped.
+
+## The pipeline
+
+The campaign in AKS is launched from GitHub, a session at a time, with [`experiment.yaml`](../.github/workflows/experiment.yaml) ([ADR 0033](../docs/adr/0033-the-pipeline-of-the-experiment.md), [the note](../docs/notas/experiment.md)). The cluster and Argo CD at the tag come before, from [`infra.yaml`](../.github/workflows/infra.yaml) (`-f revision=<tag>`), with the net of the computer armed ([`terraform/README.md`](../terraform/README.md)).
+
+```sh
+gh workflow run experiment.yaml -R pgr866/microservices-demo --ref main -f cluster=aks -f plan=campaign/<plan>.toml -f session=1 -f revision=<tag>
+```
+
+- **`plan`,** with no pass and the code of `main`: the revision is in the history of `main`, and the plan, at that commit, has that session and no `[machine]`. It says which commit the next jobs check out, and how many rounds there are.
+- **`round`,** one job for each round, one after another: **the author approves each one** when it begins, in the page of the run. Each takes the first round of the session with something left to do (`campaign.py run --round next --for 5h15m`): a round is ~3 h 20 min, and GitHub cuts a job at 6 h. It gets into the cluster with the pass of the identity of GitHub and gives the campaign only a kubeconfig with that cluster; before, it restores what was measured; meanwhile, each minute, it keeps what changed.
+- **`analysis`,** with no pass, at the end: [`analysis/`](../analysis/README.md) on the `measures.csv` of the last round, its report in the page of the run, and an artifact with it, the index and the tables.
+
+**Where what was measured is kept:** in the storage of the state of Terraform, in `tfstate/campaign/<plan>/`, each attempt a `tar.gz` of its directory, and `campaign.json`. It outlives the cluster, and the second session goes on from the first. To have it here:
+
+```sh
+az storage blob download-batch --account-name <the storage of the state> --source tfstate --pattern 'campaign/<plan>/*' --destination results/kept --auth-mode login
+mkdir -p results/<plan> && cp results/kept/campaign/<plan>/campaign.json results/<plan>/
+for run in results/kept/campaign/<plan>/*.tar.gz; do tar -xzf "$run" -C results/<plan>; done
+python3 campaign/campaign.py index campaign/<plan>.toml                # what there is, and what is missing
+```
+
+**If a job is cut,** or GitHub falls: what it measured until its last minute is kept, and the run that was going on counts as cut. The same command goes on with what is left. **If a round says no,** the next ones don't run: what it says comes first.
+
+**Its rehearsal,** with kind inside a machine of GitHub (4 CPUs, 16 GB), from any branch that has the workflow once GitHub knows it (a push to a lab branch with `on: push`, the first time):
+
+```sh
+gh workflow run experiment.yaml -R pgr866/microservices-demo --ref <branch>      # cluster kind, campaign/lab/github.toml: ~1 h
+```
+
+It brings up kind, the tools and a session at that commit, and runs [`lab/github.toml`](lab/github.toml) round by round as the jobs of AKS would, each from an empty folder with what was kept restored, and one of them with 12 min, which has to stop halfway. Its numbers aren't worth anything.
 
 ## The plan
 
