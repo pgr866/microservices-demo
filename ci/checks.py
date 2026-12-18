@@ -1713,7 +1713,6 @@ PLANNED = {
     "a plan out of campaign/": ("plan", "isn't a plan of campaign/", lambda w: w.env.update(PLAN="campaign/../ci/x.toml")),
     "a plan that isn't in that commit": ("plan", "there is no", lambda w: w.files.pop("campaign/x.toml")),
     "a plan for kind on a desktop": ("plan", "[machine]", lambda w: w.files.update({"campaign/x.toml": w.files["campaign/x.toml"] + "[machine]\ndesktop_cpu = 1\n"})),
-    "a plan of the lab in AKS": ("plan", "plan of the lab", lambda w: w.env.update(PLAN="campaign/lab/x.toml")),
     "a session that the plan doesn't have": ("plan", "not a session 3", lambda w: w.env.update(SESSION="3")),
     "something that isn't TOML": ("plan", "isn't a plan", lambda w: w.files.update({"campaign/x.toml": "name = "})),
 }

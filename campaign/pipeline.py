@@ -178,8 +178,6 @@ def read(path, sha, cluster, session):
                  "a plan without [machine]: in kind, campaign/lab/github.toml; in AKS, that of the campaign")
     if not 1 <= session <= len(plan["sessions"]):
         raise No(f"{path} has {len(plan['sessions'])} sessions, and not a session {session}", "the number of the session, from 1")
-    if cluster == "aks" and "/lab/" in path:
-        raise No(f"{path} is a plan of the lab, and AKS measures the campaign", "the plan of the campaign")
     numbers = rounds(plan, session)
     return plan, numbers, f"{path}: {plan['name']}, session {session} of {len(plan['sessions'])}, rounds {', '.join(map(str, numbers))}"
 
@@ -476,6 +474,13 @@ def index(plan, out, env):
     return measures, public(tables.stdout) if not tables.returncode else "", f"measures.csv for the analysis{': ' + status[0] if status else ''}"
 
 
+def last_save(keeper, where):
+    try:
+        return f"{len(keeper.save(last=True))} things changed since the last time, kept in {where.where}"
+    except (OSError, tarfile.TarError) as why:
+        raise No(f"what was measured couldn't be packed: {why}", "it is in the results of this job, which go with it: the same session again goes on from what was kept") from None
+
+
 def round_job(args):
     steps, code = Steps(), 1
     plan_file = os.environ.get("PLAN", "")
@@ -505,7 +510,7 @@ def round_job(args):
         finally:
             keeper.stop()
         # Also when the round said no: what it measured is kept. Cut, below.
-        steps("save", lambda: f"{len(keeper.save(last=True))} things changed since the last time, kept in {where.where}")
+        steps("save", last_save, keeper, where)
         if keeper.failed:
             say("save", "note", f"keeping it failed once while the round went on, and the next time it was kept: {keeper.failed}")
         if played:
