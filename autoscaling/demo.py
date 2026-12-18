@@ -75,9 +75,10 @@ class Stop(Exception):
 def hpa_file():
     """What hpa-frontend.yaml asks for: its minimum and maximum, and the container and target of its metric."""
     text = HPA.read_text()
-    value = lambda key: int(re.search(rf"^\s*{key}: (\d+)", text, re.MULTILINE)[1])
-    return {"min": value("minReplicas"), "max": value("maxReplicas"), "target": value("averageUtilization"),
-            "container": re.search(r"^\s*container: (\S+)", text, re.MULTILINE)[1]}
+    found = lambda key, what: (m := re.search(rf"^\s*{key}: ({what})", text, re.MULTILINE)) and m[1]
+    number = lambda key: int(n) if (n := found(key, r"\d+")) else None
+    return {"min": number("minReplicas"), "max": number("maxReplicas"), "target": number("averageUtilization"),
+            "container": found("container", r"\S+")}
 
 
 def metrics():

@@ -108,7 +108,8 @@ production() {
     # Argo CD deploys it by itself, from scratch if it wasn't up: up to 15 min in AKS, where each image is downloaded.
     wait_for "$new" 900 following "$new"
     echo "$new: production, at $(kubectl get application.argoproj.io "$new" -n argocd -o jsonpath='{.status.sync.revision}' | cut -c1-8)," \
-      "following $(parameter revision) by itself; the entrance goes to it"
+      "following $(kubectl get application.argoproj.io "$new" -n argocd -o jsonpath='{.spec.source.targetRevision}') by itself;" \
+      "the entrance goes to it"
   fi
 }
 

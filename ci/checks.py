@@ -274,6 +274,37 @@ def without(obj, rules):
     return obj
 
 
+# The kinds of Kubernetes that belong to no namespace; those of a definition (CRD) say it in their scope.
+CLUSTER_KINDS = {("", "Namespace"), ("", "PersistentVolume"), ("", "Node"), ("rbac.authorization.k8s.io", "ClusterRole"),
+                 ("rbac.authorization.k8s.io", "ClusterRoleBinding"), ("apiextensions.k8s.io", "CustomResourceDefinition"),
+                 ("apiregistration.k8s.io", "APIService"), ("scheduling.k8s.io", "PriorityClass"),
+                 ("storage.k8s.io", "StorageClass"), ("networking.k8s.io", "IngressClass"), ("node.k8s.io", "RuntimeClass"),
+                 *(("admissionregistration.k8s.io", k) for k in ("MutatingWebhookConfiguration", "ValidatingWebhookConfiguration",
+                                                                  "ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding"))}
+
+
+def outside(found, app, projects):
+    """What a project doesn't let its application write, of the objects it gives: by kind, name and namespace."""
+    project = projects.get(app["spec"]["project"], {})
+    scoped = CLUSTER_KINDS | {(c["spec"]["group"], c["spec"]["names"]["kind"]) for c in found
+                              if c["kind"] == "CustomResourceDefinition" and c["spec"].get("scope") == "Cluster"}
+    allows = lambda rules, group, kind, name: any(r["group"] in (group, "*") and r["kind"] in (kind, "*") and
+                                                fnmatch.fnmatch(name, r.get("name") or "*") for r in rules)
+    problems = []
+    for o in found:
+        group, kind, name = o["apiVersion"].rpartition("/")[0], o["kind"], o["metadata"].get("name", "")
+        if (group, kind) in scoped:
+            if not allows(project.get("clusterResourceWhitelist", []), group, kind, name):
+                problems.append(f"its project, {app['spec']['project']}, doesn't let it write the {kind} {name}")
+            continue
+        where = o["metadata"].get("namespace", app["spec"]["destination"]["namespace"])
+        if not any(fnmatch.fnmatch(where, d["namespace"]) for d in project.get("destinations", [])):
+            problems.append(f"its project, {app['spec']['project']}, doesn't let it write the {kind} {name} in {where}")
+        elif "namespaceResourceWhitelist" in project and not allows(project["namespaceResourceWhitelist"], group, kind, name):
+            problems.append(f"its project, {app['spec']['project']}, doesn't let it write a {kind} ({name})")
+    return problems
+
+
 def check_argocd():
     """Each application of Argo CD is within its project, and each chart gives the same twice"""
     wrong, projects = [], {p["metadata"]["name"]: p["spec"] for p in applications() if p["kind"] == "AppProject"}
@@ -289,6 +320,14 @@ def check_argocd():
         to = spec["destination"]["namespace"]
         if not any(re.fullmatch(d["namespace"].replace("*", ".*"), to) for d in project["destinations"]):
             wrong.append(f"{who}: its project, {spec['project']}, doesn't let it write in {to}")
+    # And each object that a chart gives, in kind and in AKS: of a kind and in a namespace that its project lets it write.
+    # Argo CD refuses the whole application otherwise, and only a cluster says so (cert-manager and kube-system, Task 10).
+    for aks in (False, True):
+        for who, (text, *_) in charts(aks).items():
+            app = next((a for a in applications(aks) if a["kind"] == "Application" and a["metadata"]["name"] == who), None)
+            if app is None:
+                continue
+            wrong += [f"{who}{' in AKS' if aks else ''}: {problem}" for problem in outside(objects(text), app, projects)]
     # In AKS the balancer of Azure probes each port of the entrance as istiod marks it, http or https: a GET of / that has to
     # answer 200. The entrance answers 301 by HTTP, and by HTTPS only to its own name: without a probe by TCP, Azure would let
     # nothing in, without a word (ADR 0030).
@@ -2465,9 +2504,9 @@ def check_autoscaling():
         wrong.append(f"autoscaling/hpa-frontend.yaml: at its {spec['maxReplicas']} pods the quota of D wouldn't let in one more "
                      f"of {target['name']}: it has room for {most} and that one")
     # The script reads the same file: what it says it asked for is what the file asks for.
-    read = demo.hpa_file()
-    if read != {"min": spec["minReplicas"], "max": spec["maxReplicas"], "container": spec["metrics"][0]["containerResource"]["container"],
-                "target": spec["metrics"][0]["containerResource"]["target"].get("averageUtilization")}:
+    read, first = demo.hpa_file(), spec["metrics"][0].get("containerResource", spec["metrics"][0].get("resource", {}))
+    if read != {"min": spec["minReplicas"], "max": spec["maxReplicas"], "container": first.get("container"),
+                "target": first.get("target", {}).get("averageUtilization")}:
         wrong.append(f"autoscaling/demo.py reads in hpa-frontend.yaml {read}, which isn't what the file says")
 
     # Its judgement, with runs made up: one as it has to be, and then each thing different.
