@@ -22,6 +22,7 @@ import fnmatch
 import functools
 import io
 import json
+import math
 import os
 import pathlib
 import re
@@ -375,8 +376,11 @@ def unknown(given, values, path=""):
 def check_values():
     """Each value of kind/*-values.yaml and aks/*-values.yaml is one that its chart has"""
     wrong, looked = [], []
-    for _, chart, _, _, files, _ in charts(True).values():      # in AKS it takes those of kind, and its own on top
+    # In AKS each chart takes those of kind, and its own on top; and in kind, those of what only kind has (metrics-server).
+    for _, chart, _, _, files, _ in [*charts(True).values(), *charts().values()]:
         for file in files:
+            if file in looked:
+                continue
             looked.append(file)
             # Helm takes one that the chart doesn't have, and does nothing with it.
             wrong += [f"{relative(file)}: the chart has no {value}, and nothing is done with it"
@@ -417,8 +421,9 @@ def job():
 
 
 def alone():
-    """What is created apart from any kustomization: the Jobs, and the pods and experiments of each run."""
-    files = [*REPO.glob("isolation/*.yaml"), *REPO.glob("chaos/*.yaml"), *REPO.glob("chaos/lab/*.yaml")]
+    """What is created apart from any kustomization: the Jobs, the pods and experiments of each run, and the autoscaler of
+    the demo."""
+    files = [*REPO.glob("isolation/*.yaml"), *REPO.glob("chaos/*.yaml"), *REPO.glob("chaos/lab/*.yaml"), *REPO.glob("autoscaling/*.yaml")]
     return {"k6/job.yaml": job()} | {relative(f): f.read_text() for f in sorted(files)}
 
 
@@ -1870,7 +1875,7 @@ def check_experiment():
     # round that ended, fault 68), and a time that is up isn't a break (the next job goes on with what is left).
     def up(*_):
         raise campaign.TimeUp("r2-e2-a wouldn't end within the time given")
-    for what, does, expected in (("when it breaks", lambda *_: None["items"], 2), ("when its time is up", up, 3)):
+    for what, does, expected in (("when it breaks", lambda *_: json.loads("null")["items"], 2), ("when its time is up", up, 3)):
         said = io.StringIO()
         with unittest.mock.patch.object(campaign, "run", does), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said), \
                 unittest.mock.patch.object(sys, "argv", ["campaign.py", "run", str(REPO / "campaign/lab/github.toml"), "--out", str(out)]):
@@ -2398,6 +2403,115 @@ def check_queries():
     if wrong:
         raise Failed(*wrong)
     return f"{len(recorded)} rules, {len(panels)} queries of the dashboards"
+
+
+def check_autoscaling():
+    """The autoscaler of the demo reads the container that it has to, in D and within its quota; and its script says yes and
+    no to each thing as it has to"""
+    sys.path[:0] = [str(REPO / "autoscaling"), str(REPO / "isolation")]
+    import demo
+    import e3
+    hpa = objects((REPO / "autoscaling/hpa-frontend.yaml").read_text())[0]
+    spec, d, wrong = hpa["spec"], objects(scenarios()["d"]), []
+    target = spec["scaleTargetRef"]
+    deployment = next((o for o in d if o["kind"] == target["kind"] and o["metadata"]["name"] == target["name"]), None)
+    if deployment is None:
+        raise Failed(f"autoscaling/hpa-frontend.yaml: D has no {target['kind']} {target['name']}")
+    pod = deployment["spec"]["template"]["spec"]
+    for metric in spec["metrics"]:
+        if metric["type"] != "ContainerResource":
+            wrong.append(f"autoscaling/hpa-frontend.yaml: a metric of the whole pod ({metric['type']}) reads the proxy of Istio too, "
+                         "which reserves 20m and uses more than the app: the autoscaler would follow the proxy (fault 71)")
+            continue
+        what = metric["containerResource"]
+        container = next((c for c in pod["containers"] if c["name"] == what["container"]), None)
+        if container is None:
+            wrong.append(f"autoscaling/hpa-frontend.yaml: {target['name']} has no container {what['container']} in D")
+        elif what["target"]["type"] == "Utilization" and what["name"] not in container.get("resources", {}).get("requests", {}):
+            wrong.append(f"autoscaling/hpa-frontend.yaml: {what['container']} reserves no {what['name']} in D, and a share of "
+                         "nothing can't be read: the autoscaler would do nothing (fault 71)")
+    if spec["minReplicas"] != deployment["spec"].get("replicas", 1):
+        wrong.append(f"autoscaling/hpa-frontend.yaml: its minimum is {spec['minReplicas']}, and D has "
+                     f"{deployment['spec'].get('replicas', 1)} pods of {target['name']}")
+    # At its maximum, the quota of D still lets in one pod more of frontend, for its rollout or the replacement of a dead
+    # one: it never stops the autoscaler (AGENTS.md, Task 9). Each pod with the proxy that the mesh adds to it.
+    proxy = to_dict((REPO / "kind/istiod-values.yaml").read_text())["global"]["proxy"]["resources"]
+    hard = next(o for o in d if o["kind"] == "ResourceQuota")["spec"]["hard"]
+    keys = ("pods", "requests.cpu", "requests.memory", "limits.cpu", "limits.memory")
+    amount = lambda key, text: int(text) if key == "pods" else e3.cpu(str(text)) if key.endswith("cpu") else questions().mebibytes(text)
+
+    def cost(template):
+        each = [1, 0.0, 0.0, 0.0, 0.0]
+        for c in template["containers"] + [{"resources": proxy}]:
+            for i, key in enumerate(keys[1:], 1):
+                side, what = key.split(".")
+                each[i] += amount(key, c.get("resources", {}).get(side, {}).get(what, "0"))
+        return each
+    used = [0] * 5
+    for o in (o for o in d if o["kind"] == "Deployment"):
+        used = [u + o["spec"].get("replicas", 1) * c for u, c in zip(used, cost(o["spec"]["template"]["spec"]))]
+    one = cost(pod)
+    room = min(math.floor((amount(k, hard[k]) - u) / c) for k, u, c in zip(keys, used, one) if c)
+    most = spec["minReplicas"] + room - 1
+    if spec["maxReplicas"] > most:
+        wrong.append(f"autoscaling/hpa-frontend.yaml: at its {spec['maxReplicas']} pods the quota of D wouldn't let in one more "
+                     f"of {target['name']}: it has room for {most} and that one")
+    # The script reads the same file: what it says it asked for is what the file asks for.
+    read = demo.hpa_file()
+    if read != {"min": spec["minReplicas"], "max": spec["maxReplicas"], "container": spec["metrics"][0]["containerResource"]["container"],
+                "target": spec["metrics"][0]["containerResource"]["target"].get("averageUtilization")}:
+        wrong.append(f"autoscaling/demo.py reads in hpa-frontend.yaml {read}, which isn't what the file says")
+
+    # Its judgement, with runs made up: one as it has to be, and then each thing different.
+    def rows(pods, start=1000.0, reads="True"):
+        return [{"time": f"t{i}", "unix": start + 5 * i, "replicas": n, "ready": n, "desired": n, "utilization": 50,
+                 "reads": reads, "why": "ValidMetricFound" if reads == "True" else "FailedGetContainerResourceMetric"}
+                for i, n in enumerate(pods)]
+    k6 = lambda dropped=0: {"steps": [{"step": "s01", "rate": 20, "p95": 30.0, "failed": 0, "dropped": 0},
+                                      {"step": "s02", "rate": 40, "p95": 40.0, "failed": 0, "dropped": dropped}],
+                            "saturation": 40, "reason": "every step held"}
+    good = {"fixed": {"readings": rows([2] * 12), "summary": k6(), "problems": [], "k6_start": 1000.0, "load_end": 1055.0},
+            "autoscaled": {"readings": rows([2, 2, 3, 4, 4, 4, 4, 3, 2, 2]), "summary": k6(), "first_reading": 30.0,
+                           "problems": ["the application boutique-d is OutOfSync and Healthy: Argo CD gives no reason",
+                                        "frontend was changed 3 times since it was created"],
+                           "out_of_sync": ["Deployment/frontend"], "k6_start": 1000.0, "load_end": 1027.0}}
+    asked = {"min": 2, "max": 8, "container": "server", "target": 80}
+
+    def changed(run, **what):
+        results = copy.deepcopy(good)
+        results[run] |= what
+        return results
+    cases = {
+        "as it has to be": (good, None, set()),
+        "no metrics-server": (good, "there is no metrics-server: the autoscaler would read nothing (fault 70)", {"metrics"}),
+        "frontend moved without the autoscaler": (changed("fixed", readings=rows([2, 2, 3, 3, 2])), None, {"fixed"}),
+        "a pod of frontend not ready without it": (changed("fixed", readings=rows([2, 2, 2]) + [rows([2])[0] | {"unix": 1020, "ready": 1}]), None, {"fixed"}),
+        "the autoscaler never read": (changed("autoscaled", readings=rows([2] * 10, reads="False"), first_reading=None), None, {"reads", "up"}),
+        "a reading missed in the middle": (changed("autoscaled", readings=rows([2, 2, 3]) + rows([3], 1015, "False") + rows([3, 2, 2], 1020)), None, {"reads"}),
+        "it never added a pod": (changed("autoscaled", readings=rows([2] * 10)), None, {"up"}),
+        "more pods than its maximum": (changed("autoscaled", readings=rows([2, 5, 9, 9, 9, 9, 9, 2, 2, 2])), None, {"up"}),
+        "never back to its minimum": (changed("autoscaled", readings=rows([2, 2, 3, 4, 4, 4, 4, 4, 4, 3])), None, {"down"}),
+        "k6 dropped iterations": (changed("fixed", summary=k6(dropped=7)), None, {"k6"}),
+        "k6 left no summary": (changed("autoscaled", summary=None), None, {"k6"}),
+        "D different after the fixed run": (changed("fixed", problems=["redis-cart was changed 1 times since it was created"]), None, {"scenario"}),
+        "D different in more than frontend": (changed("autoscaled", problems=good["autoscaled"]["problems"] + ["cartservice was changed 1 times since it was created"]), None, {"scenario"}),
+        "Argo CD sees more out of sync": (changed("autoscaled", out_of_sync=["Deployment/cartservice", "Deployment/frontend"]), None, {"scenario"}),
+        "D not checked after the run": (changed("autoscaled", problems=None), None, {"scenario"}),
+    }
+    for case, (results, problem, expected) in cases.items():
+        said = demo.judge(results, asked, problem)
+        noes = {s["check"] for s in said if not s["ok"]}
+        if noes != expected:
+            wrong.append(f"autoscaling/demo.py, {case}: says no to {sorted(noes) or 'nothing'}, and has to say no to "
+                         f"{sorted(expected) or 'nothing'}: {[s['said'] for s in said if s['check'] in noes ^ expected]}")
+    # Per step: the pods, and the seconds until one more was ready, from the readings of each 5 s.
+    found = demo.steps({"summary": k6(), "k6_start": 1000.0, "readings": rows([2, 2, 2, 2, 3, 3, 4, 4], start=1000.0)}, 20, 0)
+    if [(s["most"], s["one_more"]) for s in found] != [(2, None), (4, 0)]:
+        wrong.append(f"autoscaling/demo.py counts the pods of each step wrong: {found}")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{spec['minReplicas']} to {spec['maxReplicas']} pods of {target['name']}, of the {most} that its quota lets in; " \
+           f"its judgement, in {len(cases)} runs"
 
 
 def check_k6():
