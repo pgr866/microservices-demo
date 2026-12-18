@@ -1866,18 +1866,24 @@ def check_experiment():
             tried(ids, times)
         if (got := campaign.next_round(out, plan, cells)) != expected:
             wrong.append(f"campaign.py, {what}: the next round is {got}, and not {expected}")
-    # A campaign.py that breaks couldn't go on: with the 1 of Python, the job would take it for a round that ended (fault 68).
-    broken = io.StringIO()
-    with unittest.mock.patch.object(campaign, "run", lambda *_: None["items"]), contextlib.redirect_stdout(broken), contextlib.redirect_stderr(broken), \
-            unittest.mock.patch.object(sys, "argv", ["campaign.py", "run", str(REPO / "campaign/lab/github.toml"), "--out", str(out)]):
-        try:
-            campaign.main()
-        except SystemExit as ended:
-            if ended.code != 2:
-                wrong.append(f"campaign.py: when it breaks it ends with {ended.code}, and a job would take it for a round that ended with runs missing")
-        except Exception as error:
-            wrong.append(f"campaign.py: when it breaks ({error!r}) it ends with the 1 of Python, and a job would take it for a round that ended "
-                         "with runs missing")
+    # How campaign.py ends, which is what the job reads: a break couldn't go on (with the 1 of Python, the job would take it for a
+    # round that ended, fault 68), and a time that is up isn't a break (the next job goes on with what is left).
+    def up(*_):
+        raise campaign.TimeUp("r2-e2-a wouldn't end within the time given")
+    for what, does, expected in (("when it breaks", lambda *_: None["items"], 2), ("when its time is up", up, 3)):
+        said = io.StringIO()
+        with unittest.mock.patch.object(campaign, "run", does), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said), \
+                unittest.mock.patch.object(sys, "argv", ["campaign.py", "run", str(REPO / "campaign/lab/github.toml"), "--out", str(out)]):
+            try:
+                campaign.main()
+                ended = 0
+            except SystemExit as stopped:
+                ended = stopped.code
+            except Exception as error:
+                ended = f"the 1 of Python ({error!r})"
+        if ended != expected:
+            wrong.append(f"campaign.py: {what} it ends with {ended}, and not {expected}: the job would take it for "
+                         f"{'a round that ended with runs missing' if expected == 2 else 'a campaign that couldn' + chr(39) + 't go on'}")
     run = next(c for c in cells if c["experiment"] == "e2")
     for given, expected in ((None, True), (time.time() + 60, False), (time.time() + 3600, True)):
         if campaign.fits(given, plan, run) != expected:

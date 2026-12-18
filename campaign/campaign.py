@@ -570,15 +570,15 @@ def main():
     except (Stop, scenario.Problem, RuntimeError) as problem:
         say(f"STOPPED: {problem}")
         sys.exit(2)
-    except Exception:
-        # A script that breaks couldn't go on either: with Python's own 1 it would say that the runs ended and some are missing,
-        # and a job of the pipeline would go on with the next round (fault 68).
-        traceback.print_exc()
-        say("STOPPED: it broke, above. The same command goes on from there, once it is put right")
-        sys.exit(2)
     except TimeUp as up:
         say(f"TIME IS UP: {up}")
         sys.exit(3)
+    except Exception:
+        # A script that breaks couldn't go on either: with Python's own 1 it would say that the runs ended and some are missing,
+        # and a job of the pipeline would go on with the next round (fault 68). After the time that is up, which is no break.
+        traceback.print_exc()
+        say("STOPPED: it broke, above. The same command goes on from there, once it is put right")
+        sys.exit(2)
     except KeyboardInterrupt:
         say("CUT: what was going on is kept as such, and the same command goes on from there")
         sys.exit(130)
