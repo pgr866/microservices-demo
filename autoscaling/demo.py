@@ -210,8 +210,12 @@ def braked(url, at):
     by how much: what says where the shop was stopped."""
     ask = lambda expr: json.load(urllib.request.urlopen(f"{url}/api/v1/query?" + urllib.parse.urlencode(
         {"query": expr, "time": at}), timeout=30))["data"]["result"]
-    front = ask("avg(" + BRAKED.replace("}", ', pod=~"frontend-.*"}') + ")")
-    other = ask("topk(1, " + BRAKED.replace("}", ', pod!~"frontend-.*"}') + ")")
+    try:
+        front = ask("avg(" + BRAKED.replace("}", ', pod=~"frontend-.*"}') + ")")
+        other = ask("topk(1, " + BRAKED.replace("}", ', pod!~"frontend-.*"}') + ")")
+    except (OSError, ValueError, KeyError) as e:      # without Prometheus, the columns stay empty: the rest is said
+        print(f"   Prometheus didn't answer: {e}", file=sys.stderr)
+        return {"frontend": None, "other": None}
     service = lambda pod: re.sub(r"-[0-9a-f]{8,10}-[0-9a-z]{5}$", "", pod)
     return {"frontend": float(front[0]["value"][1]) if front else None,
             "other": (service(other[0]["metric"]["pod"]), float(other[0]["value"][1])) if other else None}

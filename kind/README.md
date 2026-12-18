@@ -45,10 +45,11 @@ kind delete cluster --name boutique
 **At rest,** between blocks, the cluster holds:
 
 - the shop deployed by hand in `boutique` from [`kubernetes-manifests/`](../kubernetes-manifests/README.md), one replica per service, on the two nodes of `app`, with no labels on its namespace and no NetworkPolicy, `LimitRange` or quota;
-- Argo CD in `argocd`, on `sistema`, with one application applied by hand, `tools`, at `main`, and the four it holds, each `Synced` and `Healthy` ([Argo CD](#argo-cd)). They keep what follows as git says, and it can't be changed by hand:
+- Argo CD in `argocd`, on `sistema`, with one application applied by hand, `tools`, at `main`, and the five it holds, each `Synced` and `Healthy` ([Argo CD](#argo-cd)). They keep what follows as git says, and it can't be changed by hand:
   - Prometheus and Grafana in `monitoring`, on `sistema`, with [`observability/`](../observability/README.md) and k6's metrics accepted ([Prometheus and Grafana](#prometheus-and-grafana));
   - the namespace `k6` with its NetworkPolicy and scripts, and no Job ([`k6/`](../k6/README.md)): a tool of the cluster that doesn't touch the shop, which each run uses;
   - Chaos Mesh in `chaos-mesh`, with no experiment ([Chaos Mesh](#chaos-mesh)): no namespace at rest is open to it, so it can't act on any;
+  - metrics-server in `kube-system`, what the autoscaler reads and `kubectl top` shows, as AKS has its own ([metrics-server](#metrics-server)): no autoscaler anywhere;
 - and nothing else: no session (neither Istio nor Kyverno, nor their CRDs or the ConfigMaps of `istiod`, nor the applications of the scenarios), no namespace of a scenario, no intruder or noisy neighbor ([`isolation/`](../isolation/README.md)), no lab pods, no Jobs of k6. `argocd/session.sh stop` leaves it so.
 
 From a new cluster:
@@ -57,7 +58,7 @@ From a new cluster:
 ./kind/up.sh && ./kind/load-images.sh
 kubectl create namespace boutique && kubectl apply -n boutique -f kubernetes-manifests/
 helm install argocd argo/argo-cd --version 10.20.4 -n argocd --create-namespace -f kind/argocd-values.yaml --wait
-kubectl apply -f argocd/projects.yaml -f argocd/tools.yaml      # Prometheus and Grafana, Chaos Mesh and k6, within ~3 min
+kubectl apply -f argocd/projects.yaml -f argocd/tools.yaml      # Prometheus and Grafana, Chaos Mesh, k6 and metrics-server, within ~3 min
 kubectl get applications -n argocd
 kubectl apply -k e2e -n boutique                                # then as in e2e/README.md
 ```
@@ -1011,6 +1012,28 @@ kubectl auth can-i delete pods -n kube-system --as=system:serviceaccount:chaos-m
 ```
 
 **What it costs.** ~65 MiB idle, up to 90 MiB for the controller and 45 MiB for each agent after an hour of runs, next to two scenarios under load ([`docs/notas/chaos.md`](../docs/notas/chaos.md)).
+
+## metrics-server
+
+[metrics-server](https://github.com/kubernetes-sigs/metrics-server) asks the kubelet of each node, every 15 s, how much CPU and memory each container is using, keeps only the last reading, and gives it through the API server (`metrics.k8s.io`). The autoscaler of a Deployment (HPA) reads it there, and so does `kubectl top`. Nothing of the experiment reads it: Prometheus has its own readings. Only the demo of the autoscaler does ([`autoscaling/`](../autoscaling/README.md)). Part of the cluster at rest ([use](#use)), on `sistema`.
+
+| | Version | Why |
+|---|---|---|
+| metrics-server | 0.8.0 (Helm chart 3.13.0, in [`argocd/tools`](../argocd/tools/templates/metrics-server.yaml)) | The one that AKS brings, which it had in the first session ([`azure/answers/`](../azure/answers/)) |
+
+**Only in kind.** AKS installs its own in every cluster, and a second one would fight it for the same API: Argo CD installs it only where `aks` is false, and the CI looks that it is so. With it, kind is a little closer to AKS, which also scrapes each kubelet every 15 s.
+
+**In `kube-system`, as in AKS, and with a project of its own** ([`argocd/projects.yaml`](../argocd/projects.yaml)): its chart binds it to a role of `kube-system` that lets it read how the API server signs the requests it passes on, so it has to write there. Its project may write only the kinds the chart has. [`metrics-server-values.yaml`](metrics-server-values.yaml) has the reasons of each value: the kubelets of kind serve their port with a certificate that nothing in the cluster signed, and without `--kubelet-insecure-tls` it reads nothing (fault 70).
+
+```sh
+kubectl top nodes
+kubectl top pods -n boutique-d --containers          # the app and its proxy, each on its own
+kubectl get apiservice v1beta1.metrics.k8s.io         # True: the API server reaches it
+```
+
+**While it is down, nothing that asks the API server for everything it serves gets a full answer.** A namespace waits to be deleted until it does (fault 70): with it down, `argocd/scenario.py down` would wait. Argo CD brings it back in seconds; a restart of the cluster brings it back with the others.
+
+**What it costs:** 3m of CPU and 63 MiB, which it reserves.
 
 ## Cilium settings
 

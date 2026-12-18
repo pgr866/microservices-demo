@@ -4,14 +4,15 @@
 
 | File | What it holds |
 |---|---|
-| [`projects.yaml`](projects.yaml) | Which repositories Argo CD may read and where it may write: four projects, each with its limits |
+| [`projects.yaml`](projects.yaml) | Which repositories Argo CD may read and where it may write: five projects, each with its limits |
 | [`tools.yaml`](tools.yaml) | The application `tools`, which holds those that stay in the cluster, also at rest |
-| [`tools/`](tools) | Prometheus and Grafana (wave 0), what the experiment reads of them (`observability/`, wave 1), Chaos Mesh and the namespace of k6 (wave 0) |
+| [`tools/`](tools) | Prometheus and Grafana (wave 0), what the experiment reads of them (`observability/`, wave 1), Chaos Mesh, the namespace of k6 and, only in kind, metrics-server (wave 0) |
 | [`scenarios.yaml`](scenarios.yaml) | The application `scenarios`, which holds those of a session |
 | [`scenarios/`](scenarios) | The CRDs of Istio (wave 0); istiod, its node agent and Kyverno (1); Kyverno's policies (2); and the ApplicationSet with one application per scenario and one for the staging of the CD (3) |
 | [`session.sh`](session.sh) | Starts a session, changes the scenario that plays production, and stops it without leaving anything |
 | [`scenario.py`](scenario.py) | Deploys a scenario from scratch, takes it down, and checks that it is what git says; `k6/run.sh` calls it |
 | [`lab/application-a.yaml`](lab/application-a.yaml) | Scenario A following git by itself, to see what that does and what it misses |
+| [`lab/application-autoscaled.yaml`](lab/application-autoscaled.yaml) | Scenario D following git by itself with the autoscaler of the demo, and Argo CD leaving its pods to it (fault 72) |
 
 ## The pieces
 
@@ -25,7 +26,7 @@
 
 ## At rest
 
-The application `tools`, at `main`: Prometheus and Grafana, `observability/`, Chaos Mesh and the namespace of k6, with the values of [`kind/`](../kind/README.md). What changes in `main` arrives within 3 min, what is changed by hand is put back, and what leaves git is deleted.
+The application `tools`, at `main`: Prometheus and Grafana, `observability/`, Chaos Mesh, the namespace of k6 and, only in kind, metrics-server ([`autoscaling/`](../autoscaling/README.md)), with the values of [`kind/`](../kind/README.md). What changes in `main` arrives within 3 min, what is changed by hand is put back, and what leaves git is deleted.
 
 ```sh
 kubectl apply -f argocd/projects.yaml -f argocd/tools.yaml
@@ -91,6 +92,7 @@ Each application belongs to a project, and is refused if it asks for anything ou
 |---|---|---|
 | `apps` (`tools` and `scenarios`) | This repository | Applications and ApplicationSets, in `argocd` |
 | `tools` | This repository, the charts of Prometheus, Chaos Mesh, Istio, Kyverno and cert-manager, and the definitions of Gateway API | Their namespaces and that of the entrance, and for the whole cluster CRDs, roles, webhooks and Kyverno's policies |
+| `metrics` | This repository and the chart of metrics-server | Only `kube-system`, and only the kinds of its chart: its Deployment, Service, ServiceAccount and the binding to a role there, and for the whole cluster its roles and its API. In AKS, nothing: AKS brings its own |
 | `scenarios` | This repository | The namespaces `boutique-*` |
 | `default` | Nothing | Nothing: for an application that forgets its project |
 
@@ -139,3 +141,5 @@ kubectl delete application lab-a -n argocd                     # with its namesp
 ```
 
 Scenario A with automated sync, `selfHeal` and `prune`, at a branch of its own for the commits that go wrong. It needs Istio, and no session: the ApplicationSet has an application for the same namespace. The branch is deleted afterwards (`git push origin --delete lab/x`).
+
+[`lab/application-autoscaled.yaml`](lab/application-autoscaled.yaml) is the same for D with the autoscaler of the demo in git, and Argo CD told neither to compare nor to write the pods of `frontend`: without that, the two fight over them (fault 72). With a session open and D not deployed by the ApplicationSet, since both would write in `boutique-d` ([`autoscaling/README.md`](../autoscaling/README.md#with-argo-cd)).
