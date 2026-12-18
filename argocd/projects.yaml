@@ -42,6 +42,39 @@ spec:
     - group: argoproj.io
       kind: ApplicationSet
 ---
+# metrics-server, in kind only (argocd/tools/templates/metrics-server.yaml): AKS brings its own, so there this project
+# stays empty. It goes in kube-system, as in AKS, and has to: the chart binds it to a role of kube-system that lets it
+# read how the API server signs what it sends. So this project may write there, and only the kinds the chart has.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: metrics
+  namespace: argocd
+spec:
+  description: The source of the readings of the autoscaler, in kind
+  sourceRepos:
+    - https://github.com/pgr866/microservices-demo.git
+    - https://kubernetes-sigs.github.io/metrics-server
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: kube-system
+  clusterResourceWhitelist:
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+    - group: apiregistration.k8s.io
+      kind: APIService
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: Service
+    - group: apps
+      kind: Deployment
+    - group: rbac.authorization.k8s.io
+      kind: RoleBinding
+---
 # The tools: the charts of each one, from the repository of its authors, and the values and objects of
 # this one. They install definitions of new objects (CRDs), webhooks and roles for the whole cluster,
 # so this project is as powerful as any of them; what it can't do is write in a namespace of the shop.

@@ -1,0 +1,38 @@
+{{- if not .Values.aks }}
+# metrics-server, in kind only (kind/README.md#metrics-server): what tells the autoscaler how much CPU each container is
+# using, and kubectl top. AKS brings its own, of the same version, and a second one would fight it for the same API.
+# Nothing of the experiment reads it; the demo of the autoscaler does (autoscaling/).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: metrics-server
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: metrics
+  sources:
+    - repoURL: https://kubernetes-sigs.github.io/metrics-server
+      chart: metrics-server
+      # The one that ships 0.8.0, the version AKS had in the first session (azure/answers/aks-2026-12-05.json).
+      targetRevision: 3.13.0
+      helm:
+        releaseName: metrics-server
+        valueFiles:
+          - $values/kind/metrics-server-values.yaml
+    - repoURL: https://github.com/pgr866/microservices-demo.git
+      targetRevision: {{ .Values.revision }}
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true
+{{- end }}
