@@ -29,7 +29,7 @@ impostor: read the carts in 11 of 11 attempts
 **What makes a "no" count.** An intruder that isn't stopped by anyone, because Redis is down or its Service points nowhere, gets `Connection reset by peer`, word for word what it gets from a NetworkPolicy (fault 49). So a run is only valid if:
 
 - the pods were admitted, and are the same from beginning to end: a pod refused at the admission proves nothing of the network;
-- the control got in before and after each attempt. It is the same image, with the same command, on the same node; only its label and its ServiceAccount are others, those of `cartservice`. It is also the limit of the security factor, an impostor that no layer stops ([three intruders](../kind/README.md#three-intruders));
+- the control got in before and after each attempt. It is the same image, with the same command, on the same node; only its label and its ServiceAccount are others, those of `cartservice`. It is also the limit of the security factor, an impostor that no layer stops ([the note](../docs/notas/mesh-security.md));
 - each "no" has a layer that says it: packets that a NetworkPolicy dropped on the two nodes during that attempt, in the agent of Cilium, or a connection refused by identity in the proxy of `redis-cart` (`AuthorizationPolicy`). mTLS `STRICT` leaves no count in its proxy: an intruder that only it stops comes out as not valid. In B and D the NetworkPolicies come first, and if they didn't, it would be worth a look.
 
 Two intruders by five attempts, in turns with the control. `results/<run>/fault.json` has each one: the answer, how long it took, the packets dropped, and who stopped it.

@@ -1,6 +1,6 @@
 # Mesh with security
 
-The eighth block of Task 4: the security factor of scenarios B and D with the Istio mesh. What the proxy needs to pass the admission of B and D, the NetworkPolicies of the shop with the mesh, mTLS `STRICT`, `AuthorizationPolicy` by identity, lateral movement layer by layer, and what all of it costs. Everything was done by hand with Helm, `kubectl` and the files of [`kind/lab/`](../../kind/lab/), with the watch pod and 20 page loads a second in the background ([`kind/load/`](../../kind/README.md#load-the-shop)), both in the mesh. It is the last part of the security factor before Kustomize (Task 8); Prometheus, Chaos Mesh, the Gateway and `verifyImages` come later. The faults provoked are in the [fault catalog](../fault-catalog.md) (21 to 24, and additions to 3 and 16), with their commands and signals; the commands, in [`kind/README.md`](../../kind/README.md#the-mesh-with-the-security-factor). This note keeps the model, the measurements side by side, and what they mean for the experiment.
+The eighth block of Task 4: the security factor of scenarios B and D with the Istio mesh. What the proxy needs to pass the admission of B and D, the NetworkPolicies of the shop with the mesh, mTLS `STRICT`, `AuthorizationPolicy` by identity, lateral movement layer by layer, and what all of it costs. Everything was done by hand with Helm, `kubectl` and the files of [`kind/lab/`](https://github.com/pgr866/microservices-demo/tree/e6da8edb/kind/lab), with the watch pod and 20 page loads a second in the background ([`kind/load/`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#load-the-shop)), both in the mesh. It is the last part of the security factor before Kustomize (Task 8); Prometheus, Chaos Mesh, the Gateway and `verifyImages` come later. The faults provoked are in the [fault catalog](../fault-catalog.md) (21 to 24, and additions to 3 and 16), with their commands and signals; the commands, in [`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#the-mesh-with-the-security-factor). This note keeps the model, the measurements side by side, and what they mean for the experiment.
 
 ## What it is
 
@@ -43,7 +43,7 @@ Five lessons come out of it:
 
 ## Lateral movement, layer by layer
 
-What reaches `redis-cart`, which has no password, under each combination of the three layers ([three intruders](../../kind/README.md#three-intruders)): `redis-cli PING` with a limit of 5 s, from a pod of the namespace that no rule allows, with the proxy (ServiceAccount `default`) and without it.
+What reaches `redis-cart`, which has no password, under each combination of the three layers ([three intruders](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#three-intruders)): `redis-cli PING` with a limit of 5 s, from a pod of the namespace that no rule allows, with the proxy (ServiceAccount `default`) and without it.
 
 | NetworkPolicy | `STRICT` | `AuthorizationPolicy` | Intruder with the proxy | Intruder without it |
 |---|---|---|---|---|
@@ -90,7 +90,7 @@ What reaches `redis-cart`, which has no password, under each combination of the 
 - **What refused a pod:** the `FailedCreate` events of the ReplicaSet, and a dry run of a bare pod (`kubectl apply --dry-run=server -l app=intruder -f isolation/e3-intruder.yaml`), which goes through the injection and the whole admission. Whether `istiod` took a change of its values: `update error` in its log.
 - **How a connection came in:** `istio_requests_total` and `istio_tcp_connections_opened_total` of the proxy that is called, `reporter="destination"`, with `connection_security_policy` (`mutual_tls` or `none`) and `source_principal`. The nodes of kind have no packet capture, and the monitor of Cilium shows no payload.
 - **What an `AuthorizationPolicy` refused:** `rbac.allowed` and `rbac.denied` of each inbound port in the proxy's stats (kept by default), `RBAC: access denied` in the logs of the caller, and the policy as the proxy got it in `config_dump` (`principal_name`).
-- **Which layer stopped an intruder:** the way it was refused ([`kind/README.md`](../../kind/README.md#three-intruders)), the drops of Cilium for the NetworkPolicy, `rbac.denied` for the `AuthorizationPolicy`.
+- **Which layer stopped an intruder:** the way it was refused ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#three-intruders)), the drops of Cilium for the NetworkPolicy, `rbac.denied` for the `AuthorizationPolicy`.
 - **The throttling of a proxy:** cAdvisor, `container_cpu_cfs_throttled_periods_total` of the `istio-proxy` container, two readings a minute apart.
 - **What it costs:** as in the [mesh note](mesh.md) for the latency and the CPU; for the admission, the API server's histograms, as in the [security note](security.md), with the webhook of the injection (`namespace.sidecar-injector.istio.io`) next to Kyverno's.
 

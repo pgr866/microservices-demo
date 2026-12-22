@@ -48,19 +48,14 @@ The rules of the overlays (faults 25 to 31):
 
 ## A new scenario
 
-For a run, Argo CD deploys it: an overlay is one more line in the list of its ApplicationSet ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), and `python3 argocd/scenario.py up boutique-b` brings it up from scratch ([`argocd/README.md`](../argocd/README.md#a-session)). By hand, for a lab, with no session started:
-
-Each overlay creates its namespace, with the labels its components give it. A server dry run stores nothing, not even the namespace, so the first time every object fails with `namespaces "boutique-b" not found`; and a namespace without its labels would leave Kyverno out of the dry run. The namespace goes first, alone (it is the only object with the label `kubernetes.io/metadata.name`):
+A new overlay goes in the table of [`tests/check_render.py`](tests/check_render.py) and is one more line in the list of the ApplicationSet of Argo CD ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), which deploys it from scratch, with the mesh and the policies it needs already there ([`argocd/README.md`](../argocd/README.md#a-session)):
 
 ```sh
-kubectl apply -k kustomize/overlays/b -l kubernetes.io/metadata.name   # the namespace, with its labels
-kubectl apply -n boutique-b --dry-run=server -l app=intruder -f isolation/e3-intruder.yaml   # a bare pod through the whole admission
-kubectl apply --dry-run=server -k kustomize/overlays/b                  # what the API server would refuse
-kubectl apply -k kustomize/overlays/b
-kubectl delete -k kustomize/overlays/b                                  # the namespace and everything in it
+python3 argocd/scenario.py up boutique-b
+python3 argocd/scenario.py down boutique-b
 ```
 
-`kubectl delete -k` takes the whole namespace, the test pods applied apart too (~16 s); applying again before it is gone is refused (`being terminated`): `kubectl wait --for=delete namespace/boutique-b` first. A label set by hand on the namespace is undone by the next apply. Istio and Kyverno have to be installed first, with Kyverno's policies ([`kind/README.md`](../kind/README.md#the-scenarios)); A0 needs neither.
+Each overlay creates its namespace, with the labels its components give it, and it goes with the namespace: also the test pods applied apart. Applied by hand, with the images of the base, B and D refuse it: the CD hasn't signed them.
 
 ## See it before applying it
 
@@ -73,7 +68,7 @@ kubectl apply --dry-run=server -k kustomize/overlays/d          # what the API s
 
 The base sets no namespace, so `-n` chooses where it goes; each overlay sets its own. `kubectl diff` asks the API server what `apply` would do, so it also shows what admission would refuse, and prints nothing when the namespace already holds exactly what the overlay generates. It prints nothing either for a field that isn't in git and was written with `kubectl replace`, `edit` or `set`, which stays there (fault 31).
 
-Kustomize says nothing about a change that matches nothing, or more than meant: an `images` entry with a name no container has, a patch whose `target` picks no object, or one that picks one too many, as `redis-cart` in a patch of replicas by kind (fault 30). A patch that names its object inside it fails the render when that object doesn't exist. And `kubectl apply` is not a transaction: a label added to the selectors gets every Deployment refused and every Service changed, and the shop goes down (faults 25 to 27; [`docs/notas/kustomize.md`](../docs/notas/kustomize.md), [`docs/notas/scenarios.md`](../docs/notas/scenarios.md); the labs, in [`kind/lab/kustomize/`](../kind/README.md#what-kustomize-doesnt-say)).
+Kustomize says nothing about a change that matches nothing, or more than meant: an `images` entry with a name no container has, a patch whose `target` picks no object, or one that picks one too many, as `redis-cart` in a patch of replicas by kind (fault 30). A patch that names its object inside it fails the render when that object doesn't exist. And `kubectl apply` is not a transaction: a label added to the selectors gets every Deployment refused and every Service changed, and the shop goes down (faults 25 to 27; [`docs/notas/kustomize.md`](../docs/notas/kustomize.md), [`docs/notas/scenarios.md`](../docs/notas/scenarios.md)).
 
 ## Node pools
 

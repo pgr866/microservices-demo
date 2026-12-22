@@ -33,8 +33,6 @@ kubectl apply -f argocd/projects.yaml -f argocd/tools.yaml
 kubectl get applications -n argocd                             # each one Synced and Healthy
 ```
 
-The shop by hand (`boutique`) isn't in git for Argo CD: no project may write there.
-
 ## A session
 
 ```sh
@@ -59,8 +57,6 @@ The six applications of the scenarios and that of the staging are always there, 
 **`up`** waits for the tools to be synced and healthy, deletes the scenario if it was there, asks git for the latest commit, syncs it and waits until `check` finds nothing.
 
 **`check`** says whether the scenario is what git says, which `Synced` and `Healthy` alone don't (faults 43 and 48). Besides them, it looks at five things: no Deployment changed since it was created (its `generation` is 1), every replica available and at least one, the proxy in every pod if the namespace is in the mesh, no pod running that isn't of the shop (a load by hand, a noisy neighbor that was left there), and, with `--since`, that Argo CD synced nothing since that moment. Its output, with the commit that was measured, is `scenario.json` in the results of each run.
-
-**By hand,** without Argo CD, a scenario still goes up with `kubectl apply -k` ([`kustomize/README.md`](../kustomize/README.md#a-new-scenario)), as long as the session isn't started: with its application there, `k6/run.sh` wants it deployed by Argo CD.
 
 ## The web page
 

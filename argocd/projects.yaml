@@ -151,8 +151,7 @@ spec:
       kind: ValidatingAdmissionPolicyBinding
 ---
 # The shop of each scenario: only this repository, and only its own namespaces. A ClusterRole, or an
-# object for another namespace, that slipped into an overlay is refused. boutique, the shop by hand,
-# isn't among them: nothing in git can touch it.
+# object for another namespace, that slipped into an overlay is refused.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:

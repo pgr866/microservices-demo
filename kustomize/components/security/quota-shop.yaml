@@ -1,6 +1,5 @@
 # The LimitRange and ResourceQuota of the security factor (scenarios B and D), for the namespace of
-# the shop. kind/lab/quota.yaml has the same LimitRange, with a quota sized for the lab namespace,
-# which the shop doesn't fit in. See kind/README.md#the-security-factor-by-hand.
+# the shop. See docs/notas/resources.md and docs/notas/security.md.
 #
 # LimitRange: per container. Fills in what a container doesn't say, and rejects one that asks for more
 # than the maximum. The intruder of E3 says nothing, and gets its request and its limit from here; the
@@ -29,7 +28,7 @@ spec:
 # and one of redis-cart, 21 pods: 2.47 CPU and 1.98 GiB requested, 4.53 CPU and 3.71 GiB of limits),
 # plus one pod more of each Deployment, so that a rollout or the replacement of a dead pod never
 # waits for the quota (11 pods, 1.27 CPU and 1.09 GiB requested, 2.33 CPU and 1.98 GiB of limits;
-# fault 6), plus the test pods that run in the namespace (watch, load, e2e and the intruder: 4 pods,
+# fault 6), plus the test pods that run in the namespace (e2e, the intruder, and the two of the first labs, since deleted: 4 pods,
 # 0.45 CPU and 320 MiB requested, 1.95 CPU and 1 GiB of limits; those of a run of E3, three pods of
 # the intruder or the neighbor, need less), plus the Istio proxy of each of those 36 pods (20m and
 # 64Mi requested, 1 CPU and 256Mi of limits each, kind/istiod-values.yaml: 0.72 CPU and 2.25 GiB

@@ -10,7 +10,7 @@ resources:
 - timeout-catalog.yaml
 patches:
 # Istio adds its proxy to every new pod of the namespace, those of the shop and the test pods
-# (watch, load, e2e) alike: they all reach frontend through the mesh. Only when a pod is created:
+# (e2e, the intruder and the neighbor of E3) alike: they all reach frontend through the mesh. Only when a pod is created:
 # the label has to be on the namespace before the pods, which kubectl apply -k does, since
 # Kustomize puts the Namespace first. A patch for whatever Namespace the overlay creates (its
 # name here is ignored); CI checks that it reached one.

@@ -1,6 +1,6 @@
 # Network
 
-The fourth block of Task 4: how a request of `frontend` reaches a pod (Services, EndpointSlices and Cilium without kube-proxy), DNS with CoreDNS, and NetworkPolicies. Everything was done by hand with `kubectl` on the kind cluster, with the watch pod and no background load, using the files of [`kind/lab/`](../../kind/lab/). The faults provoked are in the [fault catalog](../fault-catalog.md) (12 and 13), with their commands and signals. This note keeps the model, the measurements side by side, and what they mean for the experiment.
+The fourth block of Task 4: how a request of `frontend` reaches a pod (Services, EndpointSlices and Cilium without kube-proxy), DNS with CoreDNS, and NetworkPolicies. Everything was done by hand with `kubectl` on the kind cluster, with the watch pod and no background load, using the files of [`kind/lab/`](https://github.com/pgr866/microservices-demo/tree/e6da8edb/kind/lab). The faults provoked are in the [fault catalog](../fault-catalog.md) (12 and 13), with their commands and signals. This note keeps the model, the measurements side by side, and what they mean for the experiment.
 
 ## What it is
 
@@ -16,7 +16,7 @@ The fourth block of Task 4: how a request of `frontend` reaches a pod (Services,
 
 The first row is what the Istio sidecar needs: it intercepts the connection inside the pod, and only sees which Service it was for if the ClusterIP is still there.
 
-**Headless Service.** With `clusterIP: None` ([`headless.yaml`](../../kind/lab/headless.yaml)) there is no virtual IP and no one balances in between: the DNS answers with the IP of each ready pod (`10.244.1.23` and `10.244.2.228` for two replicas of the catalog, against `10.96.248.143` for the normal Service), and the client chooses. No service of the shop uses one.
+**Headless Service.** With `clusterIP: None` ([`headless.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/headless.yaml)) there is no virtual IP and no one balances in between: the DNS answers with the IP of each ready pod (`10.244.1.23` and `10.244.2.228` for two replicas of the catalog, against `10.96.248.143` for the normal Service), and the client chooses. No service of the shop uses one.
 
 **One connection per service.** `frontend` opens one gRPC connection per service, to its ClusterIP (`ss` in its network namespace: one connection to the ClusterIP of each service it had called), and sends every call over it. Cilium chooses a backend only when a connection opens, so a second replica of the catalog got no connection from `frontend` in a minute of traffic, and no call (fault 14).
 
@@ -26,7 +26,7 @@ The first row is what the Istio sidecar needs: it intercepts the connection insi
 
 ## How it fails
 
-What the user (the [`watch`](../../kind/README.md#watch-the-shop) pod, pointed at the ClusterIP of `frontend` in the DNS faults, as a user from outside who never asks CoreDNS) saw in each case:
+What the user (the [`watch`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#watch-the-shop) pod, pointed at the ClusterIP of `frontend` in the DNS faults, as a user from outside who never asks CoreDNS) saw in each case:
 
 | Event | The user saw | Why |
 |---|---|---|
@@ -41,9 +41,9 @@ What the user (the [`watch`](../../kind/README.md#watch-the-shop) pod, pointed a
 | The same, and `frontend` deleted | 504 for 25.5 s, then 503; 6.5 s more once the rule was back | Each lookup waited for an answer that never came |
 | The port of the Service (80) instead of the pod's (8082) in the rule of `frontend` | No answer at once, for as long as it lasted | The packets reach `frontend` on 8082 |
 | The rule of the catalog forgotten | 504 on every page, at the 5 s deadline; served at once once back | The connection stays open while its packets are dropped |
-| Two replicas of the catalog, the one `frontend` used closed ([`netpol-gray.yaml`](../../kind/lab/netpol-gray.yaml)) | 504 and 503 for 119 s, until `frontend` reconnected to the other one | The closed pod stayed `Ready` and in the Service |
+| Two replicas of the catalog, the one `frontend` used closed ([`netpol-gray.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/netpol-gray.yaml)) | 504 and 503 for 119 s, until `frontend` reconnected to the other one | The closed pod stayed `Ready` and in the Service |
 | The same with the shop's rules in place | Nothing | The gray policy takes nothing away |
-| The same with a Cilium deny ([`cnp-gray.yaml`](../../kind/lab/cnp-gray.yaml)) | 504 at once, the pod `Ready` | A deny wins over any allow |
+| The same with a Cilium deny ([`cnp-gray.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/cnp-gray.yaml)) | 504 at once, the pod `Ready` | A deny wins over any allow |
 
 Four lessons come out of it:
 
@@ -54,11 +54,11 @@ Four lessons come out of it:
 
 ## How it is measured
 
-- **What the user sees:** the `watch` pod, through the ClusterIP of `frontend` when the DNS is the fault ([`kind/README.md`](../../kind/README.md#watch-the-shop)).
+- **What the user sees:** the `watch` pod, through the ClusterIP of `frontend` when the DNS is the fault ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#watch-the-shop)).
 - **A Service:** `kubectl get svc`, `kubectl get endpointslices -l kubernetes.io/service-name=<service>`, and its backends in the agent of the client's node (`cilium-dbg service list`).
-- **Who talks to whom:** `ss` in the network namespace of a pod, from its node ([`kind/README.md`](../../kind/README.md#a-pods-connections)).
+- **Who talks to whom:** `ss` in the network namespace of a pod, from its node ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#a-pods-connections)).
 - **DNS:** `/etc/resolv.conf` of a pod, `nslookup` from the `intruder` of [`e3-intruder.yaml`](../../isolation/e3-intruder.yaml), and the errors of `frontend` (`dns: A record lookup error`, `connection refused` with CoreDNS down, `i/o timeout` when a policy drops it).
-- **What a policy drops:** `cilium-dbg monitor --type drop` on the node, `cilium_drop_count_total` by direction and reason (no namespace), `kubectl describe netpol` ([`kind/README.md`](../../kind/README.md#what-a-networkpolicy-drops)).
+- **What a policy drops:** `cilium-dbg monitor --type drop` on the node, `cilium_drop_count_total` by direction and reason (no namespace), `kubectl describe netpol` ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#what-a-networkpolicy-drops)).
 - **Lateral movement:** `redis-cli --scan` from the intruder pod: carts listed or a timeout.
 - **Probes:** `prober_probe_total` of the kubelet of the node, by result.
 

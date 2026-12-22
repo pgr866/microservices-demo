@@ -58,7 +58,7 @@ Each service has a devcontainer in [`.devcontainer/<service>`](/.devcontainer) t
 
 ### Kubernetes
 
-[`kind/`](/kind/README.md) creates a local multi-node cluster with Cilium, set up like the AKS one (`./kind/up.sh`), and `./kind/load-images.sh` builds the images of the 10 services and loads them into its nodes. Then:
+[`kind/`](/kind/README.md) creates a local multi-node cluster with Cilium, set up like the AKS one (`./kind/up.sh`), and `./kind/load-images.sh` builds the images of the 10 services and loads them into its nodes. To try the shop there, without any factor of the experiment:
 
 ```sh
 kubectl create namespace boutique
@@ -66,7 +66,7 @@ kubectl apply -k kustomize/base -n boutique
 kubectl get pods -n boutique
 ```
 
-[`kustomize/`](/kustomize/README.md) builds the four scenarios of the experiment from that common base, each in a namespace of its own: scenario A, with the Istio mesh installed as in [`kind/README.md`](/kind/README.md#the-scenarios), is `kubectl apply -k kustomize/overlays/a`. In AKS, whose infrastructure is in [`terraform/`](/terraform/README.md), the images come from ACR, and [`azure/`](/azure/README.md) asks the cluster, in each session, whether it is what the experiment needs.
+[`kustomize/`](/kustomize/README.md) builds the four scenarios of the experiment from that common base, each in a namespace of its own, and Argo CD deploys them ([`argocd/`](/argocd/README.md#a-session)). In AKS, whose infrastructure is in [`terraform/`](/terraform/README.md), the images come from ACR, and [`azure/`](/azure/README.md) asks the cluster, in each session, whether it is what the experiment needs.
 
 [`k6/`](/k6/README.md) loads a scenario as the experiment does, from inside the cluster: the load at a constant rate, a user who watches, and the calibration of the rate (`k6/run.sh boutique-a a-1`). [`chaos/`](/chaos/README.md) holds the faults provoked meanwhile, with Chaos Mesh: a pod that is killed, and a replica that stops answering while Kubernetes sees it healthy. [`isolation/`](/isolation/README.md) holds an intruder that tries to read the carts and a noisy neighbor that takes the CPU of its node. [`campaign/`](/campaign/README.md) runs all of it, on every scenario and several times, with one command, and says what is missing. [`observability/`](/observability/README.md) is what Prometheus and Grafana read and show. [`argocd/`](/argocd/README.md) is what Argo CD deploys from this repository: the tools, and each scenario when a run asks for it. [`autoscaling/`](/autoscaling/README.md) is a demo apart, out of the experiment: the autoscaler of `frontend`, with the same load without it and with it.
 

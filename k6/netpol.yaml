@@ -24,7 +24,7 @@ spec:
         - port: 15090
           protocol: TCP
   egress:
-    # The frontend of the shop by hand and of each scenario, on the port of its pod (8082), not of
+    # The frontend of each scenario, on the port of its pod (8082), not of
     # its Service (80): the proxy of k6 connects to the pod (fault 13). The NetworkPolicies of B and
     # D let anyone reach frontend.
     - to:
@@ -33,7 +33,6 @@ spec:
               - key: kubernetes.io/metadata.name
                 operator: In
                 values:
-                  - boutique
                   - boutique-a
                   - boutique-a0
                   - boutique-b

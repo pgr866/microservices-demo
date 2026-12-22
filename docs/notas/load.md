@@ -24,7 +24,7 @@ The first block of Task 12: the load of the experiment and the user who watches 
 - **The witness** ([`k6/witness.js`](../../k6/witness.js)) is a new user every 0.5 s who goes through the home page, a product, adding it to the cart and placing the order, and stops at the first page that fails, as a person would. An open model too, so that it doesn't wait for the shop either. In a pod of its own: if the load generator ran short, the witness still measures what a user lives through. It writes one line per page load: when, how long, the answer.
 - **Warm-up, then measurement:** two k6 scenarios one after the other, so that the summary of the measurement leaves the warm-up out.
 - **Every request waits up to 10 s**, twice frontend's deadline: the cut is always the shop's (504), never k6's. **No retries:** k6 never retries a request, nor an arrival-rate executor an iteration; Istio's retries are off in the whole mesh.
-- **kind/watch and kind/load stay as lab tools** (decided): pods in the namespace of the shop that run until deleted, with which faults 1 to 34 were measured. The campaign uses `k6/`.
+- **kind/watch and kind/load,** the pods with which faults 1 to 34 were measured, stayed as lab tools until 2026-12-22, when they were deleted. The campaign uses `k6/`.
 
 ## k6 in the cluster (decided)
 

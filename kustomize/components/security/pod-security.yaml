@@ -1,7 +1,6 @@
 # The pod side of the security factor (scenarios B and D), for every Deployment of the shop,
 # redis-cart included: it only touches the pod. Applied with a target by kind alone, so the name
-# here is ignored; CI checks that it reached the eleven. kind/lab/security.yaml is the same patch
-# for kubectl patch, by hand.
+# here is ignored; CI checks that it reached the eleven.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

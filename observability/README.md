@@ -33,7 +33,7 @@ kubectl delete -k observability
 
 Of each source, only the series that something reads are kept, by a list: in [`monitors.yaml`](monitors.yaml) for Cilium and the proxies, and in [`kind/prometheus-values.yaml`](../kind/prometheus-values.yaml) for the rest. A new query needs its metric there, or it comes back empty, with no error. What isn't kept is still where it comes from, to ask it directly: the probes in the kubelet, the other counters of each proxy ([`kind/README.md`](../kind/README.md)).
 
-In B and D, the NetworkPolicies let Prometheus into each pod on 15090 only (`allow-prometheus` in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml)); the watch, load and e2e pods bring the same rule in their own policy, and so does the namespace `k6` ([`k6/netpol.yaml`](../k6/netpol.yaml)), which also lets k6 out to Prometheus on 9090, to push its metrics.
+In B and D, the NetworkPolicies let Prometheus into each pod on 15090 only (`allow-prometheus` in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml)); the e2e Job brings the same rule in its own policy, and so does the namespace `k6` ([`k6/netpol.yaml`](../k6/netpol.yaml)), which also lets k6 out to Prometheus on 9090, to push its metrics.
 
 ## The queries
 

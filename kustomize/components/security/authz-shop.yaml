@@ -1,7 +1,7 @@
 # Who may call each service of the shop, by identity, checked by the Istio proxy of the pod that
-# is called (kubectl apply -n boutique): part of the security factor (scenarios B and D), with
+# is called: part of the security factor (scenarios B and D), with
 # mtls-strict.yaml. The same graph as netpol-shop.yaml, taken from the *_ADDR variables of
-# the base. See kind/README.md#the-mesh-with-the-security-factor.
+# the base. See docs/notas/mesh-security.md.
 #
 # A NetworkPolicy knows a pod by its labels and its IP; this, by the ServiceAccount in the
 # certificate of the caller, which istiod only signs for a pod that runs as it. A caller with no
@@ -28,7 +28,7 @@ spec: {}
 ---
 # frontend is the door of the shop, as in its NetworkPolicy: any caller with an identity of the
 # mesh, from any namespace. That is how the users come in: the Gateway, k6 (in its own namespace
-# in the campaign), the e2e Job and the watch and load pods. With mTLS STRICT, each of them
+# in the campaign) and the e2e Job. With mTLS STRICT, each of them
 # needs the proxy anyway; listing them by namespace would add nothing, since the Gateway lets
 # the whole internet in.
 apiVersion: security.istio.io/v1

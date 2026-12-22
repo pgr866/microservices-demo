@@ -1,10 +1,10 @@
 # Scheduling
 
-The third block of Task 4: how the scheduler places a pod, node selectors and affinity, taints and tolerations, the spread of replicas, PodDisruptionBudgets and drains. Everything was done by hand with `kubectl` on the kind cluster, with the watch pod and no background load, using the pods and patches of [`kind/lab/`](../../kind/lab/). The faults provoked are in the [fault catalog](../fault-catalog.md) (9 to 11), with their commands and signals. This note keeps the model, the measurements side by side, and what they mean for the experiment.
+The third block of Task 4: how the scheduler places a pod, node selectors and affinity, taints and tolerations, the spread of replicas, PodDisruptionBudgets and drains. Everything was done by hand with `kubectl` on the kind cluster, with the watch pod and no background load, using the pods and patches of [`kind/lab/`](https://github.com/pgr866/microservices-demo/tree/e6da8edb/kind/lab). The faults provoked are in the [fault catalog](../fault-catalog.md) (9 to 11), with their commands and signals. This note keeps the model, the measurements side by side, and what they mean for the experiment.
 
 ## What it is
 
-**Filter and score.** The scheduler only chooses a node for each new pod; the kubelet of that node starts it. It first filters out the nodes where the pod can't go (a taint it doesn't tolerate, a label it requires, requests that don't fit), then scores the rest: each plugin gives each node 0 to 100 points, times its weight, and the highest sum wins. With one node left there are no scores. Measured for a pod of `productcatalogservice`: `evaluatedNodes=4 feasibleNodes=3` (the control plane filtered out by its taint), and `boutique-worker2` won by one point, 667 to 666, because it had the fewest requests. The scores are only in the scheduler's log at its highest verbosity ([`kind/README.md`](../../kind/README.md#the-schedulers-scores)). The scheduler places pods and never moves them.
+**Filter and score.** The scheduler only chooses a node for each new pod; the kubelet of that node starts it. It first filters out the nodes where the pod can't go (a taint it doesn't tolerate, a label it requires, requests that don't fit), then scores the rest: each plugin gives each node 0 to 100 points, times its weight, and the highest sum wins. With one node left there are no scores. Measured for a pod of `productcatalogservice`: `evaluatedNodes=4 feasibleNodes=3` (the control plane filtered out by its taint), and `boutique-worker2` won by one point, 667 to 666, because it had the fewest requests. The scores are only in the scheduler's log at its highest verbosity ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#the-schedulers-scores)). The scheduler places pods and never moves them.
 
 **Labels and node affinity.** Nodes carry labels, some set by Kubernetes (`kubernetes.io/hostname`). `nodeSelector` sends a pod only to nodes with a label; `nodeAffinity` does the same as a requirement (`required...`, a filter) or a preference (`preferred...`, points). Both are *IgnoredDuringExecution*: checked when the pod is placed, never afterwards.
 
@@ -18,7 +18,7 @@ The third block of Task 4: how the scheduler places a pod, node selectors and af
 
 Kubernetes taints nodes itself: the control plane (`NoSchedule`), a cordoned node (`node.kubernetes.io/unschedulable`), a node that stops answering (`node.kubernetes.io/unreachable` or `not-ready`, `NoExecute`). Every pod gets a toleration of 300 s for the last two, and a DaemonSet that must run on every node tolerates everything (`operator: Exists`, like the agent of Cilium).
 
-**Node pools.** A pool of AKS is, for the scheduler, a label and a taint on each of its nodes. To send a pod to a tainted pool it takes both a toleration and node affinity: with the toleration alone, a stand-in for k6 had two possible nodes and landed in the `carga` pool by 4 points of resources, not by its toleration; with the affinity alone it stayed `Pending` ([`kind/lab/pools.yaml`](../../kind/lab/pools.yaml)). A pool without a taint is where everything else lands.
+**Node pools.** A pool of AKS is, for the scheduler, a label and a taint on each of its nodes. To send a pod to a tainted pool it takes both a toleration and node affinity: with the toleration alone, a stand-in for k6 had two possible nodes and landed in the `carga` pool by 4 points of resources, not by its toleration; with the affinity alone it stayed `Pending` ([`kind/lab/pools.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/pools.yaml)). A pool without a taint is where everything else lands.
 
 **Spreading replicas.** With no rule, the scheduler prefers to spread the replicas of a Deployment (100 points instead of 200 for the node that already has one), but it is a preference: the two CoreDNS replicas prefer different nodes and share one. Two rules make it strict:
 
@@ -29,7 +29,7 @@ Kubernetes taints nodes itself: the control plane (`NoSchedule`), a cordoned nod
 
 ## How it fails
 
-What the user (the [`watch`](../../kind/README.md#watch-the-shop) pod) saw in each case, on `productcatalogservice`:
+What the user (the [`watch`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#watch-the-shop) pod) saw in each case, on `productcatalogservice`:
 
 | Event | The user saw | Why |
 |---|---|---|
@@ -56,16 +56,16 @@ Four lessons come out of it:
 ## How it is measured
 
 - **What the user sees:** the `watch` pod.
-- **Why a pod is `Pending`:** `FailedScheduling` events, with one reason per node; why a pod went where it did: the scores in the scheduler's log ([`kind/README.md`](../../kind/README.md#the-schedulers-scores)).
+- **Why a pod is `Pending`:** `FailedScheduling` events, with one reason per node; why a pod went where it did: the scores in the scheduler's log ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#the-schedulers-scores)).
 - **The nodes:** `kubectl get nodes` (`SchedulingDisabled`, `NotReady`, `Unknown`), `-L <label>`, and `-o jsonpath='{.spec.taints}'`; the tolerations of a pod in `{.spec.tolerations}`.
 - **Evictions:** `TaintManagerEviction` events for a `NoExecute` taint; the retries of `kubectl drain`; `ALLOWED DISRUPTIONS` in `kubectl get pdb`.
 - **Where a pod is:** `kubectl get pods -o wide`, and `sort | uniq -c` over the nodes to see the spread.
 - **Which replica `frontend` uses:** the connections from its pod IP in the sockets of each replica, read on its node (`/proc/<pid>/net/tcp6`); `cilium-dbg service list` for the state of each backend of a Service (`active`, `terminating-not-serving`).
-- **A node that hangs:** `docker pause` of its container ([`kind/README.md`](../../kind/README.md#freeze-a-node)).
+- **A node that hangs:** `docker pause` of its container ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#freeze-a-node)).
 
 ## What it means for the experiment
 
-- **The spread of the resilience factor:** `topologySpreadConstraints` by node, `maxSkew: 1`, `DoNotSchedule`, with `matchLabelKeys: [pod-template-hash]` and `nodeTaintsPolicy: Honor` ([`kind/lab/spread.yaml`](../../kind/lab/spread.yaml)). Without the first, rollouts end uneven; without the second, they stop in kind once each worker has a replica. Not required anti-affinity, which stops every rollout with as many replicas as nodes in the pool, nor a spread by zone, which kind doesn't have (AGENTS.md, section 1).
+- **The spread of the resilience factor:** `topologySpreadConstraints` by node, `maxSkew: 1`, `DoNotSchedule`, with `matchLabelKeys: [pod-template-hash]` and `nodeTaintsPolicy: Honor` ([`kind/lab/spread.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/spread.yaml)). Without the first, rollouts end uneven; without the second, they stop in kind once each worker has a replica. Not required anti-affinity, which stops every rollout with as many replicas as nodes in the pool, nor a spread by zone, which kind doesn't have (AGENTS.md, section 1).
 - **The PDB goes only with two replicas,** in the resilience factor (C and D), never in the base or on `redis-cart`: over one replica it blocks drains forever. And a pod that isn't ready can always be evicted (`unhealthyPodEvictionPolicy: AlwaysAllow`, added later, when `kube-linter` asked for it): by default, with both replicas broken, neither could be, and the drain would wait for a service that was serving no one. It was checked against the API server without storing it, not in a drain. It doesn't act in E2, since a kill isn't an eviction: its effect shows in drains, which aren't part of the campaign.
 - **The `preStop` pause also removes the ~1 s of a drain with two replicas,** besides those of rollouts and deletes (workloads block).
 - **Without the mesh, `frontend` sends everything to one replica.** Which replica E2 kills decides whether the user sees anything; with the mesh in all four scenarios, Envoy balances each request, to check in the mesh block (fault 14).

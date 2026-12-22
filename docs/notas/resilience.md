@@ -1,6 +1,6 @@
 # Resilience
 
-The fifth block of Task 4: what a second replica does and doesn't do without the mesh, a replica that fails while it stays `Ready`, the resilience factor by hand, the kill of E2 and the probes on a restart. Everything was done by hand with `kubectl` on the kind cluster, with the watch pod and 20 page loads a second in the background ([`kind/load/`](../../kind/README.md#load-the-shop); at 50, `frontend` saturates at its CPU limit), using the patches and files of [`kind/lab/`](../../kind/lab/). The faults provoked are in the [fault catalog](../fault-catalog.md) (14 and 15, and additions to 2, 3 and 10), with their commands and signals. This note keeps the model, the measurements side by side, and what they mean for the experiment.
+The fifth block of Task 4: what a second replica does and doesn't do without the mesh, a replica that fails while it stays `Ready`, the resilience factor by hand, the kill of E2 and the probes on a restart. Everything was done by hand with `kubectl` on the kind cluster, with the watch pod and 20 page loads a second in the background ([`kind/load/`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#load-the-shop); at 50, `frontend` saturates at its CPU limit), using the patches and files of [`kind/lab/`](https://github.com/pgr866/microservices-demo/tree/e6da8edb/kind/lab). The faults provoked are in the [fault catalog](../fault-catalog.md) (14 and 15, and additions to 2, 3 and 10), with their commands and signals. This note keeps the model, the measurements side by side, and what they mean for the experiment.
 
 ## What it is
 
@@ -8,12 +8,12 @@ The fifth block of Task 4: what a second replica does and doesn't do without the
 
 **Three probes, two decisions.** The readiness probe decides whether a pod gets new traffic; the liveness probe, whether the kubelet restarts its container; the startup probe holds the other two until the app has started. They all come from the kubelet on the pod's own node, by another way than the callers, so a pod can answer its probes and not its callers: a gray failure. A pod that fails its readiness probe leaves the Service for new connections only: Cilium keeps it as `(maintenance)`, and the open connections keep going there.
 
-**The resilience factor** (scenarios C and D), by hand over the manifests ([`resilience.yaml`](../../kind/lab/resilience.yaml), [`pdb-shop.yaml`](../../kustomize/components/resilience/pdb-shop.yaml)):
+**The resilience factor** (scenarios C and D), by hand over the manifests ([`resilience.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/resilience.yaml), [`pdb-shop.yaml`](../../kustomize/components/resilience/pdb-shop.yaml)):
 
 | Piece | What it protects against |
 |---|---|
 | Two replicas of each of the ten services (`redis-cart` stays at one) | A dead pod leaves the Service empty, and the user waits for a new pod and for the reconnect backoff (fault 4) |
-| Spread by node ([`spread.yaml`](../../kind/lab/spread.yaml)) | Both replicas lost with one node |
+| Spread by node ([`spread.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/spread.yaml)) | Both replicas lost with one node |
 | A PDB of one ready pod per service | A drain or an upgrade that takes both at once (fault 9); not a kill |
 | A 5 s `preStop` pause | The old pod closing before it is out of the Service (fault 3) |
 | Startup probes (probe review, Task 9) | A slow start, or an initial delay longer than the start, adding to the outage |
@@ -22,7 +22,7 @@ The fifth block of Task 4: what a second replica does and doesn't do without the
 
 ## How it fails
 
-What the user (the [`watch`](../../kind/README.md#watch-the-shop) pod) saw in each case:
+What the user (the [`watch`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#watch-the-shop) pod) saw in each case:
 
 | Event | The user saw | Why |
 |---|---|---|
@@ -47,10 +47,10 @@ Four lessons come out of it:
 ## How it is measured
 
 - **What the user sees:** the `watch` pod, and the failed pages in the logs of `frontend` (`"severity":"error"`), which include the load.
-- **The work of each replica:** its CPU in cAdvisor, between two samples by their own timestamps ([`kind/README.md`](../../kind/README.md#load-the-shop)), and the connections in its sockets, by client ([`kind/README.md`](../../kind/README.md#a-pods-connections)).
-- **The two recovery times:** the last transition of the `Ready` condition of the new pod (to the second) and the next `200` of the watch ([`kind/README.md`](../../kind/README.md#the-resilience-factor-by-hand)).
+- **The work of each replica:** its CPU in cAdvisor, between two samples by their own timestamps ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#load-the-shop)), and the connections in its sockets, by client ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#a-pods-connections)).
+- **The two recovery times:** the last transition of the `Ready` condition of the new pod (to the second) and the next `200` of the watch ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#the-resilience-factor-by-hand)).
 - **A gray failure:** the replica ready, its checks successful (`prober_probe_total` of the kubelet), while `frontend` logs errors for one service; a hung connection in `frontend`'s sockets (`ss -tnoi`, with its retransmissions); the state of each backend in `cilium-dbg service list` (`active`, `maintenance`).
-- **The probes on a restart:** the `Unhealthy` events of the new pod, and the time of each check that passed in the kubelet's probe metrics ([`kind/README.md`](../../kind/README.md#probes-on-a-restart)).
+- **The probes on a restart:** the `Unhealthy` events of the new pod, and the time of each check that passed in the kubelet's probe metrics ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#probes-on-a-restart)).
 
 ## What it means for the experiment
 

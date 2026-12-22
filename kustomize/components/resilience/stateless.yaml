@@ -2,8 +2,7 @@
 # no state: two replicas spread over the nodes, and a pause before each container gets SIGTERM.
 # redis-cart, which keeps the carts, stays at one: with two, each would hold its own carts (fault
 # 30). Applied with a target that picks the ten by excluding redis-cart, so the name here is
-# ignored; CI checks that the ten got it and redis-cart didn't. kind/lab/resilience.yaml is the
-# same patch for kubectl patch, by hand.
+# ignored; CI checks that the ten got it and redis-cart didn't.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

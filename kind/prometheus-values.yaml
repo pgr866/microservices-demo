@@ -55,8 +55,7 @@ kubeApiServer:
 # The kubelet of each node serves three sets of metrics. Only cAdvisor is read: the CPU, memory and
 # throttling of each container, and how long it waited for a CPU that others had (without the series of
 # the pod as a whole, which have no container).
-# Not its own (~10,000 series: its calls to the container runtime and the API server), nor its probes:
-# the notes that use them ask the kubelet directly (kind/README.md#probes-on-a-restart).
+# Not its own (~10,000 series: its calls to the container runtime and the API server), nor its probes.
 kubelet:
   serviceMonitor:
     kubelet: false

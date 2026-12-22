@@ -4,7 +4,7 @@
 # the catalog, and cartservice redis-cart. Each call needs two rules, the way out of the caller
 # and the way into the callee, since deny-all closes both. The ports are those of the pods
 # (targetPort), not those of the Services: Cilium translates the ClusterIP before it checks a
-# policy. See kind/README.md#lab-pods.
+# policy. See docs/notas/network.md.
 
 # DNS: every pod may ask CoreDNS, and nothing else in kube-system.
 apiVersion: networking.k8s.io/v1

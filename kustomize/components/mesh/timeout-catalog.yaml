@@ -12,10 +12,6 @@
 # VirtualService: the same file serves every scenario. Kustomize sets the namespace of the object,
 # never a name written inside it, so a full name (productcatalogservice.boutique.svc.cluster.local)
 # would point the rule of every scenario at the catalog of that one namespace (fault 28).
-#
-# By hand, in the namespace of the shop:
-#
-#   kubectl apply -n boutique -f kustomize/components/mesh/timeout-catalog.yaml
 apiVersion: networking.istio.io/v1
 kind: VirtualService
 metadata:

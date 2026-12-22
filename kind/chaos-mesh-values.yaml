@@ -7,7 +7,7 @@
 # a pod. Both can break anything they reach: the values below say how far that is.
 
 # Only the pods of a namespace that says so, with the annotation chaos-mesh.org/inject: enabled:
-# those of the four scenarios and C' (kustomize/components/chaos). Never the shop by hand, Prometheus,
+# those of the four scenarios and C' (kustomize/components/chaos). Never Prometheus,
 # k6, Istio or kube-system, whatever the selector of an experiment says. It is the controller that
 # keeps to it, not the API server: its ServiceAccount may delete any pod of the cluster and read any
 # Secret, because the chart only offers that or a single namespace (clusterScoped), and the

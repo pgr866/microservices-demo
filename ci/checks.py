@@ -104,11 +104,11 @@ def once(function):
 
 @once
 def kustomizations():
-    """Every folder that kubectl apply -k or Argo CD take, with what it renders. Those of kind/lab are broken on
-    purpose, and a Component only renders inside of something else."""
+    """Every folder that kubectl apply -k or Argo CD take, with what it renders. A Component only renders
+    inside of something else."""
     rendered, wrong = {}, []
     for path in sorted(REPO.glob("**/kustomization.yaml")):
-        if "kind/lab" in str(path) or "kind: Component" in path.read_text():
+        if "kind: Component" in path.read_text():
             continue
         out = run("kubectl", "kustomize", path.parent)
         if out.returncode:
@@ -244,7 +244,7 @@ def check_render():
     for path in sorted(REPO.glob("**/kustomization.yaml")):
         text = path.read_text()
         for file in path.parent.glob("*.yaml"):
-            if file != path and "kind/lab" not in str(path) and "\nkind: " in file.read_text() and not re.search(
+            if file != path and "\nkind: " in file.read_text() and not re.search(
                     rf"^\s*-\s+(path:\s+)?{re.escape(file.name)}\s*$", text, re.MULTILINE):
                 forgotten.append(relative(file))
     # The Job of k6: k6/run.sh fills it in and creates it, once for each role.
@@ -2562,7 +2562,7 @@ def check_autoscaling():
 
 def check_k6():
     """Each script of k6 loads: its syntax, what it imports and its options"""
-    scripts = [p for folder in ("k6", "k6/lab", "e2e", "kind/load", "kind/watch") for p in REPO.glob(f"{folder}/*.js")]
+    scripts = [p for folder in ("k6", "k6/lab", "e2e") for p in REPO.glob(f"{folder}/*.js")]
     wrong = []
     for script in sorted(scripts):
         out = run("k6", "inspect", script)

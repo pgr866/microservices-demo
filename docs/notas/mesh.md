@@ -1,6 +1,6 @@
 # Mesh
 
-The seventh block of Task 4: Istio in sidecar mode on the kind cluster, without the security factor. What the proxy needs to work on top of Cilium, what it changes in the faults of the earlier blocks, its retries and its circuit breaker, and what the mesh itself costs. Everything was done by hand with Helm, `kubectl` and the files of [`kind/lab/`](../../kind/lab/), with the watch pod and 20 page loads a second in the background ([`kind/load/`](../../kind/README.md#load-the-shop)), the watch and load pods in the mesh as well. mTLS `STRICT`, `AuthorizationPolicy`, and the sidecar under Kyverno, the `LimitRange` and the shop's NetworkPolicies come in the next block. The faults provoked are in the [fault catalog](../fault-catalog.md) (19 and 20, and additions to 3, 4, 11, 13, 14, 15 and 17), with their commands and signals; the install and the commands, in [`kind/README.md`](../../kind/README.md#istio). This note keeps the model, the measurements side by side, and what they mean for the experiment.
+The seventh block of Task 4: Istio in sidecar mode on the kind cluster, without the security factor. What the proxy needs to work on top of Cilium, what it changes in the faults of the earlier blocks, its retries and its circuit breaker, and what the mesh itself costs. Everything was done by hand with Helm, `kubectl` and the files of [`kind/lab/`](https://github.com/pgr866/microservices-demo/tree/e6da8edb/kind/lab), with the watch pod and 20 page loads a second in the background ([`kind/load/`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#load-the-shop)), the watch and load pods in the mesh as well. mTLS `STRICT`, `AuthorizationPolicy`, and the sidecar under Kyverno, the `LimitRange` and the shop's NetworkPolicies come in the next block. The faults provoked are in the [fault catalog](../fault-catalog.md) (19 and 20, and additions to 3, 4, 11, 13, 14, 15 and 17), with their commands and signals; the install and the commands, in [`kind/README.md`](../../kind/README.md#istio). This note keeps the model, the measurements side by side, and what they mean for the experiment.
 
 ## What it is
 
@@ -22,7 +22,7 @@ The seventh block of Task 4: Istio in sidecar mode on the kind cluster, without 
 
 ## How it fails
 
-What the user (the [`watch`](../../kind/README.md#watch-the-shop) pod) saw, with two replicas of `productcatalogservice` unless said otherwise:
+What the user (the [`watch`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#watch-the-shop) pod) saw, with two replicas of `productcatalogservice` unless said otherwise:
 
 | Event | Without the mesh | With the mesh |
 |---|---|---|
