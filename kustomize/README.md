@@ -6,7 +6,7 @@
 
 | Path | What it holds |
 |---|---|
-| [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount, every pod in the `app` node pool ([`base/app-pool.yaml`](base/app-pool.yaml)). Without requests and limits, which belong to the security factor. |
+| [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount, and, written once, what they share: [`every-pod.yaml`](base/every-pod.yaml), the `app` node pool and a user that isn't root, for the eleven; and [`every-service.yaml`](base/every-service.yaml), the least privileges of the container, for the ten services. Without requests and limits, which belong to the security factor. |
 | [`components/mesh`](components/mesh/kustomization.yaml) | What the mesh adds in the four scenarios: the Istio proxy in every pod of the namespace, and a deadline of 1 s per call to the catalog. |
 | [`components/chaos`](components/chaos/kustomization.yaml) | What lets Chaos Mesh provoke a fault in the scenario (E2, E2b): an annotation on its namespace, the same in the four and C′. It changes nothing else. |
 | [`components/security`](components/security/kustomization.yaml) | The security factor (B and D): the labels of Pod Security Admission and Kyverno on the namespace, the requests and limits of each service, seccomp and no token, the NetworkPolicies, a `LimitRange` and a quota, mTLS `STRICT` and who may call each service. |
@@ -72,7 +72,7 @@ Kustomize says nothing about a change that matches nothing, or more than meant: 
 
 ## Node pools
 
-The shop runs on the `app` node pool, in kind ([`kind/cluster.yaml`](../kind/cluster.yaml)) and in AKS (Task 7): its nodes carry the label `pool=app` and the taint `pool=app:NoSchedule`, which keeps every other pod off. [`base/app-pool.yaml`](base/app-pool.yaml) gives every Deployment of the base the toleration of that taint, with its value, and a `nodeSelector` on the label: the toleration only lets a pod in, and alone left 2 of 11 pods on the node of the tools (fault 32 of the [fault catalog](../docs/fault-catalog.md)). The six overlays inherit them; with two replicas, the spread of the resilience factor counts only the two nodes of `app`, one replica on each.
+The shop runs on the `app` node pool, in kind ([`kind/cluster.yaml`](../kind/cluster.yaml)) and in AKS (Task 7): its nodes carry the label `pool=app` and the taint `pool=app:NoSchedule`, which keeps every other pod off. [`base/every-pod.yaml`](base/every-pod.yaml) gives every Deployment of the base the toleration of that taint, with its value, and a `nodeSelector` on the label: the toleration only lets a pod in, and alone left 2 of 11 pods on the node of the tools (fault 32 of the [fault catalog](../docs/fault-catalog.md)). The six overlays inherit them; with two replicas, the spread of the resilience factor counts only the two nodes of `app`, one replica on each.
 
 ## Images
 
