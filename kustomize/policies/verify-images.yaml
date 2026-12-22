@@ -36,7 +36,5 @@ spec:
               subject: https://github.com/pgr866/microservices-demo/.github/workflows/cd.yaml@refs/heads/main
   # The rule: each image of the pod has its signature. The proxy of Istio is among the initContainers.
   validations:
-    - expression: >-
-        (images.containers + images.initContainers)
-          .all(image, verifyImageSignatures(image, [attestors.cd]) > 0)
+    - expression: (images.containers + images.initContainers).all(image, verifyImageSignatures(image, [attestors.cd]) > 0)
       message: every image has to be signed by the CD of main
