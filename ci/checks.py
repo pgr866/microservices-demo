@@ -1102,8 +1102,8 @@ def images_job(file, where, workflow, job, triggers, environment, others, runs, 
     for o in (o for o in policy if o.get("kind") == "ImageValidatingPolicy"):
         spec = o["spec"]
         # Asked only of some images, the others get in without a word: the proxy of Istio, from Docker Hub (fault 61).
-        if spec.get("matchImageReferences") != [{"expression": "true"}]:
-            wrong.append(f"{where}: it has to ask for the signature of every image (matchImageReferences: expression true), and it asks it of {spec.get('matchImageReferences')}")
+        if spec.get("matchImageReferences") != [{"glob": "*"}]:
+            wrong.append(f"{where}: it has to ask for the signature of every image (matchImageReferences: glob *), and it asks it of {spec.get('matchImageReferences')}")
         if spec.get("validationActions") != ["Deny"] or spec.get("failurePolicy") != "Fail":
             wrong.append(f"{where}: it has to refuse, and refuse when Kyverno doesn't answer (Deny and Fail), and it says {spec.get('validationActions')} and {spec.get('failurePolicy')}")
     return wrong

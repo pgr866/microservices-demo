@@ -1380,7 +1380,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** none in the pod, nor in Kyverno: it was admitted. Only reading the policy, or the images of a pod that is running against what the CD signed.
 
-**Fix (decided, [ADR 0023](adr/0023-what-a-signature-says.md)):** the policy asks for the signature of every image (`matchImageReferences: expression: "true"`) and its check looks at the three kinds of containers. The CI fails with a policy that asks it of fewer, or only warns, or lets in when Kyverno doesn't answer ([`ci/checks.py`](../ci/checks.py), `jobs`). The images of others that run in B and D are copied and signed by the CD, and the CI checks that none is left out (`published`).
+**Fix (decided, [ADR 0023](adr/0023-what-a-signature-says.md)):** the policy asks for the signature of every image (`matchImageReferences: glob: "*"`) and its check looks at the containers and at those of start; Kyverno refuses by itself any other that no check verified. The CI fails with a policy that asks it of fewer, or only warns, or lets in when Kyverno doesn't answer ([`ci/checks.py`](../ci/checks.py), `jobs`). The images of others that run in B and D are copied and signed by the CD, and the CI checks that none is left out (`published`).
 
 ## 62. A slow «yes» that becomes a «no»
 
