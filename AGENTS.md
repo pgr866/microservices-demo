@@ -199,7 +199,7 @@ Lo mismo en los 10, con un patrón común por stack:
 
 Los umbrales por debajo del 70 % son de servicios donde casi todo lo no cubierto es arranque del servidor; se prefiere bajar el umbral a excluir código propio del cómputo.
 
-**Hallazgo intencionado del linter:** cada servicio deja a propósito **un único** hallazgo (una expresión booleana redundante; en C#, espacios de más), para demostrar que el linter funciona en CI, que avisa si no lo encuentra (Tarea 6). No corregirlo. El apartado de linter del README de cada servicio lo explica y dice que no bloquea el CI.
+**Hallazgo intencionado del linter:** cada servicio deja a propósito **un único** hallazgo (una expresión booleana redundante; en C#, espacios de más), para demostrar que el linter funciona en CI (Tarea 6). No corregirlo. El apartado de linter del README de cada servicio lo explica y dice que no bloquea el CI.
 
 | Stack | Regla | Dónde |
 |---|---|---|
@@ -308,7 +308,7 @@ Decidido en el bloque:
 - **Un job por servicio, los 10 en paralelo y siempre los 10**, también en una PR que solo toca documentación: tarda ~1 min (lo que el más lento), es gratis en un repositorio público, y sin filtro de rutas no hay un check obligatorio que no llegue a salir. Las diferencias entre lenguajes están en las etapas, no en el workflow: la etapa `reports` deja los mismos ficheros en los 10 (sección 3, regla 7).
 - **Bloquean:** un test que falla, no compilar, que no se ejecute ningún test, la cobertura por debajo del umbral, una carrera de datos en Go (`go test -race`, en su etapa y su paso; funciona sobre Alpine con `gcc` y `musl-dev`) y un servicio de `src/` que nadie haya comprobado. **Informan:** linter y formato, con avisos en la línea de código y el job en verde (el formato, **decisión del usuario, no reconsiderar**; el CI nunca formatea).
 - **Decide el código de salida de cada herramienta, no la action que enseña los resultados:** `dorny/test-reporter` da por bueno un servicio Go que no compila, y Go, Java y .NET no fallan sin tests. Se queda solo para el informe. Fuera las de cobertura (abandonadas, o solo para un lenguaje, o ejecutan ellas los tests: la etapa escribe el porcentaje y un paso lo compara con el umbral) y las de golangci-lint, ESLint y ruff (instalan su propio linter): los cinco linters van por `reviewdog`.
-- **El hallazgo intencionado es el control del linter:** si un servicio no da ninguno, el CI avisa de que no se ejecutó.
+- **Un linter que no encuentra nada no da ningún aviso** (decisión del usuario): el CI no comprueba que el hallazgo intencionado siga ahí, así que un linter que no se ejecutó se ve igual que un código limpio.
 - **El porcentaje de cobertura es el total que da cada herramienta** (sentencias en Go y Node, instrucciones en Java, líneas en .NET, líneas y ramas en Python): no se comparan entre lenguajes. Los umbrales que se aplican están en `ci.yaml`; la tabla de la sección 3 los repite.
 - **Caché solo donde compensa, medido:** lo que compila Go (la mitad de tiempo) y lo que descarga Gradle (Maven Central rechazó la descarga, 429, en 2 de las 3 primeras ejecuciones). En Node, Python y .NET moverla cuesta lo que ahorra. ~0,5 GB de los 10 de GitHub; la CI entera, de ~105 s a 57-83 s. Una PR solo ve su caché y la de `main`: por eso el workflow corre también en `main`.
 - **El check `ci` sale siempre (`if: always()`)** y solo acepta jobs que acabaron bien: sin eso se salta cuando algo falla, y GitHub da por bueno un check saltado. Compara `src/` con los resultados que llegaron, no con la matriz.
