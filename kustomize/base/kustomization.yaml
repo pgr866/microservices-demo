@@ -15,8 +15,7 @@
 # What the four scenarios share: the 10 services and redis-cart, each with its Deployment, Service
 # and ServiceAccount, without requests and limits. Those go in the security component: in A and C
 # the containers of the shop have none, so that a noisy neighbor can take their CPU (the Istio proxy
-# brings its own, the same in the four). The images are those that kind/load-images.sh builds here;
-# Argo CD puts those of the registry over them (../components/images-ghcr). See ../README.md.
+# brings its own, the same in the four). See ../README.md.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -30,6 +29,9 @@ resources:
 - productcatalogservice.yaml
 - recommendationservice.yaml
 - shippingservice.yaml
+components:
+# The image of each service, by its digest, as the CD signed it: the same for every scenario.
+- ../components/images-ghcr
 patches:
 # What the eleven pods have in common, written once: a file of a service only holds what is its own.
 - path: every-pod.yaml

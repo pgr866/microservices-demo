@@ -32,7 +32,6 @@ import re
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import tomllib
@@ -201,34 +200,20 @@ def session_at(head):
         raise Stop(f"{following} plays production, and follows git by itself: argocd/session.sh production none")
 
 
-def deployed(name, components=None):
-    """A scenario as Argo CD deploys it: its overlay and, in AKS, what is added to it there, the images of the registry
-    (argocd/scenarios). Without components, those that its application has in this cluster."""
-    overlay = ROOT / "kustomize/overlays" / name
-    if components is None:
-        components = scenario.application(f"boutique-{name}")["spec"]["source"].get("kustomize", {}).get("components", [])
-    if not components:
-        return kubectl("kustomize", str(overlay))
-    if missing := [c for c in components if not (overlay / c / "kustomization.yaml").exists()]:
-        raise Stop(f"{', '.join(missing)} isn't in this checkout, and Argo CD adds it to each scenario: the images of the session "
-                   "are in its branch (terraform/README.md)")
-    with tempfile.TemporaryDirectory() as folder:
-        # kustomize takes relative paths only.
-        to = lambda path: os.path.relpath(path.resolve(), pathlib.Path(folder).resolve())
-        written = {"resources": [to(overlay)], "components": [to(overlay / c) for c in components]}
-        (pathlib.Path(folder) / "kustomization.yaml").write_text(json.dumps(written))
-        return kubectl("kustomize", folder)
+def deployed(name):
+    """A scenario as Argo CD deploys it."""
+    return kubectl("kustomize", str(ROOT / "kustomize/overlays" / name))
 
 
-def images(plan, components=None):
+def images(plan):
     """Every image that a run needs, on every node that may need it: one that is missing would be downloaded in
-    the middle of a run, and its time would be put down to the scenario (or, in kind, its pod never start).
+    the middle of a run, and its time would be put down to the scenario.
 
     A DaemonSet for each pool, whose pod mounts each image as a volume: the kubelet has to have it, or fetch it,
     before the pod starts, and nothing of it is run, so it works with images without a shell."""
     read = lambda *files: "\n".join((ROOT / f).read_text() for f in files)
     used = {s for e in plan["experiments"].values() for s in e["scenarios"]}
-    shop = "\n".join(deployed(s, components) for s in sorted(used))
+    shop = "\n".join(deployed(s) for s in sorted(used))
     faults = {e["fault"] for e in plan["experiments"].values() if e.get("fault", "").startswith("isolation/")}
     proxy = read("kind/istiod-values.yaml")
     pools = {"app": shop + proxy + read(*sorted(faults)), "carga": proxy + read("k6/job.yaml")}
@@ -237,8 +222,7 @@ def images(plan, components=None):
         wanted = sorted(set(re.findall(r"^\s*(?:- )?image: (\S+)\s*$", text, flags=re.MULTILINE)))
         names.append(name := f"images-{pool}")
         labels = {"app.kubernetes.io/name": name}
-        policy = lambda image: "Never" if image.startswith("boutique/") else "IfNotPresent"        # those built here are in no registry
-        volumes = [{"name": f"image-{i}", "image": {"reference": w, "pullPolicy": policy(w)}} for i, w in enumerate(wanted)]
+        volumes = [{"name": f"image-{i}", "image": {"reference": w}} for i, w in enumerate(wanted)]
         tolerations = [{"key": "pool", "operator": "Equal", "value": pool, "effect": "NoSchedule"}]
         daemon = {"apiVersion": "apps/v1", "kind": "DaemonSet", "metadata": {"name": name, "namespace": "default", "labels": labels},
                   "spec": {"selector": {"matchLabels": labels}, "template": {"metadata": {"labels": labels}, "spec": {
@@ -254,13 +238,11 @@ def images(plan, components=None):
             refused = {}
 
             def missing():
-                """Why one will never get there: it has to be in the node already, or its registry says no and goes on saying it."""
+                """Why one will never get there: its registry says no, and goes on saying it."""
                 pods = get("pods", "-n", "default", "-l", f"app.kubernetes.io/name={name}")["items"]
                 waiting = [(p["spec"].get("nodeName"), c["state"]["waiting"]) for p in pods for c in p["status"].get("containerStatuses", [])
                            if "waiting" in c["state"]]
                 for node, w in waiting:
-                    if w["reason"] == "ErrImageNeverPull":
-                        return f"{node}: {w['message']}"
                     if w["reason"] in ("ErrImagePull", "ImagePullBackOff") and time.time() - refused.setdefault(node, time.time()) > PULLING:
                         return f"{node}: {w.get('message', w['reason'])}"
                 return None

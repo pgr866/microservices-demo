@@ -597,7 +597,7 @@ def check_kyverno():
             wrong.append(f"{name(policy)}: its actions are {how[0]} and its failurePolicy {how[1]}: it refuses nothing, "
                          "or not always")
     # As Argo CD deploys them: the images, by their digest, are those of the registry.
-    for scenario, text in deployed().items():
+    for scenario, text in scenarios().items():
         these = objects(text)
         namespaces = [o for o in these if o["kind"] == "Namespace"]
         on = any(n["metadata"]["labels"].get("security") == "on" for n in namespaces)
@@ -1281,25 +1281,6 @@ def images_of(text):
     return found
 
 
-@once
-def deployed():
-    """Each scenario as Argo CD deploys it in kind: its overlay, with the components that the ApplicationSet adds to it (the
-    images of the registry). What kubectl kustomize gives of an overlay alone is no scenario that runs any more."""
-    template = next(a for a in applications() if a["kind"] == "ApplicationSet")["spec"]["template"]["spec"]["source"]
-    components = template.get("kustomize", {}).get("components", [])
-    rendered = {}
-    for overlay in sorted(OVERLAYS.iterdir()):
-        with tempfile.TemporaryDirectory(dir=WORK) as folder:
-            to = lambda path: os.path.relpath(path.resolve(), pathlib.Path(folder).resolve())
-            (pathlib.Path(folder) / "kustomization.yaml").write_text(json.dumps(
-                {"resources": [to(overlay)], "components": [to(overlay / c) for c in components]}))
-            out = run("kubectl", "kustomize", folder)
-        if out.returncode:
-            raise Failed(f"{relative(overlay)}, as Argo CD deploys it: {out.stderr.strip()}")
-        rendered[overlay.name] = out.stdout
-    return rendered
-
-
 def unpublished(running, shop, copies, registry):
     """What runs in B and D and isn't of the shop from the registry, by its digest, nor a copy that the CD keeps there."""
     return sorted(i for i in running if not (i.split("@")[0] in shop and "@sha256:" in i) and i not in copies)
@@ -1315,7 +1296,7 @@ def check_published():
     copies = {f"{registry}/{name}@{source.split('@')[1]}": source for source, name in publish.others().items()}
     # The scenarios with security as Argo CD deploys them, the Job of e2e/ and the pods of E3, which run in their
     # namespace, and the proxy that istiod adds to every pod there.
-    running = set().union(*(images_of(deployed()[s]) for s in ("b", "d", "staging")), images_of(kustomizations()["e2e"]),
+    running = set().union(*(images_of(scenarios()[s]) for s in ("b", "d", "staging")), images_of(kustomizations()["e2e"]),
                           *(images_of((REPO / f).read_text()) for f in alone() if f.startswith("isolation/")))
     istiod = to_dict((REPO / "kind/istiod-values.yaml").read_text())["global"]
     running |= {istiod["proxy"]["image"], istiod["proxy_init"]["image"]}
@@ -1323,9 +1304,9 @@ def check_published():
              "ci/mirrors.toml lists" for i in unpublished(running, shop, copies, registry)]
     wrong += [f"{source}: ci/mirrors.toml has it, and nothing runs its copy in B or D" for copy, source in sorted(copies.items())
               if copy not in running]
-    # Tried: one more image of others in B, an image of the shop built here, and a copy left out of ci/mirrors.toml.
+    # Tried: one more image of others in B, an image of the shop by a tag, and a copy left out of ci/mirrors.toml.
     for what, there in (("one more image of others in B or D", (running | {"busybox@sha256:" + "0" * 64}, copies)),
-                        ("an image of the shop built here", (running | {"boutique/frontend:local"}, copies)),
+                        ("an image of the shop by a tag", (running | {f"{registry}/frontend:latest"}, copies)),
                         ("a copy left out of ci/mirrors.toml", (running, {c: s for c, s in copies.items() if "stress-ng" not in c}))):
         if not unpublished(there[0], shop, there[1], registry):
             wrong.append(f"{what}: nobody notices")

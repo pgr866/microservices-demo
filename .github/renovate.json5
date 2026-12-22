@@ -28,8 +28,8 @@
       enabled: false,
     },
     {
-      // Built locally by kind/load-images.sh for kustomize/base: in no registry,
-      // and the same name on Docker Hub isn't ours.
+      // The names of kustomize/base, which kustomize/components/images-ghcr points at the
+      // registry of GitHub: the same names on Docker Hub aren't ours.
       matchPackageNames: ['boutique/*'],
       enabled: false,
     },

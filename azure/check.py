@@ -189,7 +189,7 @@ class Session:
 
         def work():
             try:
-                campaign.images({"experiments": faults}, self.plan["components"])
+                campaign.images({"experiments": faults})
             except BaseException as error:
                 self.pulling["error"] = error
             self.pulling["seconds"] = round(time.time() - self.pulling["since"])
@@ -580,11 +580,11 @@ def images(s):
                  "questions, if what is missing isn't of the shop, go on alone" if "toomanyrequests" in str(error) else "The registry of GitHub doesn't let the machines in "
                  "without a password: its packages have to be public, as they were born (ADR 0023). Look at them on GitHub" if refused else
                  "The image isn't where it is asked for: the component of the images names a digest that the CD didn't push (ci/component.py)")
-    shop = {which: campaign.deployed(which, s.plan["components"]) for which in sorted({which for which, *_ in RUNS.values()})}
+    shop = {which: campaign.deployed(which) for which in sorted({which for which, *_ in RUNS.values()})}
     used = sorted(set(re.findall(r"^\s*(?:- )?image: (\S+)\s*$", "\n".join(shop.values()), re.MULTILINE)))
     registry = [i for i in used if i.startswith("ghcr.io/")]
     s.fact("images", {"of_the_shop": used, "seconds": s.pulling["seconds"]})
-    loose = [i for i in used if s.plan["components"] and "@sha256:" not in i]
+    loose = [i for i in used if "@sha256:" not in i]
     if loose:
         raise No(f"{listed(loose)}: not by digest", "ci/component.py writes the component of the images, in the pull request of the CD: is it in the revision that Argo CD reads?")
     return f"{len(used)} of the shop, {len(registry)} of them from the registry of GitHub, in {s.pulling['seconds']} s"
@@ -622,10 +622,6 @@ def argocd(s):
                      stops=bool(scenario.missing_tools()))
         time.sleep(5)
     apps = {a["metadata"]["name"]: a for a in get("applications.argoproj.io", "-n", "argocd")["items"]}
-    added = apps["boutique-d"]["spec"]["source"].get("kustomize", {}).get("components", [])
-    if added != s.plan["components"]:
-        raise No(f"to each scenario Argo CD adds {added or 'nothing'}, and not {s.plan['components'] or 'nothing'}",
-                 "It has been told that the cluster is another one: terraform/argocd gives it the parameter aks")
     s.fact("charts", {name: source["targetRevision"] for name, a in apps.items() for source in a["spec"].get("sources") or [a["spec"]["source"]]
                       if "chart" in source})
     return f"{len(apps)} applications at {s.head[:8]}, after {time.time() - began:.0f} s"

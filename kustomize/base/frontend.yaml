@@ -32,7 +32,7 @@ spec:
       serviceAccountName: frontend
       containers:
         - name: server
-          image: boutique/frontend:local
+          image: boutique/frontend
           ports:
           - containerPort: 8082
           readinessProbe:

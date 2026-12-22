@@ -884,7 +884,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** none at run time. Before applying, `kubectl kustomize <dir> | grep image:` shows the image actually set, and `kubectl diff -k <dir> -n <namespace>` shows nothing where the image should have changed.
 
-**Fix (decided):** the image of each service written in its own file of the base, and over it one component for every scenario ([`images-ghcr`](../kustomize/components/images-ghcr)), which a script writes. CI checks the images of each overlay it renders ([`check_render.py`](../kustomize/tests/check_render.py)): in kind, `boutique/<service>:local`; in AKS, each from ACR and by digest (Task 10). In B and D, Kyverno's policy of images by digest also refuses what an entry missed in AKS (the `boutique/*` exception is only kind's).
+**Fix (decided):** the images of the ten services in one component that the base takes, the same for every scenario ([`images-ghcr`](../kustomize/components/images-ghcr)), which a script writes. CI checks the images of each overlay it renders ([`check_render.py`](../kustomize/tests/check_render.py)): each from the registry of GitHub and by digest. In B and D, Kyverno's policy of images by digest also refuses what an entry missed.
 
 ## 26. A patch that misses its target
 
@@ -1303,11 +1303,11 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 **Provoked:** the image of a service removed from one of the two nodes of the shop (`crictl rmi`), with the cluster at rest.
 
 - **The cluster has nothing to say.** An image that no pod uses isn't missed by anyone, and the node is `Ready`.
-- **The pod that lands there,** which the scheduler decides anew with each deployment, downloads the image then; in kind, with the images built here, which are in no registry, it doesn't start.
+- **The pod that lands there,** which the scheduler decides anew with each deployment, downloads the image then. When it was provoked, kind ran images built on this computer, in no registry, and the pod didn't start.
 
 **What it would cost:** in AKS, the download of an image inside the time that a pod takes to be ready. The recovery of E2 would be that of the registry, in some runs and not in others.
 
-**Signals:** `Pulling` in the events of a pod, for whoever looks; `ErrImageNeverPull` or `ImagePullBackOff` with the images built here.
+**Signals:** `Pulling` in the events of a pod, for whoever looks.
 
 **Fix (decided):** before the first run, the batch puts a DaemonSet in each pool whose pod mounts every image that its pods may need as a volume. The kubelet has to have them, or fetch them, before it starts, and nothing of them is run, so it works with images that don't even have a shell. Here it stopped after 4 s, saying the node and the image.
 

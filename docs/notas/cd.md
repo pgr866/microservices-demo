@@ -138,9 +138,9 @@ The second block. Until then the scenarios of kind ran the images built on this 
 
 **Where each scenario names its images.** The six run those of the registry, by their digest, so that the four keep running the same ones:
 
-- **The shop:** a component with each image by the digest that the CD signed from a commit, which the ApplicationSet adds to each scenario, the same in AKS ([below](#one-registry-for-both-clusters)). It is written by [`ci/component.py`](../../ci/component.py), which checks each signature as Kyverno will, before writing it: a digest that the CD of `main` didn't sign never gets into git.
+- **The shop:** a component with each image by the digest that the CD signed from a commit, which the base takes, the same in AKS ([below](#one-registry-for-both-clusters)). It is written by [`ci/component.py`](../../ci/component.py), which checks each signature as Kyverno will, before writing it: a digest that the CD of `main` didn't sign never gets into git.
 - **The images of others,** by the copy that the CD keeps, with the same digest: Redis through the same component, since the base still names it where it comes from; the proxy of Istio, k6 and the neighbor in their own files. Where each one comes from is on a list, [`ci/mirrors.toml`](../../ci/mirrors.toml), which is what the CD copies.
-- **The base, and the shop by hand,** go on with the images built here. Applied by hand, a scenario without its component is refused in B and D: a scenario is deployed with Argo CD.
+- **At first Argo CD added the component to each scenario,** and the base went on with images built here, to try a change of a service in kind. Since 2026-12-22 the base takes the component itself: what an overlay renders is what runs, and nothing runs the images built here.
 
 **The policy, in B and D,** next to the other three. The rule of images by digest lost its exception for the images built here.
 

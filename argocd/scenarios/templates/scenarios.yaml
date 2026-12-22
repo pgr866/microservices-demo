@@ -48,11 +48,6 @@ spec:
         repoURL: https://github.com/pgr866/microservices-demo.git
         path: {{ `kustomize/overlays/{{ .overlay }}` | quote }}
         targetRevision: {{ .Values.revision }}
-        # The images of the registry of GitHub, by digest, over each scenario and the staging, in kind and in AKS: those
-        # that the CD signed, written by its pull request (../../../ci/component.py, ADR 0027). Argo CD adds it to the
-        # components of the overlay.
-        kustomize:
-          components: [../../components/images-ghcr]
       destination:
         server: https://kubernetes.default.svc
         namespace: {{ `boutique-{{ .overlay }}` | quote }}

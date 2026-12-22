@@ -30,7 +30,7 @@ spec:
       serviceAccountName: productcatalogservice
       containers:
       - name: server
-        image: boutique/productcatalogservice:local
+        image: boutique/productcatalogservice
         ports:
         - containerPort: 3550
         env:

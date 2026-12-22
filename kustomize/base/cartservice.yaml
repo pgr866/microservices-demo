@@ -30,7 +30,7 @@ spec:
       serviceAccountName: cartservice
       containers:
       - name: server
-        image: boutique/cartservice:local
+        image: boutique/cartservice
         ports:
         - containerPort: 7070
         env:

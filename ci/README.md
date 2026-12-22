@@ -91,7 +91,7 @@ python3 ci/publish.py --key cosign.key
 python3 ci/component.py 84dacc52916f        # the tag of a run of the CD: the first 12 characters of its commit
 ```
 
-Writes [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), which Argo CD adds to every scenario, in kind and in AKS ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)): each image of the shop by the digest that the CD signed from that commit, and Redis by the copy that the CD keeps. It checks each signature as Kyverno will, and if one is missing it writes nothing.
+Writes [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), which the base of every scenario takes, in kind and in AKS ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)): each image of the shop by the digest that the CD signed from that commit, and Redis by the copy that the CD keeps. It checks each signature as Kyverno will, and if one is missing it writes nothing.
 
 ## The pull request of the images
 

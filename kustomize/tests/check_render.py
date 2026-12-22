@@ -41,7 +41,8 @@ SERVICES = [
     "paymentservice", "productcatalogservice", "recommendationservice", "shippingservice",
 ]
 DEPLOYMENTS = SERVICES + ["redis-cart"]
-REDIS_IMAGE = "redis:8.10.2-alpine@sha256:"
+REGISTRY = "ghcr.io/pgr866/boutique"
+REDIS_IMAGE = f"{REGISTRY}/redis:8.10.2-alpine@sha256:"
 # The app pool of kind/cluster.yaml (Task 7 in AKS): the taint keeps off every pod that doesn't
 # tolerate it, and the label is where the nodeSelector sends the shop. A toleration with "Exists"
 # would let the shop onto the carga pool too.
@@ -113,8 +114,7 @@ def check_scenario(name, objects, factors):
     check((inject.get("chaos-mesh.org/inject") == "enabled") == ("chaos" in factors), name,
           f"namespace {'closed to' if 'chaos' in factors else 'open to'} Chaos Mesh")
 
-    # The base: eleven Deployments, each with the image of its service. In kind, the images
-    # loaded into the nodes; in AKS (Task 10), the component of ACR changes what is expected here.
+    # The base: eleven Deployments, each with the image of its service, by its digest in the registry.
     deployments = of_kind(objects, "Deployment")
     check(sorted(deployments) == sorted(DEPLOYMENTS), name, f"Deployments {sorted(deployments)}")
     for dep_name, dep in deployments.items():
@@ -129,7 +129,7 @@ def check_scenario(name, objects, factors):
             if dep_name == "redis-cart":
                 check(image.startswith(REDIS_IMAGE), name, f"{dep_name}/{c['name']}: image {image}")
             else:
-                check(image == f"boutique/{dep_name}:local", name,
+                check(image.startswith(f"{REGISTRY}/{dep_name}@sha256:"), name,
                       f"{dep_name}/{c['name']}: image {image} (fault 25)")
 
     # No label in a selector: that of a Deployment can't change once it exists, and that of a Service

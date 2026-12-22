@@ -30,7 +30,7 @@ spec:
       serviceAccountName: adservice
       containers:
       - name: server
-        image: boutique/adservice:local
+        image: boutique/adservice
         ports:
         - containerPort: 9555
         env:

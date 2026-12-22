@@ -117,16 +117,7 @@ helm template scenarios argocd/scenarios --set aks=true        # what changes
 
 ### The images of the registry
 
-The six scenarios and the staging run the images that the CD signed, by their digest, from a registry, never those built on this computer: in B and D the others are refused. The registry is the one of GitHub, in kind and in AKS ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)), and the component is [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), written by [`ci/component.py`](../ci/component.py) after checking each signature, in the pull request that the CD opens ([ADR 0028](../docs/adr/0028-the-pull-request-of-the-digests.md)). In the template of the ApplicationSet:
-
-```yaml
-      source:
-        path: "kustomize/overlays/{{ .overlay }}"
-        kustomize:
-          components: [../../components/images-ghcr]
-```
-
-Argo CD adds it to the list of components of each overlay before rendering it: the ten images of the shop change, and Redis goes to the copy that the CD keeps, with the same digest. Against one more overlay per scenario on top of each, there is one place that says it, and the CD pipeline changes one file, the component. What `kubectl kustomize` renders from an overlay alone isn't a scenario that runs: the CI renders each one with its component, as Argo CD does, since an entry that matches no image says nothing (fault 25), and checks the signature of each image of B and D.
+The six scenarios and the staging run the images that the CD signed, by their digest, from the registry of GitHub, in kind and in AKS ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)). Argo CD does nothing special for it: the base takes them from one component, [`kustomize/components/images-ghcr`](../kustomize/components/images-ghcr), written by [`ci/component.py`](../ci/component.py) after checking each signature, in the pull request that the CD opens ([ADR 0028](../docs/adr/0028-the-pull-request-of-the-digests.md)). The CI checks the signature of each image of B and D.
 
 ## Lab
 

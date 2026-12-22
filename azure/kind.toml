@@ -2,7 +2,6 @@
 context = "kind-boutique"
 provider = "kind"
 euros_an_hour = 0
-components = ["../../components/images-ghcr"]   # the same images as in AKS (ADR 0027)
 
 [pools.app]
 machines = 2

@@ -36,7 +36,7 @@ See [`e2e/README.md`](/e2e/README.md): the shop with the production images, chec
 
 ## Deploy to Kubernetes
 
-On the kind cluster of [`kind/`](/kind/README.md), with the images built and loaded by `kind/load-images.sh`:
+On the kind cluster of [`kind/`](/kind/README.md), with the images that the CD published from `main`:
 
 ```sh
 kubectl create namespace boutique

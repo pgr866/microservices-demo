@@ -30,7 +30,7 @@ spec:
       serviceAccountName: paymentservice
       containers:
       - name: server
-        image: boutique/paymentservice:local
+        image: boutique/paymentservice
         ports:
         - containerPort: 50052
         env:

@@ -61,8 +61,8 @@ def write(tag, registry=REGISTRY, into=COMPONENT):
         return wrong
 
     lines = ["# The images of the scenarios, from the registry of GitHub, each one by its digest: those of the shop as the CD of main",
-             f"# signed them from the commit {tag}, and those of others by the copy that the CD keeps (ci/mirrors.toml). Argo CD adds it to",
-             "# every scenario, in kind and in AKS (argocd/scenarios). Written by ci/component.py, which checks each signature before writing it.",
+             f"# signed them from the commit {tag}, and those of others by the copy that the CD keeps (ci/mirrors.toml). The base takes it,",
+             "# so it is the same for every scenario, in kind and in AKS. Written by ci/component.py, which checks each signature before writing it.",
              "apiVersion: kustomize.config.k8s.io/v1alpha1", "kind: Component", "images:"]
     for name, (where, d) in found.items():
         if name.startswith("boutique/"):

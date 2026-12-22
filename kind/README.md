@@ -74,17 +74,7 @@ The filter leaves out the tests that need the L7 proxy, which is disabled (see b
 
 ## Images
 
-The scenarios run the images of the registry, which the CD signs ([the note](../docs/notas/cd.md#the-images-of-the-registry-in-the-scenarios)), and the nodes download them. To try a change of a service before it goes to `main`, `load-images.sh` builds the production images from `src/` and loads them into the nodes as `boutique/<service>:local`, the names that [`kustomize/base`](../kustomize/README.md) uses:
-
-```sh
-./kind/load-images.sh             # build the 10 images and load them into the nodes
-./kind/load-images.sh frontend    # only the services given
-kubectl create namespace boutique && kubectl apply -k kustomize/base -n boutique
-kubectl apply -k e2e -n boutique  # its tests, as in e2e/README.md
-kubectl delete namespace boutique
-```
-
-The nodes are containers with their own container runtime, which can't see the images of the host's Docker, so `kind load docker-image` copies each image into every node. It copies them again on each run, even unchanged (with Docker's containerd image store, kind can't tell that a node already has them): after changing one service, pass only that one. The first build takes a few minutes; later ones reuse the Docker build cache.
+The nodes download the images of the shop from the registry of GitHub, which the CD of `main` builds and signs ([the note](../docs/notas/cd.md#the-images-of-the-registry-in-the-scenarios)): none is built here. A change of a service is tried before that with [Compose](../compose.yaml), with [`e2e/run.sh`](../e2e/README.md), which builds the production images and tries the whole shop, and by the CI in its pull request.
 
 ## Node pools
 

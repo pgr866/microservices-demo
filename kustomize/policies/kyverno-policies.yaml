@@ -41,8 +41,8 @@ spec:
             r in c.?resources.?requests.orValue({}) && r in c.?resources.?limits.orValue({})))
       message: every container must set CPU and memory requests and limits
 ---
-# Every image is pinned by digest, so that what runs can't change under the same tag. In kind too:
-# the scenarios run the images of the registry (../components/images-ghcr), not those built here.
+# Every image is pinned by digest, so that what runs can't change under the same tag
+# (../components/images-ghcr).
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:

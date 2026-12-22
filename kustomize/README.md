@@ -7,6 +7,7 @@
 | Path | What it holds |
 |---|---|
 | [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount, and, written once in [`every-pod.yaml`](base/every-pod.yaml), what the eleven pods share: the `app` node pool, a user that isn't root and the least privileges of the container. Without requests and limits, which belong to the security factor. |
+| [`components/images-ghcr`](components/images-ghcr/kustomization.yaml) | The image of each service, by the digest that the CD signed. The base takes it. |
 | [`components/mesh`](components/mesh/kustomization.yaml) | What the mesh adds in the four scenarios: the Istio proxy in every pod of the namespace, and a deadline of 1 s per call to the catalog. |
 | [`components/chaos`](components/chaos/kustomization.yaml) | What lets Chaos Mesh provoke a fault in the scenario (E2, E2b): an annotation on its namespace, the same in the four and C′. It changes nothing else. |
 | [`components/security`](components/security/kustomization.yaml) | The security factor (B and D): the labels of Pod Security Admission and Kyverno on the namespace, the requests and limits of each service, seccomp and no token, the NetworkPolicies, a `LimitRange` and a quota, mTLS `STRICT` and who may call each service. |
@@ -55,7 +56,7 @@ python3 argocd/scenario.py up boutique-b
 python3 argocd/scenario.py down boutique-b
 ```
 
-Each overlay creates its namespace, with the labels its components give it, and it goes with the namespace: also the test pods applied apart. Applied by hand, with the images of the base, B and D refuse it: the CD hasn't signed them.
+Each overlay creates its namespace, with the labels its components give it, and it goes with the namespace: also the test pods applied apart.
 
 ## See it before applying it
 
@@ -76,7 +77,7 @@ The shop runs on the `app` node pool, in kind ([`kind/cluster.yaml`](../kind/clu
 
 ## Images
 
-In the base, each service names the image built by [`kind/load-images.sh`](../kind/load-images.sh), `boutique/<service>:local`, which is in the nodes and in no registry. **The scenarios run those of the registry:** a component points the same names at the images that the CD signed, by digest, and the ApplicationSet of Argo CD adds it to every scenario ([`argocd/README.md`](../argocd/README.md#the-images-of-the-registry)): [`components/images-ghcr`](components/images-ghcr), the same in kind and in AKS, written by [`ci/component.py`](../ci/component.py) after checking each signature, in the pull request of the CD. All of them take the same base and the same component, and the overlays never set images, so the scenarios can't run different versions. `redis-cart`'s image is pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) where it comes from, Docker Hub, as in `compose.yaml`; the same component points it at the copy that the CD keeps ([`ci/mirrors.toml`](../ci/mirrors.toml)). Rendered alone, an overlay isn't the scenario that runs: in B and D its images would be refused.
+The base names each image (`boutique/<service>`), and one component that it takes, [`components/images-ghcr`](components/images-ghcr), points the ten at the registry of GitHub, by the digest that the CD signed: the same in kind and in AKS, written by [`ci/component.py`](../ci/component.py) after checking each signature, in the pull request of the CD. The overlays never set images, so the scenarios can't run different versions. `redis-cart`'s image is pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) where it comes from, Docker Hub, as in `compose.yaml`; the same component points it at the copy that the CD keeps ([`ci/mirrors.toml`](../ci/mirrors.toml)).
 
 ## CI
 
