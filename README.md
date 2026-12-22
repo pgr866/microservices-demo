@@ -1,15 +1,12 @@
-**Online Boutique** is a cloud-first microservices demo application.  The application is a
-web-based e-commerce app where users can browse items, add them to the cart, and purchase them.
+# Security and resilience of microservices on Kubernetes
 
-Google uses this application to demonstrate how developers can modernize enterprise applications using Google Cloud products, including: [Google Kubernetes Engine (GKE)](https://cloud.google.com/kubernetes-engine), [Cloud Service Mesh (CSM)](https://cloud.google.com/service-mesh), [gRPC](https://grpc.io/), [Cloud Operations](https://cloud.google.com/products/operations), [Spanner](https://cloud.google.com/spanner), [Memorystore](https://cloud.google.com/memorystore), [AlloyDB](https://cloud.google.com/alloydb), and [Gemini](https://ai.google.dev/). This application works on any Kubernetes cluster.
+The repository of a master's thesis: it measures what security and resilience cost, and what they give, to a shop of microservices on Kubernetes, in performance, isolation and recovery from faults.
 
-If you’re using this demo, please **★Star** this repository to show your interest!
-
-**Note to Googlers:** Please fill out the form at [go/microservices-demo](http://go/microservices-demo).
+The system under test is a fork of [Online Boutique](https://github.com/GoogleCloudPlatform/microservices-demo), Google's demo of an online shop, where users browse products, add them to the cart and buy them.
 
 ## Architecture
 
-**Online Boutique** is composed of 11 microservices written in different
+**Online Boutique** is composed of 10 microservices written in different
 languages that talk to each other over gRPC.
 
 [![Architecture of
@@ -66,7 +63,7 @@ kubectl apply -k kustomize/base -n boutique
 kubectl get pods -n boutique
 ```
 
-[`kustomize/`](/kustomize/README.md) builds the four scenarios of the experiment from that common base, each in a namespace of its own, and Argo CD deploys them ([`argocd/`](/argocd/README.md#a-session)). In AKS, whose infrastructure is in [`terraform/`](/terraform/README.md), the images come from ACR, and [`azure/`](/azure/README.md) asks the cluster, in each session, whether it is what the experiment needs.
+[`kustomize/`](/kustomize/README.md) builds the four scenarios of the experiment from that common base, each in a namespace of its own, and Argo CD deploys them ([`argocd/`](/argocd/README.md#a-session)). In AKS, whose infrastructure is in [`terraform/`](/terraform/README.md), the images come from the registry of GitHub, as in kind, and [`azure/`](/azure/README.md) asks the cluster, in each session, whether it is what the experiment needs.
 
 [`k6/`](/k6/README.md) loads a scenario as the experiment does, from inside the cluster: the load at a constant rate, a user who watches, and the calibration of the rate (`k6/run.sh boutique-a a-1`). [`chaos/`](/chaos/README.md) holds the faults provoked meanwhile, with Chaos Mesh: a pod that is killed, and a replica that stops answering while Kubernetes sees it healthy. [`isolation/`](/isolation/README.md) holds an intruder that tries to read the carts and a noisy neighbor that takes the CPU of its node. [`campaign/`](/campaign/README.md) runs all of it, on every scenario and several times, with one command, and says what is missing. [`observability/`](/observability/README.md) is what Prometheus and Grafana read and show. [`argocd/`](/argocd/README.md) is what Argo CD deploys from this repository: the tools, and each scenario when a run asks for it. [`autoscaling/`](/autoscaling/README.md) is a demo apart, out of the experiment: the autoscaler of `frontend`, with the same load without it and with it.
 
