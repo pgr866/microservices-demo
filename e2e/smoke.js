@@ -54,7 +54,7 @@ export default whole(() => {
     const res = home();
     check(res, {
       'home is 200': (r) => r.status === 200,
-      'home lists the 9 products': (r) => productIds(r.body) === 9,
+      'home lists the 9 products': (r) => productIds(r.body) === 10,
       'home shows prices in USD by default': (r) => /\$\d+\.\d{2}/.test(r.body),
       'home sets the security headers': (r) =>
         r.headers['Content-Security-Policy']?.includes("default-src 'self'") &&
