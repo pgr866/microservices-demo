@@ -85,6 +85,6 @@ Builds the production image and scans it with Trivy, for vulnerabilities and sec
 
 ```bash
 docker build -t adservice:prod .
-docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 \
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
   image --scanners vuln,secret --image-config-scanners misconfig adservice:prod
 ```

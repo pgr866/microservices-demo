@@ -9,7 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
     <PackageReference Include="Grpc.HealthCheck" Version="2.85.0" />
-    <PackageReference Include="StackExchange.Redis" Version="3.4.35" />
+    <PackageReference Include="StackExchange.Redis" Version="3.6.0" />
   </ItemGroup>
 
   <ItemGroup>

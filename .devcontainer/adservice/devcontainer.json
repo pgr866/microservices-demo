@@ -25,7 +25,7 @@
       "settings": {
         "git.openRepositoryInParentFolders": "always",
         "java.checkstyle.configuration": "${workspaceFolder}/checkstyle.xml",
-        "java.checkstyle.version": "14.4.0",
+        "java.checkstyle.version": "14.5.0",
         "java.format.enabled": false,
         "java.test.config": {
           "coverage": {
