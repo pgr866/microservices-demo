@@ -1,6 +1,9 @@
 # What every pull request has to pass: the ten services, one by one (services), the shop made of their images
 # (shop), what is deployed and run in the cluster, without one (platform), and the analysis of the campaign
 # (analysis). docs/notas/ci.md, docs/notas/ci-platform.md and docs/notas/analysis.md tell how and why.
+#
+# There are no scripts here: each step is an action, or one command that also works on any machine with Docker. What
+# decides is in the Dockerfile.dev of each service, in e2e/ and in ci/.
 name: CI
 on:
   # With no filter of paths: a required check that doesn't run leaves the pull request waiting.
@@ -16,6 +19,10 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
+env:
+  DOCKER_BUILD_SUMMARY: false
+  DOCKER_BUILD_RECORD_UPLOAD: false
+
 jobs:
   services:
     name: ${{ matrix.service }}
@@ -25,46 +32,18 @@ jobs:
       # By default, the first service that fails cancels the other nine.
       fail-fast: false
       matrix:
-        # coverage: the least that it may have, in %. language: the formats of its reports, the one
-        # of the tests for test-reporter and the one of the linter for reviewdog, and if it has cache.
+        # tests: the format of their report, for test-reporter. linter: its name in .github/reviewdog.yaml.
         include:
-          - service: adservice
-            coverage: 50
-            language: { name: java, cache: true, tests: java-junit, linter: '-efm=[ant:checkstyle] [%t%*[A-Z]] %f:%l:%c: %m' }
-          - service: cartservice
-            coverage: 70
-            language: { name: csharp, tests: dotnet-trx, linter: -f=dotnet }
-          - service: checkoutservice
-            coverage: 70
-            language: &go { name: go, cache: true, tests: golang-json, linter: -f=golangci-lint }
-          - service: currencyservice
-            coverage: 70
-            language: &node { name: node, tests: java-junit, linter: -f=eslint }
-          - service: emailservice
-            coverage: 70
-            language: &python { name: python, tests: java-junit, linter: '-efm=%f:%l:%c: %m' }
-          - service: frontend
-            coverage: 70
-            language: *go
-          - service: paymentservice
-            coverage: 70
-            language: *node
-          - service: productcatalogservice
-            coverage: 50
-            language: *go
-          - service: recommendationservice
-            coverage: 70
-            language: *python
-          - service: shippingservice
-            coverage: 50
-            language: *go
-    defaults:
-      run:
-        working-directory: src/${{ matrix.service }}
-    env:
-      SERVICE: ${{ matrix.service }}
-      DOCKER_BUILD_SUMMARY: false
-      DOCKER_BUILD_RECORD_UPLOAD: false
+          - { service: adservice, language: java, tests: java-junit, linter: checkstyle }
+          - { service: cartservice, language: csharp, tests: dotnet-trx, linter: dotnet-format }
+          - { service: checkoutservice, language: go, tests: golang-json, linter: golangci-lint }
+          - { service: currencyservice, language: node, tests: java-junit, linter: eslint }
+          - { service: emailservice, language: python, tests: java-junit, linter: ruff }
+          - { service: frontend, language: go, tests: golang-json, linter: golangci-lint }
+          - { service: paymentservice, language: node, tests: java-junit, linter: eslint }
+          - { service: productcatalogservice, language: go, tests: golang-json, linter: golangci-lint }
+          - { service: recommendationservice, language: python, tests: java-junit, linter: ruff }
+          - { service: shippingservice, language: go, tests: golang-json, linter: golangci-lint }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,7 +55,7 @@ jobs:
       # cache is never saved twice. A pull request finds that of main, never that of another one.
       - name: Cache
         id: cache
-        if: matrix.language.cache
+        if: matrix.language == 'go' || matrix.language == 'java'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: cache-mounts
@@ -84,7 +63,7 @@ jobs:
           restore-keys: ${{ matrix.service }}-
 
       - name: Cache into Docker
-        if: matrix.language.cache
+        if: matrix.language == 'go' || matrix.language == 'java'
         uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
         with:
           dockerfile: src/${{ matrix.service }}/Dockerfile.dev
@@ -93,10 +72,10 @@ jobs:
           # It only copies files: Renovate does not update it.
           utility-image: busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
 
-      # Every check at once. It only fails if the checks couldn't run: what each of them found is
-      # in reports/, and it is the following steps that read it and decide.
+      # Every check at once, and what each one said in reports/. It only fails if they couldn't run: a build that
+      # fails leaves no files, and a report is needed most when there is a failure. The verdicts are the steps below,
+      # each one a stage of the same Dockerfile.dev that reads what is already done.
       - name: Run the checks
-        id: checks
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: src/${{ matrix.service }}
@@ -104,179 +83,78 @@ jobs:
           target: reports
           outputs: type=local,dest=src/${{ matrix.service }}/reports
 
-      # Only shows the tests, in the summary of the run. It doesn't decide: for it, a Go service
-      # that doesn't compile is a report with no failures.
+      # The tests that failed, in the summary of the run. It only shows them: for it, a Go service that doesn't
+      # compile is a report with no failures.
       - name: Test report
-        id: report
-        if: ${{ !cancelled() && steps.checks.outcome == 'success' }}
         continue-on-error: true
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
         with:
           name: ${{ matrix.service }}
           report-title: ${{ matrix.service }}
           path: src/${{ matrix.service }}/reports/test/*
-          reporter: ${{ matrix.language.tests }}
+          reporter: ${{ matrix.tests }}
           list-suites: failed
           list-tests: failed
           max-annotations: 0
           fail-on-error: false
           fail-on-empty: false
 
-      - name: Tests
-        id: tests
-        if: ${{ !cancelled() && steps.checks.outcome == 'success' }}
-        env:
-          PASSED: ${{ steps.report.outputs.passed }}
-          FAILED: ${{ steps.report.outputs.failed }}
-        run: |
-          cat reports/test.log
-          if [ "$(cat reports/test.exit)" != 0 ]; then
-            if [ "${FAILED:-0}" != 0 ]; then
-              echo "::error title=$SERVICE: tests::$FAILED failed and $PASSED passed. Which ones and why: in the summary of the run."
-            else
-              why=$(grep -m 1 -iE '\.go:[0-9]+:[0-9]+: |error|no tests' reports/test.log | sed -e 's/%/%25/g' -e 's/=\{3,\}//g' || true)
-              echo "::error title=$SERVICE: tests::Not every test could run: something doesn't compile, or there are none. ${why:-The log is in the summary of the run.}"
-              { echo "### $SERVICE: not every test could run"; echo '```'; tail -n 40 reports/test.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-            fi
-            exit 1
-          fi
-          # Without tests, go test, Gradle and dotnet test say that everything is fine.
-          if [ "${PASSED:-0}" = 0 ]; then
-            echo "::error title=$SERVICE: tests::Not one test ran."
-            exit 1
-          fi
-
-      - name: Coverage
-        id: coverage
-        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
-        env:
-          MINIMUM: ${{ matrix.coverage }}
-        run: |
-          coverage=$(cat reports/coverage.txt)
-          echo "coverage=$coverage" >> "$GITHUB_OUTPUT"
-          echo "Coverage: $coverage %, and the least it may have is $MINIMUM %"
-          # An empty file, or a word in it, is not a coverage: awk would compare it as text.
-          if ! awk -v c="$coverage" -v min="$MINIMUM" 'BEGIN { exit !(c ~ /^[0-9]+(\.[0-9]+)?$/ && c + 0 >= min + 0) }'; then
-            echo "::error title=$SERVICE: coverage::${coverage:-No} % of coverage, and the least it may have is $MINIMUM %."
-            exit 1
-          fi
-
-      - name: Data races
-        id: races
-        # With a test that fails, this run fails too, and for the same reason.
-        if: ${{ !cancelled() && steps.tests.outcome == 'success' && matrix.language.name == 'go' }}
-        run: |
-          cat reports/race.log
-          if [ "$(cat reports/race.exit)" != 0 ]; then
-            races=$(grep -c 'WARNING: DATA RACE' reports/race.log || true)
-            where=$(grep -m 1 -oE '/app/[^ ]+\.go:[0-9]+' reports/race.log | sed 's|/app/||' || true)
-            if [ "$races" != 0 ]; then
-              echo "::error file=src/$SERVICE/${where%:*},line=${where#*:},title=$SERVICE: data race::Two goroutines use the same memory at once and one of them writes ($races in total). Who and where: in the log of this step."
-            else
-              echo "::error title=$SERVICE: data races::The tests fail with -race too, and not for a data race."
-            fi
-            exit 1
-          fi
-
-      # From here on, only warnings: they go next to the code and the job stays green.
+      # These three only inform, and the job stays green.
       - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
-        if: ${{ !cancelled() && steps.checks.outcome == 'success' }}
         with:
           reviewdog_version: v0.21.3
 
+      # nofilter: by default it only shows what is in the lines that the pull request changes.
       - name: Linter (only informs)
-        id: linter
-        if: ${{ !cancelled() && steps.checks.outcome == 'success' }}
-        env:
-          FORMAT: ${{ matrix.language.linter }}
-        run: |
-          cat reports/lint.log
-          # nofilter: by default it only shows what is in the lines that the pull request changes.
-          # The last sed: what the linter calls an error would show in red.
-          sed 's|/app/||' reports/lint.log |
-            reviewdog "$FORMAT" -name="$SERVICE: linter" -reporter=github-annotations -filter-mode=nofilter -level=warning |
-            sed 's/^::error /::warning /' | tee reports/lint.annotations
-          findings=$(grep -c '^::warning ' reports/lint.annotations || true)
-          echo "findings=$findings" | tee -a "$GITHUB_OUTPUT"
+        working-directory: src/${{ matrix.service }}
+        run: reviewdog -conf=../../.github/reviewdog.yaml -runners=${{ matrix.linter }} -reporter=github-annotations -filter-mode=nofilter -level=warning
 
       - name: Format (only informs)
-        id: format
-        # cartservice: its linter checks the format too.
-        if: ${{ !cancelled() && steps.checks.outcome == 'success' && matrix.language.name != 'csharp' }}
-        run: |
-          cat reports/format-check.log
-          files=
-          if [ "$(cat reports/format-check.exit)" != 0 ]; then
-            files=$(grep -oE '[[:alnum:]_./-]+\.(go|java|js|py)\b' reports/format-check.log | sort -u || true)
-            for file in $files; do
-              echo "::warning file=src/$SERVICE/$file,line=1,title=$SERVICE: format::Not formatted. To format it: the stage format of Dockerfile.dev, as its README says."
-            done
-            if [ -z "$files" ]; then
-              echo "::warning title=$SERVICE: format::It couldn't be checked. Its log is in this step."
-            fi
-          fi
-          echo "files=$(wc -w <<< "$files")" >> "$GITHUB_OUTPUT"
-
-      # Whether the code reaches a known vulnerability, which can be published on any day. It ends with 3
-      # if it does, and with any other thing if it couldn't look.
-      - name: Vulnerabilities (Go, only informs)
-        id: vulnerabilities
-        if: ${{ !cancelled() && steps.checks.outcome == 'success' && matrix.language.name == 'go' }}
-        run: |
-          cat reports/vulncheck.log
-          exit=$(cat reports/vulncheck.exit)
-          found=0
-          if [ "$exit" = 3 ]; then
-            found=$(grep -c '^Vulnerability #' reports/vulncheck.log || true)
-            which=$(grep -oE '^Vulnerability #[0-9]+: GO-[0-9-]+' reports/vulncheck.log | sed 's/.*: //' | paste -sd ' ')
-            echo "::warning title=$SERVICE: vulnerabilities::Its code reaches $found known ones: $which. Where, and what fixes them: in the log of this step."
-          elif [ "$exit" != 0 ]; then
-            found='?'
-            echo "::warning title=$SERVICE: vulnerabilities::govulncheck couldn't look, so nobody knows. Its log is in this step."
-          fi
-          echo "found=$found" >> "$GITHUB_OUTPUT"
-
-      # The row of this service in the table of the job ci, which also takes it as the proof that the
-      # service was checked.
-      - name: Row of the table
-        if: ${{ !cancelled() }}
-        env:
-          TESTS: ${{ steps.tests.outcome }}
-          PASSED: ${{ steps.report.outputs.passed }}
-          FAILED: ${{ steps.report.outputs.failed }}
-          COVERAGE_OK: ${{ steps.coverage.outcome }}
-          COVERAGE: ${{ steps.coverage.outputs.coverage }}
-          MINIMUM: ${{ matrix.coverage }}
-          RACES: ${{ steps.races.outcome }}
-          FINDINGS: ${{ steps.linter.outputs.findings }}
-          FILES: ${{ steps.format.outputs.files }}
-          VULNERABILITIES: ${{ steps.vulnerabilities.outputs.found }}
-        run: |
-          icon() { case "$1" in success) echo "✅" ;; failure) echo "❌" ;; *) echo "–" ;; esac; }
-          warn() { case "$1" in '') echo "–" ;; 0) echo "✅" ;; '?') echo "❔ not looked at" ;; *) echo "⚠️ $1" ;; esac; }
-          mkdir -p "$RUNNER_TEMP/row/services"
-          echo "| $SERVICE | $(icon "$TESTS") ${PASSED:-0} passed, ${FAILED:-0} failed | $(icon "$COVERAGE_OK") ${COVERAGE:-?} % (at least $MINIMUM %) | $(icon "$RACES") | $(warn "$FINDINGS") | $(warn "$FILES") | $(warn "$VULNERABILITIES") |" |
-            tee "$RUNNER_TEMP/row/services/$SERVICE.md"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
+        # In C#, the linter checks the format too.
+        if: matrix.language != 'csharp'
+        continue-on-error: true
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          name: row-${{ matrix.service }}
-          path: ${{ runner.temp }}/row
-          retention-days: 1
-          # To run a failed job again gives the same name.
-          overwrite: true
+          context: src/${{ matrix.service }}
+          file: src/${{ matrix.service }}/Dockerfile.dev
+          target: format-check
+          outputs: type=cacheonly
+
+      # Whether the code reaches a known vulnerability, which can be published on any day.
+      - name: Vulnerabilities (only informs)
+        if: matrix.language == 'go'
+        continue-on-error: true
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: src/${{ matrix.service }}
+          file: src/${{ matrix.service }}/Dockerfile.dev
+          target: vulncheck
+          outputs: type=cacheonly
+
+      # And these two block. The least coverage is in the Dockerfile.dev.
+      - name: Tests and coverage
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: src/${{ matrix.service }}
+          file: src/${{ matrix.service }}/Dockerfile.dev
+          target: test
+          outputs: type=cacheonly
+
+      - name: Data races
+        if: matrix.language == 'go'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: src/${{ matrix.service }}
+          file: src/${{ matrix.service }}/Dockerfile.dev
+          target: race
+          outputs: type=cacheonly
 
   # The ten images are built once, all in this machine: those that are tried are those that are scanned, and
-  # nothing has to be moved. e2e/compose.yaml says how, and the CD will build them with it to push them.
+  # nothing has to be moved. e2e/compose.yaml says how, and the CD builds them with it to push them.
   shop:
     name: shop
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    defaults:
-      run:
-        # With pipefail: a failure isn't lost in a pipe.
-        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -306,43 +184,17 @@ jobs:
 
       - name: Build the ten images
         id: build
-        run: |
-          mkdir -p "$RUNNER_TEMP/row/shop"
-          if ! docker compose --progress plain -f e2e/compose.yaml build 2>&1 | tee "$RUNNER_TEMP/build.log"; then
-            failed=$(grep -oE '^target [a-z]+: failed' "$RUNNER_TEMP/build.log" | sed -E 's/^target (.*): failed/\1/' | paste -sd ' ')
-            why=$(sed -n '/^ > \[/,$p' "$RUNNER_TEMP/build.log" | grep -iE '\.go:[0-9]+:[0-9]+: |error' | sed -e '1!d' -e 's/^[0-9][0-9.]* //' || true)
-            # A COPY of something that isn't there has no line of error of its own.
-            why=${why:-$(sed -n 's/^target .*: failed to solve: //p' "$RUNNER_TEMP/build.log")}
-            echo "::error title=shop: images::The image of ${failed:-one of them} can't be built, so nothing has been tried. ${why//%/%25}"
-            echo "❌ The image of ${failed:-one of them} can't be built: nothing has been tried nor scanned." > "$RUNNER_TEMP/row/shop/1-tests.md"
-            exit 1
-          fi
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: e2e/compose.yaml
+          load: true
 
       - name: Try the shop
         id: e2e
-        run: |
-          if BUILD=0 e2e/run.sh 2>&1 | tee "$RUNNER_TEMP/e2e.log"; then
-            result=0
-          else
-            result=1
-            test=$(sed -n 's/ failed$//p' e2e/logs/tests 2>/dev/null || true)
-            # The checks of k6 that failed, without their counters.
-            checks=$(sed -n 's/^ *✗ \([^'"'"'].*\)$/\1/p' "$RUNNER_TEMP/e2e.log" | sort -u | paste -sd ';' | sed 's/;/; /g')
-            echo "::error title=shop: ${test:-it did not start}::${checks:-It failed before any check. The log of this step says where.} The log of each service: in the artifact shop-logs."
-          fi
-          {
-            echo "| Test | |"
-            echo "|---|---|"
-            for script in smoke.js cart-concurrent.js load.js payment-hung.js redis-down.js; do
-              case "$(grep "^$script " e2e/logs/tests 2>/dev/null)" in
-                *passed) echo "| $script | ✅ |" ;;
-                *failed) echo "| $script | ❌ ${checks:-} |" ;;
-                *) echo "| $script | – it didn't run |" ;;
-              esac
-            done
-            echo
-          } > "$RUNNER_TEMP/row/shop/1-tests.md"
-          exit $result
+        env:
+          BUILD: 0
+        run: e2e/run.sh
 
       - name: The log of each service
         if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
@@ -351,20 +203,13 @@ jobs:
           name: shop-logs
           path: e2e/logs
           retention-days: 7
+          # To run a failed job again gives the same name.
           overwrite: true
 
-      # Also when the shop fails: the images are there. It only informs.
+      # Also when the shop fails: the images are there.
       - name: Scan the images (only informs)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ci/images.py --out "$RUNNER_TEMP/row/shop"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: row-shop
-          path: ${{ runner.temp }}/row
-          retention-days: 1
-          overwrite: true
+        run: python3 ci/images.py --summary "$GITHUB_STEP_SUMMARY"
 
   # The manifests, Argo CD, the experiment, Terraform and the workflows themselves. Every tool is in ci/Dockerfile: here
   # nothing is used but Docker.
@@ -386,22 +231,8 @@ jobs:
           key: platform-${{ hashFiles('argocd/*/templates/*.yaml', 'kind/README.md', 'kind/cluster.yaml', 'terraform/**/.terraform.lock.hcl', 'ci/checks.py') }}
           restore-keys: platform-
 
-      - name: The tools
-        run: docker build --target platform --tag ci ci
-
       - name: Run the checks
-        run: |
-          mkdir -p ci-cache "$RUNNER_TEMP/row/platform"
-          docker run --rm --user "$(id -u):$(id -g)" --env GITHUB_ACTIONS --volume "$PWD:/repo:ro" \
-            --volume "$PWD/ci-cache:/cache" --volume "$RUNNER_TEMP/row/platform:/out" ci --out /out
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: row-platform
-          path: ${{ runner.temp }}/row
-          retention-days: 1
-          overwrite: true
+        run: ci/run.sh
 
   # The analysis of the campaign (analysis/): that its statistics give what R gave, that it finds what was planted in
   # campaigns made up and not what wasn't, and that it reads the pilot as campaign/tables.py does. In its own image,
@@ -415,13 +246,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: The image
-        run: docker build --tag analysis analysis
-
       - name: Run the checks
-        run: docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" analysis
+        run: analysis/run.sh check
 
-  # The only check that a pull request requires. Every other job of this workflow goes in needs.
+  # The only check that a pull request requires. Every other job of this workflow goes in needs: ci/checks.py says it if
+  # one doesn't, and if a service of src/ isn't in the matrix.
   ci:
     name: ci
     needs: [services, shop, platform, analysis]
@@ -430,93 +259,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            src
-            .github/workflows
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: row-*
-          path: rows
-          merge-multiple: true
-
-      # A job that isn't in needs runs, and a failure of it blocks nothing; nor does it with continue-on-error, which
-      # gives the job as passed. A workflow apart can't be waited for: the one here is inherited, and goes with what
-      # it checks.
-      - name: Every job is waited for
-        if: ${{ !cancelled() }}
-        run: |
-          wrong=0
-          out=$(yq '((.jobs | keys) - ["ci"]) - .jobs.ci.needs | .[]' .github/workflows/ci.yaml)
-          for job in $out; do
-            echo "::error title=ci::Nobody waits for the job $job: it has to be in the needs of ci, or it blocks nothing."
-            wrong=1
-          done
-          out=$(yq '.jobs | to_entries | .[] | select(.value["continue-on-error"]) | .key' .github/workflows/ci.yaml)
-          for job in $out; do
-            echo "::error title=ci::The job $job has continue-on-error, so it is given as passed whatever happens in it."
-            wrong=1
-          done
-          for file in .github/workflows/*.y*ml; do
-            case "${file##*/}" in
-              ci.yaml | helm-chart-ci.yaml) ;;
-              *)
-                if grep -q 'pull_request' "$file"; then
-                  echo "::error title=ci::$file runs in the pull requests apart from ci, which can't wait for it: its jobs go in ci.yaml."
-                  wrong=1
-                fi
-                ;;
-            esac
-          done
-          exit $wrong
-
-      - name: Table
-        run: |
-          {
-            echo "## The services"
-            echo "Tests, coverage and data races block. The linter and the format only inform: each service has a finding of the linter left on purpose."
-            echo
-            echo "| Service | Tests | Coverage | Data races (Go) | Linter | Files to format | Vulnerabilities reached (Go) |"
-            echo "|---|---|---|---|---|---|---|"
-            cat rows/services/*.md || true
-            echo
-            echo "## The shop"
-            echo "The ten images, built once, tried together and scanned. An image that can't be built and a test that fails block. Trivy only informs: what it finds can be published on any day."
-            echo
-            cat rows/shop/*.md || echo "Its job gave nothing."
-            echo
-            echo "## The platform"
-            echo "What is deployed and run in the cluster, checked without one, and what is created in Azure, without an account. All of it blocks."
-            echo
-            echo "| Check | What it says | |"
-            echo "|---|---|---|"
-            cat rows/platform/*.md || true
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-
-      # It looks at what there is in src/ and at what came back, and not at the matrix.
-      - name: Every service was checked
-        if: ${{ !cancelled() }}
-        run: |
-          missing=0
-          for dir in src/*/; do
-            service=$(basename "$dir")
-            if [ ! -f "rows/services/$service.md" ]; then
-              echo "::error title=$service::Nobody checked it: it is in src/ and it isn't in the matrix of ci.yaml, or its job gave nothing."
-              missing=1
-            fi
-          done
-          exit $missing
-
       - name: Every job passed
-        if: ${{ !cancelled() }}
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
-          if ! jq -e 'all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null; then
-            echo "::error title=ci::Something that blocks has failed: the table of the summary says what."
-            exit 1
-          fi
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}

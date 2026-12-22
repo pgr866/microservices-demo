@@ -5,13 +5,12 @@ Each check says what it looked at, and fails if that is less than what there is:
 schema, a policy that reaches no pod or a linter that reads no file end well and have checked nothing. What each
 one sees and what only a cluster can say are in docs/notas/ci-platform.md.
 
-    docker build --tag ci ci
-    docker run --rm --volume "$PWD:/repo:ro" ci                     # every check, from the root of the repo
-    docker run --rm --volume "$PWD:/repo:ro" ci linter plans        # only these
+    ci/run.sh                     # every check
+    ci/run.sh linter plans        # only these
 
-It runs in the image of ci/Dockerfile, which has its tools. --volume <folder>:/cache keeps what it downloads (the
-charts, the schemas of Kubernetes and the providers of Terraform), and --out <folder> leaves there the table for the
-summary. Exit code: 0 if every check passed, and 1 if one didn't.
+It runs in the image of ci/Dockerfile, which has its tools. In /cache it keeps what it downloads (the charts, the
+schemas of Kubernetes and the providers of Terraform), and --summary <file> adds the table to it. Exit code: 0 if every
+check passed, and 1 if one didn't.
 """
 import argparse
 import collections
@@ -2588,6 +2587,78 @@ def check_plans():
     return f"{len(plans)} plans"
 
 
+def judge_ci(written, services):
+    """What the CI would let through, a line for each thing. written: each workflow as a dict, by its file. services: those
+    that there are in src/."""
+    jobs = written["ci.yaml"]["jobs"]
+    last, each = jobs["ci"], jobs["services"]
+    wrong = [f"ci.yaml: nobody waits for the job {job}: it has to be in the needs of ci, or it blocks nothing"
+             for job in jobs if job != "ci" and job not in last["needs"]]
+    wrong += [f"ci.yaml: the job {name} has continue-on-error, so it is given as passed whatever happens in it"
+              for name, job in jobs.items() if job.get("continue-on-error")]
+    if last.get("if") != "always()":
+        wrong.append("ci.yaml: the job ci has to run always(): skipped, GitHub takes it as passed")
+    if [s.get("with", {}).get("jobs") for s in last["steps"]] != ["${{ toJSON(needs) }}"]:
+        wrong.append("ci.yaml: the job ci has to look at how every job of its needs ended, and only at that")
+    # A workflow apart can't be waited for: the one here is inherited, and goes with what it checks.
+    wrong += [f"{file} runs in the pull requests apart from ci, which can't wait for it: its jobs go in ci.yaml"
+              for file, workflow in written.items() if file not in ("ci.yaml", "helm-chart-ci.yaml") and "pull_request" in workflow["on"]]
+    # The stages that block: those of tests in every service, and that of data races in those in Go.
+    blocks = {s["with"]["target"]: s.get("if", "") for s in each["steps"]
+              if "target" in s.get("with", {}) and not s.get("continue-on-error")}
+    for stage, only in {"test": "", "race": "matrix.language == 'go'"}.items():
+        if blocks.get(stage) != only:
+            wrong.append(f"ci.yaml: the stage {stage} has to run in {'the services in Go' if only else 'every service'}, and to block")
+    matrix = {row["service"]: row for row in each["strategy"]["matrix"]["include"]}
+    wrong += [f"src/{service} isn't in the matrix of ci.yaml: nobody checks it" for service in sorted(services - matrix.keys())]
+    wrong += [f"ci.yaml: {service} is in the matrix, and it isn't in src/" for service in sorted(matrix.keys() - services)]
+    wrong += [f"ci.yaml: {service} has go.mod, and its language isn't go: nobody looks for its data races"
+              for service in sorted(services & matrix.keys())
+              if (REPO / "src" / service / "go.mod").exists() and matrix[service]["language"] != "go"]
+    return wrong
+
+
+def step_of(written, stage):
+    return next(s for s in written["ci.yaml"]["jobs"]["services"]["steps"] if s.get("with", {}).get("target") == stage)
+
+
+# Ways of letting something through the CI, each with a word of what has to be said of it.
+LOOSE = {
+    "a job that nobody waits for": ("waits for the job x", lambda w, s: w["ci.yaml"]["jobs"].update(x={"steps": []})),
+    "one of today's that nobody waits for": ("waits for the job shop", lambda w, s: w["ci.yaml"]["jobs"]["ci"]["needs"].remove("shop")),
+    "a job that always passes": ("shop has continue-on-error", lambda w, s: w["ci.yaml"]["jobs"]["shop"].update({"continue-on-error": True})),
+    "a last job that is skipped": ("always()", lambda w, s: w["ci.yaml"]["jobs"]["ci"].pop("if")),
+    "a last job that looks at nothing": ("how every job", lambda w, s: w["ci.yaml"]["jobs"]["ci"]["steps"][0]["with"].update(jobs="{}")),
+    "a workflow apart": ("x.yaml runs in the pull requests", lambda w, s: w.update({"x.yaml": {"on": {"pull_request": None}, "jobs": {}}})),
+    "tests that only inform": ("the stage test", lambda w, s: step_of(w, "test").update({"continue-on-error": True})),
+    "tests of some services": ("the stage test", lambda w, s: step_of(w, "test").update({"if": "matrix.language == 'go'"})),
+    "data races that nobody looks for": ("the stage race", lambda w, s: w["ci.yaml"]["jobs"]["services"]["steps"].remove(step_of(w, "race"))),
+    "a service that nobody put in the matrix": ("src/x isn't in the matrix", lambda w, s: s.add("x")),
+    "a service that went out of the matrix": ("src/adservice isn't in the matrix", lambda w, s: w["ci.yaml"]["jobs"]["services"]["strategy"]["matrix"]["include"].pop(0)),
+    "a service that isn't there any more": ("frontend is in the matrix", lambda w, s: s.remove("frontend")),
+    "a service in Go that says it is in another language": ("frontend has go.mod", lambda w, s: next(
+        r for r in w["ci.yaml"]["jobs"]["services"]["strategy"]["matrix"]["include"] if r["service"] == "frontend").update(language="node")),
+}
+
+
+def check_ci():
+    """The CI itself: every service is in it, and what has to block a pull request blocks it"""
+    written, services = dict(workflows()), {p.name for p in REPO.glob("src/*") if p.is_dir()}
+    wrong = judge_ci(written, services)
+    for what, (word, change) in LOOSE.items():
+        w, s = copy.deepcopy(written), set(services)
+        try:
+            change(w, s)
+        except (KeyError, IndexError, StopIteration, ValueError) as missing:
+            wrong.append(f"{what}: it can't be tried, {missing!r} isn't there any more")
+            continue
+        if not any(word in said for said in judge_ci(w, s)):
+            wrong.append(f"{what}: nobody notices")
+    if wrong:
+        raise Failed(*wrong)
+    return f"{len(services)} services, and {len(LOOSE)} ways of letting something through, each one noticed"
+
+
 def check_workflows():
     """The workflows of GitHub Actions, with the scripts that they have inside"""
     files = sorted(REPO.glob(".github/workflows/*.yaml"))
@@ -2635,7 +2706,7 @@ def escape(text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("checks", nargs="*", metavar="check", help=f"all by default: {', '.join(CHECKS)}")
-    parser.add_argument("--out", type=pathlib.Path, help="a folder for the table of the summary")
+    parser.add_argument("--summary", type=pathlib.Path, help="a file to add the table to: that of the summary of the run")
     args = parser.parse_args()
     if unknown := set(args.checks) - CHECKS.keys():
         parser.error(f"there is no check {', '.join(sorted(unknown))}; there are {', '.join(CHECKS)}")
@@ -2659,8 +2730,9 @@ def main():
             print(f"::error title=platform: {key}::{escape(shown)}")
         why = "<br>".join(m.replace("|", "\\|").replace("\n", " ")[:300] for m in messages[:5])
         rows.append(f"| {key} | {what} | {'❌ ' + why if messages else '✅ ' + result} |")
-    if args.out:
-        (args.out / "platform.md").write_text("\n".join(rows) + "\n")
+    if args.summary:
+        with args.summary.open("a") as summary:
+            summary.write("\n".join(["## The platform", "", "| Check | What it says | |", "|---|---|---|", *rows]) + "\n")
     sys.exit(1 if failures else 0)
 
 

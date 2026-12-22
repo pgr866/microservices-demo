@@ -5,11 +5,10 @@ What [`ci.yaml`](../.github/workflows/ci.yaml) runs in its jobs `shop` and `plat
 ## The platform
 
 ```bash
-docker build --tag ci ci
-docker run --rm --volume "$PWD:/repo:ro" ci
+ci/run.sh
 ```
 
-From the root of the repository. The first time it downloads the charts, the schemas and the provider of Azure (280 MB); with `--volume "$HOME/.cache/ci:/cache" --user "$(id -u):$(id -g)"` and that folder created, they stay for the next one. With names after `ci`, only those checks:
+The first time it downloads the charts, the schemas and the provider of Azure (280 MB), and keeps them in `ci-cache/` for the next one. With names after it, only those checks:
 
 | Check | What it looks at |
 |---|---|
@@ -39,6 +38,7 @@ From the root of the repository. The first time it downloads the charts, the sch
 | `queries` | The rules of Prometheus, the queries of the dashboards, and whether what they read is kept |
 | `k6` | Each script of k6 loads |
 | `plans` | Each plan of `campaign/` can be read |
+| `ci` | The CI itself: `ci` waits for every other job and none is given as passed, no other workflow runs in the pull requests, every service of `src/` is in the matrix, and tests and data races block. Tried with 13 ways of letting something through, each one noticed |
 | `workflows` | `actionlint`; and each action by the SHA of its commit, and each image of [`Dockerfile`](Dockerfile), of the pipeline of the experiment and of the analysis by its digest, and what they download by its hash |
 | `scripts` | The shell scripts (`shellcheck`) and those in Python (`ruff`) |
 

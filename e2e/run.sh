@@ -2,8 +2,8 @@
 # Builds the production images, starts the shop and runs the end-to-end tests. BUILD=0 takes the images
 # already built, without touching them. Removes everything at the end unless KEEP=1.
 #
-# In logs/: how each test ended (tests), the images that ran (images) and, if something failed, the log
-# of each service, which would go with the containers.
+# In logs/: the images that ran (images) and, if something failed, the log of each service, which would go
+# with the containers.
 set -eu
 cd "$(dirname "$0")"
 
@@ -34,10 +34,9 @@ run() {
   shift
   echo "== $script"
   if ! docker compose run --rm "$@" k6 run "$script"; then
-    echo "$script failed" >>logs/tests
+    echo "$script failed" >&2
     exit 1
   fi
-  echo "$script passed" >>logs/tests
 }
 
 if [ "${BUILD:-1}" = 0 ]; then

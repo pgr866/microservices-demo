@@ -1,6 +1,6 @@
 # 0014. The CI of the services: the stages check, the workflow only reads
 
-- Status: Accepted
+- Status: Accepted; the workflow no longer reads the results, and the minimums of coverage are in the stages, since [0035](0035-a-ci-of-actions.md)
 - Date: 2026-12-04
 
 ## Context

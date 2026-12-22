@@ -1,0 +1,26 @@
+# How to read what each linter printed (reports/lint.log, from the stage reports of Dockerfile.dev), for ci.yaml to show
+# it next to the code. The severity that they give is left out: here everything is a warning, because the linter only
+# informs (-level in ci.yaml). /app is where the code is in the image.
+runner:
+  checkstyle:
+    cmd: cat reports/lint.log
+    errorformat:
+      - '[ant:checkstyle] [%*[A-Z]] /app/%f:%l:%c: %m'
+  dotnet-format:
+    cmd: cat reports/lint.log
+    errorformat:
+      - '/app/%f(%l,%c): %*[a-z] %m'
+  eslint:
+    cmd: cat reports/lint.log
+    errorformat:
+      - '%-P/app/%f'
+      - '%*[ ]%l:%c%*[ ]%*[a-z]%*[ ]%m'
+      - '%-Q'
+  golangci-lint:
+    cmd: cat reports/lint.log
+    errorformat:
+      - '%f:%l:%c: %m'
+  ruff:
+    cmd: cat reports/lint.log
+    errorformat:
+      - '%f:%l:%c: %m'

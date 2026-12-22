@@ -1,6 +1,6 @@
 # The CI of the ten services
 
-The first half of Task 6: every pull request says by itself whether the ten services are still fine. Here, how it is organized so that five languages don't need five pipelines, what blocks a pull request and what only informs, what a cache saves once measured, and where a CI is green without having checked anything. The workflow is [`ci.yaml`](../../.github/workflows/ci.yaml); the decisions and the actions that were left out, in [ADR 0014](../adr/0014-the-ci-of-the-services.md). The images, the whole shop and the manifests are the second half, in [ci-platform.md](ci-platform.md).
+The first half of Task 6: every pull request says by itself whether the ten services are still fine. Here, how it is organized so that five languages don't need five pipelines, what blocks a pull request and what only informs, what a cache saves once measured, and where a CI is green without having checked anything. The workflow is [`ci.yaml`](../../.github/workflows/ci.yaml); the decisions and the actions that were left out, in [ADR 0014](../adr/0014-the-ci-of-the-services.md) and [ADR 0035](../adr/0035-a-ci-of-actions.md). The images, the whole shop and the manifests are the second half, in [ci-platform.md](ci-platform.md).
 
 ## What it is
 
@@ -11,7 +11,7 @@ The first half of Task 6: every pull request says by itself whether the ten serv
 
 ## How it is organized
 
-**The same shape for the ten.** The differences between languages stay in the `Dockerfile.dev` of each service, where they already were. Its stage `reports` runs everything and leaves the same files in all of them, and the workflow only reads those:
+**The same shape for the ten.** The differences between languages stay in the `Dockerfile.dev` of each service, where they already were. Its stage `reports` runs everything and leaves the same files in all of them, and what each check says is in those:
 
 | File | What it holds |
 |---|---|
@@ -20,9 +20,9 @@ The first half of Task 6: every pull request says by itself whether the ten serv
 | `test.log`, `lint.log`, `format-check.log`, `race.log`, `vulncheck.log` | What each command printed |
 | `test.exit`, `lint.exit`, `format-check.exit`, `race.exit`, `vulncheck.exit` | Its exit code |
 
-A service of a sixth language would be those files and an entry in the matrix.
+The stage `test` has the least coverage of the service too. A service of a sixth language would be those files, an entry in the matrix and, in `.github/reviewdog.yaml`, how to read its linter.
 
-**A check that fails doesn't fail there.** A `docker build` gives either its files or an error, never both. With the tests run the usual way, there would be a report every time except when a test fails. So each command leaves its exit code in a file and the stage always ends well. The next step of the job reads the file and decides. The stages for people (`test`, `lint`, `race`, `format-check`) read it too, and do fail.
+**A check that fails doesn't fail there.** A `docker build` gives either its files or an error, never both. With the tests run the usual way, there would be a report every time except when a test fails. So each command leaves its exit code in a file and the stage always ends well. The stages with a name (`test`, `lint`, `race`, `format-check`, `vulncheck`) read that file and do fail. They are the ones that people use, and the next steps of the job: each one is an action that builds its stage, which finds the work done and only gives the verdict. There are no scripts in the workflow ([ADR 0035](../adr/0035-a-ci-of-actions.md)).
 
 **One run of the tests** gives the report and the coverage. They were two stages that ran them twice.
 
@@ -44,7 +44,7 @@ A service of a sixth language would be those files and an entry in the matrix.
 
 **Each coverage is the total that its own tool gives:** statements in Go and Node, instructions in Java, lines in .NET, lines and branches in Python. They can't be compared between languages, only with the minimum of the service. The ten were the same in the CI, in the local stage and in the stage that there was before.
 
-**Whoever opens the pull request sees** a check for each service; the reasons, as annotations; and, in the summary of the run, a table with the ten and the tests that failed. The CI writes no comments, so it doesn't need permission to write: it can only read, also when a pull request brings code of somebody else.
+**Whoever opens the pull request sees** a check for each service; what the linter says, next to the code; the stage that failed, with the reason in the log of its step; and, in the summary of the run, the tests that failed and the tables of the images and of the platform. The CI writes no comments, so it doesn't need permission to write: it can only read, also when a pull request brings code of somebody else.
 
 ## The cache, measured
 
@@ -70,20 +70,20 @@ Each of these was provoked, with pull requests that were closed without merging.
 
 | What happened | What it would have said | Who notices |
 |---|---|---|
-| A Go service that doesn't compile | The action that shows the tests: no failures, success | The exit code of the tests decides, and the action only shows |
+| A Go service that doesn't compile | The action that shows the tests: no failures, success | The exit code of the tests decides, in the stage `test`, and the action only shows |
 | A JavaScript file that doesn't parse | Its tests don't load, and the report says 9 passed and 0 failed | The exit code |
-| A service without tests, in Go, Java or .NET | Exit code 0: there was nothing to fail. Node and Python do complain | At least one test has to have passed |
+| A service without tests, in Go, Java or .NET | Exit code 0: there was nothing to fail. Node and Python do complain | The coverage: without tests it is 0, or there is none |
 | Nothing in the file of the coverage, or a word | Compared as text, a word is more than 70 | It has to be a number |
 | A test that fails | No report, if it fails inside `docker build` | The exit code goes in a file |
 | A linter that doesn't run | No findings | Nobody, by the author's decision: finding nothing gives no warning. Its log is in its step |
-| A new directory in `src/` that nobody put in the matrix, or a service that went out of it | The others, all green | The last job compares `src/` with what came back, and not with the matrix |
+| A new directory in `src/` that nobody put in the matrix, or a service that went out of it | The others, all green | The check `ci` of [`ci/checks.py`](../../ci/README.md) compares `src/` with the matrix |
 | The last job without `if: always()`, with eight services in red | It is skipped, and [GitHub takes a skipped check as passed](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions) | It always runs, and only accepts jobs that ended well |
 | Tests that Go remembers from an earlier run, with its cache kept | `ok (cached)`, without running them | `-count=1` |
-| More than ten findings in a service | GitHub shows ten for each step | The table has the total, and the log has them all |
+| More than ten findings in a service | GitHub shows ten for each step | The log has them all |
 
 What turned out as expected: a pull request that only touches a document ends in green like any other, and one with new findings and a file without format, too, with each thing in its place. A run cancelled halfway leaves `ci` in red.
 
-**A red one says why:** which line doesn't compile, how many tests failed, what coverage there is and what there should be, on which line the race is. All that, without opening a log.
+**A red one says which stage failed, and its log says why:** which line doesn't compile, which tests failed, what coverage there is and what there should be, on which line the race is. The first version said it in the page of the run, with 182 lines of shell in the workflow.
 
 Four lessons come out of it:
 

@@ -38,6 +38,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0032](0032-the-analysis-of-the-campaign.md) | The analysis of the campaign: TOST by round for H1, exact Mann-Whitney not paired with Holm for the others, H4b with no p, the round as a block, and infinity for a number worse than any |
 | [0033](0033-the-pipeline-of-the-experiment.md) | The pipeline of the experiment: a job for each round, approved, with what was measured kept in the storage of the state |
 | [0034](0034-the-demo-of-the-autoscaler.md) | The demo of the autoscaler: on frontend of D, by the CPU of its app, with metrics-server at rest in kind only, and out of the campaign |
+| [0035](0035-a-ci-of-actions.md) | A CI of actions, with no scripts inside: the stages decide, and the workflow only calls them |
 
 ## Template
 

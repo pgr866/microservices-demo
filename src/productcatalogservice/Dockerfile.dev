@@ -49,7 +49,11 @@ RUN --mount=type=cache,id=go-build,target=/cache/go-build go-test test -coverpro
     && go tool cover -func=/reports/coverage.out >> /reports/test.log \
     && tail -n 1 /reports/test.log | grep -oE '[0-9.]+' > /reports/coverage.txt; true
 FROM test-run AS test-verdict
+# The least coverage that it may have, in %. With no test at all, it is 0 or there is none.
+ARG MINIMUM_COVERAGE=50
 RUN cat /reports/test.log; exit $(cat /reports/test.exit)
+RUN echo "Coverage: $(cat /reports/coverage.txt) %, and the least it may have is $MINIMUM_COVERAGE %" \
+    && awk -v min="$MINIMUM_COVERAGE" '/^[0-9.]+$/ && $1 + 0 >= min + 0 { enough = 1 } END { exit !enough }' /reports/coverage.txt
 FROM scratch AS test
 COPY --from=test-verdict /reports/ /reports/
 
@@ -82,7 +86,7 @@ RUN check format-check sh -c 'files=$(gofmt -l .) && [ -z "$files" ] || { echo "
 FROM format-check-run AS format-check
 RUN cat /reports/format-check.log; exit $(cat /reports/format-check.exit)
 
-# What the CI runs: every check, in parallel and with no failure. Each verdict is in its .exit file.
+# What the CI runs first, for the reports: every check, in parallel and with no failure. The stages above read each .exit file, and fail.
 FROM scratch AS reports
 COPY --from=test-run /reports/ /
 COPY --from=race-run /reports/ /

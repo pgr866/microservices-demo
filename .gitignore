@@ -46,3 +46,6 @@ node_modules/
 
 # Where the state of Terraform is, written by terraform/bootstrap.sh: each subscription has its own.
 /terraform/state.tfbackend
+
+# What ci/run.sh downloads.
+/ci-cache/
