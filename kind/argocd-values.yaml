@@ -1,5 +1,5 @@
 # Argo CD, which deploys in the cluster what git says (argocd/), on kind, as it will go to AKS (Task 7,
-# installed by Terraform). Chart version in README.md#argo-cd. What it deploys, from where and how far
+# installed by Terraform). Chart version in README.md#versions. What it deploys, from where and how far
 # it reaches are objects of their own, in argocd/.
 #
 # Four parts stay: the controller, which compares each application with the cluster and applies what is

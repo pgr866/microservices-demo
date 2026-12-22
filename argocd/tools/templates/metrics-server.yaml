@@ -1,5 +1,5 @@
 {{- if not .Values.aks }}
-# metrics-server, in kind only (kind/README.md#metrics-server): what tells the autoscaler how much CPU each container is
+# metrics-server, in kind only (docs/notas/autoscaling.md): what tells the autoscaler how much CPU each container is
 # using, and kubectl top. AKS brings its own, of the same version, and a second one would fight it for the same API.
 # Nothing of the experiment reads it; the demo of the autoscaler does (autoscaling/).
 apiVersion: argoproj.io/v1alpha1

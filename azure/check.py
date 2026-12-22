@@ -850,8 +850,8 @@ def mesh(s):
     s.fact("mesh", {"calls_of_each_replica": sorted(round(v) for v in replicas.values()), "encrypted": secure.get("mutual_tls", 0) / (sum(secure.values()) or 1)})
     if not replicas:
         raise No(f"Prometheus has no call to the catalog, with {proxies} proxies read", "If no page works either (e2e), the calls don't go through the proxies, and with STRICT "
-                 "nobody takes them: cilium says with which setting. Otherwise, it doesn't read the proxies (sources), or they don't see the calls: kind/README.md, «What the "
-                 "proxy sees and does»", REDO)
+                 "nobody takes them: cilium says with which setting. Otherwise, it doesn't read the proxies (sources), or they don't see the calls: docs/notas/mesh.md, «What "
+                 "it needs from Cilium»", REDO)
     share = min(replicas.values()) / sum(replicas.values())
     if len(replicas) != 2 or share < 0.4:
         raise No(f"of the calls to the catalog, its replicas got {', '.join(f'{v:.0f}' for v in replicas.values())}", "The proxy isn't who chooses the replica: Cilium does, before it. "

@@ -15,8 +15,6 @@
 | [`components/entrance`](components/entrance/kustomization.yaml) | Lets the public entrance ([`entrance/`](../entrance/README.md)), in its own namespace, reach the `frontend` of the scenario: a `ReferenceGrant`, with no pod and no traffic of its own. |
 | [`policies/`](policies/kustomization.yaml) | What the security factor installs once for the whole cluster, with Kyverno: its three policies, which act on the namespaces that `components/security` labels. |
 | [`overlays/`](overlays) | One per scenario, each in a namespace it creates: `a`, `b`, `c` and `d`, and the variants `a0` (A without the mesh, for the performance test) and `c-prime` (C without the circuit breaker, for the gray failure). And `staging`, the staging of the CD, which is never measured. |
-| [`tests/`](tests/README.md) | The check of what each overlay renders. |
-| [`kustomization.yaml`](kustomization.yaml) | The base on its own, for CI. |
 
 Every scenario also has `entrance`:
 

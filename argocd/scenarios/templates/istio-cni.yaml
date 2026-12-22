@@ -1,4 +1,4 @@
-# The agent that redirects the traffic of each pod to its proxy, one per node (kind/README.md#istio).
+# The agent that redirects the traffic of each pod to its proxy, one per node (docs/notas/mesh.md).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

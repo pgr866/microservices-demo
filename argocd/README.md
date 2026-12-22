@@ -1,6 +1,6 @@
 # What Argo CD deploys
 
-[Argo CD](https://argo-cd.readthedocs.io) is a program inside the cluster that compares what this repository says with what is there, and makes it the same (Task 13). This directory says what it deploys, from where and how far it reaches. What it is, the measurements and what they mean are in the [note](../docs/notas/argocd.md); how it goes wrong without a word, in the [fault catalog](../docs/fault-catalog.md) (43 to 48); why the tools follow git by themselves and the scenarios don't, in [ADR 0008](../docs/adr/0008-scenarios-deployed-on-request.md); the install, in [`kind/README.md`](../kind/README.md#argo-cd).
+[Argo CD](https://argo-cd.readthedocs.io) is a program inside the cluster that compares what this repository says with what is there, and makes it the same (Task 13). This directory says what it deploys, from where and how far it reaches. What it is, the measurements and what they mean are in the [note](../docs/notas/argocd.md); how it goes wrong without a word, in the [fault catalog](../docs/fault-catalog.md) (43 to 48); why the tools follow git by themselves and the scenarios don't, in [ADR 0008](../docs/adr/0008-scenarios-deployed-on-request.md); the install, in [`kind/README.md`](../kind/README.md#use).
 
 | File | What it holds |
 |---|---|

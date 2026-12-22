@@ -1,4 +1,4 @@
-# Prometheus, its operator, kube-state-metrics, node-exporter and Grafana (kind/README.md#prometheus-and-grafana).
+# Prometheus, its operator, kube-state-metrics, node-exporter and Grafana (docs/notas/observability.md).
 # Two sources: the chart, from its authors, and the values, from this repository ($values is the second).
 apiVersion: argoproj.io/v1alpha1
 kind: Application

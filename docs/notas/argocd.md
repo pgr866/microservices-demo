@@ -1,6 +1,6 @@
 # GitOps: Argo CD
 
-Task 13: that the cluster deploys what is in git, and only that. [Argo CD](https://argo-cd.readthedocs.io) in kind, the tools and the scenarios deployed from this repository, and a run with it working. Everything was done on the kind cluster on 2026-12-02, at 20 page loads a second, against a lab branch on GitHub since deleted. The faults provoked are in the [fault catalog](../fault-catalog.md) (43 to 48); the decision that shapes the rest, in [ADR 0008](../adr/0008-scenarios-deployed-on-request.md); the commands, in [`argocd/README.md`](../../argocd/README.md) and [`kind/README.md`](../../kind/README.md#argo-cd). This note keeps the model, the measurements and what they mean for the experiment.
+Task 13: that the cluster deploys what is in git, and only that. [Argo CD](https://argo-cd.readthedocs.io) in kind, the tools and the scenarios deployed from this repository, and a run with it working. Everything was done on the kind cluster on 2026-12-02, at 20 page loads a second, against a lab branch on GitHub since deleted. The faults provoked are in the [fault catalog](../fault-catalog.md) (43 to 48); the decision that shapes the rest, in [ADR 0008](../adr/0008-scenarios-deployed-on-request.md); the commands, in [`argocd/README.md`](../../argocd/README.md) and [`kind/README.md`](../../kind/README.md#use). This note keeps the model, the measurements and what they mean for the experiment.
 
 ## What it is
 

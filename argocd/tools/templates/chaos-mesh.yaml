@@ -1,4 +1,4 @@
-# Chaos Mesh (kind/README.md#chaos-mesh). The experiments of chaos/ are never here: Argo CD would create
+# Chaos Mesh (docs/notas/chaos.md). The experiments of chaos/ are never here: Argo CD would create
 # each one again whenever it was missing. k6/run.sh creates and deletes the one of its run.
 apiVersion: argoproj.io/v1alpha1
 kind: Application

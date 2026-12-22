@@ -316,7 +316,7 @@ class Machine(threading.Thread):
 
 def fresh_apiserver(node):
     """Only in kind: the API server of its single control plane, started again by its kubelet. It grows with every
-    deployment and gives nothing back (kind/README.md#argo-cd). Between two runs, with no scenario up."""
+    deployment and gives nothing back (kind/README.md#before-measuring). Between two runs, with no scenario up."""
     subprocess.run(["docker", "exec", node, "sh", "-c", "crictl stop $(crictl ps --name kube-apiserver -q)"], capture_output=True, check=True)
     answers = lambda: subprocess.run(["kubectl", "get", "--raw", "/readyz"], capture_output=True).returncode == 0
     time.sleep(10)

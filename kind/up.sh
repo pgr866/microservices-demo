@@ -38,25 +38,3 @@ if ! cilium status --context "$CONTEXT" --wait >/dev/null; then
 fi
 cilium status --context "$CONTEXT"
 kubectl --context "$CONTEXT" wait --for=condition=Ready nodes --all --timeout=2m
-
-# CoreDNS is placed while the nodes get ready, and both replicas can land on the
-# first one that does: its anti-affinity is only a preference, checked when a pod
-# is placed. Only the control plane and sistema take it (it tolerates neither
-# carga nor app). If both replicas share a node, one of them is deleted: its
-# replacement is placed while the other one is still there, and the preference
-# sends it to the other node. A restart of the Deployment wouldn't do: the old
-# pods, still terminating, would push both new ones off their node, together.
-# On two nodes, the DNS no longer depends on a single one (fault 12).
-kubectl --context "$CONTEXT" rollout status deployment/coredns -n kube-system --timeout=2m
-# One line per pod that isn't terminating: its name and its node.
-coredns() {
-  kubectl --context "$CONTEXT" get pods -n kube-system -l k8s-app=kube-dns \
-    -o jsonpath='{range .items[*]}{.metadata.deletionTimestamp} {.metadata.name} {.spec.nodeName}{"\n"}{end}' |
-    awk 'NF == 2'
-}
-for _ in 1 2 3; do
-  [ "$(coredns | awk '{print $2}' | sort -u | wc -l)" -lt 2 ] || break
-  kubectl --context "$CONTEXT" delete pod -n kube-system --wait=false "$(coredns | awk 'NR == 1 {print $1}')"
-  kubectl --context "$CONTEXT" rollout status deployment/coredns -n kube-system --timeout=2m
-done
-kubectl --context "$CONTEXT" get pods -n kube-system -l k8s-app=kube-dns -o wide

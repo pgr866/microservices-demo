@@ -1,4 +1,4 @@
-# Kyverno, which checks each pod of B and D against its policies (kind/README.md#kyverno).
+# Kyverno, which checks each pod of B and D against its policies (docs/notas/security.md).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

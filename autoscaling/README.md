@@ -11,7 +11,7 @@ The autoscaler (HPA, *HorizontalPodAutoscaler*) of a Deployment is a controller 
 
 **A small example.** In D, the app of each pod of `frontend` reserves 100m, a tenth of a CPU. If the two pods use 90m each, they are at 90 %; the target is 80 %, so the autoscaler asks for 2 × 90 / 80 = 2.25 pods, rounded up to 3. With a third pod each one uses ~60m, 60 %, and it stays there. It adds pods at once; it takes them away only when it hasn't needed them for 5 minutes, and it lets a difference of up to 10 % be.
 
-**Where the readings come from:** metrics-server, which asks the kubelet of each node every 15 s and serves the last reading through the API server. kind has it at rest, as AKS does ([`kind/README.md`](../kind/README.md#metrics-server)).
+**Where the readings come from:** metrics-server, which asks the kubelet of each node every 15 s and serves the last reading through the API server. kind has it at rest, as AKS does ([`metrics-server-values.yaml`](../kind/metrics-server-values.yaml)).
 
 **Only the CPU of the app, not of the whole pod.** Each pod of D has two containers, the app and the proxy of Istio. The proxy reserves 20m and uses more than the app: with the CPU of the whole pod, the share is mostly the proxy's, and the autoscaler follows it (fault 71). So the metric is the container's (`ContainerResource`), `server`. In A and C the app reserves nothing, and a share of nothing can't be read: there an autoscaler does nothing.
 

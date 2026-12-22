@@ -62,7 +62,7 @@ spec:
 #
 # Only those, of the ~700 series of each proxy under load: the rest (the size of each request, the
 # other counters of Envoy) is read by no one in Prometheus, and stays in the proxy, to ask it directly
-# (pilot-agent request, kind/README.md#what-the-proxy-sees-and-does). A rule that needs one more has
+# (pilot-agent request, docs/notas/mesh.md#how-it-is-measured). A rule that needs one more has
 # to add it here.
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor

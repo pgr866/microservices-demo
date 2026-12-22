@@ -69,7 +69,7 @@ Whether it bothered anyone isn't a condition: that is the result.
 
 **In Prometheus and Grafana,** the dashboard *Isolation (E3)* has what the neighbor used and how often its limit stopped it, how long each container of the shop waited for a CPU (`namespace_pod_container:cpu_waiting_seconds:rate1m`), what the user noticed, and whether k6 and Prometheus had to wait too. All of it comes out in the CSV ([`observability/README.md`](../observability/README.md)).
 
-**In kind,** the nodes are containers of one machine: the neighbor slows down the pods of every node, though most those of its own, and the desktop is one more neighbor. A video in the browser, ~2 CPU, took the slowest pages of C from 38 to 63 ms before the neighbor started. What kind says is whether the mechanism works; by how much, AKS. Before measuring, the desktop has to be quiet (`systemd-cgtop /`, the line of `user.slice`), and the memory looked at ([`kind/README.md`](../kind/README.md#argo-cd)).
+**In kind,** the nodes are containers of one machine: the neighbor slows down the pods of every node, though most those of its own, and the desktop is one more neighbor. A video in the browser, ~2 CPU, took the slowest pages of C from 38 to 63 ms before the neighbor started. What kind says is whether the mechanism works; by how much, AKS. Before measuring, the desktop has to be quiet (`systemd-cgtop /`, the line of `user.slice`), and the memory looked at ([`kind/README.md`](../kind/README.md#before-measuring)).
 
 ## What both leave
 

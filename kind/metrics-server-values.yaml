@@ -1,4 +1,4 @@
-# metrics-server in kind (kind/README.md#metrics-server): what tells the autoscaler (HPA) how much CPU and memory each
+# metrics-server in kind: what tells the autoscaler (HPA) how much CPU and memory each
 # container is using, through the API server, and kubectl top too. AKS brings its own, of the same version (0.8.0 in the
 # first session), so only kind installs it (argocd/tools/templates/metrics-server.yaml). Every 15 s it asks the kubelet
 # of each node for its last reading, and keeps only that one: no history, which is Prometheus's.

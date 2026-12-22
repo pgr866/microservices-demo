@@ -4,7 +4,7 @@
 # Admission doesn't check, and only validations: what runs in B and D is what the manifests say,
 # not something a webhook adds. Each one also covers the pod template of Deployments and Jobs, so
 # that a Deployment that breaks it is refused when it is applied, not when its ReplicaSet creates
-# pods. See ../../kind/README.md#kyverno.
+# pods. See docs/notas/security.md.
 #
 # failurePolicy: Fail. When Kyverno doesn't answer, the API server refuses the pods of B and D
 # instead of letting them in unchecked: a pod-kill then waits for Kyverno (fault 18).

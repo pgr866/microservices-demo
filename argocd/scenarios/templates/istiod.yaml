@@ -1,5 +1,5 @@
 # istiod: what adds the proxy to each new pod, and gives each proxy its certificate and its config
-# (kind/README.md#istio). Before any scenario: a pod created without it has no proxy, and nothing says so
+# (docs/notas/mesh.md). Before any scenario: a pod created without it has no proxy, and nothing says so
 # (fault 48).
 apiVersion: argoproj.io/v1alpha1
 kind: Application

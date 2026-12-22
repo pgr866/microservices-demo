@@ -1,6 +1,6 @@
 # Mesh
 
-The seventh block of Task 4: Istio in sidecar mode on the kind cluster, without the security factor. What the proxy needs to work on top of Cilium, what it changes in the faults of the earlier blocks, its retries and its circuit breaker, and what the mesh itself costs. Everything was done by hand with Helm, `kubectl` and the files of [`kind/lab/`](https://github.com/pgr866/microservices-demo/tree/e6da8edb/kind/lab), with the watch pod and 20 page loads a second in the background ([`kind/load/`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#load-the-shop)), the watch and load pods in the mesh as well. mTLS `STRICT`, `AuthorizationPolicy`, and the sidecar under Kyverno, the `LimitRange` and the shop's NetworkPolicies come in the next block. The faults provoked are in the [fault catalog](../fault-catalog.md) (19 and 20, and additions to 3, 4, 11, 13, 14, 15 and 17), with their commands and signals; the install and the commands, in [`kind/README.md`](../../kind/README.md#istio). This note keeps the model, the measurements side by side, and what they mean for the experiment.
+The seventh block of Task 4: Istio in sidecar mode on the kind cluster, without the security factor. What the proxy needs to work on top of Cilium, what it changes in the faults of the earlier blocks, its retries and its circuit breaker, and what the mesh itself costs. Everything was done by hand with Helm, `kubectl` and the files of [`kind/lab/`](https://github.com/pgr866/microservices-demo/tree/e6da8edb/kind/lab), with the watch pod and 20 page loads a second in the background ([`kind/load/`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#load-the-shop)), the watch and load pods in the mesh as well. mTLS `STRICT`, `AuthorizationPolicy`, and the sidecar under Kyverno, the `LimitRange` and the shop's NetworkPolicies come in the next block. The faults provoked are in the [fault catalog](../fault-catalog.md) (19 and 20, and additions to 3, 4, 11, 13, 14, 15 and 17), with their commands and signals. This note keeps the model, the measurements side by side, and what they mean for the experiment.
 
 ## What it is
 
@@ -8,7 +8,7 @@ The seventh block of Task 4: Istio in sidecar mode on the kind cluster, without 
 
 **What it adds to the Services of Kubernetes.** A Service balances connections, once, when each one opens; the proxy balances requests, one by one, over the pods that are ready, and knows what happened to each: it can retry, cut a request at a deadline, and eject a pod that keeps failing (the circuit breaker). Kubernetes only stops sending traffic to a pod when its readiness probe fails; the proxy, when its requests fail.
 
-**Three pieces, installed with Helm** ([`kind/README.md`](../../kind/README.md#istio)), the same charts and values that will go to AKS:
+**Three pieces, installed with Helm** ([`argocd/scenarios`](../../argocd/scenarios/templates)), the same charts and values that will go to AKS:
 
 | Piece | What it does |
 |---|---|
@@ -69,7 +69,13 @@ The shop at 20 page loads a second, one replica per service, with and without si
 ## How it is measured
 
 - **What the user sees:** the `watch` pod, and the failed pages in the logs of `frontend` (`"severity":"error"`), which include the load. With the mesh, `frontend`'s errors say who gave up: `no healthy upstream` (no ready pod), `upstream request timeout` (the proxy's deadline), `context deadline exceeded` (`frontend`'s).
-- **What the proxy did:** its admin API, from its own container (`pilot-agent request GET ...`): `clusters` for each endpoint of a service, with its requests, errors and `failed_outlier_check` when ejected; `stats` for the counters of each service (retries, connections failed or timed out, requests cut, ejections), which [`istiod-values.yaml`](../../kind/istiod-values.yaml) keeps; `config_dump` for the config it got ([`kind/README.md`](../../kind/README.md#what-the-proxy-sees-and-does)). Two readings, before and after, give what a test did.
+- **What the proxy did:** its admin API, from its own container (`pilot-agent request GET ...`): `clusters` for each endpoint of a service, with its requests, errors and `failed_outlier_check` when ejected; `stats` for the counters of each service (retries, connections failed or timed out, requests cut, ejections), which [`istiod-values.yaml`](../../kind/istiod-values.yaml) keeps; `config_dump` for the config it got. Two readings, before and after, give what a test did:
+
+  ```sh
+  kubectl exec -n boutique-c <frontend pod> -c istio-proxy -- pilot-agent request GET clusters | grep 'outbound|3550||productcatalogservice' | grep -E 'rq_total|rq_error|health_flags'
+  kubectl exec -n boutique-c <frontend pod> -c istio-proxy -- pilot-agent request GET stats | grep 'outbound|3550||productcatalogservice' | grep -E 'ejections_(active|enforced_total)|rq_timeout|connect_(fail|timeout)'
+  ```
+
 - **Whether the proxy sees the Service:** the connections of the pod by process (`ss -tnp` in its network namespace): the app to the ClusterIP, `envoy` to the pods.
 - **The start and stop of the sidecar:** the start times in the status of the pod, and the logs of both containers with timestamps through a delete.
 - **What the mesh costs:** cAdvisor for the CPU and memory of each container (`istio-proxy` apart from the app), and the latency of the watch.

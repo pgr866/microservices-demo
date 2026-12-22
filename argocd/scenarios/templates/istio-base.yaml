@@ -1,5 +1,5 @@
 # The definitions (CRDs) of the objects of Istio, first: without them, a scenario has no kind of object
-# for its deadlines, its circuit breaker or its mTLS (kind/README.md#istio).
+# for its deadlines, its circuit breaker or its mTLS (docs/notas/mesh.md).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
