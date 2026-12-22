@@ -49,7 +49,7 @@ docker build -f Dockerfile.dev --target test --output type=local,dest=. .
 
 Runs `ruff check`. **Non-blocking**: the CI shows what it finds as warnings next to the code, and never fails for it.
 
-It reports **one intentional finding**, left on purpose to show that the linter works in CI, which warns if it isn't there: `SIM210` (redundant `True if ... else False`) in `add_fields()` (`logger.py`). Do not fix it.
+It reports **one intentional finding**, left on purpose to show that the linter works in CI: `SIM210` (redundant `True if ... else False`) in `add_fields()` (`logger.py`). Do not fix it.
 
 ```bash
 docker build -f Dockerfile.dev --target lint .

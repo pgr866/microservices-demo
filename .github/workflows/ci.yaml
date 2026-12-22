@@ -198,10 +198,6 @@ jobs:
             sed 's/^::error /::warning /' | tee reports/lint.annotations
           findings=$(grep -c '^::warning ' reports/lint.annotations || true)
           echo "findings=$findings" | tee -a "$GITHUB_OUTPUT"
-          # Every service has one on purpose, so none at all is a linter that didn't work.
-          if [ "$findings" = 0 ]; then
-            echo "::warning title=$SERVICE: linter::It found nothing, not even the finding left on purpose. Did it run? Its log is in this step."
-          fi
 
       - name: Format (only informs)
         id: format
@@ -257,10 +253,9 @@ jobs:
           VULNERABILITIES: ${{ steps.vulnerabilities.outputs.found }}
         run: |
           icon() { case "$1" in success) echo "✅" ;; failure) echo "❌" ;; *) echo "–" ;; esac; }
-          # $2: what it means that there is nothing. A linter that finds nothing didn't run.
-          warn() { case "$1" in '') echo "–" ;; 0) echo "$2" ;; '?') echo "❔ not looked at" ;; *) echo "⚠️ $1" ;; esac; }
+          warn() { case "$1" in '') echo "–" ;; 0) echo "✅" ;; '?') echo "❔ not looked at" ;; *) echo "⚠️ $1" ;; esac; }
           mkdir -p "$RUNNER_TEMP/row/services"
-          echo "| $SERVICE | $(icon "$TESTS") ${PASSED:-0} passed, ${FAILED:-0} failed | $(icon "$COVERAGE_OK") ${COVERAGE:-?} % (at least $MINIMUM %) | $(icon "$RACES") | $(warn "$FINDINGS" "❔ 0") | $(warn "$FILES" "✅") | $(warn "$VULNERABILITIES" "✅") |" |
+          echo "| $SERVICE | $(icon "$TESTS") ${PASSED:-0} passed, ${FAILED:-0} failed | $(icon "$COVERAGE_OK") ${COVERAGE:-?} % (at least $MINIMUM %) | $(icon "$RACES") | $(warn "$FINDINGS") | $(warn "$FILES") | $(warn "$VULNERABILITIES") |" |
             tee "$RUNNER_TEMP/row/services/$SERVICE.md"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

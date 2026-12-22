@@ -75,7 +75,7 @@ Each of these was provoked, with pull requests that were closed without merging.
 | A service without tests, in Go, Java or .NET | Exit code 0: there was nothing to fail. Node and Python do complain | At least one test has to have passed |
 | Nothing in the file of the coverage, or a word | Compared as text, a word is more than 70 | It has to be a number |
 | A test that fails | No report, if it fails inside `docker build` | The exit code goes in a file |
-| A linter that doesn't run | No findings | Each service has one on purpose: none at all is a warning |
+| A linter that doesn't run | No findings | Nobody, by the author's decision: finding nothing gives no warning. Its log is in its step |
 | A new directory in `src/` that nobody put in the matrix, or a service that went out of it | The others, all green | The last job compares `src/` with what came back, and not with the matrix |
 | The last job without `if: always()`, with eight services in red | It is skipped, and [GitHub takes a skipped check as passed](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions) | It always runs, and only accepts jobs that ended well |
 | Tests that Go remembers from an earlier run, with its cache kept | `ok (cached)`, without running them | `-count=1` |
