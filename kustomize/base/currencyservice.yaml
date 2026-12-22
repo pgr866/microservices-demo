@@ -30,7 +30,7 @@ spec:
       serviceAccountName: currencyservice
       containers:
       - name: server
-        image: boutique/currencyservice
+        image: boutique/currencyservice:local
         ports:
         - name: grpc
           containerPort: 7000

@@ -30,7 +30,7 @@ spec:
       serviceAccountName: checkoutservice
       containers:
         - name: server
-          image: boutique/checkoutservice
+          image: boutique/checkoutservice:local
           ports:
           - containerPort: 5050
           readinessProbe:

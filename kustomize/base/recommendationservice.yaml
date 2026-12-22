@@ -30,7 +30,7 @@ spec:
       serviceAccountName: recommendationservice
       containers:
       - name: server
-        image: boutique/recommendationservice
+        image: boutique/recommendationservice:local
         ports:
         - containerPort: 8081
         readinessProbe:

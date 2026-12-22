@@ -30,7 +30,7 @@ spec:
       serviceAccountName: emailservice
       containers:
       - name: server
-        image: boutique/emailservice
+        image: boutique/emailservice:local
         ports:
         - containerPort: 8080
         env:

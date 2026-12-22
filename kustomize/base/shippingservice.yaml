@@ -30,7 +30,7 @@ spec:
       serviceAccountName: shippingservice
       containers:
       - name: server
-        image: boutique/shippingservice
+        image: boutique/shippingservice:local
         ports:
         - containerPort: 50051
         env:

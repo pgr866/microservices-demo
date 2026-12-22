@@ -884,7 +884,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** none at run time. Before applying, `kubectl kustomize <dir> | grep image:` shows the image actually set, and `kubectl diff -k <dir> -n <namespace>` shows nothing where the image should have changed.
 
-**Fix (decided):** the image of each service written in one place, the `images` block of the base, and in AKS one component (Task 8), so that each name is typed once. CI checks the images of each overlay it renders ([`check_render.py`](../kustomize/tests/check_render.py)): in kind, `boutique/<service>:local`; in AKS, each from ACR and by digest (Task 10). In B and D, Kyverno's policy of images by digest also refuses what an entry missed in AKS (the `boutique/*` exception is only kind's).
+**Fix (decided):** the image of each service written in its own file of the base, and over it one component for every scenario ([`images-ghcr`](../kustomize/components/images-ghcr)), which a script writes. CI checks the images of each overlay it renders ([`check_render.py`](../kustomize/tests/check_render.py)): in kind, `boutique/<service>:local`; in AKS, each from ACR and by digest (Task 10). In B and D, Kyverno's policy of images by digest also refuses what an entry missed in AKS (the `boutique/*` exception is only kind's).
 
 ## 26. A patch that misses its target
 
