@@ -86,7 +86,7 @@ Each one was provoked, 34 of them over a copy of the repository and the others i
 | A port of the Service in a NetworkPolicy | A valid number | It has to be one where the pod listens |
 | A query about a metric that Prometheus doesn't keep | Empty, without an error (fault 33) | Each metric has to be on the list of its source |
 | A linter that reads no file | No findings | What it has to find |
-| A job that isn't in the `needs` of the last check | It runs, in red, and the pull request can be merged | The last check reads the workflow, and fails |
+| A job that isn't in the `needs` of the last check | It runs, in red, and the pull request can be merged | The check `ci` of `ci/checks.py` reads the workflow, and fails |
 | `continue-on-error` in a job, or a workflow apart | The same | The same |
 
 The last check did notice the first job that nobody waited for, the one that was put there to try it. Until then, nobody would have.

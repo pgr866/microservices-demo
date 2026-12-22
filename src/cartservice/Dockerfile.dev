@@ -30,7 +30,11 @@ RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages check test dotnet t
     && sed -n 's/.*<coverage line-rate="\([0-9.]*\)".*/\1/p' /tmp/results/*/coverage.cobertura.xml \
        | awk '{ printf "%.2f\n", 100 * $1 }' > /reports/coverage.txt; true
 FROM test-run AS test-verdict
+# The least coverage that it may have, in %. With no test at all, it is 0 or there is none.
+ARG MINIMUM_COVERAGE=70
 RUN cat /reports/test.log; exit $(cat /reports/test.exit)
+RUN echo "Coverage: $(cat /reports/coverage.txt) %, and the least it may have is $MINIMUM_COVERAGE %" \
+    && awk -v min="$MINIMUM_COVERAGE" '/^[0-9.]+$/ && $1 + 0 >= min + 0 { enough = 1 } END { exit !enough }' /reports/coverage.txt
 FROM scratch AS test
 COPY --from=test-verdict /reports/ /reports/
 
@@ -40,7 +44,7 @@ RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages check lint dotnet f
 FROM lint-run AS lint
 RUN cat /reports/lint.log; exit $(cat /reports/lint.exit)
 
-# What the CI runs: every check, in parallel and with no failure. Each verdict is in its .exit file.
+# What the CI runs first, for the reports: every check, in parallel and with no failure. The stages above read each .exit file, and fail.
 FROM scratch AS reports
 COPY --from=test-run /reports/ /
 COPY --from=lint-run /reports/ /

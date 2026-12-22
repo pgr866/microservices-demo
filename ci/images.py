@@ -10,7 +10,7 @@ end with 10, and its report has to say that it read the packages of the system a
 
     BUILD=0 e2e/run.sh; python3 ci/images.py           # from the root of the repo, with the images built
 
---out <folder> leaves there the table for the summary. Exit code: 1 only if an image isn't the one that was tried.
+--summary <file> adds the table to it. Exit code: 1 only if an image isn't the one that was tried.
 """
 import argparse
 import collections
@@ -179,7 +179,7 @@ def others(images):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--out", type=pathlib.Path, help="a folder for the table of the summary")
+    parser.add_argument("--summary", type=pathlib.Path, help="a file to add the table to: that of the summary of the run")
     args = parser.parse_args()
     images = built()
     missing = download()
@@ -198,8 +198,9 @@ def main():
         print(f"{service}: {seen['read']['os-pkgs']} packages of the system and {seen['read']['lang-pkgs']} libraries: {seen['state']}")
         rows.append(f"| {service} | {seen['read']['os-pkgs']} | {seen['read']['lang-pkgs']} | {seen['state'].replace('|', '/')} |")
         found += details(service, seen["found"])
-    if args.out:
-        (args.out / "images.md").write_text(table(rows, found))
+    if args.summary:
+        with args.summary.open("a") as summary:
+            summary.write(f"## The images\n\n{table(rows, found)}\n")
     wrong = others(images)
     for other in wrong:
         print(f"::error title=images::What was tried isn't what was scanned. {other}")

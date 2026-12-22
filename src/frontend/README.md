@@ -58,7 +58,7 @@ The shop serves plain HTTP: TLS ends at the public entrance of the cluster, whic
 
 ## Testing and coverage
 
-Runs the tests once and leaves in `reports/` what came out: the report of the tests (`test/`), the coverage (`coverage.txt`, in % of the statements, without `genproto/`) and the output (`test.log`). **Blocking**: the CI fails if a test fails, if none runs or if the coverage is under **70 %**.
+Runs the tests once and leaves in `reports/` what came out: the report of the tests (`test/`), the coverage (`coverage.txt`, in % of the statements, without `genproto/`) and the output (`test.log`). **Blocking**: it fails, here and in the CI, if a test fails, if there is none or if the coverage is under **70 %** (`MINIMUM_COVERAGE` in `Dockerfile.dev`).
 
 ```bash
 docker build -f Dockerfile.dev --target test --output type=local,dest=. .

@@ -1,6 +1,6 @@
 # 0015. What blocks a pull request, and the images that it builds
 
-- Status: Accepted
+- Status: Accepted; who reads the workflow is `ci/checks.py` and not the last check, since [0035](0035-a-ci-of-actions.md)
 - Date: 2026-12-04
 
 ## Context
