@@ -9,8 +9,7 @@ pod of the shop goes to the app pool. Then it
 compares the scenarios two by two: each factor must add exactly the same in both pairs that differ
 by it (A to B as C to D, A to C as B to D), A0 must be A without the mesh, C' must be C without
 the circuit breaker, and the staging of the CD must be B in another namespace, without Chaos Mesh nor the public
-entrance, and with the test of the shop. It prints what each factor adds. Last, the base must render the shop by hand
-of kubernetes-manifests/ without its requests and limits.
+entrance, and with the test of the shop. It prints what each factor adds.
 
 Run from the root of the repo: python3 kustomize/tests/check_render.py
 It needs kubectl, and no cluster: kubectl kustomize renders each overlay, and kubectl label
@@ -24,7 +23,6 @@ import sys
 
 KUSTOMIZE = pathlib.Path(__file__).resolve().parent.parent
 OVERLAYS = KUSTOMIZE / "overlays"
-MANIFESTS = KUSTOMIZE.parent / "kubernetes-manifests"
 
 # The factors of each overlay. A new overlay must be added here, or the check fails.
 SCENARIOS = {
@@ -400,18 +398,6 @@ def main():
             check(diff == diffs[0], factor,
                   f"{x.upper()} to {y.upper()} adds something else than "
                   f"{pair_list[0][0].upper()} to {pair_list[0][1].upper()}:\n{summary(diff)}")
-    # The base is the shop by hand without the requests and limits of its containers: a change in
-    # one of them goes to the other too.
-    base = render(KUSTOMIZE / "base")
-    manifests = to_objects("".join(f"---\n{f.read_text()}" for f in sorted(MANIFESTS.glob("*.yaml"))))
-    for dep in of_kind(manifests, "Deployment").values():
-        for c in containers(dep):
-            c.pop("resources", None)
-    for key in sorted(base.keys() | manifests.keys()):
-        check(base.get(key) == manifests.get(key), "base",
-              f"{key} differs from kubernetes-manifests/ beyond its requests and limits")
-    print(f"\nbase: {len(base)} objects, the same as kubernetes-manifests/ without requests and "
-          "limits")
 
     if errors:
         print("\nFAILED:\n" + "\n".join(errors))

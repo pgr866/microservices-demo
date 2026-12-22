@@ -1,6 +1,6 @@
 # The requests and limits of the security factor (scenarios B and D), one patch per Deployment: in A
 # and C the containers of the shop have none (see ../../base/kustomization.yaml). The values are
-# those the services had in kubernetes-manifests/, for now: they are sized again with what each one
+# those of the shop first deployed by hand, for now: they are sized again with what each one
 # uses at the rate of the campaign (calibrated in AKS), with room to spare, or H1 would measure a
 # limit set too low rather than the cost of the security factor (at 50 page loads a second, the
 # limit of frontend throttled it in 92 % of the periods; fault 7). The quota of quota-shop.yaml is

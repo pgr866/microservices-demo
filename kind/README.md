@@ -44,7 +44,7 @@ kind delete cluster --name boutique
 
 **At rest,** between blocks, the cluster holds:
 
-- the shop deployed by hand in `boutique` from [`kubernetes-manifests/`](../kubernetes-manifests/README.md), one replica per service, on the two nodes of `app`, with no labels on its namespace and no NetworkPolicy, `LimitRange` or quota;
+- the shop deployed by hand in `boutique` from [`kustomize/base`](../kustomize/README.md), one replica per service, on the two nodes of `app`, with no labels on its namespace and no NetworkPolicy, `LimitRange` or quota;
 - Argo CD in `argocd`, on `sistema`, with one application applied by hand, `tools`, at `main`, and the five it holds, each `Synced` and `Healthy` ([Argo CD](#argo-cd)). They keep what follows as git says, and it can't be changed by hand:
   - Prometheus and Grafana in `monitoring`, on `sistema`, with [`observability/`](../observability/README.md) and k6's metrics accepted ([Prometheus and Grafana](#prometheus-and-grafana));
   - the namespace `k6` with its NetworkPolicy and scripts, and no Job ([`k6/`](../k6/README.md)): a tool of the cluster that doesn't touch the shop, which each run uses;
@@ -56,7 +56,7 @@ From a new cluster:
 
 ```sh
 ./kind/up.sh && ./kind/load-images.sh
-kubectl create namespace boutique && kubectl apply -n boutique -f kubernetes-manifests/
+kubectl create namespace boutique && kubectl apply -n boutique -k kustomize/base
 helm install argocd argo/argo-cd --version 10.20.4 -n argocd --create-namespace -f kind/argocd-values.yaml --wait
 kubectl apply -f argocd/projects.yaml -f argocd/tools.yaml      # Prometheus and Grafana, Chaos Mesh, k6 and metrics-server, within ~3 min
 kubectl get applications -n argocd
@@ -84,7 +84,7 @@ The services run the production images built from `src/`, not Google's:
 ./kind/load-images.sh frontend    # only the services given
 ```
 
-Each image is tagged `boutique/<service>:local`, for the shop by hand of [`kubernetes-manifests/`](../kubernetes-manifests) and the labs: the scenarios run those of the registry, which the CD signs ([the note](../docs/notas/cd.md#the-images-of-the-registry-in-the-scenarios)), and the nodes download them. The nodes are containers with their own container runtime, which can't see the images of the host's Docker, so `kind load docker-image` copies each image into every node. It copies them again on each run, even unchanged (with Docker's containerd image store, kind can't tell that a node already has them): after changing one service, pass only that one. The first build takes a few minutes; later ones reuse the Docker build cache.
+Each image is tagged `boutique/<service>:local`, for the shop by hand of [`kustomize/base`](../kustomize/README.md) and the labs: the scenarios run those of the registry, which the CD signs ([the note](../docs/notas/cd.md#the-images-of-the-registry-in-the-scenarios)), and the nodes download them. The nodes are containers with their own container runtime, which can't see the images of the host's Docker, so `kind load docker-image` copies each image into every node. It copies them again on each run, even unchanged (with Docker's containerd image store, kind can't tell that a node already has them): after changing one service, pass only that one. The first build takes a few minutes; later ones reuse the Docker build cache.
 
 ## Watch the shop
 
@@ -184,7 +184,7 @@ The intruders of the network, security and mesh blocks are now those of E3, in [
 
 The two NetworkPolicy files go together, in one `kubectl apply -n boutique -f kustomize/components/security/netpol-deny-all.yaml -f kustomize/components/security/netpol-shop.yaml`: with the deny-all alone, the shop stops at once, also on the connections already open. The watch, load and e2e pods bring their own NetworkPolicy, which lets them reach `frontend`, the DNS and, for their Istio proxy, `istiod`. `kubectl delete netpol --all -n boutique` removes them all, those three included.
 
-The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml` brings it back.
+The patches change the Deployment of the shop (`kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml`); `kubectl replace -n boutique -k kustomize/base` brings it back.
 
 The labs of Task 4 were written for three workers without pools. With the pools, `boutique-worker2` is the node of k6, and a pod that names it, or that counts on three workers for the shop, lands elsewhere than in its note: the measurements of each note are those of the cluster of its day. To repeat one, give the lab pods the toleration and the `nodeSelector` of `app` and name `boutique-worker3` or `boutique-worker4`.
 
@@ -217,7 +217,7 @@ for d in adservice cartservice checkoutservice currencyservice emailservice fron
 done
 kubectl apply -n boutique -f kustomize/components/resilience/pdb-shop.yaml
 
-kubectl replace -n boutique -f kubernetes-manifests/      # back to git
+kubectl replace -n boutique -k kustomize/base      # back to git
 kubectl delete -n boutique -f kustomize/components/resilience/pdb-shop.yaml
 ```
 
@@ -291,7 +291,7 @@ kubectl get nodes -L pool
 kubectl get pods -A -o wide --field-selector spec.nodeName=boutique-worker3
 ```
 
-A `NoSchedule` taint keeps new pods that don't tolerate it off the node, and leaves the ones already there; a `NoExecute` taint also evicts them, at once or after the `tolerationSeconds` of their toleration ([`lab/noexecute.yaml`](lab/noexecute.yaml)). A toleration only lets a pod in: to send it to a pool it takes a `nodeSelector` (or node affinity) as well ([`lab/pools.yaml`](lab/pools.yaml)). Each file of [`kubernetes-manifests/`](../kubernetes-manifests/README.md) and the base of the overlays carry both for `app`; the watch, load and e2e pods, for `carga`. With the toleration alone, 2 of the 11 pods of the shop went to `sistema`, and nothing said so (fault 32 of the [fault catalog](../docs/fault-catalog.md)).
+A `NoSchedule` taint keeps new pods that don't tolerate it off the node, and leaves the ones already there; a `NoExecute` taint also evicts them, at once or after the `tolerationSeconds` of their toleration ([`lab/noexecute.yaml`](lab/noexecute.yaml)). A toleration only lets a pod in: to send it to a pool it takes a `nodeSelector` (or node affinity) as well ([`lab/pools.yaml`](lab/pools.yaml)). The base of the overlays carries both for `app`; the watch, load and e2e pods, for `carga`. With the toleration alone, 2 of the 11 pods of the shop went to `sistema`, and nothing said so (fault 32 of the [fault catalog](../docs/fault-catalog.md)).
 
 The DaemonSets that must run on every node tolerate every `NoSchedule` taint: Cilium, `istio-cni` and node-exporter. A DaemonSet that doesn't counts as desired only the nodes it can run on, and reports itself complete (`kubectl get ds`: 1 desired, 1 ready, with five nodes).
 
@@ -514,13 +514,13 @@ for d in adservice cartservice checkoutservice currencyservice emailservice fron
 done
 ```
 
-Back to git: first the labels (with `restricted` enforced, the pods of the original manifests would be refused), then the rest.
+Back to git: first the labels (with `restricted` enforced, the pods of the base would be refused), then the rest.
 
 ```sh
 kubectl label ns boutique security- pod-security.kubernetes.io/enforce- pod-security.kubernetes.io/enforce-version- \
   pod-security.kubernetes.io/warn- pod-security.kubernetes.io/warn-version- \
   pod-security.kubernetes.io/audit- pod-security.kubernetes.io/audit-version-
-kubectl replace -n boutique -f kubernetes-manifests/
+kubectl replace -n boutique -k kustomize/base
 kubectl delete -n boutique -f kustomize/components/security/quota-shop.yaml
 kubectl delete netpol --all -n boutique
 kubectl delete -k kustomize/policies
@@ -684,7 +684,7 @@ The patch restarts every Deployment, and the new pods come with their proxy. Unt
 kubectl label ns boutique istio-injection- security- pod-security.kubernetes.io/enforce- pod-security.kubernetes.io/enforce-version- \
   pod-security.kubernetes.io/warn- pod-security.kubernetes.io/warn-version- \
   pod-security.kubernetes.io/audit- pod-security.kubernetes.io/audit-version-
-kubectl replace -n boutique -f kubernetes-manifests/
+kubectl replace -n boutique -k kustomize/base
 kubectl delete -n boutique -f kustomize/components/security/quota-shop.yaml -f kustomize/components/security/mtls-strict.yaml -f kustomize/components/security/authz-shop.yaml
 kubectl delete netpol --all -n boutique
 kubectl delete -k kustomize/policies
@@ -788,7 +788,7 @@ In the campaign, and in AKS, where the API server is two copies with their own c
 
 ## The base with Kustomize
 
-[`kustomize/base`](../kustomize/README.md) generates the same shop as `kubernetes-manifests/`, object by object, without the requests and limits of its containers, which belong to the security factor ([the scenarios](#the-scenarios)). To run it next to the shop deployed by hand, in a namespace of its own:
+[`kustomize/base`](../kustomize/README.md) is the shop with nothing added: its containers have no requests or limits, which belong to the security factor ([the scenarios](#the-scenarios)). To run it in a namespace of its own:
 
 ```sh
 kubectl create namespace boutique-base
@@ -798,7 +798,7 @@ kubectl apply -k e2e -n boutique-base                   # then as in e2e/README.
 kubectl delete namespace boutique-base
 ```
 
-`kubectl diff -k kustomize/base -n boutique`, against the shop deployed from `kubernetes-manifests/`, prints nothing as well, but not because they are the same: `kubectl apply` only removes the fields it put there itself, and the shop by hand was last written by `kubectl replace`, so the requests and limits that the base no longer has would stay (fault 31 of the [fault catalog](../docs/fault-catalog.md)).
+`kubectl diff` doesn't show everything: `kubectl apply` only removes the fields it put there itself, so one written with `kubectl replace`, `edit` or `set` stays, and the diff prints nothing (fault 31 of the [fault catalog](../docs/fault-catalog.md)).
 
 ### What Kustomize doesn't say
 

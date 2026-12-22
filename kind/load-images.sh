@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the production images of the services and loads them into the kind
-# cluster, where kubernetes-manifests/ uses them as boutique/<service>:local.
+# cluster, where kustomize/base uses them as boutique/<service>:local.
 # No arguments: all 10. Otherwise only those given: ./load-images.sh frontend
 set -eu
 cd "$(dirname "$0")/.."

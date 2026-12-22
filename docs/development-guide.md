@@ -40,7 +40,7 @@ On the kind cluster of [`kind/`](/kind/README.md), with the images built and loa
 
 ```sh
 kubectl create namespace boutique
-kubectl apply -f kubernetes-manifests/ -n boutique
+kubectl apply -k kustomize/base -n boutique
 ```
 
 To clean up, run `kubectl delete namespace boutique`. The four scenarios of the experiment, each in a namespace of its own, come from [`kustomize/`](/kustomize/README.md): see there what the base and the components hold, how to see what an overlay generates before applying it, and how a new scenario goes in.

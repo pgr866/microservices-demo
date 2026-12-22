@@ -34,7 +34,7 @@
       enabled: false,
     },
     {
-      // Built locally by kind/load-images.sh for kubernetes-manifests/ and
+      // Built locally by kind/load-images.sh for
       // kustomize/base: in no registry, and the same name on Docker Hub isn't ours.
       matchPackageNames: ['boutique/*'],
       enabled: false,

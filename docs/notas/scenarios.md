@@ -33,7 +33,7 @@ Each factor adds the same in both pairs that differ by it, so their effects can 
 - **A server dry run of a new scenario fails for every object** (`namespaces "boutique-a" not found`, 34 times): a dry run stores nothing, not even the namespace. And a namespace created without its labels would leave Kyverno out of the dry run, since it only looks at namespaces labeled `security=on`. So, the first time, the namespace alone first, with its labels (`kubectl apply -k <overlay> -l kubernetes.io/metadata.name`, the one object that carries that label), then the dry runs, then the apply.
 - **A label set by hand on the namespace goes away with the next apply:** removing `security=on` for a moment and applying the overlay put it back before the Deployments, and Kyverno refused them.
 
-**The base, without requests and limits.** It renders `kubernetes-manifests/` without the requests and limits of its 11 containers, which went to the security component with the same values (checked without a cluster, object by object): in A and C the apps have none, so that a noisy neighbor can take their CPU. The Istio proxy brings its own, the same in the four.
+**The base, without requests and limits.** It renders the shop deployed by hand without the requests and limits of its 11 containers, which went to the security component with the same values (checked without a cluster, object by object): in A and C the apps have none, so that a noisy neighbor can take their CPU. The Istio proxy brings its own, the same in the four.
 
 **What isn't in any overlay: Kyverno's policies.** They are cluster-wide and act on the namespaces labeled `security=on`; they are installed once, not with an overlay.
 
