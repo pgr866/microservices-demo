@@ -275,7 +275,7 @@ ADR 0029 said D, the most closed scenario, so that the staging sees first what t
 
 **B, decided by the author.** It has all the security of D, and that is what a change of images can break: the signature, the admission, the policies of the network and of the mesh, the quota. It lacks the resilience, which C has anyway, and a change of images doesn't touch it. Next to C, 1,260m in the fuller machine, of 1,900. The other ways were D next to A, which fits by 70 to 80m and leaves a production with one replica, or D with no production while it lasts.
 
-**Its own overlay,** [`kustomize/overlays/staging`](../../kustomize/overlays/staging/kustomization.yaml), in `boutique-staging`: B without the annotation of Chaos Mesh nor the door of the public entrance, and with the test of the shop. The CI checks that it is B and nothing else, as it checks that each factor adds the same in both pairs of scenarios.
+**Its own overlay,** [`kustomize/overlays/staging`](../../kustomize/overlays/staging/kustomization.yaml), in `boutique-staging`: B without the annotation of Chaos Mesh nor the door of the public entrance, and with the test of the shop. The CI checks that it has the mesh and the security, and neither the resilience nor the annotation of Chaos Mesh.
 
 ### Argo CD deploys it
 

@@ -19,7 +19,7 @@ The second block of Task 8, which closes Task 4: the components of the two facto
 
 **What the namespace of an overlay changes.** `namespace:` sets the namespace of every object, and renames a Namespace object to it (a Namespace named otherwise in the overlay comes out with the overlay's name). It never changes a name written inside a field: the host of a VirtualService, the identity of a caller, the namespace a NetworkPolicy selects, an address in a variable. The selectors of `istio-system` and `kube-system` in the NetworkPolicies must stay as they are, and they do; a rule that names the namespace of another scenario points there (fault 28). Hence short names everywhere: Istio reads `productcatalogservice` in the namespace of the rule, and `serviceAccounts: [frontend]` too (fault 24).
 
-**What each factor adds, exactly.** [`check_render.py`](../../kustomize/tests/check_render.py) renders the six overlays, replaces the name of each namespace, and compares them field by field:
+**What each factor adds, exactly.** A script, [`check_render.py`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kustomize/tests/check_render.py), rendered the six overlays, replaced the name of each namespace, and compared them field by field:
 
 - **Security** (A to B, the same as C to D): 29 objects (12 `AuthorizationPolicy`, 14 NetworkPolicies, a `LimitRange`, a `ResourceQuota` and a `PeerAuthentication`), seven labels on the namespace, and three fields in the 11 Deployments: no token, the seccomp profile, and requests and limits.
 - **Resilience** (A to C, the same as B to D): 11 objects (10 PDBs and the circuit breaker), and in the 10 Deployments without state, the two replicas, the spread over the nodes, the pause before stopping and the startup probe; the initial delays of the other probes go away in the three that had them.
@@ -70,7 +70,7 @@ Each overlay went in the same way: the namespace alone, a bare pod and the overl
 
 ## How it is measured
 
-- **What each overlay holds, and what each factor adds:** [`check_render.py`](../../kustomize/tests/check_render.py), without a cluster: `kubectl kustomize`, then `kubectl label --local -o json` (which turns the YAML into JSON), the name of each namespace replaced, and the leaves of each object compared one by one.
+- **What each overlay holds, and what each factor adds:** [`check_render.py`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kustomize/tests/check_render.py), which went on 2026-12-22 for a list of seven lines in `ci/checks.py`, without a cluster: `kubectl kustomize`, then `kubectl label --local -o json` (which turns the YAML into JSON), the name of each namespace replaced, and the leaves of each object compared one by one.
 - **What the API server would refuse:** `kubectl diff -k` and `kubectl apply --dry-run=server -k`, once the namespace exists; for a bare pod, `kubectl apply --dry-run=server -f <pod> -o json`, which shows the pod as admitted, proxy and defaults included.
 - **What the proxy does:** the timeout of each route in its `config_dump`; the replicas it ejected (`health_flags`) and its counters (`ejections_enforced_total`, `upstream_rq_timeout`), as in the [mesh note](mesh.md).
 - **What the user saw:** the watch pod; the pages that failed, the error lines of `frontend` (with `-l` and `--tail=-1`: with a selector, `kubectl logs` keeps only the last 10 lines of each pod).

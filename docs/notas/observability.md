@@ -20,7 +20,7 @@ The first block of Task 14: the kind cluster in the three node pools of AKS, Pro
 
 **Recreated with four workers (decided):** one `sistema`, one `carga` and two `app`, as AKS will have them (Task 7). Each is a label, `pool=<name>`, and for `carga` and `app` also a taint with the same key and value, set when each node joins ([`kind/cluster.yaml`](../../kind/cluster.yaml)). A taint keeps off every pod that doesn't tolerate it; a toleration only lets a pod in, and a `nodeSelector` sends it there: it takes both.
 
-- **The shop goes to `app`, the shop by hand too (decided).** The toleration and the `nodeSelector` of `app` are in the base of the six overlays, one patch for every Deployment, which [`check_render.py`](../../kustomize/tests/check_render.py) checks. Without them, the 11 pods of the shop by hand landed on `sistema`, next to Prometheus; with them, 6 and 5 on the two `app` nodes, and scenario C, 11 and 10, one replica of each service on each node.
+- **The shop goes to `app`, the shop by hand too (decided).** The toleration and the `nodeSelector` of `app` are in the base of the six overlays, one patch for every Deployment. Without them, the 11 pods of the shop by hand landed on `sistema`, next to Prometheus; with them, 6 and 5 on the two `app` nodes, and scenario C, 11 and 10, one replica of each service on each node.
 - **k6 goes to `carga` (decided):** the watch, the load and the e2e Job, with the toleration and the `nodeSelector` of `carga`.
 - **Everything else goes to `sistema` with no change:** Prometheus, Grafana, istiod, Kyverno, the operator of Cilium. The DaemonSets that must be on every node tolerate every taint: Cilium, `istio-cni` and node-exporter.
 - **CoreDNS, on the control plane and `sistema` (decided).** They are its only candidates (it tolerates the taint of the control plane, not those of the pools), and a restart put both replicas on `sistema`: [`up.sh`](../../kind/up.sh) now deletes one of two replicas that share a node, and the replacement goes to the other (fault 32).
@@ -90,7 +90,7 @@ Four lessons come out of it:
 1. **Empty is not zero, and not an error.** A query that finds nothing answers `success`. Check that each source has its targets up, give 0 where 0 is the truth (throttling without a limit, ejections without a circuit breaker), and keep a count of the series each query gave (the manifest of the export).
 2. **A failure is born as a new series.** Count failures as the value now minus the value a minute ago, a missing series counting as 0, not with `rate()`; and take the exact count of a fault from k6.
 3. **Rate first, then sum; and never across scenarios.** Every rule keeps `namespace`, and sums the buckets per scenario and service before a percentile.
-4. **A pool takes a toleration and a selector, and a DaemonSet that measures every node tolerates every taint.** CI checks the first; for the second, the number of targets against the number of nodes.
+4. **A pool takes a toleration and a selector, and a DaemonSet that measures every node tolerates every taint.** For the second, the number of targets against the number of nodes.
 
 ## The validation in kind
 

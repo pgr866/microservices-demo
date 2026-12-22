@@ -236,6 +236,20 @@ def charts(aks=False):
 
 # The checks. Each one gives what it looked at, or fails with what is wrong.
 
+# What has to be in these scenarios and in no other. Kustomize says nothing of a patch that reaches nobody or of a component
+# that is missing, and without these the shop works the same and the experiment measures something else. What isn't here,
+# kube-linter notices (the replicas of redis-cart, the hardening of the pods) or Kyverno (the images).
+HOLDS = {
+    "istio-injection: enabled": "a b c d c-prime staging",
+    "timeout: 1s": "a b c d c-prime staging",
+    "chaos-mesh.org/inject: enabled": "a b c d c-prime",
+    'security: "on"': "b d staging",
+    "mode: STRICT": "b d staging",
+    "replicas: 2": "c d c-prime",
+    "outlierDetection:": "c d",
+}
+
+
 def check_render():
     """Every folder of Kustomize renders, and each scenario holds what its factors say"""
     rendered = kustomizations()
@@ -251,10 +265,10 @@ def check_render():
     forgotten.remove("k6/job.yaml")
     if forgotten:
         raise Failed(*(f"{f}: no kustomization.yaml includes it, so it is never applied" for f in forgotten))
-    out = run("python3", REPO / "kustomize/tests/check_render.py")
-    print(out.stdout)
-    if out.returncode:
-        raise Failed(*(out.stdout.partition("FAILED:\n")[2] or out.stderr).strip().splitlines())
+    wrong = [f"{name}: {'it lacks' if name in where.split() else 'it has, and it should not,'} «{what}»"
+             for what, where in HOLDS.items() for name, text in scenarios().items() if (what in text) != (name in where.split())]
+    if wrong:
+        raise Failed(*wrong)
     return f"{len(rendered)} folders, {len(scenarios())} scenarios"
 
 

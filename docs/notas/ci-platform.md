@@ -34,7 +34,7 @@ A manifest is a text until the API server reads it. A good part of what it would
 
 | What | With what | What it says |
 |---|---|---|
-| It renders, and each change reaches its objects and no others | `kubectl kustomize` and [`check_render.py`](../../kustomize/tests/check_render.py) | Each scenario holds what its factors say, and nothing else |
+| It renders, and each change reaches its objects and no others | `kubectl kustomize` and the list `HOLDS` of [`checks.py`](../../ci/checks.py) | Each scenario holds what its factors say, and nothing else |
 | Each port is one where somebody listens | The same script | Those of the Services, the NetworkPolicies and the addresses given to each service |
 | Each field exists, and has a value of its type | `kubeconform`, with the schema of each kind | What `kubectl apply` would refuse because of how it is written |
 | No known bad practice | `kube-linter` | What works and shouldn't be so: no limits, too many privileges |
@@ -77,7 +77,7 @@ Each one was provoked, 34 of them over a copy of the repository and the others i
 | The libraries of an image aren't in any list | Nothing found | It has to have read packages of the system and libraries, at least one of each |
 | `govulncheck` in a local build, a week later | The answer of last week: the code hasn't changed, so Docker doesn't run it again | `--no-cache-filter`. In the CI each machine starts empty |
 | A test of the shop that breaks halfway | Passed | Breaking is a check that fails |
-| A patch of Kustomize that reaches nobody | It renders | `check_render.py` |
+| A patch of Kustomize that reaches nobody | It renders | The list `HOLDS`, or `kube-linter` |
 | A file that no `kustomization.yaml` names | Nothing: it is never applied | Every file has to be in one |
 | A kind without a schema | Skipped, if it is told to ignore them | None can be skipped, and the count has to match |
 | A policy of Kyverno for a label that nobody has | 0 failed | The number that passed has to be three for each pod of B and D |

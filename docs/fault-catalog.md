@@ -884,7 +884,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** none at run time. Before applying, `kubectl kustomize <dir> | grep image:` shows the image actually set, and `kubectl diff -k <dir> -n <namespace>` shows nothing where the image should have changed.
 
-**Fix (decided):** the images of the ten services in one component that the base takes, the same for every scenario ([`images-ghcr`](../kustomize/components/images-ghcr)), which a script writes. CI checks the images of each overlay it renders ([`check_render.py`](../kustomize/tests/check_render.py)): each from the registry of GitHub and by digest. In B and D, Kyverno's policy of images by digest also refuses what an entry missed.
+**Fix (decided):** the images of the ten services in one component that the base takes, the same for every scenario ([`images-ghcr`](../kustomize/components/images-ghcr)), which a script writes. CI checks that every image of B and D is one that the CD signed. In B and D, Kyverno's policy of images by digest also refuses what an entry missed.
 
 ## 26. A patch that misses its target
 
@@ -897,7 +897,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the first one, the error of the API server before anything is applied. The second one, none: only the render (`kubectl kustomize <dir> | grep REQUEST_TIMEOUT`) or a diff with nothing where a change was expected.
 
-**Fix (decided):** each patch names its object inside the patch, which fails the render if it doesn't exist; a patch for every Deployment uses a `target` by kind alone. CI counts in the render of each overlay that each component reaches all its objects, for instance the 11 Deployments with the seccomp profile in B and D, and that a Deployment has no container it shouldn't ([`check_render.py`](../kustomize/tests/check_render.py)).
+**Fix (decided):** each patch names its object inside the patch, which fails the render if it doesn't exist; a patch for every Deployment uses a `target` by kind alone. CI looks in the render of each overlay for what each factor has to put there, and only there (the list `HOLDS` of [`checks.py`](../ci/checks.py)), and `kube-linter` counts what it finds in each one.
 
 ## 27. A label added to the selectors
 
@@ -922,7 +922,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** none at run time. The route of the catalog in the proxy's `config_dump` (`timeout`), and the hosts in the render (`kubectl kustomize <overlay> | grep host:`).
 
-**Fix (decided):** short names in every rule, which Istio reads in the namespace of the rule (`productcatalogservice`, as `serviceAccounts: [frontend]` in fault 24): the same file is right in every scenario. CI fails if a rule of Istio in an overlay has a namespace, `.svc` or `/ns/` inside ([`check_render.py`](../kustomize/tests/check_render.py)).
+**Fix (decided):** short names in every rule, which Istio reads in the namespace of the rule (`productcatalogservice`, as `serviceAccounts: [frontend]` in fault 24): the same file is right in every scenario.
 
 ## 29. A service left out of the requests and limits
 
@@ -936,7 +936,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the refusal of Kyverno in the output of `kubectl diff`, of a server dry run or of `kubectl apply`; a Service with no endpoints; the warnings of `frontend`; the check of the ads in the e2e Job.
 
-**Fix (decided):** each Deployment carries its own values, in one patch per Deployment that names it. CI fails if a container of B or D lacks a request or a limit ([`check_render.py`](../kustomize/tests/check_render.py)), and a server dry run goes before each apply. The defaults of the `LimitRange` are only for the bare pods of the tests (the intruder, the noisy neighbor).
+**Fix (decided):** each Deployment carries its own values, in one patch per Deployment that names it. CI fails if a container of B or D lacks a request or a limit (`kube-linter`), and a server dry run goes before each apply. The defaults of the `LimitRange` are only for the bare pods of the tests (the intruder, the noisy neighbor).
 
 ## 30. Two replicas of the carts' database
 
@@ -948,7 +948,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** none from Kubernetes. Two pods of `redis-cart`; the carts in only one of them (`redis-cli DBSIZE`); the e2e Job, only some of the time.
 
-**Fix (decided):** the patch of the two replicas, the spread and the pause picks the ten services that keep no state by leaving out `redis-cart` in its target (`labelSelector: app!=redis-cart`). The rule of the overlays, revised: a target by kind alone only for what every Deployment needs, as the pod side of security; what goes to all but one says its exception in the target. CI checks both sides: the ten with two replicas, `redis-cart` with one ([`check_render.py`](../kustomize/tests/check_render.py)).
+**Fix (decided):** the patch of the two replicas, the spread and the pause picks the ten services that keep no state by leaving out `redis-cart` in its target (`labelSelector: app!=redis-cart`). The rule of the overlays, revised: a target by kind alone only for what every Deployment needs, as the pod side of security; what goes to all but one says its exception in the target. CI notices a second `redis-cart`: `kube-linter` counts the Deployments with two replicas.
 
 ## 31. A field that leaves git and stays in the cluster
 
@@ -974,7 +974,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** `kubectl get pods -o wide` against the label of each node (`kubectl get nodes -L pool`); a DaemonSet's desired count against the number of nodes; `count(up{job="node-exporter"})` against `count(kube_node_info)`.
 
-**Fix (decided):** every pod of the shop takes both, the toleration of `app` with its value and a `nodeSelector` on `pool: app` (a toleration with `operator: Exists` would let it onto `carga` too): in the base of the six overlays, as one patch for every Deployment, which [`check_render.py`](../kustomize/tests/check_render.py) checks in each overlay. The k6 pods (watch, load, e2e) take those of `carga`. A DaemonSet that must run on every node tolerates every `NoSchedule` taint, as node-exporter, Cilium and `istio-cni` do. The agent of Chaos Mesh only goes to `app`, where the pods to break are, with its toleration and its `nodeSelector` ([`chaos-mesh-values.yaml`](../kind/chaos-mesh-values.yaml)); without them it said 1 of 1 from `sistema`, and no network fault reached the shop (fault 39). The one that has every image on its node before a campaign begins carries both too, with the pool of each (fault 56).
+**Fix (decided):** every pod of the shop takes both, the toleration of `app` with its value and a `nodeSelector` on `pool: app` (a toleration with `operator: Exists` would let it onto `carga` too): in the base of the six overlays, as one patch for every Deployment. The k6 pods (watch, load, e2e) take those of `carga`. A DaemonSet that must run on every node tolerates every `NoSchedule` taint, as node-exporter, Cilium and `istio-cni` do. The agent of Chaos Mesh only goes to `app`, where the pods to break are, with its toleration and its `nodeSelector` ([`chaos-mesh-values.yaml`](../kind/chaos-mesh-values.yaml)); without them it said 1 of 1 from `sistema`, and no network fault reached the shop (fault 39). The one that has every image on its node before a campaign begins carries both too, with the pool of each (fault 56).
 
 **With the pools, CoreDNS has two candidate nodes:** the control plane and `sistema`. `kubectl rollout restart` put both new replicas on `sistema`: the old ones, still terminating on the control plane, counted for the anti-affinity, a preference only. [`up.sh`](../kind/up.sh) now deletes one of two replicas that share a node: its replacement is placed while the other one is there, and goes to the other node.
 
@@ -1151,7 +1151,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** `Synced` and `Healthy` aren't it. The message of the last sync (`status.operationState.message`), the commit it is working on, and the shop.
 
-**Fix (decided):** `refresh: true` in the retries of every application. The render is checked before it gets to `main` ([`check_render.py`](../kustomize/tests/check_render.py), in CI, which counts the Deployments of each overlay and looks for labels in the selectors). And no commit reaches a scenario by itself ([ADR 0008](adr/0008-scenarios-deployed-on-request.md)).
+**Fix (decided):** `refresh: true` in the retries of every application. The render is checked in the CI before it gets to `main`. And no commit reaches a scenario by itself ([ADR 0008](adr/0008-scenarios-deployed-on-request.md)).
 
 ## 45. A tool that is never the same twice
 

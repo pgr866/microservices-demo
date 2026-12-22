@@ -29,7 +29,7 @@ Every scenario also has `entrance`:
 | [`a0`](overlays/a0/kustomization.yaml) | `boutique-a0` | none |
 | [`c-prime`](overlays/c-prime/kustomization.yaml) | `boutique-c-prime` | mesh, chaos, resilience, without the circuit breaker |
 
-**The staging of the CD** ([`staging`](overlays/staging/kustomization.yaml), in `boutique-staging`) is B without `chaos` nor `entrance`, and with the test of the shop ([`e2e/`](../e2e/README.md)) as a hook of Argo CD: a Job that it runs once everything is synced and healthy, and whose end is that of the sync ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). B and not D: next to C, which plays production, D doesn't fit in the two machines of the shop. CI checks that it is B and nothing else.
+**The staging of the CD** ([`staging`](overlays/staging/kustomization.yaml), in `boutique-staging`) is B without `chaos` nor `entrance`, and with the test of the shop ([`e2e/`](../e2e/README.md)) as a hook of Argo CD: a Job that it runs once everything is synced and healthy, and whose end is that of the sync ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). B and not D: next to C, which plays production, D doesn't fit in the two machines of the shop.
 
 What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`kind/istiod-values.yaml`](../kind/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`policies/`](policies/kyverno-policies.yaml)).
 
@@ -49,7 +49,7 @@ The rules of the overlays (faults 25 to 31):
 
 ## A new scenario
 
-A new overlay goes in the table of [`tests/check_render.py`](tests/check_render.py) and is one more line in the list of the ApplicationSet of Argo CD ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), which deploys it from scratch, with the mesh and the policies it needs already there ([`argocd/README.md`](../argocd/README.md#a-session)):
+A new overlay goes in the list `HOLDS` of [`ci/checks.py`](../ci/checks.py), with what it has to have, and is one more line in the list of the ApplicationSet of Argo CD ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), which deploys it from scratch, with the mesh and the policies it needs already there ([`argocd/README.md`](../argocd/README.md#a-session)):
 
 ```sh
 python3 argocd/scenario.py up boutique-b
@@ -62,7 +62,6 @@ Each overlay creates its namespace, with the labels its components give it, and 
 
 ```sh
 kubectl kustomize kustomize/overlays/d                          # what it generates; the cluster isn't involved
-python3 kustomize/tests/check_render.py                         # what each overlay holds, and what each factor adds
 kubectl diff -k kustomize/overlays/d                            # what would change in its namespace, field by field
 kubectl apply --dry-run=server -k kustomize/overlays/d          # what the API server would refuse
 ```
@@ -83,5 +82,5 @@ The base names each image (`boutique/<service>`), and one component that it take
 
 The job `platform` of [`ci.yaml`](../.github/workflows/ci.yaml), in every pull request and without a cluster ([`ci/README.md`](../ci/README.md)):
 
-- **The render:** every folder here, and what each overlay holds ([`tests/check_render.py`](tests/check_render.py)): each component reaches every object it should and no other, every image is the expected one, every port is one where somebody listens, no rule names a namespace inside it, every pod of the shop goes to the `app` pool, and each factor adds exactly the same in both pairs of scenarios that differ by it. It prints what each factor adds.
+- **The render:** every folder here, that no file is left out, and that each scenario has what its factors put there, and no other has it (the list `HOLDS` of [`ci/checks.py`](../ci/checks.py)): the mesh, the deadline of the catalog, the security, the two replicas, the circuit breaker.
 - **The objects:** each field against the schema of its kind, also those of Istio and Kyverno; the bad practices that `kube-linter` finds, which have to be those of [`ci/kube-linter.toml`](../ci/kube-linter.toml); and the policies of [`policies/`](policies) over each scenario.
