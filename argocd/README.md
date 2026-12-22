@@ -126,7 +126,7 @@ The six scenarios and the staging run the images that the CD signed, by their di
           components: [../../components/images-ghcr]
 ```
 
-Argo CD adds it to the list of components of each overlay before rendering it: the ten images of the shop change, with their pull policy, and Redis goes to the copy that the CD keeps, with the same digest. Against one more overlay per scenario on top of each, there is one place that says it, and the CD pipeline changes one file, the component. What `kubectl kustomize` renders from an overlay alone isn't a scenario that runs: the CI renders each one with its component, as Argo CD does, since an entry that matches no image says nothing (fault 25), and checks the signature of each image of B and D.
+Argo CD adds it to the list of components of each overlay before rendering it: the ten images of the shop change, and Redis goes to the copy that the CD keeps, with the same digest. Against one more overlay per scenario on top of each, there is one place that says it, and the CD pipeline changes one file, the component. What `kubectl kustomize` renders from an overlay alone isn't a scenario that runs: the CI renders each one with its component, as Argo CD does, since an entry that matches no image says nothing (fault 25), and checks the signature of each image of B and D.
 
 ## Lab
 

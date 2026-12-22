@@ -120,8 +120,7 @@ def check_scenario(name, objects, factors):
     for dep_name, dep in deployments.items():
         # A patch with a container misspelled adds a container (fault 26).
         names = [c["name"] for c in containers(dep) + pod(dep).get("initContainers", [])]
-        check(names == (["redis"] if dep_name == "redis-cart" else ["server"]), name,
-              f"{dep_name}: containers {names} (fault 26)")
+        check(names == ["server"], name, f"{dep_name}: containers {names} (fault 26)")
         for field, value in APP_POOL.items():
             check(pod(dep).get(field) == value, name,
                   f"{dep_name}: {field} {pod(dep).get(field)}, not the app pool (fault 32)")
@@ -132,7 +131,6 @@ def check_scenario(name, objects, factors):
             else:
                 check(image == f"boutique/{dep_name}:local", name,
                       f"{dep_name}/{c['name']}: image {image} (fault 25)")
-                check(c.get("imagePullPolicy") == "Never", name, f"{dep_name}: pulls its image")
 
     # No label in a selector: that of a Deployment can't change once it exists, and that of a Service
     # can, so a new label leaves the Services without pods (faults 27 and 44).
@@ -355,8 +353,7 @@ def summary(diff):
             if ".labels." in path:
                 path = path[:path.index(".labels.") + len(".labels")]
             path = path.replace("spec.template.spec.", "pod.")
-            for c in ("server", "redis"):
-                path = path.replace(f"containers[{c}]", "containers[*]")
+            path = path.replace("containers[server]", "containers[*]")
             fields.setdefault((kind, path), set()).add(key)
     for (kind, path), keys in sorted(fields.items()):
         lines.append(f"  ~ {kind} x{len(keys)}: {path}")

@@ -31,11 +31,7 @@ resources:
 - recommendationservice.yaml
 - shippingservice.yaml
 patches:
-# What the services have in common, written once: a file of a service only holds what is its own.
+# What the eleven pods have in common, written once: a file of a service only holds what is its own.
 - path: every-pod.yaml
   target:
     kind: Deployment
-- path: every-service.yaml
-  target:
-    kind: Deployment
-    labelSelector: app!=redis-cart

@@ -172,7 +172,7 @@ spec:
   template:
     spec:
       containers:
-        - name: redis
+        - name: server
           resources:
             requests:
               cpu: 70m

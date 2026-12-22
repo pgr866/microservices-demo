@@ -272,7 +272,7 @@ def intruder(namespace, path, result):
     secret = secrets.token_hex(8)
 
     def ask_redis(*command):
-        return execute(namespace, redis["metadata"]["name"], "redis", ["redis-cli", *command]).strip()
+        return execute(namespace, redis["metadata"]["name"], "server", ["redis-cli", *command]).strip()
 
     pods = create(namespace, path, "tools", problems)
     if problems:

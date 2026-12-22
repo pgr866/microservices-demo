@@ -1303,11 +1303,11 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 **Provoked:** the image of a service removed from one of the two nodes of the shop (`crictl rmi`), with the cluster at rest.
 
 - **The cluster has nothing to say.** An image that no pod uses isn't missed by anyone, and the node is `Ready`.
-- **The pod that lands there,** which the scheduler decides anew with each deployment, doesn't start in kind (`ErrImageNeverPull`), and in AKS it downloads the image then.
+- **The pod that lands there,** which the scheduler decides anew with each deployment, downloads the image then; in kind, with the images built here, which are in no registry, it doesn't start.
 
 **What it would cost:** in AKS, the download of an image inside the time that a pod takes to be ready. The recovery of E2 would be that of the registry, in some runs and not in others.
 
-**Signals:** `Pulling` in the events of a pod, for whoever looks; `ErrImageNeverPull`.
+**Signals:** `Pulling` in the events of a pod, for whoever looks; `ErrImageNeverPull` or `ImagePullBackOff` with the images built here.
 
 **Fix (decided):** before the first run, the batch puts a DaemonSet in each pool whose pod mounts every image that its pods may need as a volume. The kubelet has to have them, or fetch them, before it starts, and nothing of them is run, so it works with images that don't even have a shell. Here it stopped after 4 s, saying the node and the image.
 

@@ -87,14 +87,7 @@ spec:
         app: redis-cart
     spec:
       containers:
-      - name: redis
-        securityContext:
-          allowPrivilegeEscalation: false
-          capabilities:
-            drop:
-              - ALL
-          privileged: false
-          readOnlyRootFilesystem: true
+      - name: server
         image: redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
         # No snapshots, and a memory cap of Redis's own, below the limit that the security factor
         # gives the container (256Mi in B and D): when it fills, it evicts the least recently used

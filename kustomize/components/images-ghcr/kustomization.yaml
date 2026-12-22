@@ -36,12 +36,3 @@ images:
   digest: sha256:2aa0845b408786c8be43d8d9a38feb168eb8a79c33e9b1d15b4764d97af2f017
 - name: redis
   newName: ghcr.io/pgr866/boutique/redis
-patches:
-# In kind the images built here are loaded into the nodes and never downloaded; these are. redis-cart has none.
-- target:
-    kind: Deployment
-    labelSelector: app!=redis-cart
-  patch: |-
-    - op: replace
-      path: /spec/template/spec/containers/0/imagePullPolicy
-      value: IfNotPresent

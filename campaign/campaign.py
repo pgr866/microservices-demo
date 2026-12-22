@@ -237,7 +237,7 @@ def images(plan, components=None):
         wanted = sorted(set(re.findall(r"^\s*(?:- )?image: (\S+)\s*$", text, flags=re.MULTILINE)))
         names.append(name := f"images-{pool}")
         labels = {"app.kubernetes.io/name": name}
-        policy = lambda image: "Never" if image.startswith("boutique/") else "IfNotPresent"        # as their pods
+        policy = lambda image: "Never" if image.startswith("boutique/") else "IfNotPresent"        # those built here are in no registry
         volumes = [{"name": f"image-{i}", "image": {"reference": w, "pullPolicy": policy(w)}} for i, w in enumerate(wanted)]
         tolerations = [{"key": "pool", "operator": "Equal", "value": pool, "effect": "NoSchedule"}]
         daemon = {"apiVersion": "apps/v1", "kind": "DaemonSet", "metadata": {"name": name, "namespace": "default", "labels": labels},

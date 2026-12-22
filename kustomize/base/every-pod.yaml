@@ -1,5 +1,6 @@
 # What the eleven pods share, redis-cart included: the app pool (the toleration lets the pod onto its nodes and the
-# nodeSelector sends it there; it takes both) and a user that isn't root.
+# nodeSelector sends it there; it takes both), a user that isn't root, and the least privileges for its container,
+# which is called server in all of them.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -19,3 +20,12 @@ spec:
         runAsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
+      containers:
+      - name: server
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          privileged: false
+          readOnlyRootFilesystem: true

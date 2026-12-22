@@ -74,9 +74,6 @@ def write(tag, registry=REGISTRY, into=COMPONENT):
     base = sorted({i for f in ROOT.glob("kustomize/base/*.yaml")
                    for i in re.findall(r"image:\s*(\S+@sha256:[0-9a-f]{64})", f.read_text()) if not i.startswith("boutique/")})
     lines += [line for i in base for line in (f"- name: {i.split('@')[0].rsplit(':', 1)[0]}", f"  newName: {copies[i.split('@')[1]]}")]
-    lines += ["patches:", "# In kind the images built here are loaded into the nodes and never downloaded; these are. redis-cart has none.",
-              "- target:", "    kind: Deployment", "    labelSelector: app!=redis-cart", "  patch: |-",
-              "    - op: replace", "      path: /spec/template/spec/containers/0/imagePullPolicy", "      value: IfNotPresent"]
     into.parent.mkdir(parents=True, exist_ok=True)
     into.write_text("\n".join(lines) + "\n")
     return []
