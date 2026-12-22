@@ -9,8 +9,24 @@ The system under test is a fork of [Online Boutique](https://github.com/GoogleCl
 **Online Boutique** is composed of 10 microservices written in different
 languages that talk to each other over gRPC.
 
-[![Architecture of
-microservices](/docs/img/architecture-diagram.png)](/docs/img/architecture-diagram.png)
+```mermaid
+flowchart TD
+    frontend --> adservice
+    frontend --> recommendationservice
+    frontend --> productcatalogservice
+    frontend --> cartservice
+    frontend --> shippingservice
+    frontend --> currencyservice
+    frontend --> checkoutservice
+    recommendationservice --> productcatalogservice
+    checkoutservice --> productcatalogservice
+    checkoutservice --> cartservice
+    checkoutservice --> shippingservice
+    checkoutservice --> currencyservice
+    checkoutservice --> paymentservice
+    checkoutservice --> emailservice
+    cartservice --> redis[(redis-cart)]
+```
 
 Find **Protocol Buffers Descriptions** at the [`./protos` directory](/protos).
 
