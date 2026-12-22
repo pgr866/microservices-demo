@@ -186,8 +186,9 @@ jobs:
         id: build
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
-          source: .
-          files: e2e/compose.yaml
+          # From its folder: bake looks for the services from where it runs, and not from where the file is.
+          source: e2e
+          files: compose.yaml
           load: true
 
       - name: Try the shop
