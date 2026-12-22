@@ -43,17 +43,11 @@ The file is available here: https://github.com/GoogleCloudPlatform/microservices
 
 Add your service to the root [`compose.yaml`](/compose.yaml), built from its `Dockerfile.dev`, with a `healthcheck` and `depends_on` for the services it calls, so that `docker compose up` runs it locally.
 
-## 7. Update the Helm chart
-
-Add your newly created service to the Helm chart templates and default values.
-
-The chart is available here: https://github.com/GoogleCloudPlatform/microservices-demo/tree/main/helm-chart
-
-## 8. Add it to the CI
+## 7. Add it to the CI
 
 The stages of its `Dockerfile.dev` have to leave the same files as those of the others, and the service goes in the matrix of [`.github/workflows/ci.yaml`](/.github/workflows/ci.yaml), with its language, the format of the report of its tests and its linter; the coverage that it may not go under is in its stage `test`. [How the CI works](notas/ci.md) says which files. A directory of `src/` that isn't in the matrix makes the CI fail.
 
-## 9. Update the documentation
+## 8. Update the documentation
 
 Finally, update the project's documentation to reflect the addition of your new microservice. This may include:
 

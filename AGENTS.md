@@ -158,7 +158,7 @@ Tres máquinas, que son las 6 CPU que hay (ADR 0017): dos `D2ds_v4` para la tien
 
 ## 3. Sistema bajo prueba (Tareas 1-3, hecho)
 
-Se modifica el fork en vez de copiar `src/` a un repo nuevo: los manifiestos y `kustomize/` ya existen y el historial de git es evidencia citable del proceso. Todo lo exclusivo de Google Cloud se eliminó. El Terraform de GCP se sustituyó por el de Azure. **`helm-chart/` sigue solo como referencia y se borra antes de publicar el repo**, con lo que depende de él: `helm-chart-ci.yaml` y sus referencias en los otros workflows (también el `loadgenerator` de su chart, que usa la imagen de Google). `src/loadgenerator/` (Locust) se borró al llegar la carga con k6 (Tarea 12).
+Se modifica el fork en vez de copiar `src/` a un repo nuevo: los manifiestos y `kustomize/` ya existen y el historial de git es evidencia citable del proceso. Todo lo exclusivo de Google Cloud se eliminó. El Terraform de GCP se sustituyó por el de Azure. `helm-chart/` y su workflow se borraron el 22 de diciembre de 2026 (revisión a fondo): nada los usaba. `src/loadgenerator/` (Locust) se borró al llegar la carga con k6 (Tarea 12).
 
 ### Qué se hizo en cada servicio
 
@@ -349,7 +349,6 @@ Decidido en el bloque:
 Pendiente:
 - **El plan en cada PR, descartado** (ADR 0018): con el clúster destruido diría siempre «crear todo», enseñaría los identificadores de la cuenta en un log público y obligaría a que las PR entraran en Azure y escribieran en el repositorio. Va en el pipeline de Infra, justo antes de crear (Tarea 11).
 - **El render de AKS**, con su componente de imágenes (Tarea 10).
-- `helm-chart-ci`, heredado de Google, sigue aparte y se borra con lo que comprueba.
 
 ---
 
@@ -616,8 +615,6 @@ Pendiente de la tarea:
 
 **Pendiente:**
 - **AKS:** escrito, con Terraform y el parámetro `aks` (Tarea 7); queda crearlo y, en la CD, el componente de imágenes (Tarea 10).
-
-La carpeta `helm-chart/` no se usa.
 
 ## Tarea 14 — Observabilidad (Prometheus + Grafana) 🔄
 

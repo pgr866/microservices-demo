@@ -2600,9 +2600,9 @@ def judge_ci(written, services):
         wrong.append("ci.yaml: the job ci has to run always(): skipped, GitHub takes it as passed")
     if [s.get("with", {}).get("jobs") for s in last["steps"]] != ["${{ toJSON(needs) }}"]:
         wrong.append("ci.yaml: the job ci has to look at how every job of its needs ended, and only at that")
-    # A workflow apart can't be waited for: the one here is inherited, and goes with what it checks.
+    # A workflow apart can't be waited for.
     wrong += [f"{file} runs in the pull requests apart from ci, which can't wait for it: its jobs go in ci.yaml"
-              for file, workflow in written.items() if file not in ("ci.yaml", "helm-chart-ci.yaml") and "pull_request" in workflow["on"]]
+              for file, workflow in written.items() if file != "ci.yaml" and "pull_request" in workflow["on"]]
     # The stages that block: those of tests in every service, and that of data races in those in Go.
     blocks = {s["with"]["target"]: s.get("if", "") for s in each["steps"]
               if "target" in s.get("with", {}) and not s.get("continue-on-error")}
