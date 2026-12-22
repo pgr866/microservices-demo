@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.404-alpine3.24@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7 AS builder
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0.405-alpine3.25@sha256:13358777d2b00b97ba6b357a97a16907f57a87c36755c8acc78870a0a12f367c AS builder
 ARG TARGETARCH
 RUN apk add --no-cache gcompat
 WORKDIR /app
@@ -35,7 +35,7 @@ RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages dotnet publish cart
     -c release \
     -o /cartservice
 
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0.15-alpine3.24@sha256:52a2a345be27cc05c35f20bdcb4fa7cdfe9dac0ee7d8b8cd9114d2a44a96b7f5
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0.16-alpine3.25@sha256:0407eccd905801824396415e639694ef60a470852ad6adfc03bb63b23f78433a
 # apk upgrade: the security fixes published since the base image was built.
 RUN apk upgrade --no-cache && \
     apk del --no-cache apk-tools && \

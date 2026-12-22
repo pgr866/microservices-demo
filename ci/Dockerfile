@@ -2,29 +2,29 @@
 # on any machine, and never with those that the runner of GitHub happens to have. See README.md.
 
 # Vulnerabilities, on its own: images.py runs it against the Docker of the machine.
-FROM aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb AS trivy
+FROM aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS trivy
 
 # The CD (publish.py, .github/workflows/cd.yaml): cosign signs each image with the identity of the job that runs it, and
 # checks the signature as Kyverno will.
-FROM ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769 AS cosign
+FROM ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d AS cosign
 
 # What there is in Azure: the version that the state is written with (terraform/*/versions.tf).
 FROM hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f AS terraform
 
 # The job that gets into Azure (.github/workflows/infra.yaml), with what it needs and nothing else.
-FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS infra
+FROM python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS infra
 COPY --from=terraform /bin/terraform /usr/local/bin/
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 WORKDIR /repo
 ENTRYPOINT ["python3", "azure/infra.py"]
 
-FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS helm
+FROM python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS helm
 # The version that Argo CD 3.6.4 brings: it is the one that renders the charts in the cluster.
 ADD --checksum=sha256:d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983 \
     https://get.helm.sh/helm-v4.3.2-linux-amd64.tar.gz /tmp/helm.tar.gz
 RUN tar -xzf /tmp/helm.tar.gz -C /usr/local/bin --strip-components 1 linux-amd64/helm
 
-FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS platform
+FROM python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS platform
 # bash and jmespath, for terraform/bootstrap.sh and the az that checks.py makes up for it; git, for kustomize to read the
 # definitions of Gateway API where Argo CD reads them.
 RUN apk add --no-cache bash jq git \
@@ -51,7 +51,7 @@ COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/
 # The workflows, the shell scripts and those in Python.
 COPY --from=rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 /usr/local/bin/actionlint /usr/local/bin/
 COPY --from=koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 /bin/shellcheck /usr/local/bin/
-COPY --from=ghcr.io/astral-sh/ruff:0.17.6@sha256:2671e9bf3e50c24a88e731f209f9bf01c0360da6857ae36bca680b222efc3528 /ruff /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/ruff:0.17.8@sha256:49a800f3cfca89f992186078528dc5b8d331c25256b215b598dabcaa982f98fb /ruff /usr/local/bin/
 COPY checks.py capacity.toml fake_aks.py fake_azure.py fake_infra.py fake_terraform.py jobs.toml kube-linter.toml refused-pod.yaml terraform.toml /ci/
 # HOME: whoever runs it isn't in /etc/passwd (--user), and helm and kubectl keep files there.
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp KUBECONFIG=/dev/null

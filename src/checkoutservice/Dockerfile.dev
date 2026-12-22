@@ -1,12 +1,12 @@
 # One stage per README command, plus reports (the CI) and dev (hot reload).
-FROM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS base
+FROM golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS base
 ENV GOCACHE=/cache/go-build GOMODCACHE=/cache/go-mod GOBIN=/usr/local/bin
 WORKDIR /app
-COPY --from=golangci/golangci-lint:v2.15.0-alpine@sha256:2ba875b990f1d8501ad4ec19be1ea0701e316ec3a4b764f7b129f62f01318bbf /usr/bin/golangci-lint /usr/local/bin/
+COPY --from=golangci/golangci-lint:v2.16.0-alpine@sha256:6f57a3cf4ec1cfcfc6d7f17eaf42b139372d760baa4b4ef11323d72d0be28ad5 /usr/bin/golangci-lint /usr/local/bin/
 
 # Apart from base, so that the tests and the linter don't wait for them to compile.
 FROM base AS govulncheck
-RUN --mount=type=cache,id=go-build,target=/cache/go-build go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+RUN --mount=type=cache,id=go-build,target=/cache/go-build go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
 FROM base AS tools
 COPY --from=govulncheck /usr/local/bin/govulncheck /usr/local/bin/
@@ -112,8 +112,8 @@ COPY --from=codegen-run /repo/src/app/genproto/ /genproto/
 FROM tools AS dev
 COPY --from=fullstorydev/grpcurl:v1.9.3-alpine@sha256:4614424ed58e9b9837c48b6b8eadb9ef40491d5af3499bcc8b378e9c64a9e4a9 /bin/grpcurl /usr/local/bin/
 RUN apk add --no-cache git bash gcompat \
-    && go install github.com/air-verse/air@v1.67.4 \
-    && go install golang.org/x/tools/gopls@v0.24.0 \
+    && go install github.com/air-verse/air@v1.68.0 \
+    && go install golang.org/x/tools/gopls@v0.25.0 \
     && go clean -cache -modcache \
     && adduser -D -u 1000 dev \
     && mkdir -p /cache && chown -R dev:dev /cache /go

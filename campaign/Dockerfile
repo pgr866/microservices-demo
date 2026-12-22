@@ -4,7 +4,7 @@
 
 # The jobs plan and round: Python, kubectl, git for the commit that is measured, envsubst for the Jobs of k6/run.sh, and the
 # GNU tools that the scripts were written with (date with milliseconds, sed -i), not those of Alpine.
-FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS pipeline
+FROM python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS pipeline
 RUN apk add --no-cache bash coreutils sed grep gawk git gettext-envsubst
 # The version of the cluster (kind/cluster.yaml, terraform/cluster), the same as in ci/Dockerfile.
 COPY --from=registry.k8s.io/kubectl:v1.36.4@sha256:b8d523e7b8cdc5e3caa0f8891ee9f504abf137dec786e6e0ddd33e4f272c2f13 /bin/kubectl /usr/local/bin/
