@@ -12,8 +12,6 @@ crds:
 
 # It reads from the Gateway which certificate to ask for.
 config:
-  apiVersion: controller.config.cert-manager.io/v1alpha1
-  kind: ControllerConfiguration
   gatewayAPI:
     enabled: true
 

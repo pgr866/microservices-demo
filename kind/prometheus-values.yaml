@@ -16,8 +16,6 @@ kubeProxy:
   enabled: false
 coreDns:
   enabled: false
-windowsMonitoring:
-  enabled: false
 
 # From here on, each list says which metrics to keep, only those that something reads: the rest would
 # fill the memory. A new query needs its metric in its list, or it comes back empty, without an error

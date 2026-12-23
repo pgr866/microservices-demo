@@ -13,10 +13,6 @@ configs:
     admin.enabled: false
     users.anonymous.enabled: true
 
-    # It asks git every 2 min, and up to 1 more: a commit takes at most 3 to arrive.
-    timeout.reconciliation: 120s
-    timeout.reconciliation.jitter: 60s
-
     # It never touches the faults of Chaos Mesh: k6/run.sh creates and deletes them.
     resourceExclusionsAdditional:
       - apiGroups: [chaos-mesh.org]
