@@ -1012,7 +1012,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 ## 35. A load with fixed users that misses the worst moments
 
-**Provoked:** scenario A, with the mesh and one replica per service, under two loads at once of the same mix of pages ([`k6/lib/mix.js`](../k6/lib/mix.js)), 30 s of warm-up and 2 min of measurement each: one at a constant arrival rate, 20 page loads a second whatever the shop's latency ([`k6/load.js`](../k6/load.js)); the other with 10 fixed users, each loading a page and waiting 0.5 s before the next, ~20 a second when the shop answers at once ([`k6/lab/fixed-vus.js`](../k6/lab/fixed-vus.js)). Once with a pod-kill of the catalog; once with the catalog frozen for 10 s (`kill -STOP` of its process, [freeze a pod](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#freeze-a-pod)).
+**Provoked:** scenario A, with the mesh and one replica per service, under two loads at once of the same mix of pages ([`k6/lib/mix.js`](../k6/lib/mix.js)), 30 s of warm-up and 2 min of measurement each: one at a constant arrival rate, 20 page loads a second whatever the shop's latency ([`k6/load.js`](../k6/load.js)); the other with 10 fixed users, each loading a page and waiting 0.5 s before the next, ~20 a second when the shop answers at once ([`fixed-vus.js`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/k6/lab/fixed-vus.js)). Once with a pod-kill of the catalog; once with the catalog frozen for 10 s (`kill -STOP` of its process, [freeze a pod](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#freeze-a-pod)).
 
 - **With the pod-kill, both saw the same.** 61 and 60 failed pages (503, no replica could answer), a p95 of 38 and 41 ms. The 503 came at once: the fixed users got their answer as fast as ever, and went on asking at their pace.
 - **With the freeze, the fixed users saw a shop almost unharmed.** Each page that needed the catalog waited for the deadline of the proxy (1 s) and failed. The constant rate kept asking 20 pages a second, all of them slow: a p95 of 1,002 ms and 157 failed pages. The fixed users, each stuck on its page, asked ~7 a second instead of 20: a p95 of 49 ms and 59 failed pages, 2.7 times fewer.
@@ -1021,7 +1021,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** fewer requests sent while the shop was slow (the request rate drops in the same minutes as the latency rises); a p95 that stays low while the p99 jumps; a different count of failures from two generators for the same fault.
 
-**Fix (decided):** the load and the witness of the campaign ask at a constant arrival rate, the same in the four scenarios (an open model), as AGENTS.md had set; the witness is an open model too, a new user every 0.5 s. A load with fixed users stays only as the lab of this fault. A fault that fails at once (a pod-kill with the mesh) hides nothing either way; one that hangs (a gray failure that drops packets, E2b) needs the open model.
+**Fix (decided):** the load and the witness of the campaign ask at a constant arrival rate, the same in the four scenarios (an open model), as AGENTS.md had set; the witness is an open model too, a new user every 0.5 s. The load with fixed users was only the lab of this fault, and was deleted on 2026-12-23. A fault that fails at once (a pod-kill with the mesh) hides nothing either way; one that hangs (a gray failure that drops packets, E2b) needs the open model.
 
 ## 36. The load generator as the bottleneck
 

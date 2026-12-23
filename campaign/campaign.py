@@ -390,7 +390,7 @@ def attempt(out, plan, cell, number, head):
     if cell.get("steps"):
         ours |= {"RATES": ",".join(map(str, cell["steps"])), "STEP": cell["step"], "STOP": "false"}
     # Nothing of the shell it was started from: a RATE left there would be the rate of the run.
-    env = {k: v for k, v in os.environ.items() if k not in ("RATES", "STEP", "STOP", "MAX_VUS", "CPU")}
+    env = {k: v for k, v in os.environ.items() if k not in ("RATES", "STEP", "STOP")}
     machine = Machine(where / "machine.csv") if plan.get("machine") else None
     if machine:
         machine.start()

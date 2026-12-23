@@ -1,19 +1,14 @@
 #!/usr/bin/env python3
-"""Split the logs of a run of k6 into its summaries and the witness's page loads.
-
-run.sh keeps the log of each pod of a run in results/<run>/<role>.log, and how its container ended
-in <role>.state (OOMKilled, exit code 137: killed for lack of memory). The log holds k6's own
-messages, the line of JSON of each page load of the witness (witness.js), and at the end the
-summary of the run (lib/run.js), a few lines for a person and one of JSON after the word SUMMARY.
-This writes, next to each log:
-
-    <role>-summary.json     the summary of k6: every metric and submetric of the run, exact
-    <role>-requests.csv     the witness only: one row per page load (when asked, how long, answer)
-
-and prints the summary of each role and k6's own warnings (a VU short, a push to Prometheus that
-failed), which say whether k6 sent what it was asked to. Only the standard library of Python.
+"""Split the log of each k6 of a run into its summary and the pages of the witness.
 
     python3 k6/collect.py results/<run>
+
+From <role>.log, and <role>.state (how its container ended), which run.sh leaves there, it writes:
+
+    <role>-summary.json     every number of the summary of k6
+    witness-requests.csv    one row per page of the witness: when, how long, the answer
+
+and prints the numbers, and what k6 complained about.
 """
 import csv
 import datetime
@@ -66,8 +61,7 @@ def main():
             (out / f"{role}-summary.json").write_text(json.dumps(summary, indent=1) + "\n")
             for line in people:
                 print(f"   {line}")
-            # An iteration k6 didn't start for lack of a VU was never sent: the shop got less than
-            # the rate asked, and looked better for it (fault 36). Such a run measures another rate.
+            # An iteration that k6 never sent: the shop got less load than asked, and looked better for it (fault 36).
             dropped = sum(v.get("count", 0) for k, v in summary["metrics"].items()
                           if k.startswith("dropped_iterations{scenario:") and "warmup" not in k)
             if dropped:
@@ -79,7 +73,6 @@ def main():
                 for r in requests:
                     w.writerow([iso(r["t"]), r["t"], r["ms"], r["phase"], r["step"], r["status"], r.get("error", "")])
             print(f"   {len(requests)} page loads in {role}-requests.csv")
-        # k6's own messages: what it couldn't do (VUs short, pushes refused) and why it stopped.
         for line in messages[:10]:
             print(f"   k6: {line}")
         if len(messages) > 10:

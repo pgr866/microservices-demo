@@ -50,6 +50,8 @@ import threading
 import time
 import tomllib
 import traceback
+import urllib.parse
+import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -58,7 +60,6 @@ for folder in ("argocd", "campaign", "chaos", "isolation", "k6", "observability"
 import campaign  # noqa: E402
 import e3  # noqa: E402
 import export  # noqa: E402
-import mttr  # noqa: E402
 import scenario  # noqa: E402
 from inject import get, iso, kubectl, poll, ready, restarts, when  # noqa: E402
 from public import public  # noqa: E402
@@ -240,7 +241,7 @@ class Session:
         where = self.out / name
         lasts = 80 if "intruder" in fault else campaign.seconds(LOAD["WARMUP"]) + campaign.seconds(length) + 15
         say(f"a run: {fault} on scenario {which.upper()}, {lasts / 60:.0f} min")
-        env = {k: v for k, v in os.environ.items() if k not in ("RATES", "STEP", "STOP", "MAX_VUS", "CPU")}
+        env = {k: v for k, v in os.environ.items() if k not in ("RATES", "STEP", "STOP")}
         env |= LOAD | {"DURATION": length, "FAULT": fault, "OUT": str(self.out)}
         self.out.mkdir(parents=True, exist_ok=True)
         began = time.time()
@@ -273,7 +274,9 @@ class Session:
     def ask(self, expression, at=None):
         """A query of Prometheus: each series with its labels, and its value."""
         with campaign.prometheus() as url:
-            return [(r["metric"], float(r["value"][1])) for r in mttr.prometheus(url, expression, at or time.time())]
+            query = urllib.parse.urlencode({"query": expression, "time": at or time.time()})
+            with urllib.request.urlopen(f"{url}/api/v1/query?{query}", timeout=30) as answer:
+                return [(r["metric"], float(r["value"][1])) for r in json.load(answer)["data"]["result"]]
 
     def clean(self):
         """Nothing of this stays in the cluster, however it ends: what does, if anything."""
@@ -679,7 +682,7 @@ def sources(s):
 
     def wrong():
         with campaign.prometheus() as url:
-            with mttr.urllib.request.urlopen(f"{url}/api/v1/targets?state=active", timeout=30) as answer:
+            with urllib.request.urlopen(f"{url}/api/v1/targets?state=active", timeout=30) as answer:
                 targets = json.load(answer)["data"]["activeTargets"]
         out = []
         for name, n in wanted.items():
@@ -694,7 +697,7 @@ def sources(s):
     # Once Argo CD has written what it has to read, it takes a minute or more to get to it. And then, a minute of what it reads now.
     synced = {name: at for name, (at, _) in syncs().items()}
     time.sleep(max(0, max(synced[name] for name in ("kube-prometheus-stack", "observability")) + SETTLE - time.time()))
-    with campaign.prometheus() as url, mttr.urllib.request.urlopen(f"{url}/api/v1/status/runtimeinfo", timeout=30) as answer:
+    with campaign.prometheus() as url, urllib.request.urlopen(f"{url}/api/v1/status/runtimeinfo", timeout=30) as answer:
         loaded = when(json.load(answer)["data"]["lastConfigTime"])
     time.sleep(max(0, loaded + 90 - time.time()))
     poll(time.time() + SETTLE, lambda: not wrong(), every=10)

@@ -46,7 +46,7 @@ The first block of Task 12: the load of the experiment and the user who watches 
 
 ## The two recovery times (decided, ADR 0005)
 
-The second recovery time ends at the first moment after the fault from which every window of 10 s within the next 30 s is at least as good as the worst window of 10 s of the minute before the fault, as the share of the witness's page loads that worked. [`k6/mttr.py`](../../k6/mttr.py) computes it from the witness's record, to the millisecond, and the first from kube-state-metrics, with the same origin, the fault.
+The second recovery time ends at the first moment after the fault from which every window of 10 s within the next 30 s is at least as good as the worst window of 10 s of the minute before the fault, as the share of the witness's page loads that worked. [`k6/mttr.py`](../../k6/mttr.py) computes it from the witness's record, to the millisecond, and the first from the new pod's own timestamps, with the same origin, the fault.
 
 - **A, one replica, at 72 page loads a second:** the new pod ready 2 s after the pod-kill; the witness failed from 0.2 to 2.6 s and was served again at 3.1 s (6 failed purchases).
 - **B, one replica, at 20:** the new pod ready at 4 s; the witness served again at 4.5 and 4.9 s, in two runs (9 failed purchases each).

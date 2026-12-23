@@ -2549,7 +2549,7 @@ def check_autoscaling():
 
 def check_k6():
     """Each script of k6 loads: its syntax, what it imports and its options"""
-    scripts = [p for folder in ("k6", "k6/lab", "e2e") for p in REPO.glob(f"{folder}/*.js")]
+    scripts = [p for folder in ("k6", "e2e") for p in REPO.glob(f"{folder}/*.js")]
     wrong = []
     for script in sorted(scripts):
         out = run("k6", "inspect", script)

@@ -41,7 +41,6 @@ Two intruders by five attempts, in turns with the control. `results/<run>/fault.
 ```sh
 FAULT=isolation/e3-neighbor.yaml k6/run.sh boutique-a a-1      # the load, the witness and the neighbor from minute 2 to 4 of the measurement
 python3 k6/slowdown.py results/a-1                             # what it cost, again
-python3 k6/slowdown.py results/a-2 --start 2026-12-03T17:00:00Z --end 2026-12-03T17:02:00Z     # the same two stretches of a run without any
 ```
 
 ```text

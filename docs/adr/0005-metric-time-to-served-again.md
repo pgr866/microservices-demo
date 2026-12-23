@@ -23,7 +23,7 @@ Measured in kind on 2026-12-01 ([`docs/notas/load.md`](../notas/load.md)): a pod
 
 ## Consequences
 
-- The two recovery times share their origin, the fault, and are computed side by side by `mttr.py`, the first from kube-state-metrics in Prometheus and the second from the witness's own record.
+- The two recovery times share their origin, the fault, and are computed side by side by `mttr.py`, the first from the new pod's own timestamps and the second from the witness's own record.
 - The witness asks for a purchase every 0.5 s, and stops at the first page that fails: during an outage, ~2 page loads a second, so the second MTTR is known to ~0.5 s, about the precision of the first (1 s).
 - The window (10 s), the baseline (60 s) and the hold (30 s) are fixed now, before the campaign, and are the same in the four scenarios. A fault that comes back after 30 s of normal service counts as over at the first return.
 - It measures success, not latency: a page that works slowly counts as served. The latency during and after the fault is H1's and the witness's p95, apart.
