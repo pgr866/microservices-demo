@@ -1,6 +1,6 @@
 # What Argo CD deploys
 
-[Argo CD](https://argo-cd.readthedocs.io) is a program inside the cluster that compares what this repository says with what is there, and makes it the same (Task 13). This directory says what it deploys, from where and how far it reaches. What it is, the measurements and what they mean are in the [note](../docs/notas/argocd.md); how it goes wrong without a word, in the [fault catalog](../docs/fault-catalog.md) (43 to 48); why the tools follow git by themselves and the scenarios don't, in [ADR 0008](../docs/adr/0008-scenarios-deployed-on-request.md); the install, in [`kind/README.md`](../kind/README.md#use).
+[Argo CD](https://argo-cd.readthedocs.io) is a program inside the cluster that compares what this repository says with what is there, and makes it the same (Task 13). This directory says what it deploys, from where and how far it reaches. What it is, the measurements and what they mean are in the [note](../docs/notas/argocd.md); how it goes wrong without a word, in the [fault catalog](../docs/fault-catalog.md) (43 to 48); why the tools follow git by themselves and the scenarios don't, in [ADR 0008](../docs/adr/0008-scenarios-deployed-on-request.md); [`kind/up.sh`](../kind/up.sh) installs it, with the tools.
 
 | File | What it holds |
 |---|---|
@@ -29,7 +29,7 @@
 The application `tools`, at `main`: Prometheus and Grafana, `observability/`, Chaos Mesh, the namespace of k6 and, only in kind, metrics-server ([`autoscaling/`](../autoscaling/README.md)), with the values of [`kind/`](../kind/README.md). What changes in `main` arrives within 3 min, what is changed by hand is put back, and what leaves git is deleted.
 
 ```sh
-kubectl apply -f argocd/projects.yaml -f argocd/tools.yaml
+kind/up.sh                                                     # Argo CD, its projects and this application; again, if projects.yaml changes
 kubectl get applications -n argocd                             # each one Synced and Healthy
 ```
 
@@ -92,7 +92,7 @@ Each application belongs to a project, and is refused if it asks for anything ou
 | `scenarios` | This repository | The namespaces `boutique-*` |
 | `default` | Nothing | Nothing: for an application that forgets its project |
 
-What that is worth: an overlay with a role of cluster admin was refused whole, and nothing of it was applied. But it is Argo CD that keeps to it, not Kubernetes: its ServiceAccount may do anything in the cluster, and who may push to `main` chooses what it deploys, also another application in the project `tools`. The projects stop a mistake; what stops a person is who may push to the repository, and who may write in the namespace `argocd`. That is also why [`projects.yaml`](projects.yaml) is applied by hand (by Terraform in AKS) and isn't among what Argo CD syncs: a commit could widen its own limits.
+What that is worth: an overlay with a role of cluster admin was refused whole, and nothing of it was applied. But it is Argo CD that keeps to it, not Kubernetes: its ServiceAccount may do anything in the cluster, and who may push to `main` chooses what it deploys, also another application in the project `tools`. The projects stop a mistake; what stops a person is who may push to the repository, and who may write in the namespace `argocd`. That is also why [`projects.yaml`](projects.yaml) is applied by `kind/up.sh` (by Terraform in AKS) and isn't among what Argo CD syncs: a commit could widen its own limits.
 
 ## What is never here
 

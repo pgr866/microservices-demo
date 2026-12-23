@@ -1,5 +1,5 @@
 # Chaos Mesh, which provokes the faults of the experiment (E2 and E2b, chaos/), on kind, as it will
-# go to AKS (Task 13, from the app-of-apps of Argo CD). Chart version in README.md#versions.
+# go to AKS (Task 13, from the app-of-apps of Argo CD). Chart version in argocd/tools.
 #
 # Two parts. The controller, a pod that reads each experiment (an object of the API) and has it done:
 # it deletes the pod of a pod-kill itself, through the API. The agent (chaos-daemon), a DaemonSet,

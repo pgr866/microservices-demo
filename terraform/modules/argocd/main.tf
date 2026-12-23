@@ -1,6 +1,6 @@
-# Argo CD, and the three files of argocd/ that are applied by hand in kind: what it may do (projects.yaml) and the two
-# applications that hold all the others (tools.yaml and scenarios.yaml). From there on it is Argo CD that deploys,
-# from git, and Terraform knows nothing of it.
+# Argo CD, and the three files of argocd/ that kind/up.sh and argocd/session.sh apply in kind: what it may do
+# (projects.yaml) and the two applications that hold all the others (tools.yaml and scenarios.yaml). From there on it is
+# Argo CD that deploys, from git, and Terraform knows nothing of it.
 locals {
   root = "${path.module}/../../.."
 
@@ -27,7 +27,7 @@ resource "helm_release" "argocd" {
   name             = "argocd"
   repository       = "https://argoproj.github.io/argo-helm"
   chart            = "argo-cd"
-  version          = "10.20.4" # as in kind/README.md#use
+  version          = "10.20.4" # as in kind/up.sh
   namespace        = "argocd"
   create_namespace = true
   values           = [file("${local.root}/kind/argocd-values.yaml")]

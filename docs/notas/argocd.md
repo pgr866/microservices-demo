@@ -1,6 +1,6 @@
 # GitOps: Argo CD
 
-Task 13: that the cluster deploys what is in git, and only that. [Argo CD](https://argo-cd.readthedocs.io) in kind, the tools and the scenarios deployed from this repository, and a run with it working. Everything was done on the kind cluster on 2026-12-02, at 20 page loads a second, against a lab branch on GitHub since deleted. The faults provoked are in the [fault catalog](../fault-catalog.md) (43 to 48); the decision that shapes the rest, in [ADR 0008](../adr/0008-scenarios-deployed-on-request.md); the commands, in [`argocd/README.md`](../../argocd/README.md) and [`kind/README.md`](../../kind/README.md#use). This note keeps the model, the measurements and what they mean for the experiment.
+Task 13: that the cluster deploys what is in git, and only that. [Argo CD](https://argo-cd.readthedocs.io) in kind, the tools and the scenarios deployed from this repository, and a run with it working. Everything was done on the kind cluster on 2026-12-02, at 20 page loads a second, against a lab branch on GitHub since deleted. The faults provoked are in the [fault catalog](../fault-catalog.md) (43 to 48); the decision that shapes the rest, in [ADR 0008](../adr/0008-scenarios-deployed-on-request.md); the commands, in [`argocd/README.md`](../../argocd/README.md) and [`kind/README.md`](../../kind/README.md). This note keeps the model, the measurements and what they mean for the experiment.
 
 ## What it is
 
@@ -126,6 +126,6 @@ Alone, A gives the numbers of before; next to another scenario, a second more, w
 
 ## Pending
 
-- **AKS** (Task 7, written and tried on kind, [terraform.md](terraform.md)): Terraform installs Argo CD and applies the three files of `argocd/` by hand here; what changes there (what some tools reserve, three replicas of Kyverno, the memory of Prometheus, the images) goes in with one parameter, `aks`, of the two applications that hold the rest.
+- **AKS** (Task 7, written and tried on kind, [terraform.md](terraform.md)): Terraform installs Argo CD and applies the three files of `argocd/`, which `kind/up.sh` and `argocd/session.sh` apply here; what changes there (what some tools reserve, three replicas of Kyverno, the memory of Prometheus, the images) goes in with one parameter, `aks`, of the two applications that hold the rest.
 - **The images of the registry** (Task 10): one component, which the ApplicationSet adds to every scenario ([`argocd/README.md`](../../argocd/README.md#the-images-of-the-registry)), that of the registry of GitHub, in kind since the second block of Task 10 and in AKS too ([ADR 0027](../adr/0027-aks-reads-the-registry-of-github.md)).
 - **`main` protected** on GitHub, once CI is there (Task 6).

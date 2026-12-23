@@ -3,7 +3,7 @@
 # (app-of-apps): those of tools/, a small Helm chart with a single blank, the revision. See README.md.
 #
 # It follows main by itself: a commit that changes a tool arrives within 3 min, what is changed by hand
-# is undone, and what leaves git is deleted. Applied by hand once (in AKS, by Terraform).
+# is undone, and what leaves git is deleted. kind/up.sh applies it (in AKS, Terraform).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

@@ -71,7 +71,7 @@ Each service has a devcontainer in [`.devcontainer/<service>`](/.devcontainer) t
 
 ### Kubernetes
 
-[`kind/`](/kind/README.md) creates a local multi-node cluster with Cilium, set up like the AKS one (`./kind/up.sh`). To try the shop there, with the images of the registry of GitHub and without any factor of the experiment:
+[`kind/`](/kind/README.md) creates a local multi-node cluster, set up like the AKS one, with Argo CD and the tools (`./kind/up.sh`). To try the shop there, with the images of the registry of GitHub and without any factor of the experiment:
 
 ```sh
 kubectl create namespace boutique

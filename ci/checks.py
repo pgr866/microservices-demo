@@ -197,7 +197,7 @@ def charts(aks=False):
     """What each chart gives with the values of this repository, as Argo CD renders it, in kind or in AKS: those of
     somebody else, and those of this repository that an application takes with values of its own (the entrance). And
     what a folder of somebody else's repository gives (the definitions of Gateway API), with no chart nor values. Argo CD
-    itself goes too: it is installed by hand, with the version of kind/README.md."""
+    itself goes too: kind/up.sh installs it, and says its version."""
     found, rendered = {}, {}
     for app in applications(aks):
         if app["kind"] != "Application":
@@ -223,12 +223,12 @@ def charts(aks=False):
                               spec["destination"]["namespace"], [values], spec.get("ignoreDifferences", []))
             elif source["repoURL"] != OURS and "path" in source:
                 rendered[who] = (remote(source["repoURL"], source["path"], source["targetRevision"]), None, None, None, [], None)
-    version = re.search(r"helm install argocd argo/argo-cd --version (\S+)", (REPO / "kind/README.md").read_text())
+    version = re.search(r"^ARGOCD_VERSION=(\S+)", (REPO / "kind/up.sh").read_text(), re.M)
     if not version:
-        raise Failed("kind/README.md no longer says the version of the chart of Argo CD")
+        raise Failed("kind/up.sh no longer says the version of the chart of Argo CD")
     if (terraform := re.search(r'version\s+= "([^"]+)" # as in kind',
                                (REPO / "terraform/modules/argocd/main.tf").read_text())) is None or terraform[1] != version[1]:
-        raise Failed(f"Argo CD: kind/README.md installs the chart {version[1]}, and terraform/modules/argocd another one")
+        raise Failed(f"Argo CD: kind/up.sh installs the chart {version[1]}, and terraform/modules/argocd another one")
     chart = pull("https://argoproj.github.io/argo-helm", "argo-cd", version[1])
     found["argocd"] = (chart, "argocd", "argocd", [REPO / "kind/argocd-values.yaml"], None)
     return {app: (template(*how[:4]), *how) for app, how in found.items()} | rendered

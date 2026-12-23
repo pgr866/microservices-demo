@@ -3,7 +3,7 @@
 # the limits of its project is refused, with the reason in its status. See README.md.
 #
 # It is Argo CD itself that keeps to them, not the API server: its ServiceAccount may do anything in the
-# cluster. And they are applied by hand (in AKS, by Terraform), never by Argo CD: if they were among
+# cluster. And it is kind/up.sh that applies them (in AKS, Terraform), never Argo CD: if they were among
 # what it deploys from git, a commit could widen its own limits.
 
 # The project Argo CD creates for the applications that name none, which allows everything. Emptied, so

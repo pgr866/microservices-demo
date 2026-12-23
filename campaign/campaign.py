@@ -250,8 +250,7 @@ def images(plan):
             ready = lambda: get("daemonset", name, "-n", "default")["status"].get("numberReady", 0) == nodes > 0
             scenario.poll(900, lambda: ready() or missing(), every=2)
             if not ready():
-                raise Stop(f"an image isn't on every node of {pool}: {missing() or 'it is taking more than 15 min'} "
-                           "(kind/README.md#images)")
+                raise Stop(f"an image isn't on every node of {pool}: {missing() or 'it is taking more than 15 min'}")
         say("every image is on every node that needs it")
     finally:
         kubectl("delete", "daemonset", *names, "-n", "default", "--ignore-not-found", check=False)

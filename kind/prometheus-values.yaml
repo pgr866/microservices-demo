@@ -1,6 +1,6 @@
 # kube-prometheus-stack (Prometheus, its operator, kube-state-metrics, node-exporter and Grafana)
 # on kind, as it will go to AKS (Task 13, from the app-of-apps of Argo CD). Chart version in
-# README.md#versions. What Prometheus reads besides the defaults of the chart (Cilium,
+# argocd/tools. What Prometheus reads besides the defaults of the chart (Cilium,
 # istiod, the proxies, Kyverno), the recording rules and the dashboards are objects of their own,
 # in observability/.
 #

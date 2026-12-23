@@ -1,4 +1,4 @@
-# Values of the Kyverno chart for the kind cluster (see README.md#versions).
+# Values of the Kyverno chart for the kind cluster (its version, in argocd/scenarios).
 #
 # Kyverno only sees the namespaces with the security factor (scenarios B and D), labeled
 # security=on: the API server doesn't even call it for the others, so A and C pay nothing for it,

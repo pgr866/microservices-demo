@@ -19,13 +19,8 @@ NAME=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb
 began=$SECONDS
 say() { printf '\n%s  %s\n' "$(date +%T)" "$*"; }
 
-say "the cluster: kind/up.sh"
-kind/up.sh
-say "Argo CD, and the tools at $REVISION"
-helm install argocd argo-cd --repo https://argoproj.github.io/argo-helm --version 10.20.4 -n argocd --create-namespace \
-  -f kind/argocd-values.yaml --wait --timeout 15m
-kubectl apply -f argocd/projects.yaml
-sed "s|targetRevision: main\$|targetRevision: $REVISION|" argocd/tools.yaml | kubectl apply -f -
+say "the cluster, with Argo CD and the tools at $REVISION: kind/up.sh"
+kind/up.sh "$REVISION"
 say "a session at $REVISION"
 argocd/session.sh start "$REVISION"
 say "everything that the scenarios need, synced and healthy"

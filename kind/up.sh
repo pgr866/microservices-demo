@@ -1,12 +1,16 @@
 #!/bin/sh
-# Creates the kind cluster (if missing) and installs or updates Cilium.
-# Safe to run again: it only applies what changed.
+# Creates the kind cluster (if missing) with all that it holds at rest: Cilium, Argo CD, and the tools that Argo CD
+# installs from git. Safe to run again: it only applies what changed.
+#
+#   kind/up.sh [revision]    # the branch, tag or commit of GitHub that the tools follow; main if none is given
 set -eu
 cd "$(dirname "$0")"
 
 CLUSTER=boutique
 CONTEXT="kind-$CLUSTER"
 CILIUM_VERSION=1.19.11
+ARGOCD_VERSION=10.20.4 # of its chart: Argo CD 3.6.4
+REVISION=${1:-main}
 
 for tool in docker kind kubectl helm cilium; do
   command -v "$tool" >/dev/null || { echo "Missing $tool (see README.md)" >&2; exit 1; }
@@ -38,3 +42,14 @@ if ! cilium status --context "$CONTEXT" --wait >/dev/null; then
 fi
 cilium status --context "$CONTEXT"
 kubectl --context "$CONTEXT" wait --for=condition=Ready nodes --all --timeout=2m
+
+helm upgrade --install argocd argo-cd \
+  --repo https://argoproj.github.io/argo-helm --version "$ARGOCD_VERSION" \
+  --kube-context "$CONTEXT" --namespace argocd --create-namespace \
+  --values argocd-values.yaml --wait --timeout 15m
+
+# What Argo CD may do, and what it has to install: from here on it does it by itself.
+kubectl --context "$CONTEXT" apply -f ../argocd/projects.yaml
+sed "s|targetRevision: main\$|targetRevision: $REVISION|" ../argocd/tools.yaml |
+  kubectl --context "$CONTEXT" apply -f -
+echo "Argo CD is installing the tools, ~3 min. To see them: kubectl get applications -n argocd"
