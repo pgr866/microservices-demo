@@ -14,7 +14,7 @@ halfway, by hand, by a pipeline or by a power cut, the same command goes on with
 
 run takes --session N, --round N or --run ID (several), to do a part; --round next is the first round that has
 something left to do, and --for 5h15m begins no attempt that couldn't end within that time: a job of the pipeline,
-which GitHub cuts at 6 h (campaign/pipeline.py). It needs a session open (argocd/session.sh start) at the commit of
+which GitHub cuts at 6 h (campaign/pipeline.py). It needs the tools and the scenarios (kind/up.sh) at the commit of
 this checkout, with nothing in it changed. Exit code: 0 if every run it was asked for is there and valid; 1 if one
 is missing; 2 if it couldn't go on; 3 if its time was up first, and the same command goes on. See README.md. Only
 the standard library of Python, and kubectl on the cluster.
@@ -181,8 +181,8 @@ def behind(head):
     return late
 
 
-def session_at(head):
-    """The session is open, and all that Argo CD reads from git is at the commit of this checkout: one that hadn't
+def ready_at(head):
+    """The tools are ready, and all that Argo CD reads from git is at the commit of this checkout: one that hadn't
     read the last push yet would sync it in the middle of the first run, which wouldn't count."""
     if behind(head):
         say(f"waiting for Argo CD to read {head[:8]}")
@@ -193,11 +193,11 @@ def session_at(head):
         raise Stop(f"this checkout is {head[:8]}, and these applications aren't: {'; '.join(late)}. Push it, or have them read "
                    "this branch (argocd/README.md)")
     if problems := scenario.missing_tools():
-        raise Stop("the session isn't ready (argocd/session.sh start): " + "; ".join(problems))
+        raise Stop("the tools aren't ready: " + "; ".join(problems))
     # A scenario that follows git by itself would deploy each commit when it comes, also in the middle of a run, next to the
     # one that is measured; and with the public entrance, the internet would reach it (ADR 0029).
     if following := scenario.production():
-        raise Stop(f"{following} plays production, and follows git by itself: argocd/session.sh production none")
+        raise Stop(f"{following} plays production, and follows git by itself: argocd/scenario.py production none")
 
 
 def deployed(name):
@@ -480,7 +480,7 @@ def run(args, plan, out):
         say(f"round {number}: {len(todo)} runs")
     deadline = time.time() + seconds(args.budget) if args.budget else None
     same_campaign(out, args.plan, plan, head, args.why)
-    session_at(head)
+    ready_at(head)
     images(plan)
     failed, gaps = 0, []
     for place, cell in enumerate(todo, 1):

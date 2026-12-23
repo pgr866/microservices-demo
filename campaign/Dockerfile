@@ -18,7 +18,7 @@ WORKDIR /repo
 ENTRYPOINT ["python3", "campaign/pipeline.py"]
 
 # The rehearsal (campaign/rehearse.sh): kind inside the machine of GitHub, with the Docker of the machine, and what
-# kind/up.sh and a session ask for. The versions of the computer of the author (kind/README.md); each one, by the
+# kind/up.sh asks for. The versions of the computer of the author (kind/README.md); each one, by the
 # hash that its project publishes.
 FROM pipeline AS kind
 RUN apk add --no-cache docker-cli

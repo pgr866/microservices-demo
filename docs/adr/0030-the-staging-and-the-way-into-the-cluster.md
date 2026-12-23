@@ -25,7 +25,7 @@ Three things were found before writing it:
 
 **Its rules in [`ci/jobs.toml`](../../ci/jobs.toml),** a kind of job of its own: of the environment `azure`, only by hand, to read the repository and the pull request and to ask for its paper, nothing that writes in GitHub, no code of others, `exec docker run` last, only `azure/staging.py`, and without the secret of the state. The number of the pull request goes by the environment, never written into the command.
 
-**The production is the value of the session** ([ADR 0029](0029-the-cd-with-the-cluster.md)): for that scenario, and only for it, the ApplicationSet adds the automated sync. `argocd/session.sh production <scenario|none>` changes it with the session open, in kind and in AKS; taking it away takes the scenario down. The campaign, `argocd/scenario.py` and the questions of a session refuse to work with one.
+**The production is the value of the session** ([ADR 0029](0029-the-cd-with-the-cluster.md)): for that scenario, and only for it, the ApplicationSet adds the automated sync. `argocd/scenario.py production <scenario|none>` changes it, in kind and in AKS; taking it away takes the scenario down. The campaign, `argocd/scenario.py` and the questions of a session refuse to work with one.
 
 **In AKS, the entrance only exists with a production** (decided by the author): without one, as in the campaign, no Gateway, no public address and no certificate asked for. In kind it is always there, with no address of outside. **The balancer of Azure probes its two ports by TCP,** and the CI looks that it does. **The server of Let's Encrypt is a value,** so that going to its staging server, which has room but whose certificates no browser believes, is one line.
 
@@ -36,4 +36,4 @@ Three things were found before writing it:
 - **The job is as powerful as the identity,** and its script is the limit: who may change `main` may change it. It is the same as with the job of the infrastructure, and `main` only takes pull requests with the CI in green.
 - **What only the second session says:** that Azure gives the pass for the cluster and the cluster takes it; that the balancer lets the entrance in, Azure gives its name and Let's Encrypt signs it, or refuses for the limit of `azure.com`; that B fits next to C in those machines; and how often the new pod pays the signature with three copies of Kyverno.
 - **What only the first run after merging says:** that GitHub runs the workflow, gives the paper to the job and lets it read the pull request.
-- **A session moved to another branch at the same commit read the branch before** (fault 65): `session.sh start` asks Argo CD to render it again.
+- **A session moved to another branch at the same commit read the branch before** (fault 65): `kind/up.sh` asks Argo CD to render it again.

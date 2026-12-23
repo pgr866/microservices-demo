@@ -1,4 +1,4 @@
-# The tools that are always in the cluster: Prometheus and Grafana, Chaos Mesh, k6 and, in kind,
+# The tools: Prometheus and Grafana, Chaos Mesh, k6, Istio, Kyverno, cert-manager and, in kind,
 # metrics-server. It is an application that holds others, those of tools/. kind/up.sh applies it (in AKS,
 # Terraform).
 apiVersion: argoproj.io/v1alpha1

@@ -16,7 +16,7 @@ FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-1     # the load, the witnes
 FAULT=chaos/e2b-gray.yaml k6/run.sh boutique-c c-1
 ```
 
-The scenario must be up ([`argocd/README.md`](../argocd/README.md#a-session)) and its namespace open to Chaos Mesh, which its overlay does ([`kustomize/components/chaos`](../kustomize/components/chaos/kustomization.yaml)). The experiments name no namespace: each is created in that of its scenario, and picks its pods there, so the same two files serve the four scenarios and C′.
+The scenario must be up ([`argocd/README.md`](../argocd/README.md#a-scenario)) and its namespace open to Chaos Mesh, which its overlay does ([`kustomize/components/chaos`](../kustomize/components/chaos/kustomization.yaml)). The experiments name no namespace: each is created in that of its scenario, and picks its pods there, so the same two files serve the four scenarios and C′.
 
 What the fault adds to `results/<run>/`, next to what the load leaves ([`k6/README.md`](../k6/README.md#run)):
 

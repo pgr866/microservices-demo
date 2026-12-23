@@ -1,4 +1,4 @@
-# istio-cni, the agent of Istio in each node. Its version is in argocd/scenarios.
+# istio-cni, the agent of Istio in each node. Its version is in argocd/tools.
 
 # The chart reserves 100m in each node, and scenario D with the noisy neighbor wouldn't fit in AKS. It
 # used 9m at most.

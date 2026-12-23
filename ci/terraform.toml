@@ -20,8 +20,8 @@ creates = [
 ["modules/argocd"]
 lives = "as long as its cluster"
 creates = [
-    "helm_release.applications[\"scenarios\"]",
-    "helm_release.applications[\"tools\"]",
+    "helm_release.scenarios",
+    "helm_release.tools",
     "helm_release.argocd",
     "helm_release.projects",
 ]

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The rehearsal of the pipeline of the experiment, in a machine of GitHub (.github/workflows/experiment.yaml, cluster kind):
-# kind inside it, with the tools and a session at this commit, as on the computer of the author; then the plan, round by
+# kind inside it, with the tools at this commit, as on the computer of the author; then the plan, round by
 # round, as the jobs of AKS do it: each one with an empty results folder and what was measured before restored from where it
 # is kept, and one of them with too little time, so that it stops halfway and the next one goes on. Its numbers aren't worth
 # anything: what it says is that everything fits together (ADR 0033).
@@ -21,8 +21,6 @@ say() { printf '\n%s  %s\n' "$(date +%T)" "$*"; }
 
 say "the cluster, with Argo CD and the tools at $REVISION: kind/up.sh"
 kind/up.sh "$REVISION"
-say "a session at $REVISION"
-argocd/session.sh start "$REVISION"
 say "everything that the scenarios need, synced and healthy"
 python3 - <<'EOF'
 import sys

@@ -47,7 +47,7 @@ The rules of the overlays (faults 25 to 31):
 
 ## A new scenario
 
-A new overlay goes in the list `HOLDS` of [`ci/checks.py`](../ci/checks.py), with what it has to have, and is one more line in the list of the ApplicationSet of Argo CD ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), which deploys it from scratch, with the mesh and the policies it needs already there ([`argocd/README.md`](../argocd/README.md#a-session)):
+A new overlay goes in the list `HOLDS` of [`ci/checks.py`](../ci/checks.py), with what it has to have, and is one more line in the list of the ApplicationSet of Argo CD ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), which deploys it from scratch, with the mesh and the policies it needs already there ([`argocd/README.md`](../argocd/README.md#a-scenario)):
 
 ```sh
 python3 argocd/scenario.py up boutique-b

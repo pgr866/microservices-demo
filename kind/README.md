@@ -6,7 +6,7 @@ The cluster on this computer, made with [kind](https://kind.sigs.k8s.io): five n
 
 ```sh
 ./kind/up.sh                           # creates it, or updates it if it is there
-kubectl get applications -n argocd     # the tools: ready when each one is Synced and Healthy
+kubectl get applications -n argocd     # ready when each tool is Synced and Healthy
 kind delete cluster --name boutique
 ```
 
@@ -15,9 +15,8 @@ What `up.sh` does, in order:
 1. Creates the five nodes ([`cluster.yaml`](cluster.yaml)).
 2. Installs Cilium, the network ([`values/kind/cilium-values.yaml`](../values/kind/cilium-values.yaml)). Until it works, the nodes are `NotReady`.
 3. Installs Argo CD ([`values/argocd-values.yaml`](../values/argocd-values.yaml)).
-4. Tells Argo CD to install the tools that are always there: Prometheus and Grafana, Chaos Mesh, the scripts of k6 and metrics-server.
-
-Istio, Kyverno and cert-manager are only needed with a scenario: [a session](../argocd/README.md#a-session) brings them, and takes them away.
+4. Tells Argo CD to install the tools: Prometheus and Grafana, Chaos Mesh, k6, Istio, Kyverno, cert-manager and metrics-server.
+5. Gives it the list of scenarios. None is deployed until [it is asked for](../argocd/README.md#a-scenario).
 
 The settings of each tool are in [`values/`](../values), the same here and in AKS. What changes in AKS is in [`values/aks/`](../values/aks), and what only this cluster has, in [`values/kind/`](../values/kind): Cilium and metrics-server, which AKS brings itself. Argo CD reads them from GitHub, not from this computer: a change arrives once it is in `main`.
 
@@ -62,7 +61,7 @@ They follow AKS, not the latest release ([ADR 0001](../docs/adr/0001-kubernetes-
 
 ## Before measuring
 
-Close everything else on the computer, and look at the memory that is left (`free -m`, the column `available`). The API server takes more with each session, and doesn't give it back. Under 3.5 GiB, this starts it again in a few seconds:
+Close everything else on the computer, and look at the memory that is left (`free -m`, the column `available`). The API server takes more with each scenario that is deployed, and doesn't give it back. Under 3.5 GiB, this starts it again in a few seconds:
 
 ```sh
 docker exec boutique-control-plane sh -c 'crictl stop $(crictl ps --name kube-apiserver -q)'

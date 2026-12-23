@@ -1,4 +1,4 @@
-# istiod, which runs the Istio mesh. Its version is in argocd/scenarios.
+# istiod, which runs the Istio mesh. Its version is in argocd/tools.
 
 pilot:
   # istio-cni sends the traffic of each pod to its proxy. Without it, a container in each pod would do

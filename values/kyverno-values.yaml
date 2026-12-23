@@ -1,5 +1,5 @@
 # Kyverno, which checks each new pod against our policies (kustomize/policies). Its version is in
-# argocd/scenarios.
+# argocd/tools.
 
 # Only in B and D: for the other namespaces, Kubernetes doesn't even ask it.
 config:

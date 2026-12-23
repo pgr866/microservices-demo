@@ -192,14 +192,14 @@ The checkout has to be at the revision that Argo CD reads, pushed. It asks 25 qu
 
 ```sh
 python3 azure/check.py aks                                   # the 29; production, entrance and staging last, with C as production, and then none
-CONTEXT=boutique-aks argocd/session.sh production c          # C plays production: Argo CD deploys it, and it follows main by itself
+CONTEXT=boutique-aks python3 argocd/scenario.py production boutique-c     # C plays production: Argo CD deploys it, and it follows main by itself
 gh workflow run staging.yaml -R pgr866/microservices-demo --ref main -f pull=<the pull request of the digests>
 ```
 
 **You:** approve the staging in the page of its run (the environment `azure`); ~5 min, and its summary says what each step saw. If it passed, merge the pull request of the digests: C takes the new images within 3 min, without stopping (in kind, 2 min 52 s and not one page failed). The entrance, `https://boutique-tfm.spaincentral.cloudapp.azure.com`, shows it meanwhile. Then, before the short round, which refuses to measure with a production:
 
 ```sh
-CONTEXT=boutique-aks argocd/session.sh production none       # C taken down, and the entrance, its address and its certificate with it
+CONTEXT=boutique-aks python3 argocd/scenario.py production none           # C taken down, and the entrance, its address and its certificate with it
 ```
 
 **The short round, as the campaign will be, from GitHub** ([ADR 0033](../docs/adr/0033-the-pipeline-of-the-experiment.md)): a plan of one round with the rate that was calibrated, pushed to `main`, and then

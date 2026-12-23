@@ -25,14 +25,12 @@ python3 azure/left.py                           # at the end, also when the clus
 
 `left.py` is also the last thing that the net of a session does ([`terraform/net.py`](../terraform/net.py)), if it has to go off: what it says goes into the log of the net, and into the answers of the day.
 
-The checkout has to be at the commit that Argo CD reads, pushed. In kind, with a session open and the tools at the same branch:
+The checkout has to be at the commit that Argo CD reads, pushed. In kind, at a branch:
 
 ```sh
-kubectl patch application tools -n argocd --type merge -p '{"spec":{"source":{"targetRevision":"feat/x"}}}'
-argocd/session.sh start feat/x
+kind/up.sh feat/x
 python3 azure/check.py kind
-argocd/session.sh stop
-kubectl patch application tools -n argocd --type merge -p '{"spec":{"source":{"targetRevision":"main"}}}'
+kind/up.sh
 ```
 
 ## The answers

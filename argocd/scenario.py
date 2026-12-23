@@ -4,28 +4,35 @@
     python3 argocd/scenario.py up boutique-a       # from scratch, with the newest commit
     python3 argocd/scenario.py down boutique-a     # deletes it, with its namespace
     python3 argocd/scenario.py check boutique-a [--since 2026-12-02T10:00:00Z] [--out scenario.json]
+    python3 argocd/scenario.py production boutique-c     # it follows git by itself, and the public entrance goes to it;
+                                                         # with none, nobody does
 
 check doesn't trust the Synced and Healthy of Argo CD, which says so of a shop without replicas or without the mesh
 (faults 43 and 48). k6/run.sh calls it before and after each run. Exit code 1, with the reason, if something is wrong.
+
+With CONTEXT=boutique-aks, in that cluster and not in the one of kubectl.
 """
 import argparse
 import datetime
 import json
+import os
 import pathlib
 import subprocess
 import sys
 import time
 
 ARGOCD = "argocd"
+CONTEXT = ["--context", os.environ["CONTEXT"]] if os.environ.get("CONTEXT") else []
 # What has to be ready before a scenario goes up, the same for all of them.
 NEEDED = {"istio-base", "istio-cni", "istiod", "kyverno", "kyverno-policies",
           "kube-prometheus-stack", "observability", "chaos-mesh", "k6"}
 # In seconds.
-TOOLS_TIMEOUT = 300     # for what has to be ready
+TOOLS_TIMEOUT = 600     # for what has to be ready
 REFRESH_TIMEOUT = 90    # for Argo CD to ask git
 SYNC_TIMEOUT = 120      # to apply the objects
 READY_TIMEOUT = 300     # until every pod is ready
 DOWN_TIMEOUT = 240      # to delete the namespace
+PRODUCTION_TIMEOUT = 900
 
 
 class Problem(Exception):
@@ -33,7 +40,7 @@ class Problem(Exception):
 
 
 def kubectl(*args):
-    done = subprocess.run(["kubectl", *args], capture_output=True, text=True)
+    done = subprocess.run(["kubectl", *CONTEXT, *args], capture_output=True, text=True)
     if done.returncode:
         raise Problem(f"kubectl {' '.join(args[:4])}: {done.stderr.strip()}")
     return done.stdout
@@ -106,6 +113,16 @@ def missing_tools():
     return problems
 
 
+def wait_for_tools():
+    poll(TOOLS_TIMEOUT, lambda: not missing_tools(), every=5)
+    if problems := missing_tools():
+        raise Problem("; ".join(problems))
+
+
+def follows_git(app):
+    return "automated" in (app["spec"].get("syncPolicy") or {})
+
+
 def production():
     """The scenario that plays production, if any (ADR 0029)."""
     app = get("application.argoproj.io", "scenarios", "-n", ARGOCD) or {}
@@ -113,13 +130,13 @@ def production():
     named = next((p.get("value", "") for p in parameters if p["name"] == "production"), "")
     # And any other that follows git by itself.
     following = sorted(a["metadata"]["name"] for a in every("applications.argoproj.io", "-n", ARGOCD)
-                       if a["metadata"]["name"].startswith("boutique-") and "automated" in (a["spec"].get("syncPolicy") or {}))
+                       if a["metadata"]["name"].startswith("boutique-") and follows_git(a))
     return ", ".join(dict.fromkeys([named] * bool(named) + following))
 
 
 def not_production(namespace):
     if namespace in production().split(", "):
-        raise Problem(f"{namespace} plays production, and Argo CD would deploy it again (argocd/session.sh production none)")
+        raise Problem(f"{namespace} plays production, and Argo CD would deploy it again (argocd/scenario.py production none)")
 
 
 def untouched(namespace):
@@ -202,9 +219,7 @@ def up(namespace):
     """Deploys the scenario from scratch, with the newest commit of its branch or tag."""
     not_production(namespace)
     app = application(namespace)
-    poll(TOOLS_TIMEOUT, lambda: not missing_tools(), every=5)
-    if problems := missing_tools():
-        raise Problem("; ".join(problems))
+    wait_for_tools()
     if get("namespace", namespace):
         app = down(namespace)
 
@@ -244,10 +259,37 @@ def up(namespace):
           f"({app['spec']['source']['targetRevision']})", flush=True)
 
 
+def produce(namespace):
+    """Gives the production to a scenario, or to none. The one that had it is taken down."""
+    new = "" if namespace == "none" else namespace
+    parameters = application("scenarios")["spec"]["source"]["helm"]["parameters"]
+    old = next(p.get("value", "") for p in parameters if p["name"] == "production")
+    if new == old:
+        print(f"production is already {namespace}", flush=True)
+        return
+    if new:
+        application(new)
+        wait_for_tools()
+    patch("scenarios", {"spec": {"source": {"helm": {"parameters": [
+        {**p, "value": new} if p["name"] == "production" else p for p in parameters]}}}})
+    if old:
+        if not poll(PRODUCTION_TIMEOUT, lambda: not follows_git(application(old)), every=5):
+            raise Problem(f"{old} still follows git by itself: {why(application('scenarios'))}")
+        down(old)
+
+    def up_by_itself():
+        app = application(new)
+        return follows_git(app) and state(app)[:2] == ("Synced", "Healthy")
+
+    if new and not poll(PRODUCTION_TIMEOUT, up_by_itself, every=5):
+        raise Problem(f"{new} isn't up: {why(application(new))}")
+    print(f"production: {namespace}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("command", choices=["up", "down", "check"])
-    parser.add_argument("namespace", help="the namespace of the scenario, which is also the name of its application")
+    parser.add_argument("command", choices=["up", "down", "check", "production"])
+    parser.add_argument("namespace", help="the scenario, as boutique-a; for production, also none")
     parser.add_argument("--since", help="check: when the run started (UTC); nothing may have been synced since")
     parser.add_argument("--out", help="check: write the result there, with the commit that was measured")
     args = parser.parse_args()
@@ -256,6 +298,8 @@ def main():
             up(args.namespace)
         elif args.command == "down":
             down(args.namespace)
+        elif args.command == "production":
+            produce(args.namespace)
         else:
             result = check(args.namespace, args.since)
             if args.out:

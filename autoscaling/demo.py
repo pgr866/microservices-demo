@@ -2,7 +2,7 @@
 """The demo of the autoscaler (HPA) of frontend: the same load in steps against scenario D, without it and with it.
 
 Out of the experiment: no scenario of the campaign has an autoscaler (AGENTS.md, Task 9; ADR 0034). In kind, which has
-metrics-server at rest (argocd/tools/templates/metrics-server.yaml), with a session open (argocd/session.sh start). See
+metrics-server at rest (argocd/tools/templates/metrics-server.yaml), and the other tools (kind/up.sh). See
 README.md.
 
 Two runs, each against D deployed from scratch by Argo CD (argocd/scenario.py up) and taken down at the end:

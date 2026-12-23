@@ -15,7 +15,7 @@ Every experiment, on every scenario, several times, one after another, with one 
 
 ## Running it
 
-With a session open at the commit of this checkout ([`argocd/README.md`](../argocd/README.md)), and nothing in it changed:
+With Argo CD at the commit of this checkout ([`argocd/README.md`](../argocd/README.md#another-revision)), and nothing in it changed:
 
 ```sh
 python3 campaign/campaign.py plan campaign/pilot.toml       # the order and how long it takes; runs nothing
@@ -73,7 +73,7 @@ python3 campaign/campaign.py index campaign/<plan>.toml                # what th
 gh workflow run experiment.yaml -R pgr866/microservices-demo --ref <branch>      # cluster kind, campaign/lab/github.toml: ~1 h
 ```
 
-It brings up kind, the tools and a session at that commit, and runs [`lab/github.toml`](lab/github.toml) round by round as the jobs of AKS would, each from an empty folder with what was kept restored, and one of them with 12 min, which has to stop halfway. Its numbers aren't worth anything.
+It brings up kind and the tools at that commit, and runs [`lab/github.toml`](lab/github.toml) round by round as the jobs of AKS would, each from an empty folder with what was kept restored, and one of them with 12 min, which has to stop halfway. Its numbers aren't worth anything.
 
 ## The plan
 

@@ -161,16 +161,17 @@ def apps(cluster):
 
 
 def room(cluster):
-    """Whether the staging may go up: a session with it, no run, and nothing up that wouldn't leave room for it. And whether
+    """Whether the staging may go up: the tools ready, no run, and nothing up that wouldn't leave room for it. And whether
     one is left from before, to take it down first."""
     every = apps(cluster)
-    if "scenarios" not in every:
-        raise No("no session is open", "in AKS, terraform/argocd (terraform/README.md); in kind, argocd/session.sh start")
-    status = every["scenarios"].get("status", {})
-    if (status.get("sync", {}).get("status"), status.get("health", {}).get("status")) != ("Synced", "Healthy"):
-        raise No("the session isn't up yet: the application that holds it isn't synced and healthy", "wait for it, and ask again")
+    for name in ("tools", "scenarios"):
+        if name not in every:
+            raise No(f"Argo CD has no application {name}", "in AKS, terraform/argocd (terraform/README.md); in kind, kind/up.sh")
+        status = every[name].get("status", {})
+        if (status.get("sync", {}).get("status"), status.get("health", {}).get("status")) != ("Synced", "Healthy"):
+            raise No(f"the application {name} isn't ready yet: it isn't synced and healthy", "wait for it, and ask again")
     if NAMESPACE not in every:
-        raise No("the session has no staging: what it reads is from before it", "a session at main")
+        raise No("the list of scenarios has no staging: what Argo CD reads is from before it", "Argo CD at main")
     if runs := [j["metadata"]["name"] for j in cluster.get("/apis/batch/v1/namespaces/k6/jobs")["items"]]:
         raise No(f"a run of the experiment is going on ({', '.join(runs)}): the staging would be measured with it", "after it, and never in the campaign")
     production = {name for name, a in every.items() if name.startswith("boutique-") and "automated" in (a["spec"].get("syncPolicy") or {})}
@@ -179,7 +180,7 @@ def room(cluster):
         raise No(f"{', '.join(others)} is up: only the production may be, and B doesn't fit next to D in the two machines of the shop",
                  f"python3 argocd/scenario.py down {others[0]}")
     if crowded := sorted(production - NEIGHBORS):
-        raise No(f"{', '.join(crowded)} plays production: only A or C leave room for the staging", "argocd/session.sh production boutique-c")
+        raise No(f"{', '.join(crowded)} plays production: only A or C leave room for the staging", "argocd/scenario.py production boutique-c")
     left = NAMESPACE in up
     return left, (f"next to {', '.join(sorted(production))}, which plays production" if production else "alone") + (
         "; a staging left from before, taken down first" if left else "")

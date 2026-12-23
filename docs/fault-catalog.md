@@ -1173,7 +1173,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 - **The application deleted by hand, the same:** 29 s. It carries a note (a finalizer) that has Argo CD delete its objects first. Without the note, it only forgets them, and they go on running.
 - **Nothing asks.** It is what a namespace in git means, and what makes `down` a single command. In the middle of a run it would be the end of the run.
 
-**Fix (decided):** the ApplicationSet may write applications, never delete them (`applicationsSync: create-update`): out of the list, C stayed up, and it isn't deleted either if its own file leaves git (`Prune=false`). A scenario is only taken down by `scenario.py`, or with its session. The other side of it: deleting the ApplicationSet left two of its applications behind, which the end of the session now deletes by name ([`argocd/session.sh`](../argocd/session.sh)).
+**Fix (decided):** the ApplicationSet may write applications, never delete them (`applicationsSync: create-update`): out of the list, C stayed up, and it isn't deleted either if its own file leaves git (`Prune=false`). A scenario is only taken down by `scenario.py`, or with the whole cluster. The other side of it: deleting the ApplicationSet left two of its applications behind, which have to be deleted by name (in AKS, a Job does it: [`nothing-left.yaml`](../terraform/modules/argocd/objects/templates/nothing-left.yaml)).
 
 ## 47. A script applied by hand that git puts back
 
@@ -1418,7 +1418,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 - **Its route was accepted by its Gateway,** and «not resolved»: the Service where it sends wasn't there (nor the namespace that lets it in).
 - **Argo CD gave the entrance as ill** (`Degraded`): the check of health that it brings for a route also asks that.
-- **And the session never ended:** the application that holds them all waits for each one to be healthy, wave after wave, and `argocd/session.sh` for that one. Without a word of error: «waiting for healthy state».
+- **And the session never ended:** the application that holds them all waits for each one to be healthy, wave after wave, and [`session.sh`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/session.sh), since deleted, for that one. Without a word of error: «waiting for healthy state».
 
 **What it would cost:** no session, until somebody deployed the scenario of production by hand, which the session itself is needed for.
 
@@ -1428,7 +1428,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 ## 65. A session that goes on reading the branch before
 
-**Seen in kind, moving an open session from the branch of the work to a lab branch at the same commit,** to try the production that follows git ([`argocd/session.sh`](../argocd/session.sh) `start <the lab branch> c`, over the session that was there).
+**Seen in kind, moving an open session from the branch of the work to a lab branch at the same commit,** to try the production that follows git ([`session.sh`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/session.sh), since deleted, `start <the lab branch> c`, over the session that was there).
 
 - **The application that holds the session took the new branch,** and said `Synced` and `Healthy`.
 - **What it holds didn't:** the ApplicationSet, istiod and the scenario of production went on reading the branch before, 40 s and a minute later, without a word. A commit pushed to the new branch would have reached nobody.
@@ -1538,7 +1538,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 ## 72. Argo CD and the autoscaler fight over the pods
 
-**Provoked in kind,** with D as the production of the session (`argocd/session.sh production d`), which follows git by itself and puts back what is changed by hand, and an autoscaler with a minimum of 3 pods of `frontend`, where git says 2: what an autoscaler does with load, without load.
+**Provoked in kind,** with D as the production of the session (now `argocd/scenario.py production boutique-d`), which follows git by itself and puts back what is changed by hand, and an autoscaler with a minimum of 3 pods of `frontend`, where git says 2: what an autoscaler does with load, without load.
 
 - **Every 15 s,** the autoscaler set 3 pods, and Argo CD, 2 to 5 s later, 2 again: 12 changes of the Deployment and some 16 pods created and killed in the first 2 minutes, each one with its 5 s of pause before stopping.
 - **Then Argo CD waited longer each time:** after the first minute it put them back once more a minute later, then two and a half minutes after that, and not again in the four that followed; the pauses go on growing, up to minutes, but it doesn't give up. The application went from `OutOfSync` to `Synced` and back, never still.

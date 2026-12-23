@@ -1,4 +1,4 @@
-# Argo CD, and the three files of argocd/ that kind/up.sh and argocd/session.sh apply in kind: what it may do
+# Argo CD, and the three files of argocd/ that kind/up.sh applies in kind: what it may do
 # (projects.yaml) and the two applications that hold all the others (tools.yaml and scenarios.yaml). From there on it is
 # Argo CD that deploys, from git, and Terraform knows nothing of it.
 locals {
@@ -44,7 +44,7 @@ resource "helm_release" "argocd" {
 # And the end, as a hook of this release (objects/templates/nothing-left.yaml). An application that is deleted stays until
 # Argo CD has deleted what it deployed, and Argo CD has to be there to do it: one left behind would be stuck for good, and
 # its namespace with it. Helm waits for the two that it knows, below. But those of the scenarios are written by Argo CD
-# itself, and outlive the one that holds them (argocd/session.sh): before the projects go, a Job inside the cluster deletes
+# itself, and outlive the one that holds them: before the projects go, a Job inside the cluster deletes
 # them, with an account that may do nothing else. Not kubectl on the computer that destroys: in GitHub there is none, and a
 # command that Terraform runs there would run next to the pass of Azure.
 resource "helm_release" "projects" {
@@ -59,12 +59,20 @@ resource "helm_release" "projects" {
   take_ownership = true
 }
 
-resource "helm_release" "applications" {
-  for_each = local.deployed
-
-  name      = "argocd-${each.key}"
+resource "helm_release" "tools" {
+  name      = "argocd-tools"
   chart     = "${path.module}/objects"
   namespace = helm_release.projects.namespace
-  values    = [yamlencode({ objects = [each.value] })]
+  values    = [yamlencode({ objects = [local.deployed["tools"]] })]
   timeout   = 900 # to delete them, with everything that they deployed
+}
+
+# After the tools, and deleted before them: the scenarios and the public entrance use them.
+resource "helm_release" "scenarios" {
+  name       = "argocd-scenarios"
+  chart      = "${path.module}/objects"
+  namespace  = helm_release.projects.namespace
+  values     = [yamlencode({ objects = [local.deployed["scenarios"]] })]
+  timeout    = 900
+  depends_on = [helm_release.tools]
 }

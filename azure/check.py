@@ -217,17 +217,17 @@ class Session:
             self.scenario = None
 
     def produce(self, which):
-        """The scenario that plays production, or none, as a session gives it (argocd/session.sh): Argo CD deploys it by
+        """The scenario that plays production, or none (argocd/scenario.py production): Argo CD deploys it by
         itself, and the entrance goes to it. Next to it only the staging, and nothing that is measured."""
         if self.producing == which:
             return None
         if which:
             self.down()
         began = time.time()
-        done = subprocess.run([str(ROOT / "argocd/session.sh"), "production", f"boutique-{which}" if which else "none"],
-                              capture_output=True, text=True)
-        if done.returncode:
-            raise No(f"argocd/session.sh production says: {(done.stderr or done.stdout).strip()[-400:]}", "kubectl get applications -n argocd says what it waits for")
+        try:
+            scenario.produce(f"boutique-{which}" if which else "none")
+        except scenario.Problem as problem:
+            raise No(str(problem), "kubectl get applications -n argocd says what it waits for")
         self.producing = which
         return round(time.time() - began)
 
@@ -606,11 +606,11 @@ def waiting_for(s):
 @asks("argocd", "Argo CD has brought everything: synced, healthy, and at this commit", 5, MEND, ["dns"])
 def argocd(s):
     if not scenario.get("application.argoproj.io", "scenarios", "-n", "argocd"):
-        raise No("no session is open: the application that holds Istio, Kyverno and the scenarios isn't there",
-                 "In AKS, terraform/argocd (terraform/README.md, step 5). In kind, argocd/session.sh start <this branch>")
+        raise No("the application that holds the scenarios isn't there",
+                 "In AKS, terraform/argocd (terraform/README.md, step 5). In kind, kind/up.sh <this branch>")
     # The questions deploy D and A, which don't fit next to a production, and put one themselves when they need it.
     if following := scenario.production():
-        raise No(f"{following} plays production, and follows git by itself", "argocd/session.sh production none: the questions put it themselves at the end")
+        raise No(f"{following} plays production, and follows git by itself", "argocd/scenario.py production none: the questions put it themselves at the end")
     began = changed = time.time()
     seen = None
     while wrong := waiting_for(s):
@@ -1076,8 +1076,8 @@ def production(s):
     if problems := scenario.untouched(f"boutique-{PRODUCTION}"):
         raise No(listed(problems), "what Argo CD doesn't look at: argocd/scenario.py check boutique-c")
     try:
-        campaign.session_at(s.head)
-        raise No("the campaign would measure with it", "campaign/campaign.py, session_at")
+        campaign.ready_at(s.head)
+        raise No("the campaign would measure with it", "campaign/campaign.py, ready_at")
     except campaign.Stop as stop:
         refused = str(stop)
     return f"boutique-{PRODUCTION}, by itself, in {took} s, at {revision[:8]}; and the campaign says: {refused}"

@@ -1,8 +1,8 @@
 #!/bin/sh
-# Creates the kind cluster (if missing) with all that it holds at rest: Cilium, Argo CD, and the tools that Argo CD
-# installs from git. Safe to run again: it only applies what changed.
+# Creates the kind cluster (if missing) with all that it needs: Cilium, Argo CD, and the tools and the list of scenarios
+# that Argo CD reads from git. Safe to run again: it only applies what changed.
 #
-#   kind/up.sh [revision]    # the branch, tag or commit of GitHub that the tools follow; main if none is given
+#   kind/up.sh [revision]    # the branch, tag or commit of GitHub that Argo CD follows; main if none is given
 set -eu
 cd "$(dirname "$0")"
 
@@ -50,6 +50,11 @@ helm upgrade --install argocd argo-cd \
 
 # What Argo CD may do, and what it has to install: from here on it does it by itself.
 kubectl --context "$CONTEXT" apply -f ../argocd/projects.yaml
-sed "s|targetRevision: main\$|targetRevision: $REVISION|" ../argocd/tools.yaml |
-  kubectl --context "$CONTEXT" apply -f -
-echo "Argo CD is installing the tools, ~3 min. To see them: kubectl get applications -n argocd"
+for app in tools scenarios; do
+  sed "s|targetRevision: main\$|targetRevision: $REVISION|" "../argocd/$app.yaml" |
+    kubectl --context "$CONTEXT" apply -f -
+done
+# If they followed another branch before, Argo CD has to be told to read git again (fault 65).
+kubectl --context "$CONTEXT" annotate application.argoproj.io tools scenarios -n argocd \
+  argocd.argoproj.io/refresh=hard --overwrite >/dev/null
+echo "Argo CD is installing the tools, a few minutes. To see them: kubectl get applications -n argocd"

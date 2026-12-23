@@ -31,7 +31,7 @@ Both run `WARMUP` (3 min) and then `DURATION` (5 min): two k6 scenarios, so that
 
 One run. All of those of the campaign, one after another, are one command too: [`campaign/`](../campaign/README.md).
 
-From the root of the repo, in a session with the scenario up ([`argocd/README.md`](../argocd/README.md#a-session)):
+From the root of the repo, with the scenario up ([`argocd/README.md`](../argocd/README.md#a-scenario)):
 
 ```sh
 k6/run.sh boutique-a a-1                                     # the load (20 a second) and the witness, 3m + 5m

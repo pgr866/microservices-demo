@@ -40,10 +40,10 @@ def app(name, automated=False, uid="1", health="Missing", **status):
 
 
 class Cluster:
-    """The API server of a cluster with a session open and C as production: what each request is told, and the writes."""
+    """The API server of a cluster with the tools ready and C as production: what each request is told, and the writes."""
 
     def __init__(self):
-        self.apps = {"scenarios": app("scenarios", health="Healthy"), "boutique-staging": app("boutique-staging"),
+        self.apps = {"tools": app("tools", health="Healthy"), "scenarios": app("scenarios", health="Healthy"), "boutique-staging": app("boutique-staging"),
                      "boutique-c": app("boutique-c", automated=True, health="Healthy")}
         self.namespaces = {"boutique-c", "k6"}
         self.runs, self.events, self.writes = [], [], []

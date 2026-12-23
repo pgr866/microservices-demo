@@ -1,4 +1,4 @@
-# istiod, which adds the proxy to each new pod. Before any scenario: a pod created without it has no proxy, and
+# istiod, which adds the proxy to each new pod. scenario.py waits for it: a pod created without it has no proxy, and
 # nothing says so (fault 48).
 apiVersion: argoproj.io/v1alpha1
 kind: Application

@@ -1,12 +1,9 @@
-# The public entrance of the shop (entrance/). After istiod and cert-manager, which make its proxy and its
-# certificate.
+# The public entrance of the shop (entrance/). It needs Istio and cert-manager: until they are ready, it tries again.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: entrance
   namespace: argocd
-  annotations:
-    argocd.argoproj.io/sync-wave: "2"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:

@@ -312,7 +312,7 @@ ADR 0029 said D, the most closed scenario, so that the staging sees first what t
 
 ### The production
 
-**One value of the session** ([ADR 0029](../adr/0029-the-cd-with-the-cluster.md)): which scenario follows git by itself, and where the entrance goes. For that one, and only for it, a patch of the template of the ApplicationSet (`templatePatch`) adds the automated sync, with `selfHeal`, `prune` and retries that ask git again (fault 44). **None by default,** in kind and in the campaign. `argocd/session.sh production c` puts it with the session open, also in AKS, where Terraform installed the session with values that `start` doesn't know; taking it away takes the scenario down. The campaign, `argocd/scenario.py` and the questions of a session refuse to work with one: it would deploy a commit next to what is measured, and nothing would be the scenario of the run but that one.
+**One value of the session** ([ADR 0029](../adr/0029-the-cd-with-the-cluster.md)): which scenario follows git by itself, and where the entrance goes. For that one, and only for it, a patch of the template of the ApplicationSet (`templatePatch`) adds the automated sync, with `selfHeal`, `prune` and retries that ask git again (fault 44). **None by default,** in kind and in the campaign. `argocd/scenario.py production boutique-c` puts it, also in AKS; taking it away takes the scenario down. The campaign, `argocd/scenario.py` and the questions of a session refuse to work with one: it would deploy a commit next to what is measured, and nothing would be the scenario of the run but that one.
 
 ### The entrance in AKS
 

@@ -3,9 +3,9 @@
 # The branch, tag or commit that the applications read.
 revision: main
 
-# In AKS Terraform says true: values/aks/ counts too, and the entrance has a public address.
+# In AKS Terraform says true, and the entrance has a public address.
 aks: false
 
 # The scenario that plays production, if any: it follows git by itself, and the public entrance goes to it
-# (ADR 0029). session.sh gives it.
+# (ADR 0029). scenario.py gives it.
 production: ""

@@ -1,12 +1,12 @@
 # cert-manager, which gets the certificate of the public entrance (entrance/). Its version is in
-# argocd/scenarios.
+# argocd/tools.
 
 # Where its copies agree on which one leads: by default kube-system, where Argo CD doesn't let it write.
 global:
   leaderElection:
     namespace: cert-manager
 
-# The new kinds of object that it needs. argocd/session.sh deletes them at the end of a session.
+# The new kinds of object that it needs.
 crds:
   enabled: true
 

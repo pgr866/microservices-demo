@@ -1,6 +1,6 @@
 # The Kyverno policies of the security factor (scenarios B and D). They are cluster-wide, and act on
 # the namespaces labeled security=on, so they are installed once, with Kyverno, and not with each
-# scenario: by Argo CD (argocd/scenarios), or by hand with kubectl apply -k. Only what Pod Security
+# scenario: by Argo CD (argocd/tools), or by hand with kubectl apply -k. Only what Pod Security
 # Admission doesn't check, and only validations: what runs in B and D is what the manifests say,
 # not something a webhook adds. Each one also covers the pod template of Deployments and Jobs, so
 # that a Deployment that breaks it is refused when it is applied, not when its ReplicaSet creates

@@ -10,7 +10,7 @@ What the experiment measures, and how it gets it out of the cluster before it is
 | [`export.py`](export.py) | Exports every recording rule over a time range to CSV, before the cluster is destroyed |
 | [`kustomization.yaml`](kustomization.yaml) | All of it, in the namespace `monitoring`, with the dashboards in one ConfigMap |
 
-Argo CD applies it, after the chart, which brings the CRDs of the monitors and rules ([`argocd/README.md`](../argocd/README.md#at-rest)): a change here goes in git, and one made by hand is put back within seconds. In a cluster without it, or to try one with `tools` pointed at a branch:
+Argo CD applies it, after the chart, which brings the CRDs of the monitors and rules ([`argocd/README.md`](../argocd/README.md#the-tools)): a change here goes in git, and one made by hand is put back within seconds. In a cluster without it, or to try one with `tools` pointed at a branch:
 
 ```sh
 kubectl apply -k observability

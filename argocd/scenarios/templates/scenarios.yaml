@@ -8,8 +8,6 @@ metadata:
   name: scenarios
   namespace: argocd
   annotations:
-    # After Istio, Kyverno and its policies.
-    argocd.argoproj.io/sync-wave: "3"
     # If this file left git, it would take every shop with it (fault 46).
     argocd.argoproj.io/sync-options: Prune=false
 spec:

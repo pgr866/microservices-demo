@@ -19,13 +19,11 @@ The autoscaler (HPA, *HorizontalPodAutoscaler*) of a Deployment is a controller 
 
 ## Run it
 
-In kind, with a session open and nothing else deployed:
+In kind, with no scenario deployed:
 
 ```sh
-argocd/session.sh start
 python3 autoscaling/demo.py                 # ~40 min: both runs, the comparison and each yes or no
 python3 autoscaling/demo.py --only autoscaled --rates 20,60,100 --step 1m      # a shorter one
-argocd/session.sh stop
 ```
 
 Each run deploys D from scratch with Argo CD, sends it the load of the calibration ([`k6/calibrate.js`](../k6/calibrate.js): a warm-up, then steps of 2 min from 20 to 120 page loads a second), and takes it down. The run with the autoscaler creates it before the load, and after the load waits until it takes the pods away. Every 5 s it writes down what the autoscaler read and asked for, and the pods of `frontend` ready.

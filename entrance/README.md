@@ -17,14 +17,14 @@ The door of the shop from the internet, with TLS: one Gateway of Gateway API, wh
 
 **Each scenario lets it reach its `frontend`** from the namespace `entrance` (a `ReferenceGrant`, [`kustomize/components/entrance`](../kustomize/components/entrance)): Gateway API only follows a route to another namespace if that one says so.
 
-**With no scenario of production,** the default and the campaign's ([ADR 0029](../docs/adr/0029-the-cd-with-the-cluster.md)), there is no route by HTTPS: what comes from the internet reaches nothing. In AKS there isn't even an entrance: no Gateway, no public address and no certificate asked for ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). `argocd/session.sh production c` puts one.
+**With no scenario of production,** the default and the campaign's ([ADR 0029](../docs/adr/0029-the-cd-with-the-cluster.md)), there is no route by HTTPS: what comes from the internet reaches nothing. In AKS there isn't even an entrance: no Gateway, no public address and no certificate asked for ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). `python3 argocd/scenario.py production boutique-c` puts one.
 
 ## In kind
 
 No address of outside: the Service is a ClusterIP, and the certificate is signed by a test authority of its own, which no browser believes. To try it, from a pod of the cluster, with the authority:
 
 ```sh
-argocd/session.sh start main d
+python3 argocd/scenario.py production boutique-d
 kubectl get secret shop-tls -n entrance -o jsonpath='{.data.ca\.crt}' | base64 -d > /tmp/test-authority.crt
 kubectl port-forward -n entrance svc/shop-istio 8443:443 &
 curl -sD - -o /dev/null --cacert /tmp/test-authority.crt --resolve boutique.test:8443:127.0.0.1 https://boutique.test:8443/

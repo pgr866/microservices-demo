@@ -1,5 +1,5 @@
-# What is only there during a session: Istio, Kyverno, cert-manager, the public entrance and the list of
-# scenarios. An application that holds others, as tools.yaml. session.sh applies it (in AKS, Terraform).
+# The list of scenarios, and the public entrance to one of them. An application that holds others, as
+# tools.yaml. kind/up.sh applies it (in AKS, Terraform).
 #
 # The shop of each scenario waits until scenario.py asks for it (ADR 0008).
 apiVersion: argoproj.io/v1alpha1
@@ -20,7 +20,7 @@ spec:
         - name: revision
           value: $ARGOCD_APP_SOURCE_TARGET_REVISION
           forceString: true
-        # The scenario that plays production, if any. session.sh gives it.
+        # The scenario that plays production, if any. scenario.py gives it.
         - name: production
           value: ""
   destination:
