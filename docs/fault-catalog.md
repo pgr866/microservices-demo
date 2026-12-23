@@ -1096,7 +1096,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 ## 41. A gray failure that Kubernetes sees
 
-**Provoked:** the partition of E2b without its `target` ([`chaos/lab/e2b-no-target.yaml`](../chaos/lab/e2b-no-target.yaml)): the replica drops everything it sends, to anyone. In C′ (two replicas, no circuit breaker), with the load and the witness; and in C.
+**Provoked:** the partition of E2b without its `target` ([`e2b-no-target.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/chaos/lab/e2b-no-target.yaml)): the replica drops everything it sends, to anyone. In C′ (two replicas, no circuit breaker), with the load and the witness; and in C.
 
 - **The probes failed too.** They come from the kubelet of the node, and their answers no longer got out: the replica stopped being ready after ~25 s, out of the Service, and its container was restarted, once in C and twice in C′.
 - **So C′ looked far better than it is:** 211 failed requests of the load, against 721 with the target. The user stopped failing when Kubernetes took the replica out, which is what a gray failure is defined by not having. In C, 5 purchases lost, against 15 to 22.
@@ -1118,7 +1118,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 - **The rule goes with the pod.** Deleting the replica and its callers, or the namespace, once the controller has let go of it, leaves nothing.
 - **An agent that can't do its part can't undo it either** (2026-12-04, with its path to containerd changed to one where nobody is, as it could happen on other machines). The fault didn't go on, and the experiment didn't go away: the controller went on trying to take off what it had never put. `kubectl delete` waited, and the namespace would have waited too.
 
-**Signals:** an experiment older than its duration (`kubectl get networkchaos -A`); `AllRecovered: False`; the rule itself, in the network of the pod, with `1 references` ([`chaos/README.md`](../chaos/README.md#by-hand)).
+**Signals:** an experiment older than its duration (`kubectl get networkchaos -A`); `AllRecovered: False`; the rule itself, in the network of the pod, with `1 references` ([how to see it](https://github.com/pgr866/microservices-demo/blob/e6da8edb/chaos/README.md#by-hand)).
 
 **Fix (decided):** `inject.py` waits for `AllRecovered` up to 30 s past the duration, and the run isn't valid without it; it deletes the experiment and checks that it is gone; and the next run doesn't start while one is left. The duration stays in the object, so that the fault ends without the script. One that Chaos Mesh can't undo is let go of by force between two runs ([`campaign.py`](../campaign/campaign.py)), only because its pods are deleted right after. Before uninstalling Chaos Mesh, no experiment may be left.
 

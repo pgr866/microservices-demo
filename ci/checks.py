@@ -475,7 +475,7 @@ def job():
 def alone():
     """What is created apart from any kustomization: the Jobs, the pods and experiments of each run, and the autoscaler of
     the demo."""
-    files = [*REPO.glob("isolation/*.yaml"), *REPO.glob("chaos/*.yaml"), *REPO.glob("chaos/lab/*.yaml"), *REPO.glob("autoscaling/*.yaml")]
+    files = [*REPO.glob("isolation/*.yaml"), *REPO.glob("chaos/*.yaml"), *REPO.glob("autoscaling/*.yaml")]
     return {"k6/job.yaml": job()} | {relative(f): f.read_text() for f in sorted(files)}
 
 
