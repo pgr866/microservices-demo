@@ -1,23 +1,17 @@
-# The scenario whose frontend the entrance shows: the one that plays production. None by default, as in the campaign (ADR
-# 0029); argocd/scenario.py gives one. Each scenario lets the entrance reach its frontend (../kustomize/components/entrance).
+# The scenario that the entrance shows, the one that plays production. argocd/scenario.py gives it.
 production: ""
 
-# Whether the cluster is the one of AKS: then the entrance has an address of the internet, a name of Azure for it, and a
-# certificate of Let's Encrypt, only while there is a scenario of production. In kind it has none: an address only inside the cluster, and a certificate of a test
-# authority of its own. Terraform gives it (../terraform/modules/argocd), as to the tools.
+# In AKS Terraform says true: the entrance has a public address, and a certificate of Let's Encrypt.
 aks: false
 
 kind:
-  # Any name: in kind nobody asks the DNS for it. .test is kept for tests (RFC 2606).
+  # Any name: in kind it only exists inside the cluster.
   host: boutique.test
 
 azure:
-  # The free name of Azure, <label>.<region>.cloudapp.azure.com: Azure gives it to the address of the entrance, if
-  # nobody else has the label in that region. It is in the public logs of every certificate.
+  # The free name that Azure gives to the address: <label>.<region>.cloudapp.azure.com.
   label: boutique-tfm
   region: spaincentral
-  # Let's Encrypt gives 50 certificates a week to each registered domain, and the free names of Azure aren't on the list
-  # that says which are (the public suffix list, 16 December 2026): if it has no exception for them, they all count as
-  # azure.com, shared with everybody. If it refuses one for that, its staging server checks the name in the same way and
-  # has room, but no browser believes what it signs: https://acme-staging-v02.api.letsencrypt.org/directory.
+  # If it says that too many certificates were asked for, its staging server gives them, though no browser
+  # believes them: https://acme-staging-v02.api.letsencrypt.org/directory.
   letsEncrypt: https://acme-v02.api.letsencrypt.org/directory

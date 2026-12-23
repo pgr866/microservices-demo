@@ -1,5 +1,4 @@
-# The public entrance of the shop: one Gateway of Istio, with TLS, in front of the frontend of the scenario that plays
-# production. Argo CD installs it (argocd/scenarios/templates/entrance.yaml). See README.md.
+# The public entrance of the shop. Argo CD installs it. See README.md.
 apiVersion: v2
 name: entrance
 version: 0.0.0

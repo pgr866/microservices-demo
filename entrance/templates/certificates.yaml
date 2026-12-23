@@ -1,9 +1,5 @@
-{{- /* Who signs the certificate of the entrance. cert-manager makes it from the Gateway (gateway.yaml), and renews it. In AKS
-only with a scenario of production: without one there is no Gateway, and nothing to sign (ADR 0030). */ -}}
 {{- if and .Values.aks .Values.production }}
-# Let's Encrypt, which checks that whoever asks for the name has it: it asks for a file on that name, by plain HTTP, and
-# cert-manager answers it through the entrance itself, with a route of its own on its port 80 while it lasts (HTTP-01).
-# With no email: Let's Encrypt only writes to it before a certificate expires, and each session asks for a new one.
+# In AKS, Let's Encrypt. To see that the name is ours, it asks for a file by HTTP, through the entrance itself.
 apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
@@ -18,11 +14,10 @@ spec:
           gatewayHTTPRoute:
             parentRefs:
               - name: shop
-                kind: Gateway
                 sectionName: http
 {{- else if not .Values.aks }}
-# A test authority of its own: a certificate that signs itself, which then signs that of the entrance. A browser doesn't
-# believe it, and whoever tries the entrance has to be given it (README.md).
+# In kind, a test authority of our own, which no browser believes: a certificate that signs itself, and then signs that of the
+# entrance.
 apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
@@ -38,13 +33,10 @@ spec:
   isCA: true
   commonName: Online Boutique, test authority
   secretName: test-authority
-  duration: 2160h
   privateKey:
     algorithm: ECDSA
-    size: 256
   issuerRef:
     name: self-signed
-    kind: Issuer
 ---
 apiVersion: cert-manager.io/v1
 kind: Issuer
