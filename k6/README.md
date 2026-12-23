@@ -59,7 +59,7 @@ What a run leaves in `results/<run>/`:
 | `<role>.log`, `<role>.state` | The log of the pod, and how its k6 container ended |
 | `<role>-summary.json` | The summary of k6: every metric of the run, exact, the measurement apart from the warm-up |
 | `witness-requests.csv` | One row per page load of the witness: when, how long, the answer |
-| `scenario.json` | With Argo CD: the commit that was measured, when it was deployed, and what was wrong with it, if anything |
+| `scenario.json` | With Argo CD: the commit that was measured, and what was wrong with the scenario, if anything |
 | `fault.json`, `fault-object.json`, `mttr.json` | With a fault of Chaos Mesh: what it did and when, according to it, and what it cost ([`chaos/README.md`](../chaos/README.md#in-a-run)) |
 | `fault.json`, `slowdown.json` | With the neighbor: where it was, the CPU it used and when, and what it cost. With the intruder, `fault.json` alone: each attempt and who stopped it ([`isolation/README.md`](../isolation/README.md)) |
 
