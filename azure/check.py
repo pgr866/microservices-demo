@@ -1056,7 +1056,7 @@ def steady(s):
         ago = listed(f"{name}, {(time.time() - now[name][0]) / 60:.0f} min ago" for name in again)
         raise No(f"Argo CD had to sync again: {ago}" + (f". What it wrote: {listed(what)}" if what else ""),
                  "Somebody changes it and Argo CD puts it back. If it is AKS, the field goes in the ignoreDifferences of its application, or the object gets the annotation "
-                 "that keeps AKS away (aks/istiod-values.yaml)")
+                 "that keeps AKS away (kind/istiod-values.yaml)")
     if wrong := waiting_for(s):
         raise No(listed(wrong), "kubectl describe application <its name> -n argocd says what is different")
     return f"{len(now)} applications, the last of them synced {(time.time() - max(at for at, _ in now.values())) / 60:.0f} min ago"

@@ -106,7 +106,7 @@ It leaves alone what it didn't create: the Jobs in `k6`, the test pods in a scen
 
 Terraform installs Argo CD and gives it the same three files, with one parameter more in `tools` and in `scenarios`, `aks` ([`terraform/modules/argocd`](../terraform/modules/argocd/main.tf)). They pass it on, and with it:
 
-- **The values of [`aks/`](../aks) go over those of [`kind/`](../kind)** in four tools: what istiod, its agent and Kyverno reserve, so that everything that isn't the shop fits in one machine of 2 CPUs ([ADR 0017](../docs/adr/0017-three-machines-in-aks.md)); three replicas of Kyverno; and more memory for Prometheus.
+- **The values of [`aks/`](../aks) go over those of [`kind/`](../kind)** in two tools: three replicas of Kyverno, and more memory for Prometheus.
 - **The public entrance has an address of the internet,** a name of Azure and a certificate of Let's Encrypt, only while there is a production ([`entrance/`](../entrance/README.md)).
 
 The images are the same as in kind, from the registry of GitHub ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)). Without the parameter, what comes out is what kind has, byte by byte.

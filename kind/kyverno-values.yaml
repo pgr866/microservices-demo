@@ -13,3 +13,14 @@ backgroundController:
   enabled: false
 cleanupController:
   enabled: false
+
+# The chart reserves 100m for each, too much for AKS. The one of admission used 24m at most.
+admissionController:
+  container:
+    resources:
+      requests:
+        cpu: 25m
+reportsController:
+  resources:
+    requests:
+      cpu: 25m

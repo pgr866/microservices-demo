@@ -10,6 +10,17 @@ pilot:
   autoscaleEnabled: false
   replicaCount: 1
 
+  # The chart reserves half a CPU and 2 GiB, which don't fit in AKS. It used 78m and 211 MiB at most.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+
+  # Only for AKS, which would change this webhook by itself, and Argo CD would put it back, again and
+  # again: it asks AKS to leave it alone.
+  sidecarInjectorWebhookAnnotations:
+    admissions.enforcer/disabled: "true"
+
 meshConfig:
   # No retries: they would hide the faults of the experiment.
   defaultHttpRetryPolicy:
