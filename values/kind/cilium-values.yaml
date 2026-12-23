@@ -1,4 +1,4 @@
-# Cilium, the network of the cluster, set up like the one of AKS. Its version is in up.sh.
+# Cilium, the network of the cluster, set up like the one of AKS. Its version is in kind/up.sh.
 
 # In place of kube-proxy. It needs the address of the API server written here: the Service that gives
 # it doesn't work until Cilium is up.
@@ -6,7 +6,7 @@ kubeProxyReplacement: true
 k8sServiceHost: boutique-control-plane
 k8sServicePort: 6443
 
-# Each node gives its pods IPs from its part of podSubnet (cluster.yaml).
+# Each node gives its pods IPs from its part of podSubnet (kind/cluster.yaml).
 ipam:
   mode: kubernetes
 

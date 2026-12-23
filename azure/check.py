@@ -423,7 +423,7 @@ def names(s):
     return ", ".join(looked)
 
 
-# What Istio needs of Cilium (kind/cilium-values.yaml), which in AKS is as Microsoft has it and can't be changed.
+# What Istio needs of Cilium (values/kind/cilium-values.yaml), which in AKS is as Microsoft has it and can't be changed.
 CILIUM = {
     "kube-proxy-replacement": ("true", "it takes the place of kube-proxy, as in kind"),
     "bpf-lb-sock-hostns-only": ("true", "otherwise it would choose the pod before the proxy sees the call"),

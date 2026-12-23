@@ -31,7 +31,7 @@ fi
 helm upgrade --install cilium cilium \
   --repo https://helm.cilium.io --version "$CILIUM_VERSION" \
   --kube-context "$CONTEXT" --namespace kube-system \
-  --values cilium-values.yaml
+  --values ../values/kind/cilium-values.yaml
 
 # --wait prints the whole status again every few seconds until Cilium is up
 # (on a new cluster each node downloads its image first): show only the last.

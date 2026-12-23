@@ -14,7 +14,7 @@ The first time it downloads the charts, the schemas and the provider of Azure (2
 |---|---|
 | `render` | Every folder of Kustomize renders, no file is left out of them, and each scenario holds what its factors say (the list `HOLDS` of [`checks.py`](checks.py)) |
 | `argocd` | Each application is within its project, and each object that a chart gives is of a kind and in a namespace that its project lets it write, in kind and in AKS; the ApplicationSet has every scenario and the staging, each chart gives the same twice, and the balancer of Azure probes each port of the public entrance by TCP |
-| `values` | Each value of `values/` and `kind/` is one that its chart has |
+| `values` | Each value of `values/` is one that its chart has |
 | `schemas` | Each field of each object, with the schemas of the versions installed, the charts of this repository that an application takes with values of its own (the entrance) and the definitions of Gateway API, read from its repository as Argo CD does (with `git`) |
 | `linter` | `kube-linter` finds what [`kube-linter.toml`](kube-linter.toml) says, and nothing else |
 | `kyverno` | The policies of `kustomize/policies` over each scenario as Argo CD deploys it, with the images of the registry, and over [a bad pod](refused-pod.yaml). The one of the signature can't be tried without the registry: `published` checks the signatures, and `jobs` what it asks |

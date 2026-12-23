@@ -5,7 +5,7 @@
 # each one every 15 s. A monitor that matches no pod gives no target and no error: a metric that
 # never arrives is an empty query, not a failure (fault 33). See README.md.
 
-# The agent of Cilium on each node (kind/cilium-values.yaml, port 9962): the packets it dropped,
+# The agent of Cilium on each node (values/kind/cilium-values.yaml, port 9962): the packets it dropped,
 # by reason ("Policy denied" for a NetworkPolicy) and direction, and those it let through. Only
 # those two of its ~1,400 series per node are kept. Its own metrics carry no node, so the node of
 # the pod is added as a label.

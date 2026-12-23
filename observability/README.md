@@ -24,7 +24,7 @@ kubectl delete -k observability
 | CPU, memory and throttling of each container, and how long it waited for a CPU | cAdvisor, in the kubelet of each node | The chart (`/metrics/cadvisor`) |
 | State of each pod, when it was created and when it became ready | kube-state-metrics, from the API | The chart |
 | Time to create a pod, and each step of its admission | The API server | The chart, trimmed to those series |
-| Packets dropped by a NetworkPolicy, per node | The agent of Cilium, port 9962 ([`kind/cilium-values.yaml`](../kind/cilium-values.yaml)) | `cilium-agent` |
+| Packets dropped by a NetworkPolicy, per node | The agent of Cilium, port 9962 ([`values/kind/cilium-values.yaml`](../values/kind/cilium-values.yaml)) | `cilium-agent` |
 | Requests, failures and latency of each call; ejections of the circuit breaker | The Istio proxy of each pod, port 15090 | `istio-proxies` |
 | Config pushed to the proxies, sidecars injected | istiod, port 15014 | `istiod` |
 | Decisions of Kyverno per namespace | Kyverno's admission controller, port 8000 | `kyverno` |

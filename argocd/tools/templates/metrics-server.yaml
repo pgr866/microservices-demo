@@ -21,7 +21,7 @@ spec:
       helm:
         releaseName: metrics-server
         valueFiles:
-          - $values/kind/metrics-server-values.yaml
+          - $values/values/kind/metrics-server-values.yaml
     - repoURL: https://github.com/pgr866/microservices-demo.git
       targetRevision: {{ .Values.revision }}
       ref: values

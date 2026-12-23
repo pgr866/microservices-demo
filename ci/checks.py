@@ -426,7 +426,7 @@ def unknown(given, values, path=""):
 
 
 def check_values():
-    """Each value of values/ and kind/*-values.yaml is one that its chart has"""
+    """Each value of values/ is one that its chart has"""
     wrong, looked = [], []
     # In AKS each chart takes those of values/, and those of values/aks/ on top; and in kind, also those of what only kind has (metrics-server).
     for _, chart, _, _, files, _ in [*charts(True).values(), *charts().values()]:
@@ -437,7 +437,7 @@ def check_values():
             # Helm takes one that the chart doesn't have, and does nothing with it.
             wrong += [f"{relative(file)}: the chart has no {value}, and nothing is done with it"
                       for value in unknown(to_dict(file.read_text()), accepted(chart))]
-    if left := {*REPO.glob("values/**/*.yaml"), *REPO.glob("kind/*-values.yaml")} - {*looked, REPO / "kind/cilium-values.yaml"}:
+    if left := set(REPO.glob("values/**/*.yaml")) - {*looked, REPO / "values/kind/cilium-values.yaml"}:
         wrong.append(f"No chart takes {', '.join(sorted(map(relative, left)))}")
     if wrong:
         raise Failed(*wrong)
