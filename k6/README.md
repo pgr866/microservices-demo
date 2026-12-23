@@ -67,7 +67,7 @@ What a run leaves in `results/<run>/`:
 
 ## In Prometheus
 
-Each k6 process pushes its metrics to Prometheus every 5 s (remote write), each sample with the time k6 took it, labeled with the scenario under test (`namespace`), the run and the role (load, witness, calibration). The latency goes as a native histogram, whose buckets Prometheus adds before computing a percentile, over any window: not as the percentiles k6 computes itself, one per answer code and since the start of the run, which can't be added or averaged into anything true (fault 37). When a run ends, k6 marks its series as ended. The recording rules of `boutique.k6` and `boutique.witness` ([`observability/rules.yaml`](../observability/rules.yaml)) and the dashboard of the witness read them ([`observability/README.md`](../observability/README.md)).
+Each k6 process pushes its metrics to Prometheus every 5 s (remote write), each sample with the time k6 took it, labeled with the scenario under test (`namespace`), the run and the role (load, witness, calibration). The latency goes as a native histogram, whose buckets Prometheus adds before computing a percentile, over any window: not as the percentiles k6 computes itself, one per answer code and since the start of the run, which can't be added or averaged into anything true (fault 37). When a run ends, k6 marks its series as ended. The recording rules of `boutique.k6` ([`observability/rules.yaml`](../observability/rules.yaml)) and the dashboard of the witness read them ([`observability/README.md`](../observability/README.md)).
 
 The rules of k6 are evaluated 15 s in the past, when everything it sends has arrived (fault 34).
 

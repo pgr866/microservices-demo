@@ -2,6 +2,8 @@
 
 The first block of Task 14: the kind cluster in the three node pools of AKS, Prometheus and Grafana on the pool of the tools, what each of them reads without instrumenting the code, the queries of each hypothesis, the three custom metrics, the dashboards as code, and the export of the results before a cluster is destroyed. Everything was done on the kind cluster on 2026-12-01, recreated with four workers, with Istio and Kyverno ([`kind/`](../../kind/README.md#versions)), scenarios A, B and C two at a time, the watch pod and a load of 20 page loads a second. The faults provoked are in the [fault catalog](../fault-catalog.md) (32 to 34); the commands, in [`observability/README.md`](../../observability/README.md). This note keeps the model, the measurements and what they mean for the experiment.
 
+**Gone since 23 December 2026,** though the note still tells what they said: node-exporter, which nothing read; the times of the API server, which would always be empty in AKS; and the rules that counted the witness from its own proxy, the same as k6.
+
 ## What it is
 
 **A series, a label, a sample.** Prometheus keeps numbers over time. A series is one number that changes, named by a metric and a set of labels: `istio_requests_total{namespace="boutique-a", destination_service_name="frontend", response_code="503"}` is the count of 503 answers of `frontend` in A; another code, another series. Each sample is a value and a time. A query selects series by their labels and computes over them. `docker stats` shows the same kind of numbers, now and for one host; Prometheus keeps them, for every pod, and can compare two scenarios over the same minutes.
@@ -14,7 +16,7 @@ The first block of Task 14: the kind cluster in the three node pools of AKS, Pro
 
 **A recording rule.** A query that Prometheus runs every 15 s and stores as a series of its own, with a name: the queries of the experiment are written once, in [`observability/rules.yaml`](../../observability/rules.yaml), and the dashboards and the export read those names. A recorded series also stays after the namespace of its scenario is gone.
 
-**A dashboard as code.** A Grafana dashboard is a JSON file: its panels, each with its query. The three of the experiment are in git, [`observability/dashboards/`](../../observability/dashboards); `kubectl apply -k observability` puts them in a ConfigMap, which Grafana mounts as files and reads again every 30 s. In the browser they are read-only: a change goes through git, like the rest of the cluster.
+**A dashboard as code.** A Grafana dashboard is a JSON file: its panels, each with its query. Those of the experiment are in git, [`observability/dashboards/`](../../observability/dashboards); `kubectl apply -k observability` puts them in a ConfigMap, which Grafana mounts as files and reads again every 30 s. In the browser they are read-only: a change goes through git, like the rest of the cluster.
 
 ## The node pools
 

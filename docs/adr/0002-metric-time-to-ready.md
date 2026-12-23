@@ -17,7 +17,7 @@ After a pod-kill, the ReplicaSet creates the replacement within milliseconds, so
 
 ## Consequences
 
-- To the second: both timestamps are whole seconds, whatever the scrape interval. A difference of less than a second between scenarios (H4b) isn't visible here: the time the admission adds is read from the API server (`apiserver:pod_create_duration_seconds:mean_rate1m` and the webhook rule, in milliseconds).
+- To the second: both timestamps are whole seconds, whatever the scrape interval. A difference of less than a second between scenarios (H4b) isn't visible here: the time the admission adds comes from Kyverno and istiod, in milliseconds ([ADR 0022](0022-the-time-of-the-admission.md)).
 - Every new pod gets one series for as long as it exists, so the export reads it from the recorded series, which stay after the namespace is deleted.
 - It leaves out the milliseconds from the kill to the creation of the new pod, and everything after the pod is ready: the second MTTR, from k6, covers those.
 - It depends on the `Ready` condition only: a pod that turns ready, then not, then ready again keeps the last time. The campaign kills once per run.

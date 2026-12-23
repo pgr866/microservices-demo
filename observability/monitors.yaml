@@ -1,14 +1,9 @@
-# What Prometheus reads beyond the defaults of the chart (cAdvisor in each kubelet,
-# kube-state-metrics, the API server and node-exporter, values/prometheus-values.yaml). Each
-# ServiceMonitor or PodMonitor tells the operator which pods to scrape, on which port and path; the
-# operator turns it into the config of Prometheus, which finds the pods through the API and scrapes
-# each one every 15 s. A monitor that matches no pod gives no target and no error: a metric that
-# never arrives is an empty query, not a failure (fault 33). See README.md.
+# Who else Prometheus reads, besides what its chart already does (values/prometheus-values.yaml): the
+# four below, every 15 s. Each one says which pods, which port, and which metrics to keep: only those
+# that something reads. A new query needs its metric in the list, or it comes back empty, without an
+# error (fault 33).
 
-# The agent of Cilium on each node (values/kind/cilium-values.yaml, port 9962): the packets it dropped,
-# by reason ("Policy denied" for a NetworkPolicy) and direction, and those it let through. Only
-# those two of its ~1,400 series per node are kept. Its own metrics carry no node, so the node of
-# the pod is added as a label.
+# Cilium, in each node: the packets that it dropped and why, and those it let through.
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
@@ -22,6 +17,7 @@ spec:
       k8s-app: cilium
   podMetricsEndpoints:
     - port: prometheus
+      # Its metrics don't say from which node they are.
       relabelings:
         - sourceLabels: [__meta_kubernetes_pod_node_name]
           targetLabel: node
@@ -30,10 +26,7 @@ spec:
           regex: cilium_(drop|forward)_count_total
           action: keep
 ---
-# istiod, the control plane of the mesh (port 15014): of its ~100 series (the config it pushes to
-# each proxy, the certificates it signs), only how long it takes to add the proxy to each new pod,
-# the same in the four scenarios (H4b, ADR 0022). Its series are born with the first pod that it
-# injects: before that, nothing to read.
+# istiod: how long it takes to add the proxy to each new pod (H4b).
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
@@ -52,18 +45,9 @@ spec:
           regex: sidecar_injection_time_seconds_(sum|count)
           action: keep
 ---
-# The Istio proxy of every pod of the mesh, in any namespace (port 15090): istio_requests_total and
-# istio_request_duration_milliseconds, each request with its caller, the service called, the
-# answer and the reporter (source, the proxy of the caller; destination, that of the pod called),
-# and the ejections of the circuit breaker, of the envoy_cluster_* counters that
-# values/istiod-values.yaml keeps. Every injected pod has the label security.istio.io/tlsMode. In B and
-# D the NetworkPolicies let Prometheus in on that port only (allow-prometheus,
-# kustomize/components/security/netpol-shop.yaml; fault 33).
-#
-# Only those, of the ~700 series of each proxy under load: the rest (the size of each request, the
-# other counters of Envoy) is read by no one in Prometheus, and stays in the proxy, to ask it directly
-# (pilot-agent request, docs/notas/mesh.md#how-it-is-measured). A rule that needs one more has
-# to add it here.
+# The proxy of each pod of the mesh, in any namespace: its calls, how long they took, and the replicas that
+# the circuit breaker took out. In B and D, the NetworkPolicies let Prometheus in on this port only
+# (allow-prometheus, in kustomize/components/security/netpol-shop.yaml).
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
@@ -73,7 +57,7 @@ spec:
     any: true
   selector:
     matchExpressions:
-      - key: security.istio.io/tlsMode
+      - key: security.istio.io/tlsMode     # every pod with a proxy has it
         operator: Exists
   podMetricsEndpoints:
     - port: http-envoy-prom
@@ -83,10 +67,7 @@ spec:
           regex: istio_requests_total|istio_request_duration_milliseconds_bucket|envoy_cluster_outlier_detection_ejections_(active|enforced_total)
           action: keep
 ---
-# Kyverno's admission controller (port 8000): of its ~230 series, only how long it took to answer
-# each request of the API server, by kind of object and operation: the time it adds to the creation
-# of a pod in B and D (H4b, ADR 0022), seen from Kyverno. Each replica (three in AKS) is a target with
-# its own counters.
+# Kyverno: how long it takes to answer for each new pod, in B and D (H4b).
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:

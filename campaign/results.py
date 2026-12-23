@@ -296,9 +296,7 @@ def kill(where, pages, first, at):
     kyverno = admission(where, since, "kyverno:pod_admission_duration_seconds:mean_rate1m")
     return {"served_again_s": worst(cost["served_again_s"], True), "pod_ready_s": max(p["ready_s"] for p in cost["new_pods"]),
             "purchases_failed": cost["witness_after"]["failed"], "kyverno_ms": kyverno if security else 0 if injection is not None else None,
-            "injection_ms": injection,
-            # The whole creation, as the API server saw it: where it is one, as in kind; empty in AKS.
-            "admission_ms": admission(where, since, "apiserver:pod_create_duration_seconds:mean_rate1m")}
+            "injection_ms": injection}
 
 
 def gray(where, pages, first, at):

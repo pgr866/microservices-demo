@@ -1,16 +1,12 @@
-# What the experiment reads, computes and shows, on top of kube-prometheus-stack
-# (values/prometheus-values.yaml): the targets the chart doesn't scrape, the recording rules and the
-# dashboards. In the namespace of Prometheus, after the chart (which brings the CRDs of the
-# monitors and rules): kubectl apply -k observability. See README.md.
+# Our part of Prometheus and Grafana: who else to read, the queries and the dashboards. Argo CD applies it
+# after the chart (values/prometheus-values.yaml), which brings the kinds of the first two.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: monitoring
 resources:
   - monitors.yaml
   - rules.yaml
-# The dashboards, one JSON file each, in one ConfigMap that Grafana mounts as files and reads again
-# every 30 s (values/prometheus-values.yaml). With a fixed name, which Grafana's mount refers to: a
-# change to a file updates the ConfigMap in place, and the dashboard follows within a minute.
+# The dashboards go in a ConfigMap that Grafana mounts by its name, which therefore can't change.
 configMapGenerator:
   - name: boutique-dashboards
     files:

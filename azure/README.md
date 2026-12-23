@@ -4,7 +4,7 @@ What is asked of the cluster on the day that it is on, at 0.40 € an hour, with
 
 | File | What it holds |
 |---|---|
-| [`check.py`](check.py) | Asks the 29 questions, in order, and writes down the answers |
+| [`check.py`](check.py) | Asks the 28 questions, in order, and writes down the answers |
 | [`aks.toml`](aks.toml), [`kind.toml`](kind.toml) | What has to be true of each cluster: its context, its machines, what is put in them |
 | [`left.py`](left.py) | Asks Azure whether anything of a session is still there. It needs no cluster |
 | [`infra.py`](infra.py) | What GitHub does in Azure: it gets in, says what it may do there and what it may not, and plans the cluster. It creates nothing. And the way into the cluster of AKS from a pass of Azure, which the staging uses |
@@ -60,8 +60,6 @@ In `results/azure/<cluster>-<date>/`, outside git, what each run left. In `answe
 Only what the two `.toml` say. The questions are the same code. What kind can't have is tried on an AKS that isn't there ([`ci/fake_aks.py`](../ci/fake_aks.py)), in each pull request: as it was planned, every question that only reads says yes; with one thing different each time, the one that it is for says no.
 
 **A «no» can be the question's.** In the first session, `reserved` said that Cilium reserves nothing: it asks for its CPU in a container of start, which the scheduler counts and the question didn't. Now it counts as the scheduler does (its containers, or the biggest of start if that is more), and the AKS that isn't there asks for Cilium's CPU the same way, with a list that says it reserves nothing, so that it is seen to say no. Before putting a list right from a «no», `kubectl describe node`.
-
-**Some «no» are expected in AKS.** `counters` says no there, since the API server is two copies with their own counters: it is only written down, if the rules that read them say nothing, as they should. The time of the admission of a pod (H4b) comes from Kyverno and istiod ([ADR 0022](../docs/adr/0022-the-time-of-the-admission.md)), and `kill` says whether they gave it for the pod that took the place of the one killed.
 
 **Four questions for the second session,** at the end, since they put a production and D doesn't fit next to it ([ADR 0029](../docs/adr/0029-the-cd-with-the-cluster.md) and [0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). Before them, `copies`, in D: six pod-kills of the catalog, a minute and a quarter apart, and for each new pod how long Kyverno took and which of its copies answered. With one copy, as in kind, it never pays the signature; with three, as in AKS, it may, and it is a result of H4b: it is only written down. Then `production`, C deployed by Argo CD by itself, at this commit, and the campaign refusing to measure; `entrance`, the production by HTTPS from this computer, by its name, with a certificate that it believes, HSTS and the cookie `Secure`, and 301 by HTTP (in kind, through a port-forward and with the test authority of the cluster); and `staging`, the script of the staging, from here, next to C. At the end the production goes, as everything else. **The questions don't start with a production:** they deploy D and A, which don't fit next to one.
 

@@ -74,7 +74,6 @@ TABLES = [
         ("pod_ready_s", "seconds until the new pod is ready", "difference", SECURITY),
         ("kyverno_ms", "milliseconds that Kyverno took with the new pod; nobody asks it in A and C", "difference", SECURITY),
         ("injection_ms", "milliseconds that istiod took to add its proxy, the same in the four", None, []),
-        ("admission_ms", "milliseconds to create the pod, its admission included, where the API server is one", "difference", SECURITY),
     ]),
     ("H4c", "The circuit breaker saves purchases in a gray failure", "e2b", [
         ("failed_while_on", "share of the purchases that failed while it was on", "difference", BREAKER + RESILIENCE),

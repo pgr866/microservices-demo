@@ -4,6 +4,10 @@
 # Nothing in the experiment uses them.
 alertmanager:
   enabled: false
+nodeExporter:
+  enabled: false
+kubeApiServer:
+  enabled: false
 defaultRules:
   create: false
 kubeEtcd:
@@ -20,14 +24,6 @@ coreDns:
 # From here on, each list says which metrics to keep, only those that something reads: the rest would
 # fill the memory. A new query needs its metric in its list, or it comes back empty, without an error
 # (fault 33).
-
-# The API server: how long it takes to create a pod and to admit it (H4b), and when it started.
-kubeApiServer:
-  serviceMonitor:
-    metricRelabelings:
-      - sourceLabels: [__name__, resource]
-        regex: "apiserver_request_duration_seconds_(sum|count);pods|apiserver_admission_(controller|webhook)_admission_duration_seconds_(sum|count);.*|process_start_time_seconds;.*"
-        action: keep
 
 # The kubelet: the CPU and memory of each container, how much its limit slows it and how long it waits
 # for a CPU.
@@ -96,21 +92,6 @@ kube-state-metrics:
       memory: 32Mi
     limits:
       memory: 128Mi
-
-prometheus-node-exporter:
-  # The CPU and memory of each node. In kind the five say the same: those of the whole computer.
-  prometheus:
-    monitor:
-      metricRelabelings:
-        - sourceLabels: [__name__]
-          regex: node_cpu_seconds_total|node_memory_(MemTotal|MemAvailable)_bytes|node_pressure_(cpu|memory)_waiting_seconds_total|node_load1
-          action: keep
-  resources:
-    requests:
-      cpu: 10m
-      memory: 16Mi
-    limits:
-      memory: 64Mi
 
 grafana:
   # No admin: the chart makes up a new password each time, and Grafana would restart with every commit

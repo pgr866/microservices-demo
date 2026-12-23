@@ -191,7 +191,7 @@ The checkout has to be at the revision that Argo CD reads, pushed. It asks 25 qu
 **In the second,** what section 2 of AGENTS.md says: the questions again, with the four of the CD at their end; calibrate the rate, fix the requests, limits and quota; the CD from end to end, with the staging and TLS; and a short round as the campaign will be. The part of the CD, with C as production ([ADR 0029](../docs/adr/0029-the-cd-with-the-cluster.md) and [0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)):
 
 ```sh
-python3 azure/check.py aks                                   # the 29; production, entrance and staging last, with C as production, and then none
+python3 azure/check.py aks                                   # the 28; production, entrance and staging last, with C as production, and then none
 CONTEXT=boutique-aks python3 argocd/scenario.py production boutique-c     # C plays production: Argo CD deploys it, and it follows main by itself
 gh workflow run staging.yaml -R pgr866/microservices-demo --ref main -f pull=<the pull request of the digests>
 ```

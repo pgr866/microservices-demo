@@ -409,14 +409,10 @@ def names(s):
         wrong.append((f"the DNS: no pod ready with {key}: {value}, which is who the NetworkPolicies let the shop ask", ", ".join(policies)))
     looked.append(f"{len(servers)} pods of the DNS")
 
-    labels = {"component": "apiserver", "provider": "kubernetes"}       # the chart of Prometheus
-    service = get("service", "kubernetes", "-n", "default")
-    if not labels.items() <= service["metadata"].get("labels", {}).items() or "https" not in [p.get("name") for p in service["spec"]["ports"]]:
-        wrong.append((f"the Service of the API server: it has {service['metadata'].get('labels')}", "values/prometheus-values.yaml, kubeApiServer"))
     runtimes = {n["status"]["nodeInfo"]["containerRuntimeVersion"].split(":")[0] for n in get("nodes")["items"]}
     if runtimes != {"containerd"}:
         wrong.append((f"who runs the containers: {', '.join(runtimes)}, and Chaos Mesh asks containerd", "values/chaos-mesh-values.yaml"))
-    looked.append("the Service of the API server and containerd")
+    looked.append("containerd")
     if wrong:
         raise No("; ".join(w for w, _ in wrong), f"Write the name that there is in {', '.join(dict.fromkeys(f for _, f in wrong))}, push it, and "
                  "ask again: names, sources, intruder")
@@ -676,12 +672,10 @@ def disk(s):
 @asks("sources", "Prometheus reads each of its sources, in each machine", 0.5, MEND, ["argocd"])
 def sources(s):
     nodes, replicas = len(get("nodes")["items"]), len(get("pods", "-n", "kyverno", "-l", "app.kubernetes.io/component=admission-controller")["items"])
-    wanted = {"cilium-agent": nodes, "kubelet": nodes, "node-exporter": nodes, "kube-state-metrics": 1, "istiod": 1, "kyverno": replicas, "apiserver": 1}
+    wanted = {"cilium-agent": nodes, "kubelet": nodes, "kube-state-metrics": 1, "istiod": 1, "kyverno": replicas}
     # And of each one, something that only it has and that a rule reads.
     has = {"cilium-agent": "cilium_forward_count_total", "kubelet": "container_cpu_usage_seconds_total", "kube-state-metrics": "kube_pod_created",
-           "kubelet, the waits for a CPU": "container_pressure_cpu_waiting_seconds_total", "node-exporter": "node_cpu_seconds_total",
-           "apiserver, the creation of a pod": 'apiserver_request_duration_seconds_sum{verb="POST", resource="pods"}',
-           "apiserver, its admission": "apiserver_admission_webhook_admission_duration_seconds_sum"}
+           "kubelet, the waits for a CPU": "container_pressure_cpu_waiting_seconds_total"}
 
     def wrong():
         with campaign.prometheus() as url:
@@ -974,11 +968,7 @@ def numbers(s):
     time.sleep(max(0, last + campaign.LATE - time.time()))
     since = min(r["began"] for r in done.values())
     empty, found, unknown = [], 0, []
-    # Where the API server is several, its rules are right to be empty: counters looks at them.
-    several = bool(s.ask(SEVERAL_HEADS, last + campaign.LATE))
     for rule in export.records():
-        if several and rule in OF_THE_HEAD:
-            continue
         series = s.ask(f"count_over_time({rule}[{last + campaign.LATE - since:.0f}s])", last + campaign.LATE)
         # Those of a scenario, of one that was measured; the others say nothing of whose they are.
         series = [m for m, _ in series if m.get("namespace", "boutique-").startswith("boutique-")]
@@ -988,57 +978,20 @@ def numbers(s):
             empty.append(rule)
         else:
             unknown.append(rule)
-    # k6 counts the pages of the witness and sends them; its proxy counts them too, and Prometheus reads it.
+    # k6 counts the pages that it asks for and sends them; the proxies count them too, and Prometheus reads them.
     name, run = next((n, r) for n, r in done.items() if n in ("gray", "kill", "neighbor"))
     at, of = when(run["fault"]), f'namespace="boutique-{run["scenario"]}"'
-    sent = sum(v for _, v in s.ask(f'namespace_role:k6_requests:rate1m{{{of}, role="witness"}}', at))
-    seen = sum(v for _, v in s.ask(f"namespace:witness_requests:rate1m{{{of}}}", at))
-    s.fact("numbers", {"rules_with_data": found, "empty": empty, "witness_pages_a_second": {"k6": round(sent, 2), "its_proxy": round(seen, 2)}})
+    sent = sum(v for _, v in s.ask(f"namespace_role:k6_requests:rate1m{{{of}}}", at))
+    seen = sum(v for _, v in s.ask(f'namespace_service:istio_requests:rate1m{{{of}, service="frontend"}}', at))
+    s.fact("numbers", {"rules_with_data": found, "empty": empty, "pages_a_second": {"k6": round(sent, 2), "the_proxies": round(seen, 2)}})
     if empty:
         raise No(f"nothing in {listed(empty, 6)}", "Its source isn't read (sources), or what it reads isn't kept: the lists of values/prometheus-values.yaml and of "
                  "observability/monitors.yaml. Put it right, push it, and ask for a fault and this one again: cut numbers")
     if not sent or not seen or abs(sent - seen) > 0.15 * max(sent, seen):
-        raise No(f"of the witness, k6 counts {sent:.1f} pages a second, and its proxy {seen:.1f}", "One of the two isn't whole: sources, and the holes of Prometheus", MEND)
+        raise No(f"k6 counts {sent:.1f} pages a second, and the proxies {seen:.1f}", "One of the two isn't whole: sources, and the holes of Prometheus", MEND)
     if unknown:
         raise NotLooked(f"{found} rules have data, and nothing happened that {listed(unknown)} would count")
-    return f"{found} rules, and {sent:.1f} pages a second of the witness for k6 and {seen:.1f} for its proxy"
-
-
-# The rules that read the counters of the API server, and say nothing where it is several (observability/rules.yaml): where the
-# one that answers has started at another time more than once in half an hour. Once is a restart.
-OF_THE_HEAD = ("apiserver:pod_create_duration_seconds:mean_rate1m", "name:apiserver_admission_webhook_duration_seconds:mean_rate1m")
-CHANGED = 'changes(process_start_time_seconds{job="apiserver"}[30m])'
-SEVERAL_HEADS = f"{CHANGED} > 1"
-
-
-@asks("counters", "The counters of the API server are of a single one, and don't jump", 0.3, MEND, ["argocd"])
-def counters(s):
-    # A managed control plane may be several, behind one address. Each has its own counters: read from one and then from another,
-    # they go up and down, and Prometheus takes each time that they go down for a restart. A single one that was started again
-    # is no harm: it goes down once, and that is what Prometheus expects. Where they are several, the time of the admission of
-    # H4b comes from Kyverno and istiod, which are ours (ADR 0022; kill says whether it could be read), and the rules of the API
-    # server have to say nothing: a mean across two copies would be a number that means nothing, in the results.
-    # It asks what those rules ask, when the one that answers started: a counter only goes back if pods were created in between,
-    # and two restarts of kind with none between them went back once (fault 59).
-    born = {re.search(r"^process_start_time_seconds (\S+)", kubectl("get", "--raw", "/metrics"), re.MULTILINE)[1] for _ in range(8)}
-    created = 'apiserver_request_duration_seconds_count{verb="POST", resource="pods", subresource=""}'
-    if not (kept := s.ask(f"resets({created}[30m])")):
-        raise NotLooked("Prometheus has no counter of the pods created: sources")
-    if not (changed := s.ask(CHANGED)):
-        raise NotLooked("Prometheus doesn't keep when the API server started: process_start_time_seconds, in the list of values/prometheus-values.yaml")
-    jumps, changes = max(v for _, v in kept), max(v for _, v in changed)
-    restarted = any(time.time() - float(b) < 1800 for b in born)
-    s.fact("api_servers", {"seen": len(born), "jumps_in_30_min": jumps, "changes_in_30_min": changes, "restarted": restarted})
-    if len(born) > 1 or changes > 1:
-        said = (f"{len(born)} API servers answered in 8 readings; in 30 min, the one that answered changed {changes:.0f} times, "
-                f"and the counter of the pods created went back {jumps:.0f}")
-        # While the one that answers keeps changing: before that, a single one gave numbers that were right.
-        if mixed := [rule for rule in OF_THE_HEAD if s.ask(f"count_over_time(({rule} and on () {SEVERAL_HEADS})[30m:15s])")]:
-            raise No(f"{said}, and {listed(mixed)} still give numbers, which mix them", "They have to say nothing where the API server that answers "
-                     "changes: observability/rules.yaml, boutique.admission, and process_start_time_seconds in the list of values/prometheus-values.yaml")
-        raise No(f"{said}; its rules say nothing, as they should", "Nothing: the time of the admission (H4b) comes from Kyverno and istiod "
-                 "(ADR 0022), and kill says whether it could be read. What the API server does inside (the quota, Pod Security) is measured in kind", NOTE)
-    return f"{len(born)} answered in 8 readings, and in 30 min it changed {changes:.0f} times" + (", when it was started again" if restarted else "")
+    return f"{found} rules, and {sent:.1f} pages a second for k6 and {seen:.1f} for the proxies"
 
 
 @asks("steady", "A quarter of an hour later, everything is still as git says, and nobody has had to put it right", 0.1, MEND, ["argocd"])
