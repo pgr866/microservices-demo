@@ -10,10 +10,6 @@ pilot:
   autoscaleEnabled: false
   replicaCount: 1
 
-  env:
-    # The proxy starts before the app and stops after it.
-    ENABLE_NATIVE_SIDECARS: "true"
-
 meshConfig:
   # No retries: they would hide the faults of the experiment.
   defaultHttpRetryPolicy:

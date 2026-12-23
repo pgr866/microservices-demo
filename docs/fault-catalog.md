@@ -1424,7 +1424,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** the application of the entrance `Degraded` with «Caused by HTTPRoute»; the route with `ResolvedRefs=False` and «RefNotPermitted».
 
-**Fix:** a check of health of our own for the routes (`kind/argocd-values.yaml`): healthy once its Gateway accepts it, ill if it refuses it, and where it sends, if it isn't there yet, in its message. Whether production is up is the business of production.
+**Fix:** a check of health of our own for the routes (`kind/argocd-values.yaml`): healthy once its Gateway accepts it, and ill if it refuses it. Whether production is up is the business of production.
 
 ## 65. A session that goes on reading the branch before
 
