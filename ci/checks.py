@@ -132,7 +132,7 @@ def applications(aks=False):
     """The applications of Argo CD: the files applied by hand, and what the two charts of argocd/ give, in kind or in
     AKS."""
     found = []
-    for path in sorted([*REPO.glob("argocd/*.yaml"), *REPO.glob("argocd/lab/*.yaml")]):
+    for path in sorted(REPO.glob("argocd/*.yaml")):
         found += objects(path.read_text())
     for chart in ("tools", "scenarios"):
         # In AKS, as in the second session: with C as production, so that the entrance is there, with its public address and
@@ -208,7 +208,7 @@ def charts(aks=False):
             if "chart" in source:
                 values = [REPO / v.removeprefix("$values/") for v in helm.get("valueFiles", [])]
                 chart = pull(source["repoURL"], source["chart"], source["targetRevision"])
-                found[who] = (chart, helm["releaseName"], spec["destination"]["namespace"],
+                found[who] = (chart, who, spec["destination"]["namespace"],
                               values, spec.get("ignoreDifferences", []))
             elif source["repoURL"] == OURS and (REPO / source.get("path", "") / "Chart.yaml").exists() and "valuesObject" in helm:
                 # A chart of this repository with values of its application: packed, as one of somebody else.
@@ -219,7 +219,7 @@ def charts(aks=False):
                     raise Failed(f"{who}: {source['path']} can't be packed: {packed.stderr.strip()}")
                 values = folder / f"{who}-values.yaml"
                 values.write_text(json.dumps(helm["valuesObject"]))
-                found[who] = (next(folder.glob(f"{pathlib.Path(source['path']).name}-*.tgz")), helm["releaseName"],
+                found[who] = (next(folder.glob(f"{pathlib.Path(source['path']).name}-*.tgz")), who,
                               spec["destination"]["namespace"], [values], spec.get("ignoreDifferences", []))
             elif source["repoURL"] != OURS and "path" in source:
                 rendered[who] = (remote(source["repoURL"], source["path"], source["targetRevision"]), None, None, None, [], None)

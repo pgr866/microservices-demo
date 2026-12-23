@@ -1,13 +1,11 @@
-# The branch, tag or commit of this repository that the applications read. ../scenarios.yaml gives them its own;
-# this one is for rendering the chart by hand (helm template argocd/scenarios).
+# For rendering it by hand (helm template argocd/scenarios). In the cluster, ../scenarios.yaml gives the values.
+
+# The branch, tag or commit that the applications read.
 revision: main
 
-# Whether the cluster is the one of AKS: then the files of ../../values/aks go over those of ../../values, and the
-# entrance has an address of the internet. The images are the same in both, from the registry of GitHub (ADR 0027).
-# Terraform gives it (../../terraform/modules/argocd). In kind nobody does.
+# In AKS Terraform says true: values/aks/ counts too, and the entrance has a public address.
 aks: false
 
-# The scenario that plays production: the one that follows its revision by itself, and whose frontend the public entrance
-# shows (../../entrance). None by default, as in the campaign, which refuses to measure with one (ADR 0029). argocd/session.sh
-# gives one: start, or production, which changes it without starting the session again.
+# The scenario that plays production, if any: it follows git by itself, and the public entrance goes to it
+# (ADR 0029). session.sh gives it.
 production: ""

@@ -1,12 +1,9 @@
-# Prometheus, its operator, kube-state-metrics, node-exporter and Grafana (docs/notas/observability.md).
-# Two sources: the chart, from its authors, and the values, from this repository ($values is the second).
+# Prometheus and Grafana. The chart comes from its authors, and its settings from this repository ($values).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: kube-prometheus-stack
   namespace: argocd
-  annotations:
-    argocd.argoproj.io/sync-wave: "0"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
@@ -16,7 +13,6 @@ spec:
       chart: kube-prometheus-stack
       targetRevision: 94.3.0
       helm:
-        releaseName: kube-prometheus-stack
         valueFiles:
           - $values/values/prometheus-values.yaml
           {{- if .Values.aks }}
@@ -37,6 +33,5 @@ spec:
       refresh: true
     syncOptions:
       - CreateNamespace=true
-      # Its CRDs don't fit in the annotation where kubectl apply keeps what it applied (256 KiB). With
-      # server-side apply it is the API server that keeps who wrote each field.
+      # Its definitions (CRDs) are too big for the usual way of applying.
       - ServerSideApply=true

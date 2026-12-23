@@ -1,12 +1,9 @@
-# The definitions (CRDs) of the objects of Istio, first: without them, a scenario has no kind of object
-# for its deadlines, its circuit breaker or its mTLS (docs/notas/mesh.md).
+# The kinds of Istio, before anything that uses them.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: istio-base
   namespace: argocd
-  annotations:
-    argocd.argoproj.io/sync-wave: "0"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
@@ -15,12 +12,10 @@ spec:
     repoURL: https://blob.istio.io/istio-release/charts
     chart: base
     targetRevision: 1.32.0
-    helm:
-      releaseName: istio-base
   destination:
     server: https://kubernetes.default.svc
     namespace: istio-system
-  # istiod writes these two itself once it is up, over what the chart says.
+  # istiod changes these two by itself when it starts.
   ignoreDifferences:
     - group: admissionregistration.k8s.io
       kind: ValidatingWebhookConfiguration

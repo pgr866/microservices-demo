@@ -54,12 +54,4 @@ Deleting the autoscaler doesn't give `frontend` back its two pods: they stay as 
 
 ## With Argo CD
 
-A scenario that follows git by itself and has an autoscaler fights it: git says 2 pods, the autoscaler asks for more, Argo CD puts them back to 2, and the autoscaler asks again (fault 72). [`argocd/lab/application-autoscaled.yaml`](../argocd/lab/application-autoscaled.yaml) is D with the autoscaler in git, and Argo CD told not to compare nor write the pods of `frontend`:
-
-```sh
-sed 's|targetRevision: main|targetRevision: lab/x|' argocd/lab/application-autoscaled.yaml | kubectl apply -f -
-kubectl get application lab-autoscaled -n argocd -w
-kubectl delete application lab-autoscaled -n argocd            # with its namespace
-```
-
-With a session open and D not deployed by the ApplicationSet: the two would write the same namespace.
+A scenario that follows git by itself and has an autoscaler fights it: git says 2 pods, the autoscaler asks for more, Argo CD puts them back to 2, and the autoscaler asks again (fault 72). The way out is to tell Argo CD not to compare nor write the pods of `frontend` (`ignoreDifferences` and `RespectIgnoreDifferences`), as [a lab, since deleted](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/lab/application-autoscaled.yaml), did with D.

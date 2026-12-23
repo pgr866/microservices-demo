@@ -1,4 +1,4 @@
-# Kyverno, which checks each pod of B and D against its policies (docs/notas/security.md).
+# Kyverno, which checks each pod of B and D against our policies.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -8,9 +8,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
-    # The chart has Jobs that clean up before it is deleted, and for them Argo CD adds these two here by
-    # itself. Written, so that the application that holds this one doesn't take them off again and again,
-    # every few minutes and without a word (fault 45).
+    # Argo CD adds these two by itself. Written here, or they would be taken off again and again (fault 45).
     - pre-delete-finalizer.argocd.argoproj.io
     - pre-delete-finalizer.argocd.argoproj.io/cleanup
 spec:
@@ -20,7 +18,6 @@ spec:
       chart: kyverno
       targetRevision: 3.10.0
       helm:
-        releaseName: kyverno
         valueFiles:
           - $values/values/kyverno-values.yaml
           {{- if .Values.aks }}

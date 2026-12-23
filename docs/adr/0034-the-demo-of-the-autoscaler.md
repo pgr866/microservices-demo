@@ -23,7 +23,7 @@ Task 9 asks for the autoscaler (HPA) of `frontend` as a demo apart, in kind, out
 
 **Out of the campaign:** the autoscaler lives in `autoscaling/`, in no overlay nor in the ApplicationSet; nothing of the experiment changes, and its check goes on calling D with an autoscaler not valid.
 
-**The fight with Argo CD, provoked and written down, with the way out in a lab** (decided by the author): [`argocd/lab/application-autoscaled.yaml`](../../argocd/lab/application-autoscaled.yaml), D with the autoscaler in git, and Argo CD told neither to compare the pods of `frontend` nor to write them (`ignoreDifferences`, `RespectIgnoreDifferences`). The template of the production doesn't change: no scenario has an autoscaler.
+**The fight with Argo CD, provoked and written down, with the way out in a lab** (decided by the author): [`application-autoscaled.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/lab/application-autoscaled.yaml) (deleted on 23 December 2026), D with the autoscaler in git, and Argo CD told neither to compare the pods of `frontend` nor to write them (`ignoreDifferences`, `RespectIgnoreDifferences`). The template of the production doesn't change: no scenario has an autoscaler.
 
 ## Consequences
 

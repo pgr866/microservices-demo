@@ -1124,7 +1124,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 ## 43. Synced and healthy, with the shop down
 
-**Provoked:** scenario A as an application that follows git by itself ([`argocd/lab/application-a.yaml`](../argocd/lab/application-a.yaml)), with `selfHeal`, which undoes what is changed by hand, and then three changes by hand with `kubectl`.
+**Provoked:** scenario A as an application that follows git by itself ([`application-a.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/lab/application-a.yaml), since deleted), with `selfHeal`, which undoes what is changed by hand, and then three changes by hand with `kubectl`.
 
 - **A field that git says** (`REQUEST_TIMEOUT` of `frontend`): back in 0.7 s.
 - **A field that git doesn't mention** (`LOG_LEVEL=debug` in `frontend`): never seen. It was still there after ten syncs, each `Succeeded`, and `kubectl diff` doesn't show it either (fault 31).
@@ -1549,5 +1549,5 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** the `generation` of the Deployment going up by itself; `SuccessfulRescale` of the autoscaler and syncs of Argo CD alternating; pods created and deleted with nothing failing.
 
-**Fix:** who writes each field. [`argocd/lab/application-autoscaled.yaml`](../argocd/lab/application-autoscaled.yaml) is D with the autoscaler in git, and tells Argo CD not to compare the pods of `frontend` (`ignoreDifferences`) nor to write them when it syncs (`RespectIgnoreDifferences`). With 80 page loads a second for 4 min, the autoscaler took `frontend` from 2 to 5 pods and Argo CD stayed `Synced` all along, without touching one. The template of the production doesn't change: no scenario has an autoscaler.
+**Fix:** who writes each field. [`application-autoscaled.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/lab/application-autoscaled.yaml), since deleted, is D with the autoscaler in git, and tells Argo CD not to compare the pods of `frontend` (`ignoreDifferences`) nor to write them when it syncs (`RespectIgnoreDifferences`). With 80 page loads a second for 4 min, the autoscaler took `frontend` from 2 to 5 pods and Argo CD stayed `Synced` all along, without touching one. The template of the production doesn't change: no scenario has an autoscaler.
 

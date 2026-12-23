@@ -1,5 +1,5 @@
-# The public entrance of the shop, to the frontend of the scenario that plays production (../../../entrance). After istiod,
-# which makes its proxy, and cert-manager, which makes its certificate.
+# The public entrance of the shop (entrance/). After istiod and cert-manager, which make its proxy and its
+# certificate.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -16,7 +16,6 @@ spec:
     targetRevision: {{ .Values.revision }}
     path: entrance
     helm:
-      releaseName: entrance
       valuesObject:
         production: {{ .Values.production | quote }}
         aks: {{ .Values.aks }}

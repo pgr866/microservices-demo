@@ -1,6 +1,5 @@
-# istiod: what adds the proxy to each new pod, and gives each proxy its certificate and its config
-# (docs/notas/mesh.md). Before any scenario: a pod created without it has no proxy, and nothing says so
-# (fault 48).
+# istiod, which adds the proxy to each new pod. Before any scenario: a pod created without it has no proxy, and
+# nothing says so (fault 48).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -17,7 +16,6 @@ spec:
       chart: istiod
       targetRevision: 1.32.0
       helm:
-        releaseName: istiod
         valueFiles:
           - $values/values/istiod-values.yaml
     - repoURL: https://github.com/pgr866/microservices-demo.git
@@ -26,8 +24,7 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: istio-system
-  # istiod writes its certificate into its webhooks, and once it answers, sets them to refuse what it
-  # can't check.
+  # istiod changes these by itself when it starts.
   ignoreDifferences:
     - group: admissionregistration.k8s.io
       kind: MutatingWebhookConfiguration

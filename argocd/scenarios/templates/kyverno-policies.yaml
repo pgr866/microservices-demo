@@ -1,5 +1,4 @@
-# The policies of the security factor, for the whole cluster (kustomize/policies). After Kyverno, which
-# brings their definition and the webhook that checks them.
+# Our policies of Kyverno (kustomize/policies). After Kyverno, which brings their kinds.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

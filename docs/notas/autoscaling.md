@@ -51,7 +51,7 @@ The same load twice against D, on 18 December 2026 (`results/autoscaling/`, out 
 
 A scenario that follows git by itself and has an autoscaler fights it (fault 72): git says 2 pods, the autoscaler asks for more, Argo CD puts them back to 2, and the autoscaler asks again. With D as production and an autoscaler that asked for 3, 12 changes of the Deployment and some 16 pods created and killed in two minutes, and then less often, never stopping.
 
-**The way out is to say who writes each field.** [`argocd/lab/application-autoscaled.yaml`](../../argocd/lab/application-autoscaled.yaml) deploys D with the autoscaler in git, and tells Argo CD neither to compare the pods of `frontend` nor to write them when it syncs. With 80 page loads a second, the autoscaler took `frontend` from 2 to 5 pods, and Argo CD stayed `Synced` without touching one.
+**The way out is to say who writes each field.** [`application-autoscaled.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/lab/application-autoscaled.yaml), since deleted, deploys D with the autoscaler in git, and tells Argo CD neither to compare the pods of `frontend` nor to write them when it syncs. With 80 page loads a second, the autoscaler took `frontend` from 2 to 5 pods, and Argo CD stayed `Synced` without touching one.
 
 **Deleting the autoscaler doesn't give the pods back:** `frontend` stays with as many as it left, and the scenario is no longer what git says until it is deployed again.
 

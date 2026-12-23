@@ -1,4 +1,4 @@
-# The agent that redirects the traffic of each pod to its proxy, one per node (docs/notas/mesh.md).
+# The agent of Istio in each node, which sends the traffic of each pod to its proxy.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -15,7 +15,6 @@ spec:
       chart: cni
       targetRevision: 1.32.0
       helm:
-        releaseName: istio-cni
         valueFiles:
           - $values/values/istio-cni-values.yaml
     - repoURL: https://github.com/pgr866/microservices-demo.git
