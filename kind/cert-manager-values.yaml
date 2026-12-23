@@ -1,27 +1,23 @@
-# cert-manager 1.21.3 (chart v1.21.3), the release that its authors give as tested with Kubernetes 1.33 to 1.36. Installed
-# by Argo CD in a session, for the certificate of the entrance (../entrance).
+# cert-manager, which gets the certificate of the public entrance (entrance/). Its version is in
+# argocd/scenarios.
 
-# Who of its copies leads, written in its own namespace: by default, in kube-system, where its project in Argo CD
-# doesn't let it write (argocd/projects.yaml).
+# Where its copies agree on which one leads: by default kube-system, where Argo CD doesn't let it write.
 global:
   leaderElection:
     namespace: cert-manager
 
-# Its definitions, with the chart: the session takes them away at its end (argocd/session.sh).
+# The new kinds of object that it needs. argocd/session.sh deletes them at the end of a session.
 crds:
   enabled: true
 
-# The certificate is asked for from the Gateway (gateway-shim), and Let's Encrypt is answered with a route of Gateway API.
+# It reads from the Gateway which certificate to ask for.
 config:
   apiVersion: controller.config.cert-manager.io/v1alpha1
   kind: ControllerConfiguration
   gatewayAPI:
     enabled: true
 
-# What each of its three pods reserves: they only work when a certificate is asked for or renewed. With nothing, the
-# chart reserves nothing, and in AKS they would land where there is no room. Measured in kind with the entrance up: the
-# controller 33 MiB, the webhook 14 and cainjector 94 (it keeps in memory every Secret that may hold a certificate), and
-# 1m of CPU or less each.
+# Measured in kind: the chart reserves nothing.
 resources:
   requests:
     cpu: 10m
@@ -36,6 +32,6 @@ cainjector:
     requests:
       cpu: 10m
       memory: 128Mi
-# Not the pod that tries the installation after it: Argo CD says when it is up.
+# A pod that only checks the installation: Argo CD already does it.
 startupapicheck:
   enabled: false

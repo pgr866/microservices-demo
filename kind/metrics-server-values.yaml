@@ -1,17 +1,11 @@
-# metrics-server in kind: what tells the autoscaler (HPA) how much CPU and memory each
-# container is using, through the API server, and kubectl top too. AKS brings its own, of the same version (0.8.0 in the
-# first session), so only kind installs it (argocd/tools/templates/metrics-server.yaml). Every 15 s it asks the kubelet
-# of each node for its last reading, and keeps only that one: no history, which is Prometheus's.
-#
-# Nothing here tolerates the taints of the carga and app pools: it lands on sistema (kind/cluster.yaml).
+# metrics-server, which tells the autoscaler how much CPU and memory each container uses. Only in kind:
+# AKS brings its own. Its version is in argocd/tools.
 
 args:
-  # The kubelets of kind serve their port with a certificate made up by themselves, which nothing in the cluster signed:
-  # without this, metrics-server refuses to read them, and the autoscaler sees nothing. Inside the cluster, and only
-  # to read.
+  # The nodes of kind sign their own certificates: without this, it doesn't read them.
   - --kubelet-insecure-tls
 
-# What it uses in kind, with the scenarios up: 3m and 63 MiB. It reserves that, and not the 100m and 200 MiB of the chart.
+# What it uses in kind, less than the chart reserves.
 resources:
   requests:
     cpu: 10m

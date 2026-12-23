@@ -1,52 +1,32 @@
-# istiod (the control plane of the Istio mesh) on kind, as it will go to AKS.
-# Chart version in README.md.
+# istiod, which runs the Istio mesh. Its version is in argocd/scenarios.
 
 pilot:
-  # The sidecars' traffic redirection is set up by the istio-cni node agent (the
-  # chart cni, with its defaults), not by an init container in each pod: that one
-  # needs NET_ADMIN and NET_RAW and runs as root, which Pod Security Admission
-  # rejects at restricted (scenarios B and D).
+  # istio-cni sends the traffic of each pod to its proxy. Without it, a container in each pod would do
+  # it as root, which B and D refuse.
   cni:
     enabled: true
 
-  # One replica on a fixed number of nodes: the autoscaler would add load and
-  # change the cluster during a measurement.
+  # Always one, so that nothing changes during a measurement.
   autoscaleEnabled: false
   replicaCount: 1
 
   env:
-    # Native sidecars: the proxy is an init container that keeps running
-    # (restartPolicy: Always), so it starts before the app and stops after it.
-    # The default since Istio 1.27; set here so a compatibility profile
-    # can't turn it off without anyone noticing.
+    # The proxy starts before the app and stops after it.
     ENABLE_NATIVE_SIDECARS: "true"
 
 meshConfig:
-  # No retries anywhere in the mesh, the same in the four scenarios: they would
-  # hide the faults the experiment injects. By default the client's proxy
-  # retries a call twice on a failed connection or an Unavailable answer, and
-  # the server's proxy retries twice towards its own app when the app resets
-  # the connection before taking the request. Here, for every service, and
-  # for the clients outside the shop (k6, the e2e Job, the Gateway): a
-  # VirtualService with retries of its own would bring them back for its routes.
+  # No retries: they would hide the faults of the experiment.
   defaultHttpRetryPolicy:
     attempts: 0
   defaultInboundHttpRetryPolicy: {}
 
-  # A connection that isn't open after 1 s fails (10 s by default). Inside the
-  # cluster a connection opens in about a millisecond, so after 1 s the other
-  # end is unreachable, as a replica that drops its packets: the proxy then
-  # counts the failure, and the circuit breaker of C and D can eject that
-  # replica, before frontend's own deadline (REQUEST_TIMEOUT, 5 s) cuts the
-  # request and the proxy only sees it cancelled. The same in the four scenarios.
+  # A connection that takes more than 1 s fails (by default, 10): the circuit breaker sees the failure
+  # before frontend gives up, at 5 s.
   connectTimeout: 1s
 
   defaultConfig:
-    # Envoy keeps only a few of its own counters by default, none of them per
-    # upstream service. These show what the mesh did to each request: retries,
-    # failed or timed out connections, requests cut by its deadlines or by the
-    # connection pool, and the replicas the circuit breaker ejected. Scraped by
-    # Prometheus from each proxy (port 15090) as envoy_cluster_*.
+    # Counters that Istio doesn't keep by default: retries, connections and requests that fail, and
+    # replicas that the circuit breaker ejects.
     proxyStatsMatcher:
       inclusionRegexps:
         - ".*\\.outlier_detection\\..*"
@@ -57,31 +37,13 @@ meshConfig:
 
 global:
   proxy:
-    # The proxy's image, by digest (the multi-arch index of the tag), for the
-    # sidecar and for its init container: the Kyverno policy of B and D refuses
-    # an image by tag, and it checks the pod after the sidecar is added. A
-    # value with a "/" is taken as the whole image, in place of hub and tag.
-    # The copy that the CD keeps in the registry of GitHub, the same digest as
-    # Istio's own (ci/mirrors.toml): in B and D only what the CD signed runs.
-    # It changes by hand with the version of the charts (README.md), first in
-    # ci/mirrors.toml: the proxy goes with its istiod.
+    # The copy signed by the CD, by digest: B and D refuse any other. It changes with the version of
+    # Istio, first in ci/mirrors.toml.
     image: ghcr.io/pgr866/boutique/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0
 
-    # What each sidecar reserves and may use, the same in the four scenarios.
-    # Requests: measured with the shop in kind, 30-48 MiB each, idle or at 20
-    # page loads a second, and ~4m of CPU idle, up to ~220m in frontend's at 20
-    # a second. The default requests (100m, 128Mi) would reserve 2.1 CPU for
-    # the 21 proxies of scenario D, nearly as much as the apps.
-    # Limits: the chart's (2 CPU, 1Gi) break the LimitRange of B and D (at most
-    # 1 CPU per container). At 20 page loads a second, frontend's proxy, the
-    # busiest, was throttled in 0 of 647 periods with 1 CPU, 2 of 657 with
-    # 500m and 172 of 530 with 250m (its slowest pages from ~37 to ~75 ms):
-    # 1 CPU leaves room for the higher rate of the campaign. The CPU limit also
-    # sets the proxy's worker threads (1 here, 2 with the chart's limit).
-    # Memory: 256Mi, five times what a proxy used.
-    # Strings, not numbers: istiod refuses a number here, only in its log
-    # ("cannot unmarshal number into Go value of type string"), and keeps
-    # injecting the previous values.
+    # The same in the four scenarios. Those of the chart don't fit: they reserve too much, and their
+    # limit is over the maximum of B and D. The CPU limit is text: istiod ignores a number, and only
+    # says so in its log.
     resources:
       requests:
         cpu: 20m
@@ -90,7 +52,6 @@ global:
         cpu: "1"
         memory: 256Mi
 
-  # The init container of each pod (istio-validation, with istio-cni) runs the
-  # same image and gets the same resources as the proxy.
+  # The container that checks the network of each pod before the proxy starts.
   proxy_init:
     image: ghcr.io/pgr866/boutique/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0

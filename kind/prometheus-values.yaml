@@ -1,21 +1,7 @@
-# kube-prometheus-stack (Prometheus, its operator, kube-state-metrics, node-exporter and Grafana)
-# on kind, as it will go to AKS (Task 13, from the app-of-apps of Argo CD). Chart version in
-# argocd/tools. What Prometheus reads besides the defaults of the chart (Cilium,
-# istiod, the proxies, Kyverno), the recording rules and the dashboards are objects of their own,
-# in observability/.
-#
-# Nothing here tolerates the taints of the carga and app pools, so every pod lands on sistema
-# (kind/cluster.yaml), except node-exporter, a DaemonSet that tolerates any NoSchedule taint by
-# default: one per node, also on the nodes of the shop.
+# Prometheus, Grafana and what gives them data (kube-prometheus-stack). Its version is in argocd/tools.
+# Our rules and dashboards, and what else Prometheus reads, are in observability/.
 
-# Off, because nothing in the experiment reads it:
-# - Alertmanager: no alerts until the SLOs (a stretch goal);
-# - the chart's rules: ~150 alerting and recording rules for its own dashboards, evaluated every
-#   15 s for nothing; the experiment's are in observability/rules.yaml;
-# - the scrapes of etcd, the scheduler and the controller manager: in kind they listen only on the
-#   control plane's localhost (the targets would be down), and AKS manages them out of reach;
-#   the same here and there, so nothing measured depends on them;
-# - kube-proxy, which Cilium replaces; CoreDNS, which no hypothesis needs; Windows nodes.
+# Nothing in the experiment uses them.
 alertmanager:
   enabled: false
 defaultRules:
@@ -33,18 +19,11 @@ coreDns:
 windowsMonitoring:
   enabled: false
 
-# Only the series that something reads: a recording rule, a dashboard or k6/mttr.py. Each source is
-# trimmed with a list of what to keep, not of what to drop, so that a new version of a tool that adds
-# metrics doesn't add series here. A metric that nothing reads isn't free: the series of a pod stay in
-# the memory of Prometheus for two or three hours after the pod is gone, and a session of the campaign
-# deploys a scenario for each run (docs/notas/argocd.md). A new query needs its metric in these lists
-# (and in observability/monitors.yaml for Cilium and the proxies), or it comes back empty, with no
-# error (fault 33).
-#
-# The API server: how long it takes to create a pod, and each step of its admission (H4b), as sums and
-# counts: no one reads a percentile of either. And when the one that answers started: where it is
-# several copies behind one address, as in AKS, it changes from one reading to the next, and the rules
-# of the admission say nothing (observability/rules.yaml).
+# From here on, each list says which metrics to keep, only those that something reads: the rest would
+# fill the memory. A new query needs its metric in its list, or it comes back empty, without an error
+# (fault 33).
+
+# The API server: how long it takes to create a pod and to admit it (H4b), and when it started.
 kubeApiServer:
   serviceMonitor:
     metricRelabelings:
@@ -52,10 +31,8 @@ kubeApiServer:
         regex: "apiserver_request_duration_seconds_(sum|count);pods|apiserver_admission_(controller|webhook)_admission_duration_seconds_(sum|count);.*|process_start_time_seconds;.*"
         action: keep
 
-# The kubelet of each node serves three sets of metrics. Only cAdvisor is read: the CPU, memory and
-# throttling of each container, and how long it waited for a CPU that others had (without the series of
-# the pod as a whole, which have no container).
-# Not its own (~10,000 series: its calls to the container runtime and the API server), nor its probes.
+# The kubelet: the CPU and memory of each container, how much its limit slows it and how long it waits
+# for a CPU.
 kubelet:
   serviceMonitor:
     kubelet: false
@@ -66,8 +43,7 @@ kubelet:
         action: keep
 
 prometheus:
-  # Its own metrics, only two: how many series it holds in memory, which is what its memory depends on,
-  # and the recording rules that failed.
+  # Of Prometheus itself: how many series it keeps, and the rules that fail.
   serviceMonitor:
     metricRelabelings:
       - sourceLabels: [__name__]
@@ -75,32 +51,22 @@ prometheus:
         action: keep
 
   prometheusSpec:
-    # A scrape every 15 s, the pace at which the kubelet refreshes cAdvisor (10-15 s): faster
-    # would read the same values twice. A rate needs two samples in its window, so every query
-    # here uses windows of 1 min or more (fault 34). The recording rules run at the same pace.
+    # The kubelet has new data every 10-15 s: asking more often adds nothing.
     scrapeInterval: 15s
     evaluationInterval: 15s
 
-    # k6 sends its own metrics here (k6/job.yaml): a run is a process that ends, and nothing would
-    # be left to scrape after it. The remote write API takes any series from anyone who reaches
-    # port 9090; in kind and AKS that is the cluster, and only k6 writes.
+    # k6 sends its own metrics: when it ends, there is nothing left to read.
     enableRemoteWriteReceiver: true
 
-    # A campaign session lasts a day, and its results are exported before the cluster is
-    # destroyed (observability/export.py): a week covers a session and the pilot in kind. The
-    # size cap keeps a cluster left running for weeks from filling the disk of the host.
+    # Enough for a session, whose results are exported at the end, without filling the disk.
     retention: 7d
     retentionSize: 2GB
 
-    # The ServiceMonitors, PodMonitors and rules of any namespace, not only those with the label
-    # of this Helm release: observability/ is applied apart.
+    # Also what is in observability/, which isn't part of this chart.
     serviceMonitorSelectorNilUsesHelmValues: false
     podMonitorSelectorNilUsesHelmValues: false
     ruleSelectorNilUsesHelmValues: false
 
-    # Measured in kind (docs/notas/observability.md): see the note for the series and memory with
-    # the shop alone and with two scenarios under load. Past the limit the kernel kills
-    # Prometheus, and its data (an emptyDir) go with the pod.
     resources:
       requests:
         cpu: 100m
@@ -109,7 +75,6 @@ prometheus:
         memory: 1536Mi
 
 prometheusOperator:
-  # Its own metrics: nothing reads them.
   serviceMonitor:
     selfMonitor: false
   resources:
@@ -120,10 +85,8 @@ prometheusOperator:
       memory: 128Mi
 
 kube-state-metrics:
-  # The time a pod was created and the time it became ready, kube_pod_created and
-  # kube_pod_status_ready_time, come from its pod collector, on by default: the first of the two
-  # recovery times (MTTR) is built on them (observability/rules.yaml). Only those, the ready replicas
-  # of each Deployment and the list of namespaces, which the dashboards read, of its ~25 per pod.
+  # When each pod was created and when it was ready (the MTTR), the ready replicas of each Deployment,
+  # and the namespaces.
   metricAllowlist:
     - kube_pod_created
     - kube_pod_status_ready_time
@@ -137,10 +100,7 @@ kube-state-metrics:
       memory: 128Mi
 
 prometheus-node-exporter:
-  # The CPU and memory of each node, and how long its processes waited for CPU (pressure). In kind
-  # every node is a container of the same machine, so each of them reports the whole host, the
-  # same numbers five times: what it tells is whether the machine itself was saturated during a
-  # measurement. In AKS, each VM. Only those of its ~1,000 series per node.
+  # The CPU and memory of each node. In kind the five say the same: those of the whole computer.
   prometheus:
     monitor:
       metricRelabelings:
@@ -155,22 +115,16 @@ prometheus-node-exporter:
       memory: 64Mi
 
 grafana:
-  # No admin: nothing is edited from the browser. The chart makes up a password for it each time it is
-  # rendered, and Argo CD renders it with every commit: the Secret would never match git, and Grafana
-  # would restart with each one (fault 45).
+  # No admin: the chart makes up a new password each time, and Grafana would restart with every commit
+  # (fault 45).
   env:
     GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
 
-  # Its own metrics: nothing reads them (~3,000 series).
   serviceMonitor:
     enabled: false
 
-  # The dashboards of the experiment only, from git: the ConfigMap that kubectl apply -k
-  # observability generates from observability/dashboards, mounted as files and read again every
-  # 30 s. The chart's ~30 dashboards rely on its rules, which are off. Read-only, so that git stays
-  # the source: a dashboard changed in the browser can't be saved. Without the sidecars that watch
-  # ConfigMaps for dashboards and datasources (~80 MiB each), which the chart uses by default.
-  # Optional: Grafana starts without it, before observability/ is applied.
+  # Only our dashboards, as files that come from git: they can't be changed from the browser. Without
+  # the sidecars of the chart, which look for dashboards and take ~80 MiB each.
   defaultDashboardsEnabled: false
   sidecar:
     dashboards:
@@ -192,6 +146,7 @@ grafana:
       configMap: boutique-dashboards
       mountPath: /var/lib/grafana/dashboards/boutique
       readOnly: true
+      # Grafana starts even if observability/ isn't there yet.
       optional: true
   datasources:
     datasources.yaml:
@@ -203,18 +158,15 @@ grafana:
           url: http://kube-prometheus-stack-prometheus.monitoring:9090
           isDefault: true
           jsonData:
-            # The pace of the scrapes, so that Grafana never asks for a rate over fewer than two
-            # samples (fault 34).
+            # The same as scrapeInterval: with less, a rate could come back empty (fault 34).
             timeInterval: 15s
 
   grafana.ini:
-    # Reached only through kubectl port-forward, which already takes the credentials of the
-    # cluster: anyone who gets there may look, without a password of its own.
+    # Only to look, without a password, as in Argo CD.
     auth.anonymous:
       enabled: true
       org_role: Viewer
-    # No alerts from Grafana either, as with Alertmanager; none of the plugins it installs on
-    # start, nor its checks for updates.
+    # Nothing uses them: alerts, plugins and looking for updates.
     unified_alerting:
       enabled: false
     plugins:

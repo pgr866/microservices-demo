@@ -1,51 +1,36 @@
-# Cilium on kind, set up like Azure CNI Powered by Cilium and ready for the
-# Istio sidecars. Chart version in up.sh.
+# Cilium, the network of the cluster, set up like the one of AKS. Its version is in up.sh.
 
-# No kube-proxy (as in AKS): Cilium resolves Services with eBPF. Without
-# kube-proxy the kubernetes Service doesn't work yet when Cilium starts, so the
-# agent reaches the API server straight at the control plane container.
+# In place of kube-proxy. It needs the address of the API server written here: the Service that gives
+# it doesn't work until Cilium is up.
 kubeProxyReplacement: true
 k8sServiceHost: boutique-control-plane
 k8sServicePort: 6443
 
-# Pod IPs from the range Kubernetes gives each node (podSubnet in cluster.yaml).
-# In AKS it is Azure who hands them out (Azure CNI Overlay).
+# Each node gives its pods IPs from its part of podSubnet (cluster.yaml).
 ipam:
   mode: kubernetes
 
-# Native routing, no tunnel, as in AKS: the nodes share a Docker network, so each
-# one gets a route to the pod range of the others.
+# Pods of different nodes talk without a tunnel, as in AKS.
 routingMode: native
 autoDirectNodeRoutes: true
 ipv4NativeRoutingCIDR: 10.244.0.0/16
 
-# What Istio needs with kube-proxy replaced:
-# - Service resolution at the socket only for host-network processes. In a pod
-#   it would rewrite the Service IP to a pod IP before the sidecar sees the
-#   connection. The mesh still knows the calls to a service that listens on the
-#   port of its Service, but not those to frontend (80 and 8082): they skip the
-#   proxy, in plain text, and D refuses them, with everything green
-#   (docs/notas/azure-session.md).
-# - Cilium doesn't own the CNI config, so istio-cni can chain onto it.
+# What Istio needs: the call of a pod reaches its proxy with the IP of the Service, not changed yet for
+# that of a pod, and istio-cni can add its part to the network of the pods.
 socketLB:
   hostNamespaceOnly: true
 cni:
   exclusive: false
 
-# Hubble and L7 policies come with ACNS (paid) in AKS, so they're off here too.
-# L7 (by mesh identity) is Istio's job; Cilium stays at L3/L4. Without L7
-# policies the chart doesn't install the Envoy of Cilium either.
+# Off, because in AKS they are paid.
 hubble:
   enabled: false
 l7Proxy: false
 
-# The agent's own metrics, on port 9962 of each node, for Prometheus (observability/monitors.yaml):
-# cilium_drop_count_total counts the packets dropped on the node, by reason ("Policy denied" for a
-# NetworkPolicy) and direction, with no pod or namespace. Not Hubble's, which add the pods and come
-# with ACNS in AKS. The managed Cilium of AKS serves them on the same port.
+# The packets that each node drops, for Prometheus (observability/monitors.yaml).
 prometheus:
   enabled: true
 
-# The default 2 replicas only add load to a local cluster.
+# By default 2, too many for a local cluster.
 operator:
   replicas: 1
