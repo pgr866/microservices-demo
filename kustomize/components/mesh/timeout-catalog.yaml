@@ -5,7 +5,7 @@
 # first. With 1 s it always does, so the circuit breaker of C and D
 # (../resilience/circuit-breaker.yaml) can eject that replica. A call to the catalog took ~1 ms,
 # and 38 ms the slowest one in a thousand, at 20 page loads a second. No retries: the mesh has none
-# (kind/istiod-values.yaml), and a VirtualService with retries of its own would bring them back
+# (values/istiod-values.yaml), and a VirtualService with retries of its own would bring them back
 # for its routes. See docs/notas/mesh.md.
 #
 # The host is the short name of the Service, which Istio reads in the namespace of the

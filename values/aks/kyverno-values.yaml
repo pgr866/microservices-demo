@@ -1,4 +1,4 @@
-# Kyverno in AKS: what changes over kind/kyverno-values.yaml.
+# Kyverno in AKS: what changes over values/kyverno-values.yaml.
 
 # Three copies, because if none answers, no pod gets into B or D (fault 18).
 admissionController:

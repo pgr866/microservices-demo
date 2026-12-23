@@ -35,7 +35,7 @@ It compares the fields that are in git, as `kubectl diff` does, and a field with
 
 ## How it is used here (decided)
 
-**The tools follow git by themselves,** the three on: Prometheus and Grafana with `observability/`, Chaos Mesh and k6's namespace, also at rest; and in a session, Istio, Kyverno and its policies. The same charts, versions and values of `kind/` as before, which are those that will go to AKS. Argo CD adopted Prometheus, Chaos Mesh and k6 as Helm and `kubectl` had left them, without restarting a pod.
+**The tools follow git by themselves,** the three on: Prometheus and Grafana with `observability/`, Chaos Mesh and k6's namespace, also at rest; and in a session, Istio, Kyverno and its policies. The same charts, versions and values (`values/`) as before, which are those that will go to AKS. Argo CD adopted Prometheus, Chaos Mesh and k6 as Helm and `kubectl` had left them, without restarting a pod.
 
 **The scenarios wait to be asked for** (ADR 0008): the ApplicationSet lists the six, and `scenario.py up` deploys one, from scratch and at the latest commit. Nothing follows git in the middle of a run.
 
@@ -60,7 +60,7 @@ It goes to the limitations of the thesis, with Chaos Mesh's.
 
 ## Prometheus, lighter
 
-Deploying a scenario for each run was going to fill the memory of Prometheus: the series of a pod stay in it two or three hours after the pod is gone, and eight deployments in two hours took it to ~1 GiB of 1.5. Most of those series were read by no one. Now each source has a list of what to keep (`kind/prometheus-values.yaml`, `observability/monitors.yaml`):
+Deploying a scenario for each run was going to fill the memory of Prometheus: the series of a pod stay in it two or three hours after the pod is gone, and eight deployments in two hours took it to ~1 GiB of 1.5. Most of those series were read by no one. Now each source has a list of what to keep (`values/prometheus-values.yaml`, `observability/monitors.yaml`):
 
 | | Before | Now |
 |---|---|---|

@@ -1,4 +1,4 @@
-# Argo CD, in kind and in AKS. Its version is in up.sh, and what it deploys, in argocd/.
+# Argo CD, in kind and in AKS. Its version is in kind/up.sh, and what it deploys, in argocd/.
 
 # Nothing uses them: logging in with other accounts, and messages when something fails.
 dex:

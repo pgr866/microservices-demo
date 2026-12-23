@@ -14,7 +14,7 @@ Everything that is created in Azure, as code: the network, the cluster of AKS wi
 | [`net.py`](net.py) | The net: a timer of this computer that, at the time fixed when it was armed, destroys Argo CD and the cluster, and asks Azure whether anything is left | While a session lasts | |
 | [`kind/`](kind) | The same Argo CD on a small cluster of kind, to try it for real | Minutes | Nothing |
 
-What changes in the tools when they are in AKS is in [`aks/`](../aks), over the values of [`kind/`](../kind): Argo CD takes it when it is told that the cluster is that one.
+What changes in the tools when they are in AKS is in [`values/aks/`](../values/aks), over the values of [`values/`](../values): Argo CD takes it when it is told that the cluster is that one.
 
 ## Without an account
 

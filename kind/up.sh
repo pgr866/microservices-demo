@@ -46,7 +46,7 @@ kubectl --context "$CONTEXT" wait --for=condition=Ready nodes --all --timeout=2m
 helm upgrade --install argocd argo-cd \
   --repo https://argoproj.github.io/argo-helm --version "$ARGOCD_VERSION" \
   --kube-context "$CONTEXT" --namespace argocd --create-namespace \
-  --values argocd-values.yaml --wait --timeout 15m
+  --values ../values/argocd-values.yaml --wait --timeout 15m
 
 # What Argo CD may do, and what it has to install: from here on it does it by itself.
 kubectl --context "$CONTEXT" apply -f ../argocd/projects.yaml

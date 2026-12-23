@@ -37,7 +37,7 @@ The first block of Task 12: the load of the experiment and the user who watches 
 
 ## k6 in Prometheus (decided)
 
-- **Remote write:** Prometheus accepts series pushed to it ([`kind/prometheus-values.yaml`](../../kind/prometheus-values.yaml)), and k6 pushes every 5 s, labeled with the scenario under test (`namespace`), the run and the role. Two k6 processes without a label of their own would push the same series and overwrite each other.
+- **Remote write:** Prometheus accepts series pushed to it ([`values/prometheus-values.yaml`](../../values/prometheus-values.yaml)), and k6 pushes every 5 s, labeled with the scenario under test (`namespace`), the run and the role. Two k6 processes without a label of their own would push the same series and overwrite each other.
 - **The latency as a native histogram** (`K6_FEATURES=native-histograms`): buckets ~9 % apart, which Prometheus adds per scenario and run before computing a percentile, over any window. A p95 of 31 ms where k6's summary says 30.9; the proxy's buckets only say "between 25 and 50". Not the percentiles k6 computes itself, which can't be added (fault 37).
 - **Failures from the counter of requests,** by `expected_response`, counted as the value now minus a minute ago, a missing series counting as 0 (fault 34); not from k6's own rate of failed requests, kept per answer code.
 - **Recording rules** for what k6 measured (requests, failures, p50 and p95, iterations started and dropped, failed purchases), and the rules of the witness now read its own proxy (canonical service `witness`), so that the dashboard of the witness shows both sides of the same requests, and whether the load generator sent what it was asked.

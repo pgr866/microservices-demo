@@ -1,4 +1,4 @@
-# Prometheus in AKS: what changes over kind/prometheus-values.yaml.
+# Prometheus in AKS: what changes over values/prometheus-values.yaml.
 
 # A session of the campaign is up to 10 hours, and what it keeps in memory grows with each deployment.
 prometheus:

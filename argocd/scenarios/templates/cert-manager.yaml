@@ -18,7 +18,7 @@ spec:
       helm:
         releaseName: cert-manager
         valueFiles:
-          - $values/kind/cert-manager-values.yaml
+          - $values/values/cert-manager-values.yaml
     - repoURL: https://github.com/pgr866/microservices-demo.git
       targetRevision: {{ .Values.revision }}
       ref: values

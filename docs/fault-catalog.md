@@ -784,13 +784,13 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 - **The fault goes on; the user doesn't see it.** Half the calls still went to the bad replica, failed and were sent again: each page waited for it, about 2.5 times slower, and only failed when both tries did.
 - **For the experiment,** they would hide what E2 and E2b inject, and not by the same amount in every scenario: with one replica there is nowhere else to retry.
 
-**Signals:** in the proxy of the client, `upstream_rq_retry` and `upstream_rq_retry_success` going up with `upstream_cx_connect_fail`, and `rq_error` on one endpoint only in `clusters` ([the note](notas/mesh.md#how-it-is-measured)). Istio keeps none of these counters by default: [`istiod-values.yaml`](../kind/istiod-values.yaml) keeps them.
+**Signals:** in the proxy of the client, `upstream_rq_retry` and `upstream_rq_retry_success` going up with `upstream_cx_connect_fail`, and `rq_error` on one endpoint only in `clusters` ([the note](notas/mesh.md#how-it-is-measured)). Istio keeps none of these counters by default: [`istiod-values.yaml`](../values/istiod-values.yaml) keeps them.
 
-**Fix (decided):** no retries in the whole mesh, in [`istiod-values.yaml`](../kind/istiod-values.yaml): `defaultHttpRetryPolicy` with `attempts: 0` and an empty `defaultInboundHttpRetryPolicy`. It took no restart: every route lost its `retry_policy` a few seconds later, and the errors came back. Per service, it would take a `VirtualService` for each of the ten services in each scenario, and one left out would retry without anyone seeing it; a `VirtualService` that sets `retries` would bring them back for its routes, so none does.
+**Fix (decided):** no retries in the whole mesh, in [`istiod-values.yaml`](../values/istiod-values.yaml): `defaultHttpRetryPolicy` with `attempts: 0` and an empty `defaultInboundHttpRetryPolicy`. It took no restart: every route lost its `retry_policy` a few seconds later, and the errors came back. Per service, it would take a `VirtualService` for each of the ten services in each scenario, and one left out would retry without anyone seeing it; a `VirtualService` that sets `retries` would bring them back for its routes, so none does.
 
 ## 20. The proxy only counts what it gives up on
 
-**Provoked:** the same two replicas, one of them dropping its callers' packets in silence instead of refusing them, under four settings: without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kustomize/components/resilience/circuit-breaker.yaml)), each without and with a deadline of the proxy below `frontend`'s: 1 s to open a connection, for the whole mesh ([`istiod-values.yaml`](../kind/istiod-values.yaml)), and 1 s per call to the catalog ([`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml)).
+**Provoked:** the same two replicas, one of them dropping its callers' packets in silence instead of refusing them, under four settings: without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kustomize/components/resilience/circuit-breaker.yaml)), each without and with a deadline of the proxy below `frontend`'s: 1 s to open a connection, for the whole mesh ([`istiod-values.yaml`](../values/istiod-values.yaml)), and 1 s per call to the catalog ([`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml)).
 
 | | Failed pages during the fault | After it ended | The user | The proxy of `frontend` |
 |---|---|---|---|---|
@@ -828,7 +828,7 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 
 **Signals:** `kubectl get deploy -n boutique` with `UP-TO-DATE 0`; `kubectl get events -n boutique --field-selector reason=FailedCreate`; `ReplicaFailure=True` in the Deployment. A bare pod shows the first refusal at once, as a 403 to `kubectl`: `kubectl apply -n boutique --dry-run=server -l app=intruder -f isolation/e3-intruder.yaml` goes through the whole admission, the injection of the proxy included. Whether `istiod` took a change of its values: `kubectl logs -n istio-system deploy/istiod | grep 'update error'`.
 
-**Fix (decided):** in [`istiod-values.yaml`](../kind/istiod-values.yaml), the same in the four scenarios: the image of the proxy and of its init container by digest (the multi-arch index of `1.32.0`), and limits of 1 CPU and 256 MiB, as strings. The quota of [`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml) sized again with a proxy in each pod. The CPU limit was chosen from the throttling of `frontend`'s proxy, the busiest, at 20 page loads a second ([mesh with security note](notas/mesh-security.md)).
+**Fix (decided):** in [`istiod-values.yaml`](../values/istiod-values.yaml), the same in the four scenarios: the image of the proxy and of its init container by digest (the multi-arch index of `1.32.0`), and limits of 1 CPU and 256 MiB, as strings. The quota of [`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml) sized again with a proxy in each pod. The CPU limit was chosen from the throttling of `frontend`'s proxy, the busiest, at 20 page loads a second ([mesh with security note](notas/mesh-security.md)).
 
 ## 22. The proxy cut off from `istiod`
 
@@ -974,7 +974,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** `kubectl get pods -o wide` against the label of each node (`kubectl get nodes -L pool`); a DaemonSet's desired count against the number of nodes; `count(up{job="node-exporter"})` against `count(kube_node_info)`.
 
-**Fix (decided):** every pod of the shop takes both, the toleration of `app` with its value and a `nodeSelector` on `pool: app` (a toleration with `operator: Exists` would let it onto `carga` too): in the base of the six overlays, as one patch for every Deployment. The k6 pods (watch, load, e2e) take those of `carga`. A DaemonSet that must run on every node tolerates every `NoSchedule` taint, as node-exporter, Cilium and `istio-cni` do. The agent of Chaos Mesh only goes to `app`, where the pods to break are, with its toleration and its `nodeSelector` ([`chaos-mesh-values.yaml`](../kind/chaos-mesh-values.yaml)); without them it said 1 of 1 from `sistema`, and no network fault reached the shop (fault 39). The one that has every image on its node before a campaign begins carries both too, with the pool of each (fault 56).
+**Fix (decided):** every pod of the shop takes both, the toleration of `app` with its value and a `nodeSelector` on `pool: app` (a toleration with `operator: Exists` would let it onto `carga` too): in the base of the six overlays, as one patch for every Deployment. The k6 pods (watch, load, e2e) take those of `carga`. A DaemonSet that must run on every node tolerates every `NoSchedule` taint, as node-exporter, Cilium and `istio-cni` do. The agent of Chaos Mesh only goes to `app`, where the pods to break are, with its toleration and its `nodeSelector` ([`chaos-mesh-values.yaml`](../values/chaos-mesh-values.yaml)); without them it said 1 of 1 from `sistema`, and no network fault reached the shop (fault 39). The one that has every image on its node before a campaign begins carries both too, with the pool of each (fault 56).
 
 **With the pools, CoreDNS has two candidate nodes:** the control plane and `sistema`. `kubectl rollout restart` put both new replicas on `sistema`: the old ones, still terminating on the control plane, counted for the anti-affinity, a preference only. Deleting one of the two is what separates them: its replacement is placed while the other one is there, and goes to the other node. `up.sh` did it until 2026-12-22.
 
@@ -1092,7 +1092,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the `apply chaos` lines of the controller for one experiment, more than the pods it names; `SuccessfulCreate` events of the ReplicaSet, one per kill.
 
-**Fix (decided):** one replica with the election on, the default of the chart ([`chaos-mesh-values.yaml`](../kind/chaos-mesh-values.yaml)). `inject.py` counts the kills in the log of the controller against the pods of the experiment, and no experiment is left waiting for a restart.
+**Fix (decided):** one replica with the election on, the default of the chart ([`chaos-mesh-values.yaml`](../values/chaos-mesh-values.yaml)). `inject.py` counts the kills in the log of the controller against the pods of the experiment, and no experiment is left waiting for a restart.
 
 ## 41. A gray failure that Kubernetes sees
 
@@ -1424,7 +1424,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** the application of the entrance `Degraded` with «Caused by HTTPRoute»; the route with `ResolvedRefs=False` and «RefNotPermitted».
 
-**Fix:** a check of health of our own for the routes (`kind/argocd-values.yaml`): healthy once its Gateway accepts it, and ill if it refuses it. Whether production is up is the business of production.
+**Fix:** a check of health of our own for the routes (`values/argocd-values.yaml`): healthy once its Gateway accepts it, and ill if it refuses it. Whether production is up is the business of production.
 
 ## 65. A session that goes on reading the branch before
 

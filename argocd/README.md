@@ -22,11 +22,11 @@
 
 **An ApplicationSet** writes applications from one template and a list: the six scenarios differ in their overlay, and here in one word. The staging of the CD is one more element of the list. And the one that plays production, when a session asks for one, gets the automated sync from a patch of the template (`templatePatch`) that only applies to it.
 
-**A wave** is the order within an application: the objects of wave 1 wait until those of wave 0 are healthy. For an application inside another one, healthy means synced too ([`kind/argocd-values.yaml`](../kind/argocd-values.yaml)).
+**A wave** is the order within an application: the objects of wave 1 wait until those of wave 0 are healthy. For an application inside another one, healthy means synced too ([`values/argocd-values.yaml`](../values/argocd-values.yaml)).
 
 ## At rest
 
-The application `tools`, at `main`: Prometheus and Grafana, `observability/`, Chaos Mesh, the namespace of k6 and, only in kind, metrics-server ([`autoscaling/`](../autoscaling/README.md)), with the values of [`kind/`](../kind/README.md). What changes in `main` arrives within 3 min, what is changed by hand is put back, and what leaves git is deleted.
+The application `tools`, at `main`: Prometheus and Grafana, `observability/`, Chaos Mesh, the namespace of k6 and, only in kind, metrics-server ([`autoscaling/`](../autoscaling/README.md)), with the values of [`values/`](../values). What changes in `main` arrives within 3 min, what is changed by hand is put back, and what leaves git is deleted.
 
 ```sh
 kind/up.sh                                                     # Argo CD, its projects and this application; again, if projects.yaml changes
@@ -52,7 +52,7 @@ The six applications of the scenarios and that of the staging are always there, 
 
 **The staging of the CD** ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)) is scenario B, with the images of the pull request of the digests and the test of the shop, in `boutique-staging`. Its job asks for it ([`azure/staging.py`](../azure/staging.py)), next to the production, and takes it down after.
 
-**The public entrance** ([`entrance/`](../entrance/README.md)) goes with the session, after istiod and cert-manager, to the `frontend` of the scenario that plays production, if there is one ([ADR 0026](../docs/adr/0026-the-public-entrance.md)). It is healthy once its Gateway accepts its route, also while that scenario isn't up: the check of the health of a route is ours ([`kind/argocd-values.yaml`](../kind/argocd-values.yaml)), since the one that Argo CD brings gave it as ill until then, and the session never ended.
+**The public entrance** ([`entrance/`](../entrance/README.md)) goes with the session, after istiod and cert-manager, to the `frontend` of the scenario that plays production, if there is one ([ADR 0026](../docs/adr/0026-the-public-entrance.md)). It is healthy once its Gateway accepts its route, also while that scenario isn't up: the check of the health of a route is ours ([`values/argocd-values.yaml`](../values/argocd-values.yaml)), since the one that Argo CD brings gave it as ill until then, and the session never ended.
 
 **`up`** waits for the tools to be synced and healthy, deletes the scenario if it was there, asks git for the latest commit, syncs it and waits until `check` finds nothing.
 
@@ -106,7 +106,7 @@ It leaves alone what it didn't create: the Jobs in `k6`, the test pods in a scen
 
 Terraform installs Argo CD and gives it the same three files, with one parameter more in `tools` and in `scenarios`, `aks` ([`terraform/modules/argocd`](../terraform/modules/argocd/main.tf)). They pass it on, and with it:
 
-- **The values of [`aks/`](../aks) go over those of [`kind/`](../kind)** in two tools: three replicas of Kyverno, and more memory for Prometheus.
+- **The values of [`values/aks/`](../values/aks) go over those of [`values/`](../values)** in two tools: three replicas of Kyverno, and more memory for Prometheus.
 - **The public entrance has an address of the internet,** a name of Azure and a certificate of Let's Encrypt, only while there is a production ([`entrance/`](../entrance/README.md)).
 
 The images are the same as in kind, from the registry of GitHub ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)). Without the parameter, what comes out is what kind has, byte by byte.

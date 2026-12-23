@@ -14,7 +14,7 @@ The seventh block of Task 4: Istio in sidecar mode on the kind cluster, without 
 |---|---|
 | `base` | The CRDs of Istio (`DestinationRule`, `VirtualService`, ...) |
 | `istio-cni` | A DaemonSet that writes, in the network namespace of each new pod, the rules that send its traffic to the proxy; chained after Cilium in the CNI config of each node |
-| `istiod` | The control plane, and the webhook that adds the proxy to each new pod ([`istiod-values.yaml`](../../kind/istiod-values.yaml)) |
+| `istiod` | The control plane, and the webhook that adds the proxy to each new pod ([`istiod-values.yaml`](../../values/istiod-values.yaml)) |
 
 **Native sidecars.** The proxy is an init container that keeps running (`restartPolicy: Always`): the kubelet starts it before the app, holds the app until it is ready, and stops it after the app. A Job ends when its app does, proxy included. The kubelet's probes go to the proxy's agent, which checks the app from inside the pod.
 
@@ -64,12 +64,12 @@ The shop at 20 page loads a second, one replica per service, with and without si
 - **~19 ms more for the median page.** A page is several calls between services, and each one goes through two proxies, the caller's and the callee's, on top of the user's own request through the proxies of k6 and `frontend`.
 - **The slowest pages didn't get slower, by chance of the limits.** Without the mesh, `frontend` ran at its CPU limit of the manifests (200m) and was throttled in a fifth of the periods (fault 7), which made its slowest pages vary from round to round (19 and 38.5 ms). With the mesh, part of its work moved to its proxy, which has no such limit: the app used 127m and was almost never throttled. The comparison of the slowest pages mixes the cost of the mesh with that limit, which Task 8 sizes again.
 - **~70 % more CPU and ~350 MiB more memory** for the 11 proxies, ~35 MiB each, plus `istiod` and `istio-cni`. The CPU of a proxy follows its traffic: `frontend`'s, which sees every page and every call, took as much as its app.
-- **Enough room in the pool `app`.** At 20 page loads a second the shop with its proxies used under 0.9 CPU and ~0.6 GiB; the 21 pods of D would add ~0.35 GiB of proxies. What wouldn't fit are the proxy's default reservations: 100m each would reserve 2.1 CPU for the 21 proxies of D, which with the requests of the manifests (2.5 CPU) is more than the ~3.8 CPU of two `D2s_v5`. With the 20m and 64 MiB of [`istiod-values.yaml`](../../kind/istiod-values.yaml), measured, they reserve 0.4 CPU. No extra node for the mesh, to confirm in AKS with the rate of the campaign.
+- **Enough room in the pool `app`.** At 20 page loads a second the shop with its proxies used under 0.9 CPU and ~0.6 GiB; the 21 pods of D would add ~0.35 GiB of proxies. What wouldn't fit are the proxy's default reservations: 100m each would reserve 2.1 CPU for the 21 proxies of D, which with the requests of the manifests (2.5 CPU) is more than the ~3.8 CPU of two `D2s_v5`. With the 20m and 64 MiB of [`istiod-values.yaml`](../../values/istiod-values.yaml), measured, they reserve 0.4 CPU. No extra node for the mesh, to confirm in AKS with the rate of the campaign.
 
 ## How it is measured
 
 - **What the user sees:** the `watch` pod, and the failed pages in the logs of `frontend` (`"severity":"error"`), which include the load. With the mesh, `frontend`'s errors say who gave up: `no healthy upstream` (no ready pod), `upstream request timeout` (the proxy's deadline), `context deadline exceeded` (`frontend`'s).
-- **What the proxy did:** its admin API, from its own container (`pilot-agent request GET ...`): `clusters` for each endpoint of a service, with its requests, errors and `failed_outlier_check` when ejected; `stats` for the counters of each service (retries, connections failed or timed out, requests cut, ejections), which [`istiod-values.yaml`](../../kind/istiod-values.yaml) keeps; `config_dump` for the config it got. Two readings, before and after, give what a test did:
+- **What the proxy did:** its admin API, from its own container (`pilot-agent request GET ...`): `clusters` for each endpoint of a service, with its requests, errors and `failed_outlier_check` when ejected; `stats` for the counters of each service (retries, connections failed or timed out, requests cut, ejections), which [`istiod-values.yaml`](../../values/istiod-values.yaml) keeps; `config_dump` for the config it got. Two readings, before and after, give what a test did:
 
   ```sh
   kubectl exec -n boutique-c <frontend pod> -c istio-proxy -- pilot-agent request GET clusters | grep 'outbound|3550||productcatalogservice' | grep -E 'rq_total|rq_error|health_flags'

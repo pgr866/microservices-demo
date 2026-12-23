@@ -17,7 +17,7 @@ spec:
       helm:
         releaseName: istio-cni
         valueFiles:
-          - $values/kind/istio-cni-values.yaml
+          - $values/values/istio-cni-values.yaml
     - repoURL: https://github.com/pgr866/microservices-demo.git
       targetRevision: {{ .Values.revision }}
       ref: values

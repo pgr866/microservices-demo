@@ -1,6 +1,6 @@
 # Observability
 
-What the experiment measures, and how it gets it out of the cluster before it is destroyed (Task 14): Prometheus and Grafana from [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack), installed with the values of [`kind/prometheus-values.yaml`](../kind/prometheus-values.yaml), and this directory on top of it. Nothing is instrumented in the code of the services: every metric comes from Kubernetes, the agent of Cilium, the Istio proxies or k6 ([`k6/`](../k6/README.md)), the same in the four scenarios. The model, the measurements and what they mean are in the [note](../docs/notas/observability.md).
+What the experiment measures, and how it gets it out of the cluster before it is destroyed (Task 14): Prometheus and Grafana from [kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack), installed with the values of [`values/prometheus-values.yaml`](../values/prometheus-values.yaml), and this directory on top of it. Nothing is instrumented in the code of the services: every metric comes from Kubernetes, the agent of Cilium, the Istio proxies or k6 ([`k6/`](../k6/README.md)), the same in the four scenarios. The model, the measurements and what they mean are in the [note](../docs/notas/observability.md).
 
 | File | What it holds |
 |---|---|
@@ -31,7 +31,7 @@ kubectl delete -k observability
 | CPU, memory and CPU pressure of each node | node-exporter (in kind, the whole host, once per node) | The chart |
 | What k6 measured: requests, failures and latency of the load and of the witness, iterations started and dropped | k6, which pushes them every 5 s (remote write, [`k6/job.yaml`](../k6/job.yaml)); the latency as a native histogram | Not scraped: Prometheus receives them (`enableRemoteWriteReceiver`) |
 
-Of each source, only the series that something reads are kept, by a list: in [`monitors.yaml`](monitors.yaml) for Cilium and the proxies, and in [`kind/prometheus-values.yaml`](../kind/prometheus-values.yaml) for the rest. A new query needs its metric there, or it comes back empty, with no error. What isn't kept is still where it comes from, to ask it directly: the probes in the kubelet, the other counters of each proxy ([the note](../docs/notas/mesh.md#how-it-is-measured)).
+Of each source, only the series that something reads are kept, by a list: in [`monitors.yaml`](monitors.yaml) for Cilium and the proxies, and in [`values/prometheus-values.yaml`](../values/prometheus-values.yaml) for the rest. A new query needs its metric there, or it comes back empty, with no error. What isn't kept is still where it comes from, to ask it directly: the probes in the kubelet, the other counters of each proxy ([the note](../docs/notas/mesh.md#how-it-is-measured)).
 
 In B and D, the NetworkPolicies let Prometheus into each pod on 15090 only (`allow-prometheus` in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml)); the e2e Job brings the same rule in its own policy, and so does the namespace `k6` ([`k6/netpol.yaml`](../k6/netpol.yaml)), which also lets k6 out to Prometheus on 9090, to push its metrics.
 

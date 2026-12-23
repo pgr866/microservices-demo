@@ -1,5 +1,5 @@
 # What Prometheus reads beyond the defaults of the chart (cAdvisor in each kubelet,
-# kube-state-metrics, the API server and node-exporter, kind/prometheus-values.yaml). Each
+# kube-state-metrics, the API server and node-exporter, values/prometheus-values.yaml). Each
 # ServiceMonitor or PodMonitor tells the operator which pods to scrape, on which port and path; the
 # operator turns it into the config of Prometheus, which finds the pods through the API and scrapes
 # each one every 15 s. A monitor that matches no pod gives no target and no error: a metric that
@@ -56,7 +56,7 @@ spec:
 # istio_request_duration_milliseconds, each request with its caller, the service called, the
 # answer and the reporter (source, the proxy of the caller; destination, that of the pod called),
 # and the ejections of the circuit breaker, of the envoy_cluster_* counters that
-# kind/istiod-values.yaml keeps. Every injected pod has the label security.istio.io/tlsMode. In B and
+# values/istiod-values.yaml keeps. Every injected pod has the label security.istio.io/tlsMode. In B and
 # D the NetworkPolicies let Prometheus in on that port only (allow-prometheus,
 # kustomize/components/security/netpol-shop.yaml; fault 33).
 #

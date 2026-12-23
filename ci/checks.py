@@ -230,7 +230,7 @@ def charts(aks=False):
                                (REPO / "terraform/modules/argocd/main.tf").read_text())) is None or terraform[1] != version[1]:
         raise Failed(f"Argo CD: kind/up.sh installs the chart {version[1]}, and terraform/modules/argocd another one")
     chart = pull("https://argoproj.github.io/argo-helm", "argo-cd", version[1])
-    found["argocd"] = (chart, "argocd", "argocd", [REPO / "kind/argocd-values.yaml"], None)
+    found["argocd"] = (chart, "argocd", "argocd", [REPO / "values/argocd-values.yaml"], None)
     return {app: (template(*how[:4]), *how) for app, how in found.items()} | rendered
 
 
@@ -426,9 +426,9 @@ def unknown(given, values, path=""):
 
 
 def check_values():
-    """Each value of kind/*-values.yaml and aks/*-values.yaml is one that its chart has"""
+    """Each value of values/ and kind/*-values.yaml is one that its chart has"""
     wrong, looked = [], []
-    # In AKS each chart takes those of kind, and its own on top; and in kind, those of what only kind has (metrics-server).
+    # In AKS each chart takes those of values/, and those of values/aks/ on top; and in kind, also those of what only kind has (metrics-server).
     for _, chart, _, _, files, _ in [*charts(True).values(), *charts().values()]:
         for file in files:
             if file in looked:
@@ -437,7 +437,7 @@ def check_values():
             # Helm takes one that the chart doesn't have, and does nothing with it.
             wrong += [f"{relative(file)}: the chart has no {value}, and nothing is done with it"
                       for value in unknown(to_dict(file.read_text()), accepted(chart))]
-    if left := {*REPO.glob("kind/*-values.yaml"), *REPO.glob("aks/*")} - {*looked, REPO / "kind/cilium-values.yaml"}:
+    if left := {*REPO.glob("values/**/*.yaml"), *REPO.glob("kind/*-values.yaml")} - {*looked, REPO / "kind/cilium-values.yaml"}:
         wrong.append(f"No chart takes {', '.join(sorted(map(relative, left)))}")
     if wrong:
         raise Failed(*wrong)
@@ -760,8 +760,8 @@ def check_identifiers():
     # Those that are the same for everybody: the roles of Azure, the application of Microsoft that every AKS with Entra ID
     # believes (azure/infra.py, AKS), and one of a test of frontend.
     known, wrong, looked = {*ROLES, "6dae42f8-4368-4678-94ff-3960e28e3630", "12345678-1234-1234-1234-123456789123"}, [], 0
-    for folder in ("*", ".github/**/*", "aks/*", "argocd/**/*", "azure/**/*", "campaign/**/*", "ci/*", "docs/**/*", "kind/**/*", "kustomize/**/*",
-                   "terraform/**/*"):
+    for folder in ("*", ".github/**/*", "argocd/**/*", "azure/**/*", "campaign/**/*", "ci/*", "docs/**/*", "kind/**/*", "kustomize/**/*",
+                   "terraform/**/*", "values/**/*"):
         for path in sorted(REPO.glob(folder)):
             if not path.is_file() or ".terraform" in path.parts or ".tfstate" in path.name or path.suffix in (".png", ".pyc"):
                 continue
@@ -1312,7 +1312,7 @@ def check_published():
     # namespace, and the proxy that istiod adds to every pod there.
     running = set().union(*(images_of(scenarios()[s]) for s in ("b", "d", "staging")), images_of(kustomizations()["e2e"]),
                           *(images_of((REPO / f).read_text()) for f in alone() if f.startswith("isolation/")))
-    istiod = to_dict((REPO / "kind/istiod-values.yaml").read_text())["global"]
+    istiod = to_dict((REPO / "values/istiod-values.yaml").read_text())["global"]
     running |= {istiod["proxy"]["image"], istiod["proxy_init"]["image"]}
     wrong = [f"{i} runs in B or D, and the CD doesn't sign it: an image of the shop by its digest in {registry}, or a copy that "
              "ci/mirrors.toml lists" for i in unpublished(running, shop, copies, registry)]
@@ -2282,7 +2282,7 @@ def check_capacity():
     # Who reserves what: in every machine, in that of the tools, and in those of the shop.
     of_azure = lambda pool: {name: [r["cpu"], r["memory"]] for name, r in plan[pool].items()}
     inside = {"app": of_azure("everywhere"), "carga": of_azure("everywhere") | of_azure("carga")}
-    proxy = to_dict((REPO / "kind/istiod-values.yaml").read_text())["global"]["proxy"]["resources"]["requests"]
+    proxy = to_dict((REPO / "values/istiod-values.yaml").read_text())["global"]["proxy"]["resources"]["requests"]
     for text, *_ in charts(True).values():
         for o in objects(text):
             who, spec = o["metadata"]["name"], o.get("spec", {})
@@ -2385,7 +2385,7 @@ def metrics(query):
 
 def kept():
     """Of which metrics something is kept, as functions that say whether one is. Prometheus keeps only what is on
-    the list of its source (kind/prometheus-values.yaml, observability/monitors.yaml)."""
+    the list of its source (values/prometheus-values.yaml, observability/monitors.yaml)."""
     tests = [lambda m: m.startswith("k6_")]     # k6 sends its own, and all of them are kept
     everything = objects(kustomizations()["observability"]) + objects(charts()["kube-prometheus-stack"][0])
     for monitor in everything:
@@ -2476,7 +2476,7 @@ def check_autoscaling():
                      f"{deployment['spec'].get('replicas', 1)} pods of {target['name']}")
     # At its maximum, the quota of D still lets in one pod more of frontend, for its rollout or the replacement of a dead
     # one: it never stops the autoscaler (AGENTS.md, Task 9). Each pod with the proxy that the mesh adds to it.
-    proxy = to_dict((REPO / "kind/istiod-values.yaml").read_text())["global"]["proxy"]["resources"]
+    proxy = to_dict((REPO / "values/istiod-values.yaml").read_text())["global"]["proxy"]["resources"]
     hard = next(o for o in d if o["kind"] == "ResourceQuota")["spec"]["hard"]
     keys = ("pods", "requests.cpu", "requests.memory", "limits.cpu", "limits.memory")
     amount = lambda key, text: int(text) if key == "pods" else e3.cpu(str(text)) if key.endswith("cpu") else questions().mebibytes(text)

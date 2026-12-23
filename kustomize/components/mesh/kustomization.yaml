@@ -2,7 +2,7 @@
 # all of them and doesn't mix with the effect of a factor: the Istio proxy in every pod, and a
 # deadline of 1 s for each call to the catalog. What holds for the whole mesh (no retries, 1 s to
 # open a connection, the image and resources of the proxy, the counters it keeps) is set once, in
-# the values of istiod (kind/istiod-values.yaml), not here. Only variant A0, the shop without the
+# the values of istiod (values/istiod-values.yaml), not here. Only variant A0, the shop without the
 # mesh, goes without it. See ../../README.md.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component

@@ -18,9 +18,9 @@ spec:
       helm:
         releaseName: kube-prometheus-stack
         valueFiles:
-          - $values/kind/prometheus-values.yaml
+          - $values/values/prometheus-values.yaml
           {{- if .Values.aks }}
-          - $values/aks/prometheus-values.yaml
+          - $values/values/aks/prometheus-values.yaml
           {{- end }}
     - repoURL: https://github.com/pgr866/microservices-demo.git
       targetRevision: {{ .Values.revision }}

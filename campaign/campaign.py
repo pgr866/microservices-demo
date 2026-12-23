@@ -215,7 +215,7 @@ def images(plan):
     used = {s for e in plan["experiments"].values() for s in e["scenarios"]}
     shop = "\n".join(deployed(s) for s in sorted(used))
     faults = {e["fault"] for e in plan["experiments"].values() if e.get("fault", "").startswith("isolation/")}
-    proxy = read("kind/istiod-values.yaml")
+    proxy = read("values/istiod-values.yaml")
     pools = {"app": shop + proxy + read(*sorted(faults)), "carga": proxy + read("k6/job.yaml")}
     names = []
     for pool, text in pools.items():

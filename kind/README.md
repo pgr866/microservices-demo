@@ -14,12 +14,12 @@ What `up.sh` does, in order:
 
 1. Creates the five nodes ([`cluster.yaml`](cluster.yaml)).
 2. Installs Cilium, the network ([`cilium-values.yaml`](cilium-values.yaml)). Until it works, the nodes are `NotReady`.
-3. Installs Argo CD ([`argocd-values.yaml`](argocd-values.yaml)).
+3. Installs Argo CD ([`values/argocd-values.yaml`](../values/argocd-values.yaml)).
 4. Tells Argo CD to install the tools that are always there: Prometheus and Grafana, Chaos Mesh, the scripts of k6 and metrics-server.
 
 Istio, Kyverno and cert-manager are only needed with a scenario: [a session](../argocd/README.md#a-session) brings them, and takes them away.
 
-The other `*-values.yaml` are the settings of each tool. Argo CD reads them from GitHub, not from this computer: a change arrives once it is in `main`. AKS uses the same files, except those of Cilium and metrics-server, which it brings itself; what is different there is in [`aks/`](../aks).
+The settings of each tool are in [`values/`](../values), and are the same for AKS, which only changes what is in [`values/aks/`](../values/aks). Those of Cilium and metrics-server are here, because AKS brings both itself. Argo CD reads them from GitHub, not from this computer: a change arrives once it is in `main`.
 
 ## What it needs
 

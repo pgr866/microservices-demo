@@ -2,7 +2,7 @@
 # this one is for rendering the chart by hand (helm template argocd/scenarios).
 revision: main
 
-# Whether the cluster is the one of AKS: then the files of values of ../../aks go over those of kind/, and the
+# Whether the cluster is the one of AKS: then the files of ../../values/aks go over those of ../../values, and the
 # entrance has an address of the internet. The images are the same in both, from the registry of GitHub (ADR 0027).
 # Terraform gives it (../../terraform/modules/argocd). In kind nobody does.
 aks: false

@@ -412,10 +412,10 @@ def names(s):
     labels = {"component": "apiserver", "provider": "kubernetes"}       # the chart of Prometheus
     service = get("service", "kubernetes", "-n", "default")
     if not labels.items() <= service["metadata"].get("labels", {}).items() or "https" not in [p.get("name") for p in service["spec"]["ports"]]:
-        wrong.append((f"the Service of the API server: it has {service['metadata'].get('labels')}", "kind/prometheus-values.yaml, kubeApiServer"))
+        wrong.append((f"the Service of the API server: it has {service['metadata'].get('labels')}", "values/prometheus-values.yaml, kubeApiServer"))
     runtimes = {n["status"]["nodeInfo"]["containerRuntimeVersion"].split(":")[0] for n in get("nodes")["items"]}
     if runtimes != {"containerd"}:
-        wrong.append((f"who runs the containers: {', '.join(runtimes)}, and Chaos Mesh asks containerd", "kind/chaos-mesh-values.yaml"))
+        wrong.append((f"who runs the containers: {', '.join(runtimes)}, and Chaos Mesh asks containerd", "values/chaos-mesh-values.yaml"))
     looked.append("the Service of the API server and containerd")
     if wrong:
         raise No("; ".join(w for w, _ in wrong), f"Write the name that there is in {', '.join(dict.fromkeys(f for _, f in wrong))}, push it, and "
@@ -706,7 +706,7 @@ def sources(s):
     poll(time.time() + SETTLE, lambda: not wrong(), every=10)
     if found := wrong():
         raise No(listed(found, 6), "If it doesn't look for it, the name is another one: names says it. If nothing of it is kept, it has another name or isn't "
-                 "in the lists of kind/prometheus-values.yaml. Without the API server, the time of the admission (H4b) comes from Kyverno")
+                 "in the lists of values/prometheus-values.yaml. Without the API server, the time of the admission (H4b) comes from Kyverno")
     return f"{sum(wanted.values())} places, and {len(has)} metrics that the rules need"
 
 
@@ -995,7 +995,7 @@ def numbers(s):
     seen = sum(v for _, v in s.ask(f"namespace:witness_requests:rate1m{{{of}}}", at))
     s.fact("numbers", {"rules_with_data": found, "empty": empty, "witness_pages_a_second": {"k6": round(sent, 2), "its_proxy": round(seen, 2)}})
     if empty:
-        raise No(f"nothing in {listed(empty, 6)}", "Its source isn't read (sources), or what it reads isn't kept: the lists of kind/prometheus-values.yaml and of "
+        raise No(f"nothing in {listed(empty, 6)}", "Its source isn't read (sources), or what it reads isn't kept: the lists of values/prometheus-values.yaml and of "
                  "observability/monitors.yaml. Put it right, push it, and ask for a fault and this one again: cut numbers")
     if not sent or not seen or abs(sent - seen) > 0.15 * max(sent, seen):
         raise No(f"of the witness, k6 counts {sent:.1f} pages a second, and its proxy {seen:.1f}", "One of the two isn't whole: sources, and the holes of Prometheus", MEND)
@@ -1025,7 +1025,7 @@ def counters(s):
     if not (kept := s.ask(f"resets({created}[30m])")):
         raise NotLooked("Prometheus has no counter of the pods created: sources")
     if not (changed := s.ask(CHANGED)):
-        raise NotLooked("Prometheus doesn't keep when the API server started: process_start_time_seconds, in the list of kind/prometheus-values.yaml")
+        raise NotLooked("Prometheus doesn't keep when the API server started: process_start_time_seconds, in the list of values/prometheus-values.yaml")
     jumps, changes = max(v for _, v in kept), max(v for _, v in changed)
     restarted = any(time.time() - float(b) < 1800 for b in born)
     s.fact("api_servers", {"seen": len(born), "jumps_in_30_min": jumps, "changes_in_30_min": changes, "restarted": restarted})
@@ -1035,7 +1035,7 @@ def counters(s):
         # While the one that answers keeps changing: before that, a single one gave numbers that were right.
         if mixed := [rule for rule in OF_THE_HEAD if s.ask(f"count_over_time(({rule} and on () {SEVERAL_HEADS})[30m:15s])")]:
             raise No(f"{said}, and {listed(mixed)} still give numbers, which mix them", "They have to say nothing where the API server that answers "
-                     "changes: observability/rules.yaml, boutique.admission, and process_start_time_seconds in the list of kind/prometheus-values.yaml")
+                     "changes: observability/rules.yaml, boutique.admission, and process_start_time_seconds in the list of values/prometheus-values.yaml")
         raise No(f"{said}; its rules say nothing, as they should", "Nothing: the time of the admission (H4b) comes from Kyverno and istiod "
                  "(ADR 0022), and kill says whether it could be read. What the API server does inside (the quota, Pod Security) is measured in kind", NOTE)
     return f"{len(born)} answered in 8 readings, and in 30 min it changed {changes:.0f} times" + (", when it was started again" if restarted else "")
@@ -1056,7 +1056,7 @@ def steady(s):
         ago = listed(f"{name}, {(time.time() - now[name][0]) / 60:.0f} min ago" for name in again)
         raise No(f"Argo CD had to sync again: {ago}" + (f". What it wrote: {listed(what)}" if what else ""),
                  "Somebody changes it and Argo CD puts it back. If it is AKS, the field goes in the ignoreDifferences of its application, or the object gets the annotation "
-                 "that keeps AKS away (kind/istiod-values.yaml)")
+                 "that keeps AKS away (values/istiod-values.yaml)")
     if wrong := waiting_for(s):
         raise No(listed(wrong), "kubectl describe application <its name> -n argocd says what is different")
     return f"{len(now)} applications, the last of them synced {(time.time() - max(at for at, _ in now.values())) / 60:.0f} min ago"

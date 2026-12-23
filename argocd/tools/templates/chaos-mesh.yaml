@@ -18,7 +18,7 @@ spec:
       helm:
         releaseName: chaos-mesh
         valueFiles:
-          - $values/kind/chaos-mesh-values.yaml
+          - $values/values/chaos-mesh-values.yaml
     - repoURL: https://github.com/pgr866/microservices-demo.git
       targetRevision: {{ .Values.revision }}
       ref: values

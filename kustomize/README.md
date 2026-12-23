@@ -29,7 +29,7 @@ Every scenario also has `entrance`:
 
 **The staging of the CD** ([`staging`](overlays/staging/kustomization.yaml), in `boutique-staging`) is B without `chaos` nor `entrance`, and with the test of the shop ([`e2e/`](../e2e/README.md)) as a hook of Argo CD: a Job that it runs once everything is synced and healthy, and whose end is that of the sync ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). B and not D: next to C, which plays production, D doesn't fit in the two machines of the shop.
 
-What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`kind/istiod-values.yaml`](../kind/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`policies/`](policies/kyverno-policies.yaml)).
+What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`values/istiod-values.yaml`](../values/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`policies/`](policies/kyverno-policies.yaml)).
 
 ## How the pieces compose
 

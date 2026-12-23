@@ -30,7 +30,7 @@ resource "helm_release" "argocd" {
   version          = "10.20.4" # as in kind/up.sh
   namespace        = "argocd"
   create_namespace = true
-  values           = [file("${local.root}/kind/argocd-values.yaml")]
+  values           = [file("${local.root}/values/argocd-values.yaml")]
   timeout          = 900 # its image, 214 MB, on a slow connection
 }
 

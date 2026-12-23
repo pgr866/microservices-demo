@@ -22,9 +22,9 @@ spec:
       helm:
         releaseName: kyverno
         valueFiles:
-          - $values/kind/kyverno-values.yaml
+          - $values/values/kyverno-values.yaml
           {{- if .Values.aks }}
-          - $values/aks/kyverno-values.yaml
+          - $values/values/aks/kyverno-values.yaml
           {{- end }}
     - repoURL: https://github.com/pgr866/microservices-demo.git
       targetRevision: {{ .Values.revision }}

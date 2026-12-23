@@ -19,7 +19,7 @@ spec:
       helm:
         releaseName: istiod
         valueFiles:
-          - $values/kind/istiod-values.yaml
+          - $values/values/istiod-values.yaml
     - repoURL: https://github.com/pgr866/microservices-demo.git
       targetRevision: {{ .Values.revision }}
       ref: values

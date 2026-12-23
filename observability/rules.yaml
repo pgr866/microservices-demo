@@ -305,7 +305,7 @@ spec:
             unless on () (changes(process_start_time_seconds{job="apiserver"}[30m]) > 1)
 
     # The circuit breaker of the mesh (H4c): the replicas of a service that each client's proxy
-    # has ejected, from the counters that kind/istiod-values.yaml keeps. A custom metric (ADR
+    # has ejected, from the counters that values/istiod-values.yaml keeps. A custom metric (ADR
     # 0004). namespace is that of the client, the scenario; service, that of the outbound cluster
     # (outbound|3550||productcatalogservice.<namespace>.svc.cluster.local). Envoy only has these
     # counters for a service with a circuit breaker, so A, B and C′ alone would have nothing here, and

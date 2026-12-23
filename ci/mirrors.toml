@@ -12,7 +12,7 @@ where = "The Redis of the carts (kustomize/base/cartservice.yaml, renamed to the
 [[image]]
 name = "proxyv2"
 from = "docker.io/istio/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0"
-where = "The proxy of Istio and its check of the network, which istiod adds to every pod (kind/istiod-values.yaml)"
+where = "The proxy of Istio and its check of the network, which istiod adds to every pod (values/istiod-values.yaml)"
 
 [[image]]
 name = "k6"
