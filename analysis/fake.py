@@ -1,10 +1,7 @@
-"""Campaigns that never happened, whose answer is known: what check.py gives the analysis to see whether it finds it.
+"""Campaigns that never happened, whose answer is known: check.py gives them to the analysis, to see whether it finds it.
 
-A number of a scenario in a round is its centre, moved by the round (the same for every scenario of that round: the
-hours, the machines) and by a noise of its own (the deployment). On the logarithm for the numbers that are compared
-as quotients, so that a spread of 0.03 is 3 %; as it is for the others, never under 0 nor, for a share, over 1. The
-spreads of PILOT are those of the pilot (docs/notas/pilot.md): the same scenario moves ~3 % from round to round, and
-the quotient of a round ~1.7 %, which is two noises of 1.2 %.
+A number is its centre, moved by the round (the same for every scenario) and by a noise of its own. The spreads of PILOT
+are those of the pilot.
 """
 import copy
 import math
@@ -16,8 +13,7 @@ FACTORS = {"a0": (0, 0, 0), "a": (1, 0, 0), "b": (1, 1, 0), "c": (1, 0, 1), "c-p
 
 
 def number(centres, rounds=0.0, noise=0.0, log=True, share=False):
-    """How a number is drawn: its centre in each scenario (math.inf, worse than any), the spread of the round and the
-    noise of each run."""
+    """How a number is drawn: its centre in each scenario, the spread of the round and the noise of each run."""
     return {"centres": dict(centres), "rounds": rounds, "noise": noise, "log": log, "share": share}
 
 
@@ -35,21 +31,16 @@ PILOT = {
 
 
 def pilot(**changes):
-    """PILOT with some numbers changed: changes[(experiment, measure)] replaces the whole number, or updates its centres
-    if it is a dict of them."""
+    """PILOT with the centres of some numbers changed."""
     out = copy.deepcopy(PILOT)
     for key, change in changes.items():
-        key = tuple(key.split(":")) if isinstance(key, str) else key
-        if "centres" in change:
-            out[key] = change
-        else:
-            out[key]["centres"].update(change)
+        out[tuple(key.split(":"))]["centres"].update(change)
     return out
 
 
 def draw(spec, rounds=5, sessions=(3, 2), seed=0, missing=(), fixed=()):
-    """The rows of measures.csv of a campaign drawn from spec. missing: (experiment, scenario, round) of runs that aren't;
-    fixed: (experiment, measure, scenario, round, value), a value put by hand."""
+    """The rows of measures.csv of a campaign. missing: (experiment, scenario, round) of the runs that aren't there; fixed:
+    (experiment, measure, scenario, round, value), a value put by hand."""
     chance, out, position = random.Random(seed), [], 0
     session_of = [s for s, n in enumerate(sessions, 1) for _ in range(n)]
     put = {(e, m, s, r): v for e, m, s, r, v in fixed}

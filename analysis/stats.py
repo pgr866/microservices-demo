@@ -1,8 +1,7 @@
 """The statistics of the analysis, each one written out so that it can be read, and checked against R (reference/).
 
-Nothing here knows about the campaign: lists of numbers in, numbers out. analysis.py says what is compared with what.
-An infinite value is a number worse than any that could be measured (measures.csv, ADR 0032): it ranks last, ties
-with another infinite one, and makes an interval open at that end. Nothing here takes a NaN.
+Lists of numbers in, numbers out: analysis.py says what is compared with what. An infinite value is a number worse than
+any that could be measured: it ranks last, and makes an interval open at that end.
 """
 import functools
 import itertools
@@ -30,11 +29,9 @@ def ranks(values):
 
 
 def mann_whitney(x, y):
-    """Whether x and y come from the same place, exactly: every way of sharing the pooled values out into two groups
-    of their sizes is equally likely if they do, and p is the share of them whose sum of ranks of x is at least as far
-    from its mean as the one there is. Ties keep their shared rank (as R's coin does, not R's wilcox.test, which then
-    gives up the exact p). w is that sum minus its smallest possible value, R's W; smallest, the least p that groups of
-    these sizes can ever give."""
+    """Whether x and y come from the same place, exactly. If they do, every way of sharing the values out into two groups is
+    equally likely, and p is the share of them that are at least as far apart as these. Ties share their rank, as in R's
+    coin. smallest is the least p that groups of these sizes can give."""
     n, m = len(x), len(y)
     if not n or not m:
         return None
@@ -43,7 +40,7 @@ def mann_whitney(x, y):
     observed = abs(sum(twice[:n]) * (n + m) - mean2)
     far = sum(abs(sum(twice[i] for i in group) * (n + m) - mean2) >= observed for group in itertools.combinations(range(n + m), n))
     ways = math.comb(n + m, n)
-    return {"p": far / ways, "w": sum(twice[:n]) / 2 - n * (n + 1) / 2, "n": n, "m": m, "smallest": min(1.0, 2 / ways)}
+    return {"p": far / ways, "smallest": min(1.0, 2 / ways)}
 
 
 def superiority(x, y):
@@ -62,7 +59,7 @@ def null_w(n, m):
 
 
 def difference(a, b):
-    """a − b, with an infinite value that is worse than any: two of them are a tie, a difference of 0."""
+    """a − b. Two infinite values are a tie: 0."""
     return 0.0 if math.isinf(a) and math.isinf(b) and (a > 0) == (b > 0) else a - b
 
 
@@ -75,11 +72,9 @@ def middle(values):
 
 
 def hodges_lehmann(x, y, level=0.95):
-    """How much larger x is than y: the median of the differences of every pair, one value of each, and the interval
-    of R's wilcox.test with exact=TRUE (R 4.6): from the qu-th smallest difference to the qu-th largest, qu the first W
-    whose chance passes half of what is left out. If not even the smallest and the largest differences are enough, the
-    interval is the whole line: with 2 against 2, the 95 % says nothing of how much. Exact with no ties; with ties, it
-    covers at least as much. coverage is what it really covers, which is more than level."""
+    """How much larger x is than y: the median of the differences of every pair, and the exact interval of R's wilcox.test
+    (R 4.6). With so few values that no interval is enough, as 2 against 2, it is the whole line (fault 67). coverage is
+    what it really covers, which is more than level."""
     n, m = len(x), len(y)
     if not n or not m:
         return None
@@ -98,7 +93,7 @@ def hodges_lehmann(x, y, level=0.95):
 
 
 def interval(values, level=0.90):
-    """The mean of values and its interval from Student's t: what TOST needs. None with fewer than two."""
+    """The mean of values and its interval from Student's t. None with fewer than two."""
     n = len(values)
     if n < 2 or not all(math.isfinite(v) for v in values):
         return None
@@ -108,9 +103,8 @@ def interval(values, level=0.90):
 
 
 def tost(values, low, high):
-    """Two one-sided tests: whether the mean of values is above low and below high, each at 5 %, which is the same as its
-    90 % interval falling between them. p, the larger of the two; outside, whether the whole interval is beyond one
-    side, which shows that it is not within them."""
+    """Two one-sided tests: whether the mean is above low and below high, each at 5 %, which is the same as its 90 %
+    interval falling between them. outside: the whole interval is beyond one of them."""
     found = interval(values)
     if found is None:
         return None
@@ -124,9 +118,8 @@ def tost(values, low, high):
 
 
 def all_inside(values, low, high):
-    """The same question with no assumption about the shape: if the middle quotient were at a margin or beyond, each
-    one would fall inside with a chance of a half at most. p, the chance of so many inside on each side; with all of
-    them inside, a half to the power of how many there are, which needs five to be under 5 %."""
+    """The same question with no assumption about the shape: if the median were at the margin, each value would fall inside
+    half of the times at most. With all of them inside, p is a half to the power of how many there are: it needs five."""
     n = len(values)
     if not n:
         return None
@@ -136,8 +129,8 @@ def all_inside(values, low, high):
 
 
 def holm(ps):
-    """Holm's correction of a family: the smallest p times how many there are, the next times one fewer, never less
-    than the one before it, never over 1. None stays None and doesn't count."""
+    """Holm's correction: the smallest p times how many there are, the next times one fewer, and never less than the one
+    before it. None stays None and doesn't count."""
     order = sorted((p, i) for i, p in enumerate(ps) if p is not None)
     out, highest = [None] * len(ps), 0.0
     for j, (p, i) in enumerate(order):
@@ -147,8 +140,8 @@ def holm(ps):
 
 
 def spread(values):
-    """The median of the values of a scenario, with the smallest and the largest: with five, they hold the true median
-    15 times out of 16 (1 − 2/2⁵), with two, half of the times."""
+    """The median, with the smallest and the largest value, and how often they hold the true median: with five, 15 times out
+    of 16."""
     values = list(values)
     if not values:
         return None
@@ -161,8 +154,7 @@ EFFECTS = ("security", "resilience", "security:resilience")
 
 
 def design(rounds, security, resilience):
-    """The columns of the model, the round as a block: a constant, one column for each round but the first, and each
-    effect as ±1, so that dropping one of them leaves the others where they were."""
+    """The columns of the model: a constant, one for each round but the first, and each effect as ±1."""
     blocks = sorted(set(rounds))
     s, r = np.where(np.asarray(security) == 1, 1.0, -1.0), np.where(np.asarray(resilience) == 1, 1.0, -1.0)
     columns = [np.ones(len(rounds))] + [np.asarray([float(b == k) for b in rounds]) for k in blocks[1:]]
@@ -170,8 +162,7 @@ def design(rounds, security, resilience):
 
 
 def anova(y, base, effects):
-    """F of each effect, with the block and the other two in the model; with a design in which every round has the four
-    scenarios once, what R's aov gives within the rounds of an Error(round) model."""
+    """F of each effect, with the rounds and the other two in the model."""
     y = np.asarray(y, float)
     full = np.column_stack([base, *effects.values()])
     residual = lambda x: float(np.sum((y - x @ np.linalg.lstsq(x, y, rcond=None)[0]) ** 2))
@@ -186,11 +177,10 @@ def anova(y, base, effects):
 
 
 def art(rounds, security, resilience, y):
-    """The two factors and their interaction, without assuming the shape of y. For each effect, y is aligned (what is
-    left of it once every cell's mean is taken away, plus the part of that effect alone), ranked, and the ranks go
-    through an ANOVA with the round as a block, of which only that effect counts. Only rounds with the four scenarios;
-    nothing if a value is infinite (the mean of a cell would be). checks: what ARTool checks of itself, the sum of each
-    aligned column and the F of the effects that weren't aligned for, all of which have to be ~0."""
+    """The two factors and their interaction, without assuming the shape of y. For each effect, y is aligned (without the mean
+    of its cell, plus the part of that effect alone) and ranked, and the ranks go through an ANOVA with the round as a
+    block, of which only that effect counts. None if a value is infinite. sums and others are what ARTool checks of
+    itself: they have to be ~0."""
     y = np.asarray(y, float)
     if not np.all(np.isfinite(y)):
         return None
@@ -207,8 +197,8 @@ def art(rounds, security, resilience, y):
     out, sums, others = {}, {}, {}
     for name in EFFECTS:
         aligned = y - cell + alone[name]
-        # Rounded before ranking, as ARTool does, so that two values equal but for the last digits are a tie.
+        # Rounded, as ARTool does, so that two values equal but for the last digits are a tie.
         out[name] = anova(stats.rankdata(np.round(aligned, 8)), base, effects)[name]
         sums[name] = float(aligned.sum())
         others[name] = {k: v["f"] for k, v in anova(aligned, base, effects).items() if k != name}
-    return {"effects": out, "sums": sums, "others": others, "rounds": len(set(rounds))}
+    return {"effects": out, "sums": sums, "others": others}
