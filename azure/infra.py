@@ -1,35 +1,21 @@
 #!/usr/bin/env python3
-"""What GitHub does in Azure: it gets in without any password kept anywhere, says what it may do there and what it may not,
-plans the cluster for real and, when it is asked, creates or destroys it with Argo CD (Task 11, ADR 0020 and 0031).
+"""What GitHub does in Azure: it gets in without any password, says what it may do there, plans the cluster and, when it is
+asked, creates or destroys it with Argo CD (ADR 0020 and 0031). .github/workflows/infra.yaml runs it, in jobs that the author
+approves; how it gets in is in docs/notas/terraform.md.
 
-.github/workflows/infra.yaml runs it, in jobs that the author asks for and approves. How it gets in, and what each barrier is
-for: docs/notas/terraform.md.
-
-    python3 azure/infra.py                          # in the job plan: the questions. It creates nothing
+    python3 azure/infra.py                          # the questions. It creates nothing
     python3 azure/infra.py ask --for create         # the same, and the plan to create, which the author approves
-    python3 azure/infra.py create                   # in the job create, after that approval: the cluster and Argo CD
-    python3 azure/infra.py destroy                  # in the job destroy: Argo CD and the cluster, and then what it sees
-    python3 azure/infra.py                          # here, after az login: the same questions to the author, who may do far more,
-                                                    # so that «permissions» and «beyond» have to say no. Creating and destroying,
-                                                    # here, are of terraform/session.py
+    python3 azure/infra.py create                   # the cluster and Argo CD
+    python3 azure/infra.py destroy                  # Argo CD and the cluster
 
-The questions are nine, and each answer is one of three, as in check.py: yes, no, or not looked at, which is never a yes. A
-«no» only stops those that it leaves without sense, since each try has to be approved by somebody. Creating and destroying
-are steps, with the same three answers, and they stop at the first that isn't a yes; but destroying goes on to the cluster
-when Argo CD doesn't go, since the cluster takes it with it.
+Each answer is yes, no, or not looked at, which is never a yes. A «no» stops only the questions that need it; creating and
+destroying stop at the first step that isn't a yes.
 
-To create, the plan has to be what ci/terraform.toml lists, compared by the same code as terraform/session.py, and the same
-one that the author approved in the job before, which it gets in APPROVED: the summary, never the plan, which doesn't go from
-one job to another. Only that plan is applied, from a file that this process made and checked. To destroy, the plan has to
-delete what the state has. Terraform is told only what RUNS says for each command: never destroy, -auto-approve nor -target.
+To create, the plan has to be what ci/terraform.toml lists and what the author approved in the job before (APPROVED). To
+destroy, it has to delete what the state has. Terraform is told only what RUNS says.
 
-The log of the job is public. A plan, which has the numbers of the subscription, of the directory and of who asks for it,
-stays in this machine and is lost with it: only the list of what it would do is shown. What the others say goes through
-public.py. GitHub hides too the four values that it knows, but not the others: the number of the identity isn't one of them.
-
-What it may do is read, in what Azure says of it, and never tried. Exit code: 0 if every answer is yes, 1 if one isn't. Only
-the standard library of Python, and Terraform. The HTTP is by hand so that it can be seen: to change one pass for another is
-a single request, and what would do it for us would be code of others in the only job that has the pass.
+The log of the job is public, so a plan never leaves this machine, and what the others say goes through public.py. Exit
+code: 0 if every answer is yes.
 """
 import argparse
 import base64
@@ -54,7 +40,7 @@ import urllib.request
 from public import public
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-# The comparison of terraform/session.py, the same code and not a copy (ADR 0031).
+# The comparison of the plans is that of terraform/session.py.
 sys.path.insert(0, str(ROOT / "terraform"))
 import session  # noqa: E402
 REPO = os.environ.get("GITHUB_REPOSITORY", "pgr866/microservices-demo")
@@ -64,49 +50,45 @@ STATE = "boutique-state"                                # and where the state is
 
 # Who GitHub has to sign for. With another one, Azure refuses the paper: it isn't for it.
 AUDIENCE = "api://AzureADTokenExchange"
-# The three doors of Azure that it gets a pass for: what there is, what is inside of the storage, and the clusters of AKS. That
-# of the clusters is an application of Microsoft that every AKS with Entra ID believes; the same number in every directory.
+# The three doors of Azure that it gets a pass for: what there is, the storage, and the clusters of AKS, which is an application
+# of Microsoft with the same number everywhere.
 AZURE, STORAGE, AKS = "https://management.azure.com", "https://storage.azure.com", "6dae42f8-4368-4678-94ff-3960e28e3630"
 # The cluster of terraform/cluster: its group and its name.
 CLUSTER = ("boutique-cluster", "boutique")
 # What the job is given, with the secret that each one is in (terraform/bootstrap.sh).
 GIVEN = {"ARM_CLIENT_ID": "AZURE_CLIENT_ID", "ARM_TENANT_ID": "AZURE_TENANT_ID", "ARM_SUBSCRIPTION_ID": "AZURE_SUBSCRIPTION_ID",
          "STATE_ACCOUNT": "AZURE_STATE_ACCOUNT"}
-# The only things that Terraform is told from here, for each command, the same as in ci/jobs.toml. Asking changes nothing in
-# Azure; creating and destroying apply, and only a plan that this process made and compared.
+# The only things that Terraform is told, for each command, the same as in ci/jobs.toml.
 RUNS = {"ask": ("init", "plan", "show", "state list"),
         "create": ("init", "plan", "show", "state list", "apply"),
         "destroy": ("init", "plan", "show", "state list", "apply")}
 ALLOWED = RUNS["ask"]
-# Never, with any command: what would apply what nobody compared, plan less than all of a folder, or not lock the state.
+# And never: to apply what nobody compared, to plan less than all of a folder, or not to lock the state.
 NEVER = ("-auto-approve", "-target", "-replace", "-refresh=false", "-lock=false", "-state", "-backup", "-var-file", "-destroy=false")
-CHECKED = {}        # the plans that this process made and compared, by their file, with their fingerprint: only those are applied
-HOME = None         # in create and destroy, a folder of this process: the home of Terraform, with the way into the cluster
-# What Azure calls each kind of thing of terraform/cluster, to read that the identity may create it and delete it. The CI looks
-# that each kind of ci/terraform.toml is here.
+CHECKED = {}        # the plans that this process made and compared, with their fingerprint: only those are applied
+HOME = None         # in create and destroy, the home of Terraform, with the way into the cluster
+# What Azure calls each kind of thing of terraform/cluster.
 KINDS = {"azurerm_kubernetes_cluster": "Microsoft.ContainerService/managedClusters",
          "azurerm_kubernetes_cluster_node_pool": "Microsoft.ContainerService/managedClusters/agentPools",
          "azurerm_role_assignment": "Microsoft.Authorization/roleAssignments",
          "azurerm_subnet": "Microsoft.Network/virtualNetworks/subnets",
          "azurerm_user_assigned_identity": "Microsoft.ManagedIdentity/userAssignedIdentities",
          "azurerm_virtual_network": "Microsoft.Network/virtualNetworks"}
-# The name that terraform/argocd gives to the cluster (its versions.tf), which the way in is written with. The CI compares them.
+# The name that terraform/argocd gives to the cluster.
 CONTEXT = "boutique-aks"
 # A branch, a tag or a commit of this repository, and nothing else: it is typed in a form.
 REVISION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,99}")
-TAKES = 300             # s for a cluster just born to take the pass of the identity: a permission may take a while to count
-ARGOCD_LIMIT = 900      # s for Argo CD to go: the Job that deletes what is left, 10 min at most, and its image. The cluster takes it anyway
-LEFT_WAIT = 300         # s that it asks again what it sees, after destroying: what has just been deleted may take a while to go
-# What it must not be able to do, with what would happen.
+TAKES = 300             # s for a new cluster to take the pass: a permission may take a while to count
+ARGOCD_LIMIT = 900      # s for Argo CD to go
+LEFT_WAIT = 300         # s that it asks again what it sees, after destroying
+# What it must not be able to do.
 CANNOT = {
     "boutique-cluster": {
         "Microsoft.Authorization/locks/delete": "take away the locks",
         "Microsoft.Authorization/policyExemptions/write": "get out of the policies of the university"},
 }
 
-# What only who has something over it is told, one by one, all of it in the group of the state. Not a list, which Azure never
-# refuses: it gives it with less in it. Nor what is of the whole subscription, as how many CPUs it uses: that it tells to
-# whoever has anything in it.
+# What Azure has to refuse to tell it. Asked one by one: Azure never refuses a list, it gives it with less in it.
 REFUSED = {
     "the storage of the state, beyond its files": ("Microsoft.Storage/storageAccounts/{account}", "2023-05-01"),
     "whom Azure believes when it lets it in": ("Microsoft.ManagedIdentity/userAssignedIdentities/boutique-github/federatedIdentityCredentials/github", "2023-01-31"),
@@ -144,8 +126,7 @@ def asks(name, question, needs=()):
 # Who is asked
 
 def http(method, url, headers=None, form=None, context=None):
-    """What a server answers: the code, the headers and the text. A failure of the network is tried again: each run costs an
-    approval. context: the certificate that the server has to show, for the cluster, whose authority isn't a public one."""
+    """What a server answers: the code, the headers and the text. A failure of the network is tried again."""
     request = urllib.request.Request(url, method=method, headers=headers or {}, data=urllib.parse.urlencode(form).encode() if form else None)
     for wait in (2, 10, 0):
         try:
@@ -168,10 +149,9 @@ def fingerprint(file):
 
 
 def terraform(folder, *command, show=False, limit=None):
-    """Terraform in a folder of terraform/, without writing in it, and only what ALLOWED says: apply, only of a plan that this
-    process made and compared, unchanged since. With show, what it does while it applies, a line at a time. Cut halfway, or at
-    its limit, it is asked to end and waited for: killed, it would leave the state locked, and the next one would have to open
-    it by hand. The exit code, what it said and what it said of its errors; 124 at its limit."""
+    """Terraform in a folder of terraform/, and only what ALLOWED says. With show, it prints what it does. Cut halfway, or at its
+    limit, it is asked to end and waited for: killed, it would leave the state locked. The exit code (124 at its limit), what it
+    said and its errors."""
     said = " ".join(command)
     if not any(said == run or said.startswith(f"{run} ") for run in ALLOWED) or any(c.startswith(NEVER) for c in command) or \
             any(c == "-var" and not command[i + 1].startswith("revision=") for i, c in enumerate(command[:-1])) or command[-1] == "-var":
@@ -183,10 +163,10 @@ def terraform(folder, *command, show=False, limit=None):
     env = os.environ | {"TF_DATA_DIR": str(data / folder), "TF_PLUGIN_CACHE_DIR": str(data / "plugins"), "TF_IN_AUTOMATION": "1",
                         "TF_INPUT": "0", "CHECKPOINT_DISABLE": "1"}
     if "ACTIONS_ID_TOKEN_REQUEST_URL" in os.environ:
-        env["ARM_USE_OIDC"] = "true"        # it asks GitHub for its own paper, and changes it as we do below
+        env["ARM_USE_OIDC"] = "true"        # it asks GitHub for its own paper
     if HOME:
-        env["HOME"] = str(HOME)             # where the provider of Helm looks for the way into the cluster, and keeps its charts
-    # In a group of its own: Ctrl+C would reach it twice, and the second time it doesn't wait.
+        env["HOME"] = str(HOME)             # where the provider of Helm looks for the way into the cluster
+    # In a group of its own: otherwise Ctrl+C would reach it twice, and the second time it doesn't wait.
     process = subprocess.Popen(["terraform", f"-chdir={ROOT / 'terraform' / folder}", *command], env=env, text=True,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT if show else subprocess.PIPE, start_new_session=True)
     began, lines = time.time(), []
@@ -222,7 +202,7 @@ def reason(text):
 
 
 def claims(token):
-    """What a pass says of who carries it: its middle part, which anybody can read and nobody can change, since it is signed."""
+    """What a pass says of who carries it: its middle part."""
     middle = token.split(".")[1]
     return json.loads(base64.urlsafe_b64decode(middle + "=" * (-len(middle) % 4)))
 
@@ -232,42 +212,28 @@ class Job:
 
     def __init__(self):
         self.env, self.paper, self.passes, self.planned = os.environ, None, {}, None
-        # Whether what is asked is for creating; what the author approved; and the way into the cluster, once there is one.
         self.creating, self.approved, self.kube = False, None, None
         self.revision = self.env.get("REVISION", "main")
-
-    @property
-    def github(self):
-        return "GITHUB_ACTIONS" in self.env
 
     @property
     def subscription(self):
         return f"/subscriptions/{self.env['ARM_SUBSCRIPTION_ID']}"
 
     def bearer(self, of):
-        """The pass of Azure for one of its three doors: what there is, what is inside of the storage, and the clusters."""
+        """The pass of Azure for one of its three doors."""
         if of not in self.passes:
-            if self.github:
-                raise NotLooked("Azure hasn't let it in")
-            done = subprocess.run(["az", "account", "get-access-token", "--resource", of, "--query", "accessToken", "--output", "tsv"],
-                                  capture_output=True, text=True)
-            if done.returncode:
-                raise NotLooked("nobody has entered Azure: az login")
-            self.passes[of] = done.stdout.strip()
+            raise NotLooked("Azure hasn't let it in")
         return {"Authorization": f"Bearer {self.passes[of]}"}
 
     def ask(self, path, version="2022-04-01", **query):
-        """A question to Azure about what there is. Only reading: there is no other method here."""
+        """A question to Azure about what there is."""
         url = f"{AZURE}{path}?{urllib.parse.urlencode({'api-version': version} | {'$' + k: v for k, v in query.items()})}"
         status, _, text = http("GET", url, self.bearer(AZURE))
         return status, json.loads(text) if text.startswith("{") else {}
 
     def cluster(self):
-        """The way into the cluster of AKS, without kubelogin nor az, here and in GitHub: where it is, the certificate that
-        its API server shows, which Azure gives to whoever may get in, and a pass of Entra ID for it. It is the only request
-        to Azure that isn't a GET, and it changes nothing: Azure asks for a POST to give credentials. The pass is that of the
-        identity, which the bootstrap lets into the cluster as an administrator: what limits who uses it is their code. The
-        staging of the CD uses it (azure/staging.py), and so will the pipeline of the infrastructure, to install Argo CD."""
+        """The way into the cluster of AKS: where it is, its certificate, and the pass of the identity, which is an administrator
+        of it. azure/staging.py and campaign/pipeline.py use it too."""
         group, name = CLUSTER
         url = (f"{AZURE}{self.subscription}/resourceGroups/{group}/providers/Microsoft.ContainerService/managedClusters/{name}"
                "/listClusterUserCredential?api-version=2024-09-01")
@@ -298,8 +264,6 @@ class Job:
 
 @asks("paper", "GitHub signs a paper for this job, and it says that it is of the environment, from main")
 def paper(job):
-    if not job.github:
-        raise NotLooked("this isn't a job of GitHub, so nobody signs for it")
     if not job.env.get("ACTIONS_ID_TOKEN_REQUEST_URL"):
         raise No("GitHub gives none to this job", "it has to have permissions: id-token: write, in .github/workflows/infra.yaml")
     status, _, text = http("GET", f"{job.env['ACTIONS_ID_TOKEN_REQUEST_URL']}&audience={urllib.parse.quote(AUDIENCE, safe='')}",
@@ -308,7 +272,7 @@ def paper(job):
         raise No(f"GitHub gives none ({status})", "run it again: it isn't of ours")
     job.paper = json.loads(text)["value"]
     says = claims(job.paper)
-    # The same that Azure compares, letter by letter, with what terraform/bootstrap.sh told it to believe.
+    # What Azure compares, letter by letter, with what terraform/bootstrap.sh told it to believe.
     if not says["sub"].endswith(f":environment:{ENVIRONMENT}"):
         raise No(f"it says «{says['sub']}», which isn't a job of the environment {ENVIRONMENT}", f"the job needs environment: {ENVIRONMENT}", stops=False)
     if says["ref"] != f"refs/heads/{BRANCH}" or says["event_name"] != "workflow_dispatch":
@@ -318,7 +282,7 @@ def paper(job):
 
 
 def enter(job, *doors):
-    """The paper of GitHub changed for a pass of Azure, for each of these doors: one request each."""
+    """The paper of GitHub changed for a pass of Azure, for each of these doors."""
     for of in doors:
         status, _, text = http("POST", f"https://login.microsoftonline.com/{job.env['ARM_TENANT_ID']}/oauth2/v2.0/token", form={
             "grant_type": "client_credentials", "client_id": job.env["ARM_CLIENT_ID"], "scope": f"{of}/.default",
@@ -336,13 +300,10 @@ def door(job):
     if missing := [secret for name, secret in GIVEN.items() if not job.env.get(name)]:
         raise No(f"the job doesn't have {', '.join(missing)}",
                  f"they are secrets of the environment {ENVIRONMENT}, which only its jobs get, and terraform/bootstrap.sh writes them")
-    if job.github:
-        enter(job, AZURE, STORAGE, AKS)
+    enter(job, AZURE, STORAGE, AKS)
     seen = job.every("/subscriptions", "2022-12-01")
     if [f"/subscriptions/{s['subscriptionId']}" for s in seen] != [job.subscription]:
         raise No(f"it sees {len(seen)} subscriptions, and it has to be only this one", "its permissions: terraform/bootstrap.sh")
-    if not job.github:
-        raise NotLooked("it was az who let us in, and not GitHub")
     says = claims(job.passes[AZURE])
     return (f"a pass for what there is, another one for the state and another for the clusters, each worth {(says['exp'] - time.time()) / 3600:.1f} h, "
             "in a single subscription")
@@ -361,7 +322,7 @@ def environment(job):
     reviewers = [r["reviewer"]["login"] for rule in rules["protection_rules"] if rule["type"] == "required_reviewers" for r in rule["reviewers"]]
     if not reviewers:
         raise No("nobody is asked: any job of the environment gets into Azure by itself", put_back)
-    # None is any branch. Azure doesn't look at it: the paper that it believes doesn't have the branch in it.
+    # None is any branch, and Azure doesn't look at it.
     branches = [p["name"] for p in ask(f"environments/{ENVIRONMENT}/deployment-branch-policies")["branch_policies"]] if (
         rules["deployment_branch_policy"] or {}).get("custom_branch_policies") else ["any branch"]
     if branches != [BRANCH]:
@@ -374,7 +335,7 @@ def environment(job):
 
 
 def lease(job):
-    """The file of the state of the cluster, without its contents: its version, and whether somebody has it locked."""
+    """The file of the state of the cluster: its version, and whether somebody has it locked."""
     status, headers, _ = http("HEAD", f"https://{job.env['STATE_ACCOUNT']}.blob.core.windows.net/tfstate/cluster.tfstate",
                               job.bearer(STORAGE) | {"x-ms-version": "2023-11-03"})
     if status == 404:
@@ -395,8 +356,7 @@ def init(job, folder):
 
 
 def plan(job):
-    """The plan of the cluster, once, with the file of the state before and after it. The plan is in a folder that goes when
-    this ends, and nothing of it is written anywhere else."""
+    """The plan of the cluster, once, with the file of the state before and after it. The plan is deleted when this ends."""
     if job.planned is None:
         job.planned = NotLooked("the plan didn't end")
         init(job, "cluster")
@@ -418,7 +378,7 @@ def plan(job):
 
 @asks("state", "It reads the state of Terraform, locks it while it plans, and leaves it free", ["door"])
 def state(job):
-    # Of the only folder that has something created. An empty state and one that isn't where it is looked for are the same.
+    # That of the budget, which always has something in it.
     init(job, "budget")
     code, out, err = terraform("budget", "state", "list")
     if code:
@@ -430,7 +390,7 @@ def state(job):
         raise No(f"somebody had it locked before ({done['before'][1]})", "a session that is open, or one that was cut: terraform force-unlock, terraform/README.md")
     if done["after"][1] != "available":
         raise No(f"it has left it locked ({done['after'][1]})", "terraform force-unlock, terraform/README.md")
-    # To lock it and to free it, Terraform writes who has it next to the file, which has another version after each writing.
+    # Locking it changes the version of the file.
     if done["after"][0] == done["before"][0]:
         raise No("the plan didn't lock it: its file is the same one, untouched", "without a lock, two at once would each write half of what there is")
     return "that of the budget has what there is, and that of the cluster was locked by the plan and is free"
@@ -443,8 +403,7 @@ def what_it_plans(job):
         raise No(f"there is no plan: {done['error']}", "if it speaks of a permission, terraform/bootstrap.sh; if not, it is of what is written in terraform/cluster")
     changes = {r["address"]: r["change"]["actions"] for r in done["plan"]["resource_changes"] if r["mode"] == "managed"}
     if job.creating:
-        # What terraform/session.py compares: what is already there of the list it leaves, so that a create cut halfway is
-        # repeated. The summary is what the author approves, and what the job that creates has to plan again.
+        # The summary is what the author approves, and what the job that creates has to plan again.
         wrong, summary = session.compare("cluster", "create", changes, done["state"])
         summary += session.describe(done["plan"])
         if wrong:
@@ -466,8 +425,7 @@ def what_it_plans(job):
 
 
 def bounded(condition):
-    """Whether who gives permissions can only give the roles that its condition names, and only to machines, both for what it
-    gives and for what it takes away."""
+    """Whether who gives permissions can only give and take away the roles that its condition names, and only to machines."""
     return condition.count("GuidEquals") == condition.count("{'ServicePrincipal'}") == 2 and "/write'" in condition and "/delete'" in condition
 
 
@@ -477,8 +435,7 @@ def permissions(job):
     roles = f"{job.subscription}/resourceGroups/boutique-cluster/providers/Microsoft.Authorization/roleDefinitions"
     name = lambda number: job.ask(f"{roles}/{number}")[1].get("properties", {}).get("roleName", "a role without a name")
     path, only = "providers/Microsoft.Authorization/roleAssignments", {"filter": f"principalId eq '{me}'"}
-    # Those over each of its groups, over what is inside, and over what it is inside of. And, in the whole subscription, those that
-    # it is told of: a list comes with what it may see, so that it adds to the others and takes the place of none.
+    # Those over each of its groups, and those that it is told of in the whole subscription.
     told = [a for group in sorted(GROUPS) for a in job.every(f"{job.subscription}/resourceGroups/{group}/{path}", **only)]
     for a in told + job.ask(f"{job.subscription}/{path}", **only)[1].get("value", []):
         p = a["properties"]
@@ -507,14 +464,13 @@ def allowed(action, sets):
 
 @asks("beyond", "It sees nothing outside of its groups, and in them it can't do what isn't of its work", ["door"])
 def beyond(job):
-    # All of it is asked before saying no: each run costs an approval, and a question that stops at the first surprise, one for each.
+    # All of it is asked before saying no: each run costs an approval.
     wrong, unknown = [], []
     groups = {g["name"] for g in job.every(f"{job.subscription}/resourcegroups", "2021-04-01")}
     wrong += [f"it sees the group {group}" for group in sorted(groups - GROUPS - {STATE})]
     if not GROUPS <= groups:
         unknown.append(f"it isn't told of {', '.join(sorted(GROUPS - groups))}, where it works, so what it sees says nothing")
     things = [r["id"].split("/") for r in job.every(f"{job.subscription}/resources", "2021-04-01")]
-    # The storage of the state may be in the list, for its files. What it is told of it is asked below.
     wrong += [f"it sees {t[-2]} {t[-1]}, in {t[4]}" for t in things if t[4].lower() not in GROUPS and t[-1] != job.env["STATE_ACCOUNT"]]
     for what, (path, version) in REFUSED.items():
         status, _ = job.ask(f"{job.subscription}/resourceGroups/{STATE}/providers/{path.format(account=job.env['STATE_ACCOUNT'])}", version)
@@ -537,9 +493,7 @@ def beyond(job):
 
 @asks("deletes", "It may create and delete each kind of thing of terraform/cluster, as far as its roles say", ["door"])
 def deletes(job):
-    # What the second factor protected in the author's session: a pass that creates and can't delete. The identity has none, and
-    # the second factor that Azure demands is for people, not for identities: what its roles let it do is read here, before
-    # anything is created. What a policy of Azure says of a delete isn't in them: only doing it says it.
+    # Before anything is created: a cluster that can't be deleted would go on costing.
     kinds = {a.split(".")[0] for a in tomllib.loads((ROOT / "ci/terraform.toml").read_text())["cluster"]["creates"]}
     if unknown := kinds - KINDS.keys():
         raise NotLooked(f"it doesn't know what Azure calls {', '.join(sorted(unknown))}: KINDS, in azure/infra.py")
@@ -579,14 +533,13 @@ def step(command, name, question):
 
 
 def fresh(job, *doors):
-    """A new paper, and with it new passes: the paper of GitHub is worth 5 min, and creating the cluster takes 7."""
+    """A new paper, and with it new passes: the paper is worth 5 min, and creating the cluster takes 7."""
     paper(job)
     enter(job, *doors)
 
 
 def planned(job, folder, action, variables=()):
-    """A plan of a folder, in the home of this process, compared as terraform/session.py compares it: its file, what it says, and
-    how many things it would change. If it isn't what was decided, nothing of it is kept."""
+    """A plan of a folder, compared with what was decided: its file, what it says, and how many things it would change."""
     init(job, folder)
     file = HOME / f"{folder}.tfplan"
     code, _, err = terraform(folder, "plan", "-input=false", "-no-color", "-lock-timeout=5m", f"-out={file}",
@@ -635,8 +588,7 @@ def kube(job, path):
 
 
 def kubeconfig(server, authority, bearer):
-    """The way into the cluster, as kubectl and the provider of Helm read it: where it is, its certificate and the pass, under
-    the name that terraform/argocd gives it. The pipeline of the experiment writes the same (campaign/pipeline.py)."""
+    """The way into the cluster, as kubectl and the provider of Helm read it. campaign/pipeline.py uses it too."""
     return {"apiVersion": "v1", "kind": "Config", "current-context": CONTEXT,
             "clusters": [{"name": CONTEXT, "cluster": {"server": server, "certificate-authority-data": base64.b64encode(authority.encode()).decode()}}],
             "users": [{"name": "github", "user": {"token": bearer.removeprefix("Bearer ")}}],
@@ -644,11 +596,8 @@ def kubeconfig(server, authority, bearer):
 
 
 def way_in(job):
-    """Where the cluster is, its certificate, and a new pass for it, written where the provider of Helm looks for them, under
-    the name that terraform/argocd gives it: the same code as from the computer of the author, which has kubelogin in its place.
-    Then, until the cluster takes the pass: a permission over a cluster that was born a minute ago may take a while to count."""
-    if job.github:
-        fresh(job, AZURE, AKS)
+    """The way into the cluster, written where the provider of Helm looks for it; and then, until the cluster takes the pass."""
+    fresh(job, AZURE, AKS)
     server, authority, bearer = job.cluster()
     (HOME / ".kube").mkdir(mode=0o700, exist_ok=True)
     file = HOME / ".kube/config"
@@ -666,7 +615,7 @@ def way_in(job):
 
 
 def left_in_argocd(job):
-    """What holds Argo CD, when it doesn't go: the applications that are still there, and what the Job that deletes them said."""
+    """What holds Argo CD, when it doesn't go (fault 66)."""
     said = []
     status, apps = kube(job, "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications")
     if status == 200:
@@ -813,7 +762,7 @@ def what_it_sees(job):
 # Asking
 
 def respond(job, ask, missing=()):
-    """One answer: yes, no or not looked at, with what it said and what to do, and through public.py."""
+    """One answer: yes, no or not looked at, with what it said and what to do."""
     began, out = time.time(), {"stops": True, "do": ""}
     try:
         if missing:
@@ -824,7 +773,7 @@ def respond(job, ask, missing=()):
     except NotLooked as why:
         out |= {"answer": "not looked at", "said": str(why)}
     except Exception as error:
-        # The question broke, which is no answer, and the others go on.
+        # The question broke, which is no answer.
         frame = error.__traceback__
         while frame.tb_next and frame.tb_next.tb_frame.f_code.co_filename == __file__:
             frame = frame.tb_next
@@ -835,14 +784,14 @@ def respond(job, ask, missing=()):
 def answer(job, name, asked):
     question = QUESTIONS[name]
     missing = [n for n in question.needs if n in asked and asked[n]["answer"] != "yes" and asked[n]["stops"]]
-    return respond(job, question.ask, missing if job.github else ())
+    return respond(job, question.ask, missing)
 
 
 def tell(job, name, question, a):
     print(f"\n{a['answer'] if a['answer'] == 'yes' else a['answer'].upper()}, {name}: {question} ({a['seconds']} s)\n    {a['said']}")
     if a["do"]:
         print(f"    What to do: {a['do']}")
-    if job.github and a["answer"] != "yes" and not a["said"].startswith(("it has no sense without", "after ")):
+    if a["answer"] != "yes" and not a["said"].startswith(("it has no sense without", "after ")):
         text = (a["said"] + (f" What to do: {a['do']}" if a["do"] else "")).replace("%", "%25").replace("\r", "").replace("\n", "%0A")
         print(f"::{'error' if a['answer'] == 'no' else 'warning'} title=infra: {name}::{text}")
     sys.stdout.flush()
@@ -859,8 +808,8 @@ def ask_all(job):
 
 
 def go(job, command):
-    """The steps of create or destroy, in order. They stop at the first that isn't a yes, but for Argo CD when destroying: the
-    cluster takes it with it, and is what costs."""
+    """The steps of create or destroy, in order. They stop at the first that isn't a yes; but when destroying, not at Argo CD,
+    since the cluster takes it with it."""
     done, steps = {}, list(STEPS[command].values())
     for i, s in enumerate(steps):
         a = done[s.name] = respond(job, s.ask)
@@ -893,15 +842,8 @@ def main():
     signal.signal(signal.SIGTERM, cut)      # as Ctrl+C: Terraform has to let go of the state
     job = Job()
     job.creating = args.purpose == "create"
-    if args.command != "ask" and not job.github:
-        parser.error(f"{args.command}, only in a job of GitHub: here, terraform/session.py (terraform/README.md)")
-    if not job.github:      # here, what the job has in its secrets
-        for name, command in (("ARM_SUBSCRIPTION_ID", "id"), ("ARM_TENANT_ID", "tenantId")):
-            job.env.setdefault(name, subprocess.run(["az", "account", "show", "--query", command, "--output", "tsv"],
-                                                    capture_output=True, text=True).stdout.strip())
-        backend = ROOT / "terraform/state.tfbackend"
-        job.env.setdefault("STATE_ACCOUNT", backend.read_text().split('"')[1] if backend.exists() else "")
-        job.env.setdefault("ARM_CLIENT_ID", "nobody")
+    if "GITHUB_ACTIONS" not in os.environ:
+        parser.error("only in a job of GitHub: here, terraform/session.py (terraform/README.md)")
     CHECKED.clear()
     ALLOWED = RUNS[args.command]
     HOME = pathlib.Path(tempfile.mkdtemp(prefix="infra-")) if args.command != "ask" else None

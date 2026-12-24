@@ -177,7 +177,7 @@ python3 terraform/session.py create argocd -var revision=main
 python3 azure/check.py aks
 ```
 
-The checkout has to be at the revision that Argo CD reads, pushed. It asks 25 questions in ~30 min, without anybody, and writes the answers in `azure/answers/`. At the end it says what to do, and what the machines have cost so far.
+The checkout has to be at the revision that Argo CD reads, pushed. It asks 28 questions in ~50 min, without anybody, and writes the answers in `azure/answers/`. At the end it says what to do, and what the machines have cost so far.
 
 | What it says at the end | What to do |
 |---|---|

@@ -1,28 +1,20 @@
 #!/usr/bin/env python3
-"""The staging of the pull request of the digests: the images that it proposes, in scenario B and in a namespace of its own,
-with the test of the shop, and then nothing (ADR 0029 and 0030).
+"""The staging of the pull request of the digests: scenario B with the images that it proposes, in a namespace of its own, with
+the tests of the shop, and then nothing (ADR 0030).
 
     gh workflow run staging.yaml --ref main -f pull=63     # in GitHub; the author approves it in the page of the run
     python3 azure/staging.py 63                            # here, on the cluster of kubectl
-    python3 azure/staging.py --revision main               # here, what a branch, a tag or a commit has, without a pull request
+    python3 azure/staging.py --revision main               # here, without a pull request
 
 Five steps, and it stops at the first that says no:
 
-    pull     the pull request is open, of the branch cd/images of this repository into main, and changes nothing but the
-             component of the images; it has all of main, and its CI is green. Its last commit is what is deployed: what
-             merging it gives
-    door     in GitHub, the paper of the job for a pass of Azure, and with it where the cluster is and the certificate that
-             its API server shows (azure/infra.py). Here, kubectl proxy, with whatever kubectl has
-    room     a session is open, with the staging in it, no run of the experiment is going on, and no scenario is up but the one
-             that plays production, A or C: B fits next to them in the two machines of the shop, and next to D it doesn't
-    deploy   Argo CD syncs boutique-staging at that commit; once it is healthy it runs the test of the shop, and the sync ends
-             with it
-    down     the application deleted, and with it the namespace and everything in it, however it went: also cut halfway
+    pull     the pull request is the one that the CD opens, with all of main and its CI green
+    door     the way into the cluster: in GitHub, with a pass of Azure; here, that of kubectl
+    room     no run is going on, and nothing is up but a production that leaves room, A or C
+    deploy   Argo CD deploys boutique-staging at that commit, and runs the tests of the shop
+    down     it is deleted, however it went
 
-The cluster is asked only by HTTP, and only what WRITES says is written: the operation of one application, and its deletion.
-Its pass, in GitHub, is that of an administrator: this is what limits it. What the others say goes through public.py, since
-the log of the job is public. Exit code: 0 if the shop passed its test and nothing is left; 1 if not; 2 if it couldn't begin.
-Only the standard library of Python, and kubectl here.
+In the cluster it writes only what WRITES says. Exit code: 0 if the shop passed its tests and nothing is left; 1 if not.
 """
 import argparse
 import atexit
@@ -48,9 +40,9 @@ COMPONENT = "kustomize/components/images-ghcr/kustomization.yaml"
 NAMESPACE = "boutique-staging"
 ARGOCD = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications"
 APP = f"{ARGOCD}/{NAMESPACE}"
-# All that it may write in the cluster. ci/jobs.toml says the same, and the CI compares them.
+# All that it may write in the cluster, the same as in ci/jobs.toml.
 WRITES = {("PATCH", APP), ("DELETE", APP)}
-# What may be up next to it: the scenario that plays production, if it is one that leaves room (ci/checks.py, capacity).
+# The productions that leave room for it (ci/checks.py, capacity).
 NEIGHBORS = {"boutique-a", "boutique-c"}
 DEPLOY_TIMEOUT = 900    # s for B to be up and its test to end: ~2 min in kind; in AKS each machine downloads the images
 DOWN_TIMEOUT = 300      # s for the namespace to go: 15 to 30 in kind
@@ -103,7 +95,7 @@ class Cluster:
 # The steps
 
 def pull(number, token):
-    """The last commit of the pull request, if it is the pull request of the digests as the CD opens it, and ready to merge."""
+    """The last commit of the pull request, if it is the one that the CD opens, and ready to merge."""
     def ask(path):
         status, _, text = infra.http("GET", f"https://api.github.com/repos/{REPO}/{path}", {"Authorization": f"Bearer {token}"} if token else {})
         if status != 200:
@@ -137,7 +129,7 @@ def pull(number, token):
 
 
 def door_github():
-    """The cluster of AKS, from a job of GitHub: its paper for a pass of Azure, and with it the way in (azure/infra.py)."""
+    """The cluster of AKS, from a job of GitHub (azure/infra.py)."""
     job = infra.Job()
     infra.paper(job)
     infra.enter(job, infra.AZURE, infra.AKS)
@@ -146,7 +138,7 @@ def door_github():
 
 
 def door_here():
-    """The cluster of kubectl, through kubectl proxy, which gets in as kubectl does: whatever its user is."""
+    """The cluster of kubectl, through kubectl proxy."""
     child = subprocess.Popen(["kubectl", "proxy", "--port=0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     atexit.register(child.terminate)
     line = child.stdout.readline()
@@ -161,8 +153,7 @@ def apps(cluster):
 
 
 def room(cluster):
-    """Whether the staging may go up: the tools ready, no run, and nothing up that wouldn't leave room for it. And whether
-    one is left from before, to take it down first."""
+    """Whether the staging may go up; and whether one is left from before, to take it down first."""
     every = apps(cluster)
     for name in ("tools", "scenarios"):
         if name not in every:
@@ -187,7 +178,7 @@ def room(cluster):
 
 
 def deploy(cluster, revision):
-    """Argo CD syncs the staging at that revision, and runs the test once it is healthy. What it says, and the test."""
+    """Argo CD syncs the staging at that revision, and runs the tests once it is healthy."""
     before = (cluster.get(APP).get("status", {}).get("operationState") or {}).get("startedAt")
     status, answer = cluster.call("PATCH", APP, {"operation": {"initiatedBy": {"username": "azure/staging.py"},
                                                                "sync": {"revision": revision, "prune": True}}})
@@ -199,7 +190,7 @@ def deploy(cluster, revision):
         op = app.get("status", {}).get("operationState") or {}
         if "operation" not in app and op.get("startedAt") != before and op.get("phase") in ("Succeeded", "Failed", "Error"):
             break
-        # A pod that the admission refuses never comes: the ReplicaSet tries again for ever. What refused it is the answer.
+        # A pod that the admission refuses never comes, and only the events say so.
         events = (cluster.get(f"/api/v1/namespaces/{NAMESPACE}/events") or {"items": []})["items"]
         if refused := next((e["message"] for e in events if e.get("reason") == "FailedCreate" and REFUSED.search(e.get("message", ""))), None):
             break
@@ -222,7 +213,7 @@ def deploy(cluster, revision):
 
 
 def tested(cluster):
-    """What the test of the shop said: how many things it looked at, and those that went wrong."""
+    """What the tests of the shop said."""
     pods = cluster.get(f"/api/v1/namespaces/{NAMESPACE}/pods?labelSelector={urllib.parse.quote('job-name=e2e')}") or {"items": []}
     if not pods["items"]:
         return "the test of the shop didn't run"
@@ -234,7 +225,7 @@ def tested(cluster):
 
 
 def down(cluster, wait=True):
-    """The application deleted, and with it the namespace; the ApplicationSet writes it again, empty."""
+    """The application deleted, and with it the namespace. The ApplicationSet writes it again, without deploying it."""
     uid = (cluster.get(APP) or {}).get("metadata", {}).get("uid")
     status, answer = cluster.call("DELETE", APP)
     if status not in (200, 202, 404):
@@ -258,7 +249,7 @@ def say(step, answer, text, do=""):
 
 
 def stage(args, steps):
-    """The steps, in order; each one, with what it said, in steps."""
+    """The steps, in order."""
     def step(name, do, *more):
         try:
             out = do(*more)
