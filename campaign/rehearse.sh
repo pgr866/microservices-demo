@@ -1,16 +1,10 @@
 #!/usr/bin/env bash
 # The rehearsal of the pipeline of the experiment, in a machine of GitHub (.github/workflows/experiment.yaml, cluster kind):
-# kind inside it, with the tools at this commit, as on the computer of the author; then the plan, round by
-# round, as the jobs of AKS do it: each one with an empty results folder and what was measured before restored from where it
-# is kept, and one of them with too little time, so that it stops halfway and the next one goes on. Its numbers aren't worth
-# anything: what it says is that everything fits together (ADR 0033).
+# kind inside it, and the plan round by round, as the jobs of AKS do it. Its numbers are worth nothing (ADR 0033).
 #
 #   campaign/rehearse.sh            # in the image of campaign/Dockerfile (target kind)
 #
-# From the environment: REVISION (the commit that Argo CD deploys: this one), PLAN (a plan without [machine]), SESSION (1)
-# and WORK, a folder of its own for the kubeconfig, the results and what is kept between rounds. It needs the Docker of the
-# machine (its socket) and its network (the API server of kind is at 127.0.0.1). Exit code 1 if anything of it didn't happen
-# as it has to, or a run of the plan is missing at the end.
+# From the environment: REVISION (the commit that Argo CD deploys), PLAN, SESSION (1) and WORK (a folder of its own).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${REVISION:?the commit that Argo CD deploys}" "${PLAN:?the plan}" "${WORK:?a folder of its own}"
@@ -31,7 +25,7 @@ if not scenario.poll(900, lambda: not scenario.missing_tools(), every=10):
 EOF
 say "up in $((SECONDS - began)) s"
 
-# One job: nothing in its results folder, and what was measured before, from where it is kept.
+# A job begins with an empty folder, and restores what was measured before.
 job() {
   rm -rf "$WORK/results"
   python3 campaign/pipeline.py round --cluster kind --kubeconfig "$KUBECONFIG" --keep "$WORK/kept" --results "$WORK/results" \

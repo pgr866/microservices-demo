@@ -1,20 +1,15 @@
-# The pilot: the whole campaign, small and in kind. What is run, on which scenarios, how many times and
-# at which rate; campaign.py runs it, and says what is missing. One place: a run that isn't here doesn't
-# count, and one that is here and has no result is missing. See README.md and ADR 0011.
+# The pilot: the whole campaign, small and in kind (README.md).
 
-# The name of the results (results/pilot) and the beginning of the name of each run.
+# The name of the results: results/pilot.
 name = "pilot"
-# The rounds of each session (a cluster that is up for a day), each round every experiment once on each of
-# its scenarios. The pilot: one session of two. The campaign: [3, 2], five of each, two days.
+# The rounds of each session: here, one session of two. In a round, every experiment goes once on each of its scenarios.
 sessions = [2]
-# What the order is drawn from. Written before measuring, and the same seed gives the same order.
+# The order is drawn from it: the same seed gives the same order.
 seed = "2026-12-03"
 # How many times a run may be tried, the first one included.
 attempts = 3
 
-# The load and the witness of every run but the intruder's, in page loads and purchases a second. The warm-up of
-# 1 min is the one the pilot was measured with, and the pilot itself says that it is short: 3 min from then on
-# (ADR 0013).
+# Page loads and purchases a second. The warm-up of 1 min turned out to be short: 3 min from then on (ADR 0013).
 [load]
 rate = 20
 witness = 2
@@ -22,13 +17,11 @@ warmup = "1m"
 duration = "5m"
 fault_at = "2m"
 
-# Scenario A without a fault, before the first round and after each one: whether the cluster is still what
-# it was, and how far from "nobody noticed" a run is in which nothing happened.
+# Scenario A without a fault, before the first round and after each one: whether the cluster is still what it was.
 [reference]
 scenario = "a"
 
-# H1: what the mesh (A0 against A) and the security (A against B, C against D) cost, without a fault. The steps
-# are half, once and one and a half the rate of the load; what is compared is the one in the middle (ADR 0012).
+# H1: what the mesh and the security cost, without a fault. What is compared is the step in the middle (ADR 0012).
 [experiments.e1]
 scenarios = ["a0", "a", "b", "c", "d"]
 steps = [10, 20, 30]
@@ -54,10 +47,8 @@ fault = "isolation/e3-intruder.yaml"
 scenarios = ["a", "b", "c", "d"]
 fault = "isolation/e3-neighbor.yaml"
 
-# Only in kind, whose nodes are one machine with a desktop on it (fault 52): a run isn't valid if what isn't
-# the cluster used more than this of the CPUs, on average, or if the machine had less memory left at any
-# moment. Before each run, it waits until the desktop is quiet, and if there is less than before_mib left with
-# no scenario up (D takes ~2 GiB, k6 included), it starts again the API server, which is what grows.
+# Only in kind, whose nodes share the machine with a desktop (fault 52). A run isn't valid if the desktop used more CPU
+# than this, or if there was less memory left. With less than before_mib before a run, the API server is started again.
 [machine]
 desktop_cpu = 1.0
 free_mib = 1500

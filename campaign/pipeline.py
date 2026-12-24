@@ -1,36 +1,25 @@
 #!/usr/bin/env python3
-"""The pipeline of the experiment: the campaign from GitHub, a session at a time, each round in a job of its own (Task 12,
-ADR 0033). .github/workflows/experiment.yaml runs it, in a container of its image (campaign/Dockerfile).
+"""The pipeline of the experiment: the campaign from GitHub, a session at a time, each round in a job of its own (ADR 0033).
+.github/workflows/experiment.yaml runs it, in the image of campaign/Dockerfile.
 
-    python3 campaign/pipeline.py plan                               # the job plan: what is measured, at which commit, which rounds
-    python3 campaign/pipeline.py round                              # a job round, in AKS: the next round of the session
-    python3 campaign/pipeline.py round --cluster kind --keep DIR    # the rehearsal, with kind inside the machine of GitHub
+    python3 campaign/pipeline.py plan                               # what is measured, at which commit, and which rounds
+    python3 campaign/pipeline.py round                              # the next round of the session, in AKS
+    python3 campaign/pipeline.py round --cluster kind --keep DIR    # the rehearsal, with kind
 
-What was typed in the form comes by the environment, never into a command: CLUSTER (kind or aks), PLAN (a file of campaign/),
-SESSION (its number) and REVISION (a branch, a tag or a commit; in AKS the tag of the campaign, in kind this commit if empty).
+The form gives CLUSTER, PLAN, SESSION and REVISION, by the environment.
 
-plan has no pass. It looks that the plan is one, that the session is in it, that it isn't for kind on a desktop (no
-[machine]), and in AKS that the revision is in the history of main: the jobs round check it out and run it next to the pass
-of Azure, and Azure believes only main. It says which commit they check out, and the rounds of the session, a job each.
+plan has no pass of Azure. In AKS it only takes a revision of the history of main, since its code will run next to the pass.
 
-round goes step by step, and stops at the first that doesn't say yes; but save, which runs always:
+round goes step by step, and stops at the first that doesn't say yes:
 
     commit    this checkout is what plan checked
-    door      in AKS, the paper of GitHub for a pass of Azure (azure/infra.py), and with it a kubeconfig of its own with the
-              cluster and nothing else, which is all that the campaign gets: never the variables of Azure nor of GitHub. In
-              kind, the kubeconfig of kind
-    restore   what was measured before, by the jobs before and by the session before, from where it is kept: the storage of
-              the state of Terraform, under campaign/<plan>/, never a state of it. In kind, a folder
-    round     campaign/campaign.py run --round next: the first round of the session with something left to do, and no attempt
-              that couldn't end before GitHub cuts the job at 6 h. Each minute, what changed is kept: a job that dies loses its
-              last minute, and a run that it cut still counts as one of its three attempts (ADR 0011)
+    door      the paper of GitHub for a pass of Azure (azure/infra.py), and a kubeconfig, which is all that the campaign gets
+    restore   what was measured before, from the storage of the state of Terraform, under campaign/<plan>/
+    round     campaign/campaign.py run --round next. Each minute, what changed is kept
     save      what is left to keep, also when it was cut
-    index     the index and the tables, and measures.csv for the job of the analysis, which has no pass
+    index     the index, the tables, and measures.csv for the job of the analysis
 
-The storage is asked by HTTP, by hand: List Blobs, Get Blob and Put Blob, only what WRITES lets, and never a delete. What
-it says goes through azure/public.py: the log of a job is public. Exit code: 0 if the round ended, also with runs missing (a
-warning) or with its time up (the next job goes on with it); 1 if not; 130 if it was cut. Only the standard library of
-Python, and kubectl.
+Exit code: 0 if the round ended, also with runs missing or its time up; 1 if not; 130 if it was cut.
 """
 import argparse
 import base64
@@ -66,13 +55,13 @@ BASE = "main"
 CAMPAIGN, TABLES = ROOT / "campaign/campaign.py", ROOT / "campaign/tables.py"
 PLANS = re.compile(r"campaign/(?:lab/)?[a-z0-9][a-z0-9._-]*\.toml")
 NAMES = re.compile(r"[a-z0-9][a-z0-9._-]*")
-# Where the results are kept: the container of the states, which the identity already writes, under a folder of its own.
+# Where the results are kept: next to the states of Terraform, in a folder of their own.
 CONTAINER, PREFIX = "tfstate", "campaign"
-BUDGET = "5h15m"            # what a job gives the campaign: GitHub cuts it at 6 h, and the image, restoring and the index take minutes
+BUDGET = "5h15m"            # what a job gives the campaign: GitHub cuts it at 6 h
 EVERY = 60                  # s between two times that what changed is kept
-LIMIT = 900_000             # bytes of what goes to the job of the analysis: GitHub passes 1 MB of outputs of a job
+LIMIT = 900_000             # bytes for the job of the analysis: GitHub passes 1 MB from one job to another
 KEPT = re.compile(r"(?:campaign\.json|[a-z0-9][a-z0-9._-]*\.tar\.gz)")      # what may be kept, and nothing else
-# What a campaign gets from here: the cluster, and nothing of Azure nor of GitHub. The CI looks that it gets no more.
+# What the campaign gets of the environment: nothing of Azure nor of GitHub.
 GIVEN = ("PATH", "LANG", "TZ")
 
 
@@ -120,7 +109,7 @@ def write(file, text):
 # The plan, without any pass
 
 def github(path, raw=False):
-    """A question to GitHub about this repository, with the token of the job, which only reads."""
+    """A question to GitHub about this repository."""
     token = os.environ.get("GITHUB_TOKEN")
     headers = ({"Authorization": f"Bearer {token}"} if token else {}) | ({"Accept": "application/vnd.github.raw+json"} if raw else {})
     status, _, text = infra.http("GET", f"https://api.github.com/repos/{infra.REPO}/{path}", headers)
@@ -147,7 +136,7 @@ def revision(cluster):
     sha = found["sha"]
     if cluster == "kind":
         return sha, f"{asked}, at {sha[:12]}: in kind, with no pass, any commit"
-    # Behind or the same as main: it is in its history, so every line of it went into main by a pull request with the CI green.
+    # Behind or the same as main: it is in its history.
     status = (github(f"compare/{BASE}...{sha}") or {}).get("status")
     if status not in ("behind", "identical"):
         raise No(f"{asked} ({sha[:12]}) isn't in the history of {BASE} ({status}): its code would run next to the pass of Azure, which believes "
@@ -205,8 +194,7 @@ def plan_job(args):
 # Where what was measured is kept
 
 def request(method, url, headers, data=None):
-    """What a server answers, in bytes: the code, the headers and the body. A failure of the network, or of the server, is
-    tried again: a round costs hours, and an approval."""
+    """What a server answers: the code, the headers and the body. A failure of the network or the server is tried again."""
     for wait in (2, 10, 30, 0):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, data=data, method=method, headers=headers), timeout=60) as answer:
@@ -223,8 +211,8 @@ def request(method, url, headers, data=None):
 
 
 def writes(method, blob):
-    """Whether this script may do that: read anything of its folder, and write only what a campaign keeps, in it. Never a
-    state of Terraform, never a delete. The CI compares it with ci/jobs.toml."""
+    """Whether this script may do that: read its folder, and write in it only what a campaign keeps. Never a state of
+    Terraform, never a delete."""
     folder, _, name = blob.rpartition("/")
     if method == "GET":
         return blob == "" or blob.startswith(f"{PREFIX}/")
@@ -236,8 +224,7 @@ WRITES = {"PUT": f"{CONTAINER}/{PREFIX}/<plan>/<run>.tar.gz and campaign.json"}
 
 
 class Storage:
-    """The storage of the state of Terraform, under campaign/<plan>/: the identity already writes there, the states. Nothing is
-    ever deleted, and the storage keeps each version that is written over for 30 days."""
+    """The storage of the state of Terraform, under campaign/<plan>/."""
 
     def __init__(self, account, bearer, name):
         self.url, self.folder = f"https://{account}.blob.core.windows.net/{CONTAINER}", f"{PREFIX}/{name}"
@@ -274,7 +261,7 @@ class Storage:
 
 
 class Folder:
-    """Where a rehearsal keeps what it measured, as the storage would: a folder of the machine."""
+    """What a rehearsal has instead of the storage: a folder."""
 
     def __init__(self, path, name):
         self.path = pathlib.Path(path).resolve() / name
@@ -294,7 +281,7 @@ class Folder:
 
 
 def things(out, name):
-    """What is kept of a campaign: each attempt, its directory, and campaign.json. Never what is written again from them."""
+    """What is kept of a campaign: the directory of each attempt, and campaign.json."""
     found = {p.name + ".tar.gz": p for p in sorted(out.iterdir()) if p.is_dir() and p.name.startswith(f"{name}-")} if out.exists() else {}
     return found | ({"campaign.json": out / "campaign.json"} if (out / "campaign.json").exists() else {})
 
@@ -317,7 +304,7 @@ def pack(path):
 
 
 class Keeper:
-    """What has been kept and what hasn't, and keeping it: now, and every minute while a round goes on."""
+    """Keeps what has changed: every minute while a round goes on, and at the end."""
 
     def __init__(self, where, out, name):
         self.where, self.out, self.name, self.kept, self.lock = where, out, name, {}, threading.Lock()
@@ -345,7 +332,7 @@ class Keeper:
         return f"{before}{runs} attempts measured before, from {self.where.where}" if names else f"nothing measured before, in {self.where.where}: it begins"
 
     def save(self, last=False):
-        """What changed since it was kept. A directory that is being written may fail to pack: next time; the last time, not."""
+        """Keeps what changed. A directory that is being written may fail to pack: it goes the next time."""
         with self.lock:
             saved = []
             for blob, path in things(self.out, self.name).items():
@@ -381,7 +368,7 @@ class Keeper:
 # A round
 
 def same_commit():
-    """This checkout is the commit that the job plan checked: in AKS, one of the history of main."""
+    """This checkout is the commit that the job plan checked."""
     head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     expected = os.environ.get("EXPECTED", "")
     if expected and head != expected:
@@ -390,8 +377,7 @@ def same_commit():
 
 
 def door_aks(home):
-    """The cluster of AKS from this job: the paper of GitHub for the passes of Azure, its credentials, and a kubeconfig of
-    its own, in a folder of this process. The same way as the pipeline of the infrastructure (ADR 0030 and 0031)."""
+    """The cluster of AKS: the paper of GitHub for the passes of Azure, and a kubeconfig."""
     job = infra.Job()
     infra.paper(job)
     infra.environment(job)
@@ -419,12 +405,12 @@ def door_kind(config):
 
 
 def given(home, config):
-    """All that a campaign gets: a home, the kubeconfig, and what the shell needs. Not the variables of Azure nor of GitHub."""
+    """All that the campaign gets of the environment."""
     return {k: v for k, v in os.environ.items() if k in GIVEN} | {"HOME": str(home), "KUBECONFIG": str(config), "PYTHONUNBUFFERED": "1",
                                                                   "PYTHONDONTWRITEBYTECODE": "1"}
 
 
-# What campaign.py says of how it ended, and whether the round did.
+# What each exit code of campaign.py means.
 ENDED = {0: ("yes", "the round ended, and each run of it counts, or there was nothing left to do"),
          1: ("note", "the round ended, with runs missing after three attempts: the index says which, and the campaign goes on"),
          3: ("note", "its time was up before the round ended: the next job goes on with what is left")}
@@ -439,7 +425,7 @@ def play(plan, session, budget, out, env):
             print("  " + public(line.rstrip()), flush=True)
         code = child.wait()
     except KeyboardInterrupt:
-        # As Ctrl+C for it: the run that was going on stops, its load and its fault too, and it is kept as cut (k6/run.sh).
+        # As Ctrl+C: the run that was going on stops, with its load and its fault.
         child.send_signal(signal.SIGTERM)
         try:
             child.wait(timeout=8)
@@ -455,7 +441,7 @@ def play(plan, session, budget, out, env):
 
 
 def index(plan, out, env):
-    """The index and the tables, from the files of every run, and what the job of the analysis needs: measures.csv, small."""
+    """The index and the tables, and measures.csv for the job of the analysis."""
     done = subprocess.run([sys.executable, str(CAMPAIGN), "index", plan, "--out", str(out)], cwd=ROOT, env=env, capture_output=True, text=True)
     lines = [public(line) for line in done.stdout.splitlines()]
     print("\n".join("  " + line for line in lines), flush=True)
@@ -464,7 +450,7 @@ def index(plan, out, env):
     tables = subprocess.run([sys.executable, str(TABLES), plan, "--out", str(out.parent)], cwd=ROOT, env=env, capture_output=True, text=True)
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-        for name in ("measures.csv", "index.csv", "tables/tables.md"):
+        for name in ("measures.csv", "index.csv", "tables.md"):
             if (out / name).exists():
                 tar.add(out / name, arcname=f"{out.name}/{name}")
     measures = base64.b64encode(buffer.getvalue()).decode()
@@ -509,7 +495,7 @@ def round_job(args):
             played = False
         finally:
             keeper.stop()
-        # Also when the round said no: what it measured is kept. Cut, below.
+        # Also when the round said no: what it measured is kept.
         steps("save", last_save, keeper, where)
         if keeper.failed:
             say("save", "note", f"keeping it failed once while the round went on, and the next time it was kept: {keeper.failed}")
