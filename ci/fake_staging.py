@@ -1,9 +1,5 @@
-"""A GitHub, an Azure and a cluster of AKS that aren't there, for azure/staging.py: what the job of staging.yaml would be told.
-
-checks.py gives it to the staging as it has to be, and then with one thing different each time: the step that it is for has to
-say no, and whatever went up has to be taken down. It writes down what it is asked, and refuses what it doesn't know. What it
-proves is that the script sees the difference, and writes nothing but what it says; not that Argo CD answers so, which kind
-says, nor AKS, which only the second session will.
+"""A GitHub, an Azure and a cluster of AKS that aren't there, for azure/staging.py. checks.py changes one thing each time: the
+step that it is for has to say no, and whatever went up has to be taken down.
 """
 import copy
 

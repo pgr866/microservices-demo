@@ -1,16 +1,10 @@
 #!/usr/bin/env python3
-"""A Terraform that only remembers: enough of it to run terraform/session.py and terraform/net.py without an account.
+"""A Terraform that only remembers, to run the scripts that use it without an account.
 
-checks.py puts it first in the PATH, as terraform. It keeps in a file, $FAKE_TERRAFORM, what each folder of terraform/ has
-in its state, what its code would create, and everything that it was told; and it refuses what it doesn't know. Its plan is
-its JSON, so that what is applied can be told from what was checked. What it proves is what the scripts do with what
-Terraform says, and what they ask of it. Not that Terraform would say so.
-
-What who tries it can change, for each folder: "code" (each address that the code creates, with its values), "state",
-"changes" (what it would do with something that is there, as {address: actions}), "keeps" (what a destroy would leave),
-"fails" (how many times destroy fails before it works) and "stops" (after how many things an apply stops, and why, once).
-And "kubeconfig": the name of the cluster that the provider of Helm looks for in $HOME/.kube/config, as that of terraform/argocd
-does: without it there, with a token, the folder argocd can't be planned nor applied.
+checks.py puts it first in the PATH, as terraform. It keeps in a file, $FAKE_TERRAFORM, for each folder: "code" (what it
+creates), "state", "changes" (what it would do with something that is there), "keeps" (what a destroy would leave), "fails" (how
+many times destroy fails) and "stops" (after how many things an apply stops, and why). "kubeconfig" is the name of the cluster
+that the folder argocd looks for. Its plan is its JSON, so that what is applied can be told from what was checked.
 """
 import hashlib
 import json

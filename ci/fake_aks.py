@@ -1,13 +1,5 @@
-"""A cluster of AKS that isn't there: what azure/check.py would be told by it before anything of ours is in.
-
-checks.py gives it to the questions that only read, as it was planned, and then with one thing different each time: each of
-them has to be a «no». kind can't rehearse these, since it has no sizes, no zones and nothing of Azure's. What it proves is
-that the questions see the difference, not that AKS is like this. It is made of:
-
-- what Terraform plans (azure/aks.toml) and what we count on Azure to put in (ci/capacity.toml), with Cilium asking for
-  its CPU as the first session saw it, in a container of start that runs before the others,
-- and Cilium as Microsoft tries it for this version of Kubernetes, on 4 December 2026: the names, the ports and the settings
-  of https://github.com/Azure/azure-container-networking, test/integration/manifests/cilium/v1.19/ebpf/overlay.
+"""A cluster of AKS that isn't there, for azure/check.py: what Terraform plans (azure/aks.toml), what Azure puts in
+(ci/capacity.toml), and Cilium as Microsoft installs it. checks.py changes one thing each time, and each has to be a «no».
 """
 import copy
 import json

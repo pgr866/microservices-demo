@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
 """Look with Trivy for known vulnerabilities and secrets in the ten images, after e2e/run.sh has tried them.
 
-Here it only informs: a vulnerability is published on any day, without a change here, and whoever opens a pull request
-that day has nothing to do with it. The CD blocks with the critical ones (publish.py, which scans with the same
-functions, in the registry), because there it is decided whether an image goes out. What can't happen, not even
-informing, is that nothing found and nothing looked at are the same, and Trivy makes it easy: it ends with 0 whatever
-it finds, and told to fail, with the same 1 as when it couldn't download its list of vulnerabilities. So it is told to
-end with 10, and its report has to say that it read the packages of the system and the libraries of the service.
-
     BUILD=0 e2e/run.sh; python3 ci/images.py           # from the root of the repo, with the images built
+
+Here it only informs, since a vulnerability is published on any day. The CD (publish.py), with the same functions, blocks.
+What Trivy couldn't read is never «nothing found»: it is said apart.
 
 --summary <file> adds the table to it. Exit code: 1 only if an image isn't the one that was tried.
 """
@@ -25,8 +21,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")
 FOUND = 10
-# .NET publishes cartservice as one file, with its libraries and .NET itself inside, and Trivy sees none of them
-# in the image: it reads the list of what went into the file, which the build leaves in the stage that made it.
+# .NET publishes cartservice as one file, and Trivy doesn't see its libraries: it reads the list that the build leaves.
 LISTS = {"cartservice": "/app/obj/release/*/linux-*/cartservice.deps.json"}
 # Where docker login leaves what gets into a registry, for the tools that run in a container.
 DOCKER_CONFIG = pathlib.Path(os.environ.get("DOCKER_CONFIG", pathlib.Path.home() / ".docker"))
@@ -37,14 +32,14 @@ def run(*command, **kwargs):
 
 
 def registry_flags(image):
-    """A registry of this computer, only to try the CD: by HTTP, and reached from inside a container by the host's network."""
+    """A registry of this computer, only to try the CD, is reached by the network of the host."""
     return ["--network", "host"] if image.startswith("localhost:") else []
 
 
 def trivy(*args, volumes=(), docker=()):
     """The exit code of Trivy, its report and, if there is none, why."""
     mounts = [m for v in ("ci-trivy:/root/.cache", *volumes) for m in ("--volume", v)]
-    # With the list that download() left, and nothing kept between images: that is what lets them go at once.
+    # Nothing is kept between images, so that several can go at once.
     out = run("docker", "run", "--rm", *docker, *mounts, "ci-trivy", *args, "--quiet", "--list-all-pkgs",
               "--exit-code", str(FOUND), "--skip-db-update", "--skip-check-update", "--cache-backend", "memory")
     try:
@@ -56,7 +51,7 @@ def trivy(*args, volumes=(), docker=()):
 
 
 def download():
-    """The list of vulnerabilities, of today; or why there is none. Never with an older one that was there."""
+    """The list of vulnerabilities, of today; or why there is none."""
     run("docker", "build", "--quiet", "--target", "trivy", "--tag", "ci-trivy", "ci", check=True)
     for wait in (5, 20, 0):
         out = run("docker", "run", "--rm", "--volume", "ci-trivy:/root/.cache", "ci-trivy", "image",
@@ -79,8 +74,7 @@ def libraries(service):
 
 
 def reach(image):
-    """What Trivy needs to read an image: where from, and with what. From the Docker of this machine, or from its
-    registry when the image is there by its digest, with what docker login left."""
+    """What Trivy needs to read an image: from the Docker of this machine or, by its digest, from its registry."""
     if "@sha256:" not in image:
         return [], {"volumes": ["/var/run/docker.sock:/var/run/docker.sock"]}
     config = (DOCKER_CONFIG / "config.json").exists()
@@ -90,8 +84,8 @@ def reach(image):
 
 
 def scan(service, image, needs=("os-pkgs", "lang-pkgs")):
-    """What Trivy has read of an image and what it has found; and why it isn't enough, if it isn't. needs: what it has
-    to have read for its «nothing» to count; an image of others may have no library on a list."""
+    """What Trivy has found in an image, and why it isn't enough, if it isn't. needs: what it has to have read for its
+    «nothing» to count."""
     source, where = reach(image)
     code, report, why = trivy("image", "--scanners", "vuln,secret", "--image-config-scanners", "misconfig", "--format",
                               "json", *source, image, **where)
@@ -111,7 +105,7 @@ def scan(service, image, needs=("os-pkgs", "lang-pkgs")):
 
 
 def sbom(service, image):
-    """The list of what an image carries (CycloneDX), as Trivy read it, with what of cartservice is only on its list."""
+    """The list of what an image carries (CycloneDX)."""
     source, where = reach(image)
     code, bom, why = trivy("image", "--scanners", "", "--format", "cyclonedx", *source, image, **where)
     if bom is None:
@@ -128,7 +122,7 @@ def sbom(service, image):
 
 
 def judge(results, why):
-    """What was read and found in an image, in words, and whether it may go out: nothing critical, no secret, all read."""
+    """What was read and found in an image, in words, and what stops it from going out."""
     read = {kind: sum(len(r.get("Packages") or []) for r in results if r["Class"] == kind) for kind in ("os-pkgs", "lang-pkgs")}
     found = [v for r in results for v in r.get("Vulnerabilities") or []]
     count = collections.Counter(v["Severity"] for v in found)
@@ -140,7 +134,7 @@ def judge(results, why):
         state = f"❔ not scanned: {why}" + (f" (so far, {text})" if text else "")
     else:
         state = f"⚠️ {text}" if text else "✅ nothing"
-    # A secret of any severity: in an image that anybody can download, it is already out.
+    # A secret of any severity: anybody can download the image.
     stops = why or (f"{count['CRITICAL']} critical" if count["CRITICAL"] else "") or (f"{secrets} secrets" if secrets else "")
     return {"read": read, "found": found, "text": text, "state": state, "stops": stops,
             "fixed": sum(bool(v.get("FixedVersion")) for v in found)}
@@ -160,13 +154,13 @@ def table(rows, found):
 
 
 def built():
-    """The images that e2e/compose.yaml builds, by service, with the names that IMAGES and TAG give them."""
+    """The images that e2e/compose.yaml builds, by service."""
     compose = json.loads(run("docker", "compose", "-f", "e2e/compose.yaml", "config", "--format", "json", check=True).stdout)
     return {name: s["image"] for name, s in sorted(compose["services"].items()) if "build" in s}
 
 
 def others(images):
-    """Each image that isn't the one that e2e/run.sh tried, in words."""
+    """Each image that isn't the one that e2e/run.sh tried."""
     tried = {service: ident for service, _, ident in
              map(str.split, (ROOT / "e2e/logs/images").read_text().splitlines())}
     wrong = []

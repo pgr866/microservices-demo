@@ -1,23 +1,16 @@
 #!/usr/bin/env python3
-"""Push to the registry the ten images that e2e/run.sh has just tried, with the four of others that run next to them in
-B and D, scan them there, and only if every one passes, sign them and attach the list of what each one carries: the CD
-(.github/workflows/cd.yaml).
-
-A signature says: built by the CD of main and tried with the shop, and scanned by Trivy in the registry, by the same
-digest that is signed. So nothing is signed until all of them have passed: a critical vulnerability, a secret, or an
-image of which Trivy couldn't read the whole, and none is. Kyverno lets into B and D only what has that signature
-(kustomize/policies/verify-images.yaml): any other digest, also of the same image, is one that nobody scanned.
-
-The images of others aren't built here: they are copied as they are, with the same digest, from where ci/mirrors.toml
-says, and the manifests name the copy: what runs in B and D is only what this registry has and this job has signed.
+"""Push the ten images that e2e/run.sh has just tried, with a copy of those of others that run in B and D, scan them in the
+registry and, only if every one passes, sign them (.github/workflows/cd.yaml).
 
     export IMAGES=ghcr.io/pgr866/boutique TAG=$(git rev-parse --short=12 HEAD)
     docker compose -f e2e/compose.yaml build && BUILD=0 e2e/run.sh
-    python3 ci/publish.py                          # in the CD: it signs with the paper of GitHub, in the public log
-    python3 ci/publish.py --key /tmp/test.key      # anywhere else: a key of test, and nothing in the public log
+    python3 ci/publish.py                          # in the CD: it signs with the identity of the job
+    python3 ci/publish.py --key /tmp/test.key      # anywhere else: with a key of test
 
---summary <file> adds there the table of what went out. Exit code: 0 if everything was pushed, scanned and signed; 1 if
-something stopped it, and then nothing was signed.
+A critical vulnerability, a secret or an image that Trivy couldn't read whole stops it, and then nothing is signed. Kyverno
+lets into B and D only what has the signature of the CD of main (kustomize/policies/verify-images.yaml).
+
+--summary <file> adds there the table of what went out. Exit code: 1 if something stopped it.
 """
 import argparse
 import concurrent.futures
@@ -33,7 +26,7 @@ import images as scanner
 
 ROOT = scanner.ROOT
 IMAGES, TAG = os.environ.get("IMAGES", ""), os.environ.get("TAG", "")
-# The images of others that run in the namespaces of B and D, and where each one comes from: the manifests name the copy.
+# The images of others that run in B and D, and where each one comes from.
 MIRRORS = ROOT / "ci/mirrors.toml"
 # Who signs in GitHub Actions: the workflow, at its branch. What Kyverno compares, letter by letter.
 SIGNER = os.environ.get("GITHUB_WORKFLOW_REF", "")
@@ -41,20 +34,17 @@ ISSUER = "https://token.actions.githubusercontent.com"
 
 
 def others():
-    """Each image of others that runs in B and D, by its digest where it comes from, and its name in our registry with the
-    tag that it has there (ci/mirrors.toml)."""
+    """Each image of others, where it comes from, and its name and tag in our registry."""
     return {i["from"]: f"{i['name']}:{i['from'].split('@')[0].rsplit(':', 1)[1]}"
             for i in tomllib.loads(MIRRORS.read_text())["image"]}
 
 
-# A folder of this run, the same inside the containers: the lists to attach, the key of test, and what cosign keeps
-# between calls (the keys of Sigstore, which it would download each time).
+# A folder of this run, the same inside the containers.
 WORK = pathlib.Path(tempfile.mkdtemp())
 
 
 def tool(name, *args, image=""):
-    """cosign, from ci/Dockerfile, as whoever runs this: with what docker login left, which only they can read,
-    and with the paper of GitHub if there is one."""
+    """cosign, from ci/Dockerfile, with what docker login left and the paper of GitHub, if there is one."""
     paper = [f for v in ("ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "COSIGN_PASSWORD")
              if v in os.environ for f in ("--env", v)]
     config = scanner.DOCKER_CONFIG
@@ -68,9 +58,7 @@ def http(image):
 
 
 def push(images):
-    """Each image of the shop, pushed, by its digest. docker remembers which digest each one was given. The registry may refuse
-    a push in passing (an «unknown blob», once, on the second day of the CD), so up to three tries, as the copies: what was
-    uploaded stays, and nothing is signed until every one is there."""
+    """Each image of the shop, pushed, by its digest. The registry may refuse a push in passing, so up to three tries."""
     pushed = {}
     for service, image in images.items():
         for wait in (10, 30, 0):
@@ -90,9 +78,8 @@ def push(images):
 
 
 def copy(mirrors):
-    """Each image of others, copied as it is: the same digest, now in our registry. With docker, as docker push: the
-    same way in, which is the one that GitHub let create its packages. A package that is born in the middle of a copy
-    may refuse the first writes (it happened with Redis, the first time), so up to three tries: what is there stays."""
+    """Each image of others, copied as it is, with the same digest. Up to three tries: a new package may refuse the first
+    writes (fault 63)."""
     copied = {}
     for source, name in mirrors.items():
         target = f"{IMAGES}/{name}"
@@ -126,7 +113,7 @@ def sign(references, key):
 
 
 def attest(name, reference, bom, key):
-    """The list of what an image carries, signed in the same way and attached to its digest."""
+    """The list of what an image carries, signed and attached to it."""
     file = WORK / f"{name}.cdx.json"
     file.write_text(json.dumps(bom))
     out = tool("cosign", "attest", "--yes", *signer(key), *http(reference), "--type", "cyclonedx", "--predicate", str(file),
@@ -136,7 +123,7 @@ def attest(name, reference, bom, key):
 
 
 def verify(name, reference, key):
-    """What Kyverno will do: the signature of this digest, by whom it has to be. And the list, by the same."""
+    """The signature of this digest and of its list, as Kyverno will check them."""
     who = (["--key", key.removesuffix(".key") + ".pub", "--insecure-ignore-tlog"] if key
            else ["--certificate-identity", f"https://github.com/{SIGNER}", "--certificate-oidc-issuer", ISSUER])
     for what in (["verify"], ["verify-attestation", "--type", "cyclonedx"]):
@@ -154,7 +141,6 @@ def main():
     if not IMAGES or not TAG:
         parser.error("IMAGES and TAG say where they go: the same that built them")
     if args.key:
-        # Inside the containers, in the folder of this run: the private one signs and the public one, next to it, checks.
         given = pathlib.Path(args.key)
         for suffix in (".key", ".pub"):
             (WORK / f"cosign{suffix}").write_bytes(given.with_suffix(suffix).read_bytes())

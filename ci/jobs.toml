@@ -1,25 +1,13 @@
 # The jobs of GitHub Actions that may write somewhere, or ask GitHub for the paper that says who they are (id-token), and what
-# for. Any other job that has an environment, a secret, a permission to write or id-token is an error, also in a workflow that
-# doesn't exist yet: checks.py (jobs) reads every workflow, and is tried by giving those things to others, which it has to
-# notice. Who can push a branch runs there whatever they want, without this: what stops them is the environment, Azure and
-# Kyverno, which believe only main. This is for main.
+# for. Any other that does it is an error (checks.py, jobs). It protects main from a mistake: who pushes a branch is stopped by
+# the environment, Azure and Kyverno, which believe only main.
 #
-# does: what it does with them, and so which rules it has to keep.
-#   azure   gets into Azure: by hand, approved, from the environment azure, only azure/infra.py with its command, and Terraform
-#           is told only what runs says for it (RUNS). when: the choice of the form for which it runs; after: the job that has
-#           to have ended well before, in the same run, and given it what was approved.
-#   images  pushes to the registry of GitHub and signs with its own name: only from main, with no environment and no
-#           secret. trusted_by is the policy that believes its signature, and only it.
-#   digests opens the pull request that takes the images that were signed to git: after the job that signs, in the same
-#           workflow, never next to its paper, from main only, with no environment and no secret; and that workflow never
-#           runs for the component that it writes.
-#   staging gets into the cluster of AKS, as an administrator, to stage the pull request of the digests: by hand, approved,
-#           from the environment azure, without the secret of the state, and the cluster is told only what writes says
-#           (azure/staging.py). Its pass lets it do anything there: what limits it is the script.
-#   experiment
-#           a round of the campaign in the cluster of AKS, as an administrator: by hand, approved, from the environment azure,
-#           one round after another, only the commit that the job after checked without any pass (of the history of main),
-#           and the storage of the state is told only what writes says (campaign/pipeline.py).
+# does: which rules it has to keep, in checks.py.
+#   azure        gets into Azure, by hand and approved, only through azure/infra.py. runs: what it may tell Terraform
+#   images       pushes the images and signs them, only from main. trusted_by: the policy that believes its signature
+#   digests      opens the pull request with the digests, after the job that signs
+#   staging      deploys the staging in AKS and deletes it. writes: what it may write in the cluster
+#   experiment   a round of the campaign in AKS. writes: what it may write in the storage
 
 [[job]]
 workflow = "infra.yaml"
@@ -28,7 +16,7 @@ does = "azure"
 command = "ask"
 when = "inputs.do != 'destroy'"
 runs = ["init", "plan", "show", "state list"]
-why = "The questions of the pipeline of the infrastructure (Task 11): whether GitHub gets in, what it may do and what it would create. It creates nothing; to create, it writes the summary that the author approves before the next job."
+why = "The questions of the pipeline of the infrastructure: whether GitHub gets in, what it may do and what it would create. It creates nothing."
 
 [[job]]
 workflow = "infra.yaml"
@@ -38,7 +26,7 @@ command = "create"
 when = "inputs.do == 'create'"
 after = "plan"
 runs = ["init", "plan", "show", "state list", "apply"]
-why = "The cluster and Argo CD (ADR 0031), approved by the author once the summary of plan has been seen: it plans again, and applies only if the summary is the same and what ci/terraform.toml lists. From there it gets into the cluster with the pass of the identity, to install Argo CD."
+why = "Creates the cluster and Argo CD (ADR 0031), once the author has approved the summary of plan, and only if its plan says the same."
 
 [[job]]
 workflow = "infra.yaml"
@@ -47,21 +35,21 @@ does = "azure"
 command = "destroy"
 when = "inputs.do == 'destroy'"
 runs = ["init", "plan", "show", "state list", "apply"]
-why = "Argo CD and the cluster (ADR 0031), each only if its plan deletes what its state has; then what the identity sees of what is left. Whether nothing is left, only the author sees."
+why = "Destroys Argo CD and the cluster (ADR 0031), each only if its plan deletes what its state has."
 
 [[job]]
 workflow = "cd.yaml"
 name = "images"
 does = "images"
 trusted_by = "kustomize/policies/verify-images.yaml"
-why = "The CD (Task 10): it pushes the images to the packages of this repository (packages: write) and signs them with the name of this job at main (id-token: write), which is what Kyverno believes in B and D. Azure doesn't let it in: it believes only the environment azure, and this job has none."
+why = "The CD: it pushes the images to the packages of this repository and signs them with the name of this job at main, which is what Kyverno believes in B and D."
 
 [[job]]
 workflow = "cd.yaml"
 name = "digests"
 does = "digests"
 after = "images"
-why = "The pull request of the CD (ADR 0024 and 0028): it pushes the branch cd/images with the component of the images (contents: write), and opens the pull request or brings it up to date (pull-requests: write); its CI GitHub holds until the author approves it. It doesn't push images nor sign: who may write in the repository doesn't sit next to the paper that signs."
+why = "The pull request of the CD (ADR 0028): it pushes the branch cd/images and opens the pull request. Who may write in the repository doesn't sit next to the paper that signs."
 
 [[job]]
 workflow = "staging.yaml"
@@ -69,7 +57,7 @@ name = "staging"
 does = "staging"
 writes = ["PATCH /apis/argoproj.io/v1alpha1/namespaces/argocd/applications/boutique-staging",
           "DELETE /apis/argoproj.io/v1alpha1/namespaces/argocd/applications/boutique-staging"]
-why = "The staging of the CD (ADR 0029 and 0030): with the approval of the author, it gets into Azure and from there into the cluster of AKS, and asks Argo CD to deploy scenario B with the images of the pull request of the digests in its own namespace, with the test of the shop, and then deletes it. It reads the pull request (pull-requests: read) and writes nothing in GitHub. Its pass is that of the identity of GitHub, which is an administrator of the cluster: in it, it may only ask for the sync of the staging and delete it."
+why = "The staging of the CD (ADR 0030): in the cluster, where its pass is that of an administrator, it only asks for the sync of the staging and deletes it."
 
 [[job]]
 workflow = "experiment.yaml"
@@ -78,4 +66,4 @@ does = "experiment"
 when = "inputs.cluster == 'aks'"
 after = "plan"
 writes = ["PUT tfstate/campaign/<plan>/<run>.tar.gz and campaign.json"]
-why = "A round of a session of the campaign (ADR 0033), approved by the author when it begins: it gets into Azure and from there into the cluster of AKS, with the pass of the identity of GitHub, and gives the campaign only a kubeconfig with that cluster. It checks out the commit that plan checked, with no pass, to be in the history of main; it keeps what was measured in the storage of the state, under campaign/, where the identity already writes the states, and never a state nor a delete. It writes nothing in GitHub."
+why = "A round of the campaign (ADR 0033), at the commit that plan checked to be in main. It keeps what was measured next to the state of Terraform, and never writes a state."

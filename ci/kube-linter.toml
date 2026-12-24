@@ -1,8 +1,5 @@
-# What kube-linter finds in the manifests and has to find, with the reason. checks.py fails with one more, which
-# nobody has looked at, and with one less: either it didn't look, or an exception is left over and would hide the
-# next one. Its exceptions, with their annotations in the objects or with a check turned off, only do the first.
-#
-# The scenarios by their name in kustomize/overlays, and runs: the Jobs of k6 and e2e, and the pods of isolation/.
+# What kube-linter finds in the manifests and has to find, with the reason. checks.py fails with one more, which nobody has
+# looked at, and with one less. The scenarios go by their name; runs are the Jobs of k6 and e2e, and the pods of isolation/.
 
 # Besides those that it has on by default.
 also = ["dangling-networkpolicy", "dangling-networkpolicypeer-podselector", "minimum-three-replicas"]
@@ -20,12 +17,12 @@ why = "The two replicas are spread by topologySpreadConstraints, which kube-lint
 [[expected]]
 checks = ["minimum-three-replicas"]
 found = { a0 = 11, a = 11, b = 11, c = 11, c-prime = 11, d = 11, staging = 11 }
-why = "One or two, by design; the staging, one, as B. The check is on because it finds something in every scenario: B has nothing else, and nothing found looks the same as nothing looked at."
+why = "One or two, by design. The check is on because it finds something in every scenario, so that nothing found isn't nothing looked at."
 
 [[expected]]
 checks = ["unset-memory-requirements"]
 found = { runs = 4 }
-why = "The three pods of the intruder, which only write their CPU (together, they didn't fit next to D in AKS) and leave the rest to the LimitRange of B and D; and the noisy neighbor, which says what it reserves and not its limit: that is what is tried (ADR 0009)."
+why = "The three pods of the intruder, which leave their memory to the LimitRange of B and D; and the noisy neighbor, which doesn't say its limit: that is what is tried (ADR 0009)."
 
 [[expected]]
 checks = ["non-existent-service-account", "dangling-networkpolicypeer-podselector"]

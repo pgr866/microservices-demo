@@ -1458,7 +1458,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 ## 67. An interval that covers less than it says
 
-**Seen comparing the analysis with R** ([`analysis/reference/`](../analysis/README.md#the-referee)), on two runs against two, the size of the [pilot](notas/pilot.md): the seconds until the user is served again, 3.3 and 4.0 in one scenario, 3.8 and 4.1 in the other.
+**Seen comparing the analysis with R** ([`analysis/reference/`](../analysis/README.md#r-as-the-referee)), on two runs against two, the size of the [pilot](notas/pilot.md): the seconds until the user is served again, 3.3 and 4.0 in one scenario, 3.8 and 4.1 in the other.
 
 - **The first version of the analysis** gave the shift, −0.3 s, with a 95 % interval from −0.8 to 0.2: the smallest and the largest of the four differences.
 - **R 4.6** gave the same shift, and an interval from −∞ to ∞, which covers 100 %.

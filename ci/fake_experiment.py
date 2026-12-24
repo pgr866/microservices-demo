@@ -1,11 +1,5 @@
-"""A GitHub, an Azure and a storage that aren't there, for campaign/pipeline.py: what the jobs of experiment.yaml would be told
-by them. And a campaign that isn't there either: campaign.py runs for hours, so a script of a few lines takes its place, and
-does what it is told in a file next to it.
-
-checks.py (experiment) gives it to the script as it has to be, and then with one thing different each time, which the step
-that it is for has to notice. The GitHub and the Azure are those of fake_infra.py, with what the job plan asks of GitHub
-besides: whether a commit is in the history of main, and the plan as it is at a commit. The storage keeps what it is given,
-and says which names were written.
+"""A GitHub, an Azure, a storage and a campaign that aren't there, for campaign/pipeline.py. The first two are those of
+fake_infra.py; the campaign is a script of a few lines that does what it is told in a file next to it.
 """
 import json
 import os
@@ -35,8 +29,8 @@ fault = "chaos/e2-pod-kill.yaml"
 
 
 class World(fake_infra.World):
-    """What there is, to be changed by who tries it: besides what fake_infra.World has, the commits that are in the history of
-    main (compare), the files of each commit (files) and the storage (blobs, and refuses: how many times it says 403)."""
+    """What there is, besides that of fake_infra.World: whether a commit is in main (compare), the files of each commit and the
+    storage (blobs)."""
 
     def __init__(self, creates, permissions, roles):
         super().__init__(creates, permissions, roles)
