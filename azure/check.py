@@ -445,7 +445,7 @@ def dns(s):
     servers = {p["status"]["podIP"]: p["spec"]["nodeName"] for p in get("pods", "-n", "kube-system", "-l", "k8s-app=kube-dns")["items"] if ready(p)}
     s.fact("dns", {"replicas": len(servers), "machines": sorted(set(servers.values()))})
     # From a machine of the shop. The image is that of Redis, which has nslookup.
-    image = re.search(r"image: (redis:\S+)", (ROOT / "isolation/e3-intruder.yaml").read_text())[1]
+    image = re.search(r"image: (\S+/redis:\S+)", (ROOT / "isolation/e3-intruder.yaml").read_text())[1]
     pod = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "check-dns", "namespace": "default", "labels": {"azure-check": "dns"}},
            "spec": {"nodeSelector": {"pool": "app"}, "tolerations": [{"key": "pool", "value": "app", "effect": "NoSchedule"}], "restartPolicy": "Never",
                     "activeDeadlineSeconds": 600, "terminationGracePeriodSeconds": 0, "automountServiceAccountToken": False,

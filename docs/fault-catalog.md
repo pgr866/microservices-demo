@@ -1242,7 +1242,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** the answer to the creation of the pod, for whoever looks at it; no pod, no CPU used, no series of it in Prometheus.
 
-**Fix (decided):** the neighbor reserves 200m, the most that B and D let in without a word about limits (ADR 0009). `e3.py` creates it in a server dry run before the load starts, and says what limit it gets; if it isn't let in, the run doesn't start.
+**Fix (decided):** the neighbor reserves 200m, the most that B and D let in without a word about limits (ADR 0009). `e3.py` creates it in a server dry run before the load starts; if it isn't let in, the run doesn't start. The limit it got is in `fault.json`.
 
 ## 52. A noisy neighbor outside the cluster
 
