@@ -30,6 +30,8 @@ curl -sD - -o /dev/null --cacert /tmp/test-authority.crt --resolve boutique.test
 
 It has to say `HTTP/2 200`, with `strict-transport-security` and the cookie `Secure`. Without `--cacert`, curl refuses the certificate.
 
+If it says 503 with the shop up, the computer has slept for a day: the certificate of its proxy in the mesh lasts 24 h, and isn't renewed meanwhile. A new pod gets a new one: `kubectl delete pod -n entrance -l gateway.networking.k8s.io/gateway-name=shop`.
+
 ## In AKS
 
 It has a public address, `https://boutique-tfm.spaincentral.cloudapp.azure.com`, and a certificate of Let's Encrypt, only while there is a scenario of production ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). `python3 azure/check.py aks entrance` tries it.
