@@ -1,8 +1,6 @@
-# The images of others that run in the namespaces of B and D, next to the shop, and where each one comes from. The CD copies
-# each one as it is, with the same digest, to the registry of GitHub (ghcr.io/pgr866/boutique/<name>), scans it and signs it
-# (ci/publish.py), and the manifests name that copy: Kyverno, in B and D, lets in only what the CD signed. A new image of
-# others, or another version of one, goes here first, with its digest; until the CD has copied and signed it, B and D won't
-# run it. checks.py (published) compares this list with what B and D run, and fails with one more and with one less.
+# The images of others that run in B and D, and where each one comes from. The CD copies each one to our registry, with the same
+# digest, and signs it (ci/publish.py), and the manifests name the copy: Kyverno lets in only what the CD signed. A new image of
+# others, or another version, goes here first.
 
 [[image]]
 name = "redis"
@@ -12,7 +10,7 @@ where = "The Redis of the carts (kustomize/base/cartservice.yaml, renamed to the
 [[image]]
 name = "proxyv2"
 from = "docker.io/istio/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0"
-where = "The proxy of Istio and its check of the network, which istiod adds to every pod (kind/istiod-values.yaml)"
+where = "The proxy of Istio and its check of the network, which istiod adds to every pod (values/istiod-values.yaml)"
 
 [[image]]
 name = "k6"

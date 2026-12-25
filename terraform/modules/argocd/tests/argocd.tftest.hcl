@@ -14,7 +14,7 @@ run "the_same_as_by_hand" {
     error_message = "The five projects of argocd/projects.yaml have to be there: without one, its applications are refused, and without the empty default one, an application that names none may do anything."
   }
   assert {
-    condition     = yamldecode(helm_release.projects.values[0]).nothingLeft.image == local.kubectl && alltrue([for app in helm_release.applications : !can(yamldecode(app.values[0]).nothingLeft)])
+    condition     = yamldecode(helm_release.projects.values[0]).nothingLeft.image == local.kubectl && alltrue([for app in [helm_release.tools, helm_release.scenarios] : !can(yamldecode(app.values[0]).nothingLeft)])
     error_message = "The Job that deletes what Argo CD wrote by itself goes with the projects, which are deleted last, and only with them: with an application, it would delete the others while they are still there."
   }
 }

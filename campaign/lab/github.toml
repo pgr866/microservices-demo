@@ -1,8 +1,5 @@
-# Lab: the rehearsal of the pipeline of the experiment in GitHub, with kind inside a machine of 4 CPUs (campaign/rehearse.sh,
-# ADR 0033). The runs of the short plan, the pod-kill in the four scenarios and the intruder in A and B, in two rounds, so that
-# the jobs go from one round to the next and one of them stops halfway. Half the rate, for the 4 CPUs, and no [machine]: it
-# looks at the desktop of a laptop, which a machine of GitHub doesn't have. Its numbers aren't worth anything; that everything
-# fits together, yes. ~50 min of runs, and ~15 to bring kind up.
+# The rehearsal of the pipeline, with kind inside a machine of GitHub of 4 CPUs (campaign/rehearse.sh): the runs of the short
+# plan, in two rounds and at half the rate. The numbers are worth nothing; that everything fits together, yes.
 name = "github"
 sessions = [2]
 seed = "github"

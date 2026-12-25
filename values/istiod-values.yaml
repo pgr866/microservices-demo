@@ -1,0 +1,64 @@
+# istiod, which runs the Istio mesh. Its version is in argocd/tools.
+
+pilot:
+  # istio-cni sends the traffic of each pod to its proxy. Without it, a container in each pod would do
+  # it as root, which B and D refuse.
+  cni:
+    enabled: true
+
+  # Always one, so that nothing changes during a measurement.
+  autoscaleEnabled: false
+  replicaCount: 1
+
+  # The chart reserves half a CPU and 2 GiB, which don't fit in AKS. It used 78m and 211 MiB at most.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+
+  # Only for AKS, which would change this webhook by itself, and Argo CD would put it back, again and
+  # again: it asks AKS to leave it alone.
+  sidecarInjectorWebhookAnnotations:
+    admissions.enforcer/disabled: "true"
+
+meshConfig:
+  # No retries: they would hide the faults of the experiment.
+  defaultHttpRetryPolicy:
+    attempts: 0
+  defaultInboundHttpRetryPolicy: {}
+
+  # A connection that takes more than 1 s fails (by default, 10): the circuit breaker sees the failure
+  # before frontend gives up, at 5 s.
+  connectTimeout: 1s
+
+  defaultConfig:
+    # Counters that Istio doesn't keep by default: retries, connections and requests that fail, and
+    # replicas that the circuit breaker ejects.
+    proxyStatsMatcher:
+      inclusionRegexps:
+        - ".*\\.outlier_detection\\..*"
+        - ".*\\.upstream_rq_retry.*"
+        - ".*\\.upstream_cx_connect_(fail|timeout)"
+        - ".*\\.upstream_rq_(timeout|per_try_timeout|pending_overflow)"
+        - ".*\\.upstream_cx_(overflow|destroy_remote_with_active_rq)"
+
+global:
+  proxy:
+    # The copy signed by the CD, by digest: B and D refuse any other. It changes with the version of
+    # Istio, first in ci/mirrors.toml.
+    image: ghcr.io/pgr866/boutique/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0
+
+    # The same in the four scenarios. Those of the chart don't fit: they reserve too much, and their
+    # limit is over the maximum of B and D. The CPU limit is text: istiod ignores a number, and only
+    # says so in its log.
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        cpu: "1"
+        memory: 256Mi
+
+  # The container that checks the network of each pod before the proxy starts.
+  proxy_init:
+    image: ghcr.io/pgr866/boutique/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0

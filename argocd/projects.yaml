@@ -1,57 +1,45 @@
-# How far Argo CD reaches: which repositories it may read and where it may write. An AppProject is a
-# list of limits, and every application belongs to one; an application that asks for something outside
-# the limits of its project is refused, with the reason in its status. See README.md.
-#
-# It is Argo CD itself that keeps to them, not the API server: its ServiceAccount may do anything in the
-# cluster. And they are applied by hand (in AKS, by Terraform), never by Argo CD: if they were among
-# what it deploys from git, a commit could widen its own limits.
+# How far Argo CD reaches: each application belongs to a project, which says which repositories it may read
+# and where it may write. Outside of that, it is refused. kind/up.sh applies them (in AKS, Terraform) and
+# not Argo CD, or a commit could widen its own limits.
 
-# The project Argo CD creates for the applications that name none, which allows everything. Emptied, so
-# that an application that forgets its project is refused instead of unlimited.
+# The one of the applications that name none. By default it allows everything; here, nothing.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: default
   namespace: argocd
 spec:
-  description: Nothing may use it
   sourceRepos: []
   destinations: []
   namespaceResourceBlacklist:
     - group: "*"
       kind: "*"
 ---
-# The two applications that only hold other applications (tools.yaml and scenarios.yaml): this
-# repository, and in the namespace of Argo CD, applications and nothing else.
+# tools.yaml and scenarios.yaml: only other applications.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: apps
   namespace: argocd
 spec:
-  description: The applications that hold the others
   sourceRepos:
     - https://github.com/pgr866/microservices-demo.git
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
-  clusterResourceWhitelist: []
   namespaceResourceWhitelist:
     - group: argoproj.io
       kind: Application
     - group: argoproj.io
       kind: ApplicationSet
 ---
-# metrics-server, in kind only (argocd/tools/templates/metrics-server.yaml): AKS brings its own, so there this project
-# stays empty. It goes in kube-system, as in AKS, and has to: the chart binds it to a role of kube-system that lets it
-# read how the API server signs what it sends. So this project may write there, and only the kinds the chart has.
+# metrics-server, only in kind. It has to go in kube-system, so it may write there only what its chart has.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: metrics
   namespace: argocd
 spec:
-  description: The source of the readings of the autoscaler, in kind
   sourceRepos:
     - https://github.com/pgr866/microservices-demo.git
     - https://kubernetes-sigs.github.io/metrics-server
@@ -75,16 +63,13 @@ spec:
     - group: rbac.authorization.k8s.io
       kind: RoleBinding
 ---
-# The tools: the charts of each one, from the repository of its authors, and the values and objects of
-# this one. They install definitions of new objects (CRDs), webhooks and roles for the whole cluster,
-# so this project is as powerful as any of them; what it can't do is write in a namespace of the shop.
+# The tools, each in its namespace, and what they need for the whole cluster. Never in one of the shop.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: tools
   namespace: argocd
 spec:
-  description: What measures, what provokes the faults, and what the scenarios need
   sourceRepos:
     - https://github.com/pgr866/microservices-demo.git
     - https://prometheus-community.github.io/helm-charts
@@ -144,22 +129,19 @@ spec:
       kind: ValidatingPolicy
     - group: policies.kyverno.io
       kind: ImageValidatingPolicy
-    # Gateway API keeps its definitions from going back a version with a rule of the API server itself.
+    # Gateway API brings these two.
     - group: admissionregistration.k8s.io
       kind: ValidatingAdmissionPolicy
     - group: admissionregistration.k8s.io
       kind: ValidatingAdmissionPolicyBinding
 ---
-# The shop of each scenario: only this repository, and only its own namespaces. A ClusterRole, or an
-# object for another namespace, that slipped into an overlay is refused. boutique, the shop by hand,
-# isn't among them: nothing in git can touch it.
+# The scenarios: only their own namespaces, and nothing for the whole cluster.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: scenarios
   namespace: argocd
 spec:
-  description: The shop, in each of its scenarios
   sourceRepos:
     - https://github.com/pgr866/microservices-demo.git
   destinations:

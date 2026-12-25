@@ -26,7 +26,7 @@ Tried for real, in a kind with a node that offers what that machine would: with 
 
 **Two `D2ds_v4` for the shop and one `E2ds_v4`, with 16 GB, for the rest,** in Spain Central, with Belgium Central in reserve. The pool of the third one is `carga`, with its label and **no taint**: only k6 and the tests ask for a pool, and it is that one, and nothing asks for `sistema`. kind keeps its four workers.
 
-**Each tool reserves what it used in kind and some more** (`aks/`, only in AKS): istiod 100m (it used 78m at most), its agent 10m (9m), each replica of Kyverno 25m (24m).
+**Each tool reserves what it used in kind and some more** (only in AKS; since 23 December 2026 in both clusters, in `values/`): istiod 100m (it used 78m at most), its agent 10m (9m), each replica of Kyverno 25m (24m).
 
 **k6 reserves 250m for the load and 100m for the witness,** in kind too, instead of 1 CPU and 250m. The limits are the same as before. The most that the load ever used is 190m, at 220 page loads a second.
 

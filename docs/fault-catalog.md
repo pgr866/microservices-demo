@@ -2,7 +2,9 @@
 
 Each fault is provoked on purpose in the kind cluster, diagnosed and written down: how it was caused, what the user saw, the signals that give it away, and how it was fixed. The catalog grows with each block of Task 4, and of Tasks 8, 10, 12, 13 and 14 (the [pilot](notas/pilot.md) of the campaign among them). Only two or three of these faults go into the measurement campaign; the rest are qualitative analysis for the thesis.
 
-"The user" is the [`watch`](../kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; in faults 35 to 42, 49 to 52, 57 and 58, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34; 43 to 48, [Argo CD](../argocd/README.md) in Task 13, and what it added to fault 31) and 2026-12-03 (49 to 52, the [isolation](../isolation/README.md) of Task 12, and what it added to faults 6, 8 and 34; 53 to 58, the [pilot](../campaign/README.md) of Task 12, into 2026-12-04) and 2026-12-05 (59 and 60, from the [first Azure session](notas/azure-session.md#the-first-session), seen in AKS and provoked in kind) and 2026-12-17 (65, the [CD with the cluster](notas/cd.md#the-cd-with-the-cluster); 66, the [pipeline that creates and destroys](notas/terraform.md#the-pipeline-that-creates-and-destroys), on a kind of its own; 67, the [analysis](notas/analysis.md) of the campaign, with no cluster) and 2026-12-18 (68 and 69, the [pipeline of the experiment](notas/experiment.md), repeating the short plan and rehearsing it in a machine of GitHub; 70 to 72, the [demo of the autoscaler](notas/autoscaling.md), in scenario D with metrics-server): one replica per service unless said otherwise, the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md). In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](../kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 to 44, 48 and 50 to 52, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
+The pod `watch`, the background load, the pods and patches of the labs and the recipes of `kind/README.md` were deleted on 2026-12-22, once the faults were measured: the links and the commands that name `kind/lab/`, `kind/watch` or `kind/load` are those of [the last commit that has them](https://github.com/pgr866/microservices-demo/tree/e6da8edb/kind).
+
+"The user" is the [`watch`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#watch-the-shop) pod, which loads a product page ten times a second; in faults 35 to 42, 49 to 52, 57 and 58, the witness of k6 ([`k6/witness.js`](../k6/witness.js)), a new user who buys a product every 0.5 s. Times are from the cluster of 2026-11-27 (faults 1 to 4), 2026-11-28 (5 to 13) 2026-11-29 (14 and 15, and what the resilience block added to faults 2, 3, 7 and 10) and 2026-11-30 (16 to 18, and what the security block added to faults 3 and 6; 19 and 20, and what the mesh block added to faults 3, 4, 13, 14, 15 and 17, with the Istio sidecar in every pod of the shop) and 2026-12-01 (21 to 24, and what the security block of the mesh added to faults 3 and 16; 25 to 27, Kustomize on the base of Task 8, and what it added to fault 5; 28 to 31, the scenarios of Task 8, each in the namespace of its overlay; 32 to 34, the node pools and Prometheus of Task 14, with the cluster in pools: one worker for `sistema`, one for `carga` and two for `app`; 35 to 38, the load of Task 12 with [k6](../k6/README.md), and what it added to fault 33) 2026-12-02 (39 to 42, the faults of Task 12 with [Chaos Mesh](../chaos/README.md), and what it added to faults 3, 15, 20, 32 and 34; 43 to 48, [Argo CD](../argocd/README.md) in Task 13, and what it added to fault 31) and 2026-12-03 (49 to 52, the [isolation](../isolation/README.md) of Task 12, and what it added to faults 6, 8 and 34; 53 to 58, the [pilot](../campaign/README.md) of Task 12, into 2026-12-04) and 2026-12-05 (59 and 60, from the [first Azure session](notas/azure-session.md#the-first-session), seen in AKS and provoked in kind) and 2026-12-17 (65, the [CD with the cluster](notas/cd.md#the-cd-with-the-cluster); 66, the [pipeline that creates and destroys](notas/terraform.md#the-pipeline-that-creates-and-destroys), on a kind of its own; 67, the [analysis](notas/analysis.md) of the campaign, with no cluster) and 2026-12-18 (68 and 69, the [pipeline of the experiment](notas/experiment.md), repeating the short plan and rehearsing it in a machine of GitHub; 70 to 72, the [demo of the autoscaler](notas/autoscaling.md), in scenario D with metrics-server): one replica per service unless said otherwise, the shop deployed by hand from plain manifests with requests and limits, which [`kustomize/`](../kustomize/README.md) replaced. In faults 5 to 8, a background load of 20 or 50 page loads a second ([`kind/load/`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#load-the-shop)) runs meanwhile, and the user's latency is the median (p50) and 95th percentile (p95) of its requests, every 10 s; in faults 9 to 13, the user alone; in 14 to 24, 27, 28, 29, 31, 33, 34, 41 to 44, 48 and 50 to 52, again a load of 20 page loads a second. "Failed pages" are those `frontend` logged as errors, the user's and the load's.
 
 | # | Fault | Block | Status |
 |---|---|---|---|
@@ -130,7 +132,7 @@ kubectl patch deployment productcatalogservice -n boutique \
 
 **Fix:** the right port, and for a slow start a startup probe instead of a long `initialDelaySeconds`. With `startupProbe` (gRPC every 2 s, up to 30 failures, so 60 s to start) in front of the same aggressive liveness probe, `adservice` started with no restarts. It still took 25 s to get ready, though it listened at 7 s: its readiness probe waits 20 s before the first check and then checks every 15 s. Until a pod is marked ready it gets no traffic, even if it could already serve, and that adds to the recovery time when it replaces a pod that died (fault 3; probe review, Task 9).
 
-**The startup probe on a restart** (resilience block, with 20 page loads a second): one replica killed as E2 will, with the probes the manifests had then (before the fix below) and with a startup probe every second in place of the initial delays ([`kind/lab/startup-<service>.yaml`](../kind/README.md#probes-on-a-restart)):
+**The startup probe on a restart** (resilience block, with 20 page loads a second): one replica killed as E2 will, with the probes the manifests had then (before the fix below) and with a startup probe every second in place of the initial delays ([`kind/lab/startup-<service>.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#probes-on-a-restart)):
 
 | Service | Ready after the kill | With the startup probe | The user without it, after the kill | With the startup probe |
 |---|---|---|---|---|
@@ -170,7 +172,7 @@ A longer timeout fixes the margin of the probe and leaves the recovery as it is;
 
 `adservice` has the same margin. Under load its first liveness check failed in 4 of 4 starts, with the JVM held back by its limit of 300m: the probe metrics give it just over 1 s. With `timeoutSeconds: 3` on both probes, no check failed in 3 of 3 starts, and it was ready after the same 31 s.
 
-**Fix:** `timeoutSeconds: 3` on both probes of `cartservice` and `adservice`, in the base: the same in the four scenarios, since only B and D have limits and the fix changes nothing where there are none (AGENTS.md, Task 9). It is in [`kubernetes-manifests/`](../kubernetes-manifests/) since 2026-11-29, and the first start of each with it, under load, failed no check. The startup probe goes in the resilience component.
+**Fix:** `timeoutSeconds: 3` on both probes of `cartservice` and `adservice`, in the base: the same in the four scenarios, since only B and D have limits and the fix changes nothing where there are none (AGENTS.md, Task 9). It is there since 2026-11-29, and the first start of each with it, under load, failed no check. The startup probe goes in the resilience component.
 
 ## 3. Forced pod kill
 
@@ -204,7 +206,7 @@ The pause belongs to the resilience factor (C and D); a forced kill skips it, wh
 
 **`terminationGracePeriodSeconds`:** seven services had 5 s. The apps stop in milliseconds, so 5 s cut nothing here, but it left no room: the code waits up to 10 s for calls in flight, sized for the 30 s default, and a `preStop` pause counts within the grace period. The manifests now leave the 30 s default in the ten services. It is a limit, not a wait, so it delays nothing.
 
-**With the resilience factor** (resilience block, 20 page loads a second): the kill of E2, by hand, with one replica and with two ([`resilience.yaml`](../kind/lab/resilience.yaml) and [`pdb-shop.yaml`](../kustomize/components/resilience/pdb-shop.yaml): spread, PDB and `preStop` pause), killing the replica the watch's `frontend` used. The ready time is the same with one replica or two:
+**With the resilience factor** (resilience block, 20 page loads a second): the kill of E2, by hand, with one replica and with two ([`resilience.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/resilience.yaml) and [`pdb-shop.yaml`](../kustomize/components/resilience/pdb-shop.yaml): spread, PDB and `preStop` pause), killing the replica the watch's `frontend` used. The ready time is the same with one replica or two:
 
 | Kill | Pod ready | The user, one replica | The user, two replicas |
 |---|---|---|---|
@@ -300,7 +302,7 @@ docker exec <node> dmesg | grep -i oom             # the kernel's side
 
 **While Redis hung** (that first try, where large Lua scripts also blocked it): `frontend` gave up on `cartservice` at its 5 s deadline (504); `cartservice` answered `Unavailable` at once once its Redis client gave up the connection (503, `No connection is active/available`); and one 429, when `cartservice` reset calls with `ENHANCE_YOUR_CALM` as `frontend` cancelled many at the same moment, most likely Kestrel's guard against floods of cancelled streams. `frontend` translates that `ResourceExhausted` into "too many requests", for something the user didn't do.
 
-**Redis frozen on purpose, with and without the mesh** (Task 8, to decide on the limit of gRPC streams). `redis-server` stopped for 60 s with a signal from its node ([freeze a pod](../kind/README.md#freeze-a-pod)), at 50 page loads a second. The kernel still takes its connections, so its probes pass and the pod stays ready, as in a Redis that hangs. The same three phases with and without the mesh:
+**Redis frozen on purpose, with and without the mesh** (Task 8, to decide on the limit of gRPC streams). `redis-server` stopped for 60 s with a signal from its node ([freeze a pod](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#freeze-a-pod)), at 50 page loads a second. The kernel still takes its connections, so its probes pass and the pod stays ready, as in a Redis that hangs. The same three phases with and without the mesh:
 
 - 504 for the first ~22 s: each page waited out `frontend`'s 5 s deadline, while `cartservice`'s Redis client waited its own 5 s.
 - 503 at once from then on (`Can't access cart storage`, 2532 pages in both), once that client gave the connection up.
@@ -353,7 +355,7 @@ A pod can be refused in three places, and only one of them leaves a `Pending` po
 
 | Who says no | Provoked | What there is | Where it shows |
 |---|---|---|---|
-| The scheduler | A fourth replica of [`big.yaml`](../kind/lab/big.yaml), 4 CPU each | A `Pending` pod: `0/4 nodes are available: 1 node(s) had untolerated taint(s), 3 Insufficient cpu` | The events of the pod |
+| The scheduler | A fourth replica of [`big.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/big.yaml), 4 CPU each | A `Pending` pod: `0/4 nodes are available: 1 node(s) had untolerated taint(s), 3 Insufficient cpu` | The events of the pod |
 | The `LimitRange` | A container with a CPU limit of 2, over its maximum of 1 | No pod: `maximum cpu usage per Container is 1, but limit is 2` | The answer to `kubectl apply` |
 | The `ResourceQuota` | A Deployment of 8 replicas where 4 fit | No pod, and the Deployment at `4/8` | The events of the ReplicaSet: `FailedCreate ... exceeded quota: lab, requested: pods=1, used: pods=5, limited: pods=5` |
 
@@ -446,7 +448,7 @@ kubectl get --raw /api/v1/nodes/<node>/proxy/metrics/cadvisor |
 
 ## 9. `drain` of a node, with and without PDB
 
-`kubectl drain` cordons a node, so that no new pod goes there, and evicts its pods through the Eviction API, which keeps the `PodDisruptionBudget`s; their controllers create them again on other nodes. A PDB says how many pods of a service have to stay available through evictions ([`pdb.yaml`](../kind/lab/pdb.yaml): `minAvailable: 1`).
+`kubectl drain` cordons a node, so that no new pod goes there, and evicts its pods through the Eviction API, which keeps the `PodDisruptionBudget`s; their controllers create them again on other nodes. A PDB says how many pods of a service have to stay available through evictions ([`pdb.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/pdb.yaml): `minAvailable: 1`).
 
 **Provoked:** drains of `boutique-worker2`, with `productcatalogservice` alone on it and the watch pod on another node. With two replicas, the drained one was the one `frontend` sent its calls to (see below).
 
@@ -460,7 +462,7 @@ kubectl uncordon boutique-worker2
 |---|---|---|
 | 1, no PDB | Done in 1.1 s | 503 for 2.8 s, as with a `kubectl delete pod` |
 | 1, PDB | Retried every 5 s until its `--timeout`, then failed (exit code 1), and left the node cordoned | Nothing |
-| 2 spread over two nodes ([`spread.yaml`](../kind/lab/spread.yaml)), PDB | Done in 1.1 s | Nothing (2 of 4); 503 for 0.9 and 1.0 s (2 of 4) |
+| 2 spread over two nodes ([`spread.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/spread.yaml)), PDB | Done in 1.1 s | Nothing (2 of 4); 503 for 0.9 and 1.0 s (2 of 4) |
 | The same, with a 5 s `preStop` pause | Done in 6.1 s: it waits for the pause | Nothing (3 of 3) |
 | 2 on the same node, no PDB | Both evicted at once, done in 2.1 s | 503 for 2.9 s |
 | 2 on the same node, PDB | One, then the other once its replacement was ready: 7.7 s | 503 for 1.0 s |
@@ -481,7 +483,7 @@ kubectl patch deployment productcatalogservice -n boutique \
 
 ## 10. Placement rule that can't be met
 
-A required rule (node affinity, pod anti-affinity, topology spread) is a filter of the scheduler: when no node passes it, the pod stays `Pending`, and a rollout that needs it stops. The scheduler's scores can be seen in its log ([`kind/README.md`](../kind/README.md#the-schedulers-scores)).
+A required rule (node affinity, pod anti-affinity, topology spread) is a filter of the scheduler: when no node passes it, the pod stays `Pending`, and a rollout that needs it stops. The scheduler's scores can be seen in its log ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#the-schedulers-scores)).
 
 **Provoked** on `productcatalogservice`:
 
@@ -489,7 +491,7 @@ A required rule (node affinity, pod anti-affinity, topology spread) is a filter 
 |---|---|---|
 | Required node affinity to a label no node has | New pod `Pending`, rollout stuck, the old pod serving | `3 node(s) didn't match Pod's node affinity/selector` |
 | The label put on `boutique-worker3`, then taken off | Placed 70 ms after the label; it kept running without it. Once deleted, its replacement stayed `Pending` and the Service had no endpoints: the shop without its catalog | |
-| Required anti-affinity by node ([`anti-affinity.yaml`](../kind/lab/anti-affinity.yaml)), 4 replicas, 3 workers | The fourth `Pending` | `3 node(s) didn't match pod anti-affinity rules` |
+| Required anti-affinity by node ([`anti-affinity.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/anti-affinity.yaml)), 4 replicas, 3 workers | The fourth `Pending` | `3 node(s) didn't match pod anti-affinity rules` |
 | The same, 3 replicas and a rollout | The extra pod of the rollout `Pending`: rollout stuck, the user saw nothing | |
 | Anti-affinity changed to topology spread in the running Deployment | Rollout stuck: the old pods kept the new ones off their nodes | `3 node(s) didn't satisfy existing pods anti-affinity rules` |
 | Topology spread by node, `maxSkew: 1`, 3 replicas and a rollout | Rollout stuck: the control plane counted as a node with no pods | `3 node(s) didn't match pod topology spread constraints` |
@@ -501,7 +503,7 @@ A required rule (node affinity, pod anti-affinity, topology spread) is a filter 
 ```sh
 kubectl patch deployment productcatalogservice -n boutique --patch-file kind/lab/spread.yaml
 kubectl get events -n boutique --field-selector reason=FailedScheduling
-kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml   # back to git
+kubectl replace -n boutique -k kustomize/base   # back to git
 ```
 
 - **A rule is only checked when a pod is placed** (*IgnoredDuringExecution*). A node that loses the label keeps its pods, and nothing moves pods to rebalance them: the two CoreDNS replicas prefer different nodes and have shared `boutique-worker` since the cluster was created. A rule that stops being met shows at the next move: a delete, a drain, the kill of E2.
@@ -509,7 +511,7 @@ kubectl replace -n boutique -f kubernetes-manifests/productcatalogservice.yaml  
 - **A preference that can't be met says nothing.** A preferred affinity to a label no node had gave 0 points to every node, and the pod went where it would have gone anyway.
 - **These rules stop rollouts as silently as an exact quota** (fault 6): the old pods serve, `kubectl rollout status` fails after 10 min, and the new version never comes.
 
-**Fix:** for the resilience factor, topology spread by node with `DoNotSchedule`, `matchLabelKeys: [pod-template-hash]` and `nodeTaintsPolicy: Honor` ([`spread.yaml`](../kind/lab/spread.yaml), which takes an empty `labelSelector` and `matchLabelKeys: [app, pod-template-hash]`, so that one patch serves every service): more replicas than nodes still fit, a rollout has room for its extra pod, and it ends even. Not anti-affinity: with as many replicas as `app` nodes, every rollout would stop. Not by zone, which kind doesn't have.
+**Fix:** for the resilience factor, topology spread by node with `DoNotSchedule`, `matchLabelKeys: [pod-template-hash]` and `nodeTaintsPolicy: Honor` ([`spread.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/spread.yaml), which takes an empty `labelSelector` and `matchLabelKeys: [app, pod-template-hash]`, so that one patch serves every service): more replicas than nodes still fit, a rollout has room for its extra pod, and it ends even. Not anti-affinity: with as many replicas as `app` nodes, every rollout would stop. Not by zone, which kind doesn't have.
 
 ## 11. A node that hangs
 
@@ -529,7 +531,7 @@ docker unpause boutique-worker2
 
 - **Every pod tolerates for 300 s a node that stops answering.** Kubernetes gives every pod that sets none the tolerations `node.kubernetes.io/not-ready` and `node.kubernetes.io/unreachable`, `NoExecute`, for 300 s. With one replica, a node that hangs takes ~6 min (54 s + 300 s) before its pods are replaced.
 - **The user wasn't served even then.** `frontend` kept its gRPC connection to the frozen pod: nothing refused or closed it, since the kernel of the node still acknowledged it, and Cilium keeps a terminating backend for the connections it already had (`terminating-not-serving` in `cilium-dbg service list`). Each call waited for its deadline (`DeadlineExceeded` in the logs of `frontend`) for 1 min 44 s after the new pod was ready, until the node came back. Kubernetes had done all it does; the user was still down. By the same mechanism, a second replica doesn't help while `frontend`'s only connection is on the frozen one: a single frozen pod kept it hung with the pod already out of the Service (fault 15).
-- **A `NoExecute` taint put by hand evicts at once.** On `boutique-worker2`, its three pods went in the same second (503 for 2.9 s), and a pod that tolerated it for 30 s ([`noexecute.yaml`](../kind/lab/noexecute.yaml)) went 30 s later. It ignores PDBs (fault 9).
+- **A `NoExecute` taint put by hand evicts at once.** On `boutique-worker2`, its three pods went in the same second (503 for 2.9 s), and a pod that tolerated it for 30 s ([`noexecute.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/noexecute.yaml)) went 30 s later. It ignores PDBs (fault 9).
 
 **Signals:** the node `NotReady` or `Unknown`, with its taints; pods `Terminating` that never finish; the IP of the old pod as `terminating-not-serving` in Cilium's Service; 504 with `DeadlineExceeded`, not 503 with `connection refused` as when the pod is gone (fault 4).
 
@@ -544,7 +546,7 @@ kubectl exec -n kube-system <cilium pod of the node of frontend> -c cilium-agent
 
 ## 12. DNS failure
 
-**Provoked:** CoreDNS scaled to 0 for 1 min 37 s, with the watch pod pointed at the ClusterIP of `frontend` (as a user from outside the cluster, who never asks CoreDNS; [`kind/README.md`](../kind/README.md#watch-the-shop)). Its two replicas shared `boutique-worker`, so this is also what the loss of that node would do to the DNS.
+**Provoked:** CoreDNS scaled to 0 for 1 min 37 s, with the watch pod pointed at the ClusterIP of `frontend` (as a user from outside the cluster, who never asks CoreDNS; [`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#watch-the-shop)). Its two replicas shared `boutique-worker`, so this is also what the loss of that node would do to the DNS.
 
 ```sh
 kubectl scale deployment/coredns -n kube-system --replicas=0
@@ -565,7 +567,7 @@ kubectl scale deployment/coredns -n kube-system --replicas=2
 
 **Signals:** `dns: A record lookup error` in the logs of the pods that start or reconnect, with `connection refused` (no CoreDNS) or `i/o timeout` (the queries dropped, fault 13); `kubectl get endpointslices -n kube-system -l kubernetes.io/service-name=kube-dns` with no endpoints; `nslookup` from a pod (the `intruder` of [`e3-intruder.yaml`](../isolation/e3-intruder.yaml)): `Connection refused` at once.
 
-**Fix and placement:** CoreDNS back. Its two replicas had shared `boutique-worker` since the cluster was created: CoreDNS prefers its replicas on different nodes (preferred anti-affinity), but a preference is checked only when a pod is placed (fault 10), and only one worker was ready then. Scaled back up with every node ready, they went to `boutique-control-plane` and `boutique-worker2`, and they stay there: [`kind/up.sh`](../kind/up.sh) now restarts CoreDNS at the end if its replicas share a node, so that a new cluster ends the same way. In AKS, where they go depends on the `sistema` pool: to check in the first session (AGENTS.md, Task 7).
+**Fix and placement:** CoreDNS back. Its two replicas had shared `boutique-worker` since the cluster was created: CoreDNS prefers its replicas on different nodes (preferred anti-affinity), but a preference is checked only when a pod is placed (fault 10), and only one worker was ready then. Scaled back up with every node ready, they went to `boutique-control-plane` and `boutique-worker2`, and they stayed there. `kind/up.sh` did it for each new cluster until 2026-12-22; now they may share a node again, which a local cluster can live with. In AKS, where they go depends on the `sistema` pool: to check in the first session (AGENTS.md, Task 7).
 
 ## 13. NetworkPolicy that blocks by mistake
 
@@ -609,7 +611,7 @@ From: <any> (traffic not restricted by source)
 
 The metric has no pod or namespace: it says that something is dropped on the node, and the monitor says what.
 
-**The kubelet's probes pass.** Through every mistake, the deny-all alone included, no pod stopped being ready or restarted: the probes come from the pod's own node, and Cilium lets that traffic through. So a policy can make a gray failure by hand: [`netpol-gray.yaml`](../kind/lab/netpol-gray.yaml) closes the pods labeled `fault=gray` to everyone. Over the replica of `productcatalogservice` that `frontend` used, of two, with no other policies:
+**The kubelet's probes pass.** Through every mistake, the deny-all alone included, no pod stopped being ready or restarted: the probes come from the pod's own node, and Cilium lets that traffic through. So a policy can make a gray failure by hand: [`netpol-gray.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/netpol-gray.yaml) closes the pods labeled `fault=gray` to everyone. Over the replica of `productcatalogservice` that `frontend` used, of two, with no other policies:
 
 | | |
 |---|---|
@@ -619,7 +621,7 @@ The metric has no pod or namespace: it says that something is dropped on the nod
 
 Two limits for the resilience block (fault 15):
 
-- **Policies only add.** With the shop's rules in place (scenarios B and D), the gray policy takes nothing away, and the user saw nothing. A `CiliumNetworkPolicy` can deny, and a deny wins ([`cnp-gray.yaml`](../kind/lab/cnp-gray.yaml)): 504 at once, the pod still ready, its probes successful.
+- **Policies only add.** With the shop's rules in place (scenarios B and D), the gray policy takes nothing away, and the user saw nothing. A `CiliumNetworkPolicy` can deny, and a deny wins ([`cnp-gray.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/cnp-gray.yaml)): 504 at once, the pod still ready, its probes successful.
 - **Cilium knows a pod by its labels.** After `kubectl label pod`, the pod took 29 s, both times, to get its new identity, and the policy only applied then. A new policy over labels already there applied at once.
 
 **Fix:** `kubectl apply` of the right rules, and an e2e Job after every change to the policies, followed by a restart of a pod, which brings out a forgotten DNS rule. The deny-all and its rules go in the same apply.
@@ -628,7 +630,7 @@ Two limits for the resilience block (fault 15):
 
 ## 14. Unbalanced gRPC replicas without the mesh
 
-**Provoked:** two replicas of `productcatalogservice` and of `currencyservice`, spread over the workers ([`spread.yaml`](../kind/lab/spread.yaml)), with 20 page loads a second and the watch pod; then two replicas of `frontend` as well. The work of each replica is its CPU in cAdvisor, and its clients are the connections in its sockets ([`kind/README.md`](../kind/README.md#a-pods-connections)).
+**Provoked:** two replicas of `productcatalogservice` and of `currencyservice`, spread over the workers ([`spread.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/spread.yaml)), with 20 page loads a second and the watch pod; then two replicas of `frontend` as well. The work of each replica is its CPU in cAdvisor, and its clients are the connections in its sockets ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#a-pods-connections)).
 
 ```sh
 kubectl patch deployment currencyservice -n boutique --patch-file kind/lab/spread.yaml
@@ -649,11 +651,11 @@ kubectl scale deployment currencyservice -n boutique --replicas=2
 
 **What changes it:** the mesh, where Envoy balances each request over the replicas instead of each connection (to check in the mesh block). Not the code, which is frozen. For E2, without the mesh, killing one of two replicas at random would split the runs in two: half of them nothing, half a reconnect.
 
-**With the mesh** (mesh block): the proxy of `frontend` sent 3464 and 3449 requests to each replica of `productcatalogservice` in a minute (`rq_total` of each endpoint in `clusters`, [`kind/README.md`](../kind/README.md#what-the-proxy-sees-and-does)). `frontend` keeps a single connection, to its own proxy, which chooses a replica for each request. The proxy sees the ClusterIP of the Service, not a pod IP Cilium already chose: in `frontend`'s sockets, the app's connection goes to the ClusterIP and the proxy's to each pod (Cilium resolves Services at the socket only for host-network processes, `socketLB.hostNamespaceOnly`). With a pod IP it goes on sharing out the calls to the catalog, and loses those to `frontend` ([a Cilium that chooses first](notas/azure-session.md#broken-on-purpose)). For E2, killing either replica is the same.
+**With the mesh** (mesh block): the proxy of `frontend` sent 3464 and 3449 requests to each replica of `productcatalogservice` in a minute (`rq_total` of each endpoint in `clusters`, [the note](notas/mesh.md#how-it-is-measured)). `frontend` keeps a single connection, to its own proxy, which chooses a replica for each request. The proxy sees the ClusterIP of the Service, not a pod IP Cilium already chose: in `frontend`'s sockets, the app's connection goes to the ClusterIP and the proxy's to each pod (Cilium resolves Services at the socket only for host-network processes, `socketLB.hostNamespaceOnly`). With a pod IP it goes on sharing out the calls to the catalog, and loses those to `frontend` ([a Cilium that chooses first](notas/azure-session.md#broken-on-purpose)). For E2, killing either replica is the same.
 
 ## 15. Gray failure: a `Ready` replica that doesn't serve
 
-**Provoked:** two replicas of `productcatalogservice`, one `frontend`, 20 page loads a second and the watch pod. One replica failed while it stays ready, in three ways: closed in silence by a NetworkPolicy ([`netpol-gray.yaml`](../kind/lab/netpol-gray.yaml); the label first, and the policy once Cilium shows it, ~36 s later), refusing its callers with a reset while its node still reaches it ([`kind/README.md`](../kind/README.md#refuse-a-replicas-callers)), and frozen ([`kind/README.md`](../kind/README.md#freeze-a-pod)).
+**Provoked:** two replicas of `productcatalogservice`, one `frontend`, 20 page loads a second and the watch pod. One replica failed while it stays ready, in three ways: closed in silence by a NetworkPolicy ([`netpol-gray.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/netpol-gray.yaml); the label first, and the policy once Cilium shows it, ~36 s later), refusing its callers with a reset while its node still reaches it ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#refuse-a-replicas-callers)), and frozen ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#freeze-a-pod)).
 
 | On the replica `frontend` used | The replica | The user saw |
 |---|---|---|
@@ -686,7 +688,7 @@ docker exec <node> kill -STOP <pid>
 | Dropping in silence | 466, and 68 after / 20 with 503, each after 1 s | 30 / one with 503 | 3 |
 | Frozen (C′ only, without the deadlines) | 141 / 4 requests with 504 or 503, each after 5 s: 30 s in all, until it was no longer ready | | |
 
-- **The circuit breaker shows in the proxy, not in Kubernetes.** While the replica was out, the proxy of `frontend` marked it `failed_outlier_check` and counted `ejections_active: 1`, while the pod was ready and in the Service ([`kind/README.md`](../kind/README.md#the-circuit-breaker)). Each client decides on its own: `recommendationservice`, which also calls the catalog, has its own proxy and its own ejections.
+- **The circuit breaker shows in the proxy, not in Kubernetes.** While the replica was out, the proxy of `frontend` marked it `failed_outlier_check` and counted `ejections_active: 1`, while the pod was ready and in the Service ([the note](notas/mesh.md#how-it-is-measured)). Each client decides on its own: `recommendationservice`, which also calls the catalog, has its own proxy and its own ejections.
 - **An ejection costs a few requests, and so does each return.** Five failures in a row eject the replica, but the calls already in flight to it fail as well: ~15 per ejection for a refusal, ~6 for a drop, at this rate. After 30 s it gets requests again, fails, and is ejected for 60 s.
 - **A frozen pod costs half as much.** Without the mesh, `frontend`'s connection stayed on it until the liveness probe restarted it (60.6 s); with it, the proxy stopped using it when it was no longer ready (~30 s), since it chooses among the ready pods for each request. Before that, half the calls waited until `frontend`'s deadline, some cut by `frontend` (`context deadline exceeded`, 504) and some by the proxy (`upstream request timeout`, 503), the race of fault 20.
 
@@ -696,7 +698,7 @@ So for E2b, H4c (whether the circuit breaker cuts the errors of a gray failure, 
 
 ## 16. A Role that is too wide
 
-**Provoked:** a Role that reads the Secrets and pods of the namespace and execs into pods ([`role-too-broad.yaml`](../kind/lab/role-too-broad.yaml)), bound to the ServiceAccount of `productcatalogservice`, which doesn't call the API at all, with a fake Secret to read. The attacker is a pod with that ServiceAccount and the token Kubernetes mounts by default ([`api-client.yaml`](../kind/lab/api-client.yaml)), as anyone who took over the catalog would have.
+**Provoked:** a Role that reads the Secrets and pods of the namespace and execs into pods ([`role-too-broad.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/role-too-broad.yaml)), bound to the ServiceAccount of `productcatalogservice`, which doesn't call the API at all, with a fake Secret to read. The attacker is a pod with that ServiceAccount and the token Kubernetes mounts by default ([`api-client.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/api-client.yaml)), as anyone who took over the catalog would have.
 
 | The token of the catalog | What the attacker got |
 |---|---|
@@ -716,7 +718,7 @@ kubectl apply -n boutique -f kind/lab/role-too-broad.yaml
 
 **Signals:** a RoleBinding to the ServiceAccount of a service that doesn't need the API (`kubectl get rolebindings -n boutique -o wide`), and its permissions with `kubectl auth can-i --list --as=...`. Who used it shows only in the audit log of the API server, which kind doesn't keep.
 
-**Fix:** remove the Role, and take the token out of the pods that don't call the API: then a Role added later by mistake has no token to use. The ten services and `redis-cart` get `automountServiceAccountToken: false` in the security factor ([`security.yaml`](../kind/lab/security.yaml)), and a Kyverno policy refuses a pod in B and D that mounts one ([`kyverno-policies.yaml`](../kustomize/policies/kyverno-policies.yaml)).
+**Fix:** remove the Role, and take the token out of the pods that don't call the API: then a Role added later by mistake has no token to use. The ten services and `redis-cart` get `automountServiceAccountToken: false` in the security factor ([`security.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/security.yaml)), and a Kyverno policy refuses a pod in B and D that mounts one ([`kyverno-policies.yaml`](../kustomize/policies/kyverno-policies.yaml)).
 
 **The token of the Istio proxy** (security block of the mesh). With `automountServiceAccountToken: false`, the proxy still gets its certificate: Istio adds to each pod a token of its own, for the same ServiceAccount but for another audience (`istio-ca`, `istiod`'s), valid for 12 h and mounted only in the container of the proxy, not in the app's. Sent to the API server, the one of the catalog got 401 (not authenticated: the token is not meant for it), where a token of the same ServiceAccount for the API server gets 403 (authenticated, not allowed). Whatever Role the ServiceAccount had, that token opens nothing in the API. What it does open is a certificate of the mesh for that identity, from `istiod`: whoever reads it from the proxy's container can pass for the service inside the mesh, as the impostor of the [mesh with security note](notas/mesh-security.md) does by creating a pod with that ServiceAccount.
 
@@ -740,9 +742,9 @@ kubectl delete pod <productcatalogservice pod> -n boutique --grace-period=0 --fo
 - The counters of the API server: `pod_security_evaluations_total{decision="deny",mode="enforce",resource="pod"}` goes up with each try.
 - A bare pod that breaks the level is refused at once, with a 403 to whoever created it.
 
-**Fix:** the seccomp profile in the pod template ([`security.yaml`](../kind/lab/security.yaml)): the new ReplicaSet created its pod at once, and the user was served again 12 s after the patch of the eleven Deployments. Before the label, the dry run, which names the pods that would break the level; and, for the manifests, `kubectl apply --dry-run=server` in a namespace with the `warn` label. Kyverno's policies refuse a Deployment that breaks them at `kubectl apply` ([security note](notas/security.md)), so this trap is particular to Pod Security Admission.
+**Fix:** the seccomp profile in the pod template ([`security.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/security.yaml)): the new ReplicaSet created its pod at once, and the user was served again 12 s after the patch of the eleven Deployments. Before the label, the dry run, which names the pods that would break the level; and, for the manifests, `kubectl apply --dry-run=server` in a namespace with the `warn` label. Kyverno's policies refuse a Deployment that breaks them at `kubectl apply` ([security note](notas/security.md)), so this trap is particular to Pod Security Admission.
 
-**The sidecar of Istio** (mesh block) brings the same trap with it. Without `istio-cni`, each pod of the mesh gets an init container, `istio-init`, that writes the redirection to the proxy, and for that it adds `NET_ADMIN` and `NET_RAW` and runs as root. A dry run of the watch pod, which meets `restricted`, in a namespace with the level and the sidecar: `violates PodSecurity "restricted:v1.36": unrestricted capabilities (container "istio-init" must not include "NET_ADMIN", "NET_RAW" ...), runAsNonRoot != true (...), runAsUser=0 (...)`. In B and D, a Deployment would be accepted and every new pod refused, as above. With `istio-cni`, a DaemonSet writes the redirection, and the pod's own containers run as user 1337 with no capabilities: the same dry run passed ([`kind/README.md`](../kind/README.md#istio)). It is installed in the four scenarios, decided.
+**The sidecar of Istio** (mesh block) brings the same trap with it. Without `istio-cni`, each pod of the mesh gets an init container, `istio-init`, that writes the redirection to the proxy, and for that it adds `NET_ADMIN` and `NET_RAW` and runs as root. A dry run of the watch pod, which meets `restricted`, in a namespace with the level and the sidecar: `violates PodSecurity "restricted:v1.36": unrestricted capabilities (container "istio-init" must not include "NET_ADMIN", "NET_RAW" ...), runAsNonRoot != true (...), runAsUser=0 (...)`. In B and D, a Deployment would be accepted and every new pod refused, as above. With `istio-cni`, a DaemonSet writes the redirection, and the pod's own containers run as user 1337 with no capabilities: the same dry run passed ([the note](notas/mesh.md#what-it-is)). It is installed in the four scenarios, decided.
 
 ## 18. The policy engine is down
 
@@ -771,7 +773,7 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 
 ## 19. Retries that hide a failing replica
 
-**Provoked:** with the mesh, two replicas of `productcatalogservice`, one of them refusing its callers for 60 s (a reset to every connection into its port while its probes pass, [`kind/README.md`](../kind/README.md#a-replica-that-refuses-or-drops-with-the-sidecar)), first with the retries Istio has by default, then with none.
+**Provoked:** with the mesh, two replicas of `productcatalogservice`, one of them refusing its callers for 60 s (a reset to every connection into its port while its probes pass, [`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#a-replica-that-refuses-or-drops-with-the-sidecar)), first with the retries Istio has by default, then with none.
 
 | Retries | The user saw | Failed pages in 60 s | The proxy of `frontend` |
 |---|---|---|---|
@@ -782,13 +784,13 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 - **The fault goes on; the user doesn't see it.** Half the calls still went to the bad replica, failed and were sent again: each page waited for it, about 2.5 times slower, and only failed when both tries did.
 - **For the experiment,** they would hide what E2 and E2b inject, and not by the same amount in every scenario: with one replica there is nowhere else to retry.
 
-**Signals:** in the proxy of the client, `upstream_rq_retry` and `upstream_rq_retry_success` going up with `upstream_cx_connect_fail`, and `rq_error` on one endpoint only in `clusters` ([`kind/README.md`](../kind/README.md#what-the-proxy-sees-and-does)). Istio keeps none of these counters by default: [`istiod-values.yaml`](../kind/istiod-values.yaml) keeps them.
+**Signals:** in the proxy of the client, `upstream_rq_retry` and `upstream_rq_retry_success` going up with `upstream_cx_connect_fail`, and `rq_error` on one endpoint only in `clusters` ([the note](notas/mesh.md#how-it-is-measured)). Istio keeps none of these counters by default: [`istiod-values.yaml`](../values/istiod-values.yaml) keeps them.
 
-**Fix (decided):** no retries in the whole mesh, in [`istiod-values.yaml`](../kind/istiod-values.yaml): `defaultHttpRetryPolicy` with `attempts: 0` and an empty `defaultInboundHttpRetryPolicy`. It took no restart: every route lost its `retry_policy` a few seconds later, and the errors came back. Per service, it would take a `VirtualService` for each of the ten services in each scenario, and one left out would retry without anyone seeing it; a `VirtualService` that sets `retries` would bring them back for its routes, so none does.
+**Fix (decided):** no retries in the whole mesh, in [`istiod-values.yaml`](../values/istiod-values.yaml): `defaultHttpRetryPolicy` with `attempts: 0` and an empty `defaultInboundHttpRetryPolicy`. It took no restart: every route lost its `retry_policy` a few seconds later, and the errors came back. Per service, it would take a `VirtualService` for each of the ten services in each scenario, and one left out would retry without anyone seeing it; a `VirtualService` that sets `retries` would bring them back for its routes, so none does.
 
 ## 20. The proxy only counts what it gives up on
 
-**Provoked:** the same two replicas, one of them dropping its callers' packets in silence instead of refusing them, under four settings: without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kustomize/components/resilience/circuit-breaker.yaml)), each without and with a deadline of the proxy below `frontend`'s: 1 s to open a connection, for the whole mesh ([`istiod-values.yaml`](../kind/istiod-values.yaml)), and 1 s per call to the catalog ([`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml)).
+**Provoked:** the same two replicas, one of them dropping its callers' packets in silence instead of refusing them, under four settings: without the circuit breaker (C′) and with it (C, [`circuit-breaker.yaml`](../kustomize/components/resilience/circuit-breaker.yaml)), each without and with a deadline of the proxy below `frontend`'s: 1 s to open a connection, for the whole mesh ([`istiod-values.yaml`](../values/istiod-values.yaml)), and 1 s per call to the catalog ([`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml)).
 
 | | Failed pages during the fault | After it ended | The user | The proxy of `frontend` |
 |---|---|---|---|---|
@@ -807,7 +809,7 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 
 ## 21. The sidecar refused by the admission
 
-**Provoked:** the security factor of B on the shop, as in the security block (Pod Security Admission at `restricted`, the three Kyverno policies, the `LimitRange` and a quota sized without proxies, [`security.yaml`](../kind/lab/security.yaml) on the eleven Deployments), then the label of the Istio sidecar on the namespace and a restart of every Deployment, with the proxy as the chart of `istiod` leaves it: its image by tag, a limit of 2 CPU and 1 GiB. Then a pod-kill of `productcatalogservice`. Each time, only what the last refusal said was fixed, in the values of `istiod`.
+**Provoked:** the security factor of B on the shop, as in the security block (Pod Security Admission at `restricted`, the three Kyverno policies, the `LimitRange` and a quota sized without proxies, [`security.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/security.yaml) on the eleven Deployments), then the label of the Istio sidecar on the namespace and a restart of every Deployment, with the proxy as the chart of `istiod` leaves it: its image by tag, a limit of 2 CPU and 1 GiB. Then a pod-kill of `productcatalogservice`. Each time, only what the last refusal said was fixed, in the values of `istiod`.
 
 | The proxy | The check that refused the pod | Its message, in the `FailedCreate` events of the ReplicaSet |
 |---|---|---|
@@ -826,7 +828,7 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 
 **Signals:** `kubectl get deploy -n boutique` with `UP-TO-DATE 0`; `kubectl get events -n boutique --field-selector reason=FailedCreate`; `ReplicaFailure=True` in the Deployment. A bare pod shows the first refusal at once, as a 403 to `kubectl`: `kubectl apply -n boutique --dry-run=server -l app=intruder -f isolation/e3-intruder.yaml` goes through the whole admission, the injection of the proxy included. Whether `istiod` took a change of its values: `kubectl logs -n istio-system deploy/istiod | grep 'update error'`.
 
-**Fix (decided):** in [`istiod-values.yaml`](../kind/istiod-values.yaml), the same in the four scenarios: the image of the proxy and of its init container by digest (the multi-arch index of `1.32.0`), and limits of 1 CPU and 256 MiB, as strings. The quota of [`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml) sized again with a proxy in each pod. The CPU limit was chosen from the throttling of `frontend`'s proxy, the busiest, at 20 page loads a second ([mesh with security note](notas/mesh-security.md)).
+**Fix (decided):** in [`istiod-values.yaml`](../values/istiod-values.yaml), the same in the four scenarios: the image of the proxy and of its init container by digest (the multi-arch index of `1.32.0`), and limits of 1 CPU and 256 MiB, as strings. The quota of [`quota-shop.yaml`](../kustomize/components/security/quota-shop.yaml) sized again with a proxy in each pod. The CPU limit was chosen from the throttling of `frontend`'s proxy, the busiest, at 20 page loads a second ([mesh with security note](notas/mesh-security.md)).
 
 ## 22. The proxy cut off from `istiod`
 
@@ -839,7 +841,7 @@ kubectl scale deploy kyverno-admission-controller -n kyverno --replicas=0
 
 Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is gone, a new rule. The certificates, valid for 24 h, would not be renewed either.
 
-**Signals:** a pod stuck at `Init:1/2` with its proxy not ready; in the proxy's log, `dial tcp <istiod>:15012: i/o timeout`; in the agent of Cilium, `drop (Policy denied) ... -> <istiod>:15012 tcp SYN` ([`kind/README.md`](../kind/README.md#what-a-networkpolicy-drops)); in the proxy of a client, endpoints that no longer exist (`pilot-agent request GET clusters`, against `kubectl get pods -o wide`).
+**Signals:** a pod stuck at `Init:1/2` with its proxy not ready; in the proxy's log, `dial tcp <istiod>:15012: i/o timeout`; in the agent of Cilium, `drop (Policy denied) ... -> <istiod>:15012 tcp SYN` ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#what-a-networkpolicy-drops)); in the proxy of a client, endpoints that no longer exist (`pilot-agent request GET clusters`, against `kubectl get pods -o wide`).
 
 **Fix (decided):** one more NetworkPolicy in [`netpol-shop.yaml`](../kustomize/components/security/netpol-shop.yaml), `allow-istiod`: every pod of the namespace out to the pods of `istiod` on 15012, harmless without the mesh. Nothing else of the mesh needed a rule: proxy to proxy goes to the ports of the apps, which the shop's rules already allow, and the kubelet's probes, rewritten to the proxy's agent, come from the node. Prometheus needs its own rule into port 15090 of each proxy: `allow-prometheus`, fault 33.
 
@@ -856,7 +858,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 - **With `STRICT` it breaks at once; without it, nobody notices.** The same file that stops the shop in B and D turns the encryption off in A and C, with no error anywhere.
 - **The circuit breaker made it no better.** It ejected one replica of two, the most it may, and the other one failed the same way.
 
-**Signals:** `reset reason: connection termination` in `frontend`'s errors; `upstream_cx_destroy_remote_with_active_rq` going up in its proxy; the `DestinationRule` itself (`kubectl get destinationrule -n boutique -o yaml | grep -A1 'tls:'`); without `STRICT`, only the label `connection_security_policy` of `istio_requests_total` in the proxy that is called ([`kind/README.md`](../kind/README.md#the-mesh-with-the-security-factor)).
+**Signals:** `reset reason: connection termination` in `frontend`'s errors; `upstream_cx_destroy_remote_with_active_rq` going up in its proxy; the `DestinationRule` itself (`kubectl get destinationrule -n boutique -o yaml | grep -A1 'tls:'`); without `STRICT`, only the label `connection_security_policy` of `istio_requests_total` in the proxy that is called ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#the-mesh-with-the-security-factor)).
 
 **Fix (decided):** no `DestinationRule` sets `tls` in any scenario, as no `VirtualService` sets `retries` (fault 19): mTLS is the mesh's choice, and `STRICT` the factor's.
 
@@ -874,7 +876,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 ## 25. An image entry that matches nothing
 
-**Provoked:** [`image-typo`](../kind/lab/kustomize/image-typo/kustomization.yaml), an `images` entry over the base meant to give `frontend` another tag, written with the name of the service (`frontend`) where Kustomize wants the name of the image (`boutique/frontend`).
+**Provoked:** [`image-typo`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/kustomize/image-typo/kustomization.yaml), an `images` entry over the base meant to give `frontend` another tag, written with the name of the service (`frontend`) where Kustomize wants the name of the image (`boutique/frontend`).
 
 - **Kustomize generated it without an error or a warning,** and `frontend` kept the image of the base. On upstream's base, before this branch, the same entry left Google's image, public: any node would have pulled it and run the shop on Google's code.
 - **The API server took it** (`configured`, in a server dry run): any well-formed image name is valid.
@@ -882,24 +884,24 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** none at run time. Before applying, `kubectl kustomize <dir> | grep image:` shows the image actually set, and `kubectl diff -k <dir> -n <namespace>` shows nothing where the image should have changed.
 
-**Fix (decided):** the image of each service written in one place, the `images` block of the base, and in AKS one component (Task 8), so that each name is typed once. CI checks the images of each overlay it renders ([`check_render.py`](../kustomize/tests/check_render.py)): in kind, `boutique/<service>:local`; in AKS, each from ACR and by digest (Task 10). In B and D, Kyverno's policy of images by digest also refuses what an entry missed in AKS (the `boutique/*` exception is only kind's).
+**Fix (decided):** the images of the ten services in one component that the base takes, the same for every scenario ([`images-ghcr`](../kustomize/components/images-ghcr)), which a script writes. CI checks that every image of B and D is one that the CD signed. In B and D, Kyverno's policy of images by digest also refuses what an entry missed.
 
 ## 26. A patch that misses its target
 
 **Provoked:** two patches over the base, meant to add `REQUEST_TIMEOUT` to `frontend`.
 
-- **The name of the container misspelled** ([`patch-container-typo`](../kind/lab/kustomize/patch-container-typo/kustomization.yaml)): `frontend` where the container is `server`. Kustomize merges the containers of a pod by name, so it added a second container, first in the list, with only the variable, without a word. The API server refused the Deployment: `spec.template.spec.containers[0].image: Required value`, already at `kubectl diff -k` and in a server dry run. Nothing reached `frontend`.
-- **A target that matches nothing** ([`patch-target-typo`](../kind/lab/kustomize/patch-target-typo/kustomization.yaml)): `target: {kind: Deployment, name: frontent}`. Kustomize applied it to no object and said nothing; the API server had nothing to refuse, and `kubectl diff -k` showed nothing. The same patch with the name inside it, and no `target`, fails the render: `no resource matches strategic merge patch "Deployment.v1.apps/frontent.[noNs]"`.
+- **The name of the container misspelled** ([`patch-container-typo`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/kustomize/patch-container-typo/kustomization.yaml)): `frontend` where the container is `server`. Kustomize merges the containers of a pod by name, so it added a second container, first in the list, with only the variable, without a word. The API server refused the Deployment: `spec.template.spec.containers[0].image: Required value`, already at `kubectl diff -k` and in a server dry run. Nothing reached `frontend`.
+- **A target that matches nothing** ([`patch-target-typo`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/kustomize/patch-target-typo/kustomization.yaml)): `target: {kind: Deployment, name: frontent}`. Kustomize applied it to no object and said nothing; the API server had nothing to refuse, and `kubectl diff -k` showed nothing. The same patch with the name inside it, and no `target`, fails the render: `no resource matches strategic merge patch "Deployment.v1.apps/frontent.[noNs]"`.
 
 **What the user saw:** nothing, in both: the change simply isn't there.
 
 **Signals:** the first one, the error of the API server before anything is applied. The second one, none: only the render (`kubectl kustomize <dir> | grep REQUEST_TIMEOUT`) or a diff with nothing where a change was expected.
 
-**Fix (decided):** each patch names its object inside the patch, which fails the render if it doesn't exist; a patch for every Deployment uses a `target` by kind alone. CI counts in the render of each overlay that each component reaches all its objects, for instance the 11 Deployments with the seccomp profile in B and D, and that a Deployment has no container it shouldn't ([`check_render.py`](../kustomize/tests/check_render.py)).
+**Fix (decided):** each patch names its object inside the patch, which fails the render if it doesn't exist; a patch for every Deployment uses a `target` by kind alone. CI looks in the render of each overlay for what each factor has to put there, and only there (the list `HOLDS` of [`checks.py`](../ci/checks.py)), and `kube-linter` counts what it finds in each one.
 
 ## 27. A label added to the selectors
 
-**Provoked:** [`selector-label`](../kind/lab/kustomize/selector-label/kustomization.yaml), the base with a label `scenario: lab` on every object, selectors included (`labels` with `includeSelectors: true`, what the old `commonLabels` did), applied over the base already running in a namespace of its own, at 20 page loads a second.
+**Provoked:** [`selector-label`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/kustomize/selector-label/kustomization.yaml), the base with a label `scenario: lab` on every object, selectors included (`labels` with `includeSelectors: true`, what the old `commonLabels` did), applied over the base already running in a namespace of its own, at 20 page loads a second.
 
 - **The API server refused the 11 Deployments:** `spec.selector: Invalid value: ... field is immutable`. The selector is how a Deployment knows its pods, so it can't change.
 - **`kubectl apply` went on with the other objects:** the 10 ServiceAccounts and the 12 Services took the change, and a Service's selector can change. No running pod had the new label, so every Service was left with no pod behind it.
@@ -908,11 +910,11 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** in the output of `kubectl apply`, an `Invalid` per Deployment among the `configured` lines; a Service whose selector has the new label (`kubectl get svc frontend -o jsonpath='{.spec.selector}'`) and no endpoints (`kubectl get endpointslices -l kubernetes.io/service-name=frontend`). `kubectl apply --dry-run=server -k` shows both sides before anything changes: the Deployments refused, the Services `configured`.
 
-**Fix (decided):** no label of the overlays goes into a selector: the namespace already tells the scenarios apart, and a label that only marks objects goes with `includeSelectors: false`, as in [`kind/watch`](../kind/watch/kustomization.yaml). A server dry run before applying an overlay. Changing the selector of a running Deployment for real takes a new Deployment, or deleting it first, with its outage.
+**Fix (decided):** no label of the overlays goes into a selector: the namespace already tells the scenarios apart, and a label that only marks objects goes with `includeSelectors: false`, as in [`kind/watch`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/watch/kustomization.yaml). A server dry run before applying an overlay. Changing the selector of a running Deployment for real takes a new Deployment, or deleting it first, with its outage.
 
 ## 28. A name inside an object that the namespace doesn't reach
 
-**Provoked:** [`host-full-name`](../kind/lab/kustomize/host-full-name/kustomization.yaml), scenario A with the deadline of the catalog ([`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml)) written with the full name of the Service of the shop deployed by hand, `productcatalogservice.boutique.svc.cluster.local`, as the proxy's stats print it in that namespace.
+**Provoked:** [`host-full-name`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/kustomize/host-full-name/kustomization.yaml), scenario A with the deadline of the catalog ([`timeout-catalog.yaml`](../kustomize/components/mesh/timeout-catalog.yaml)) written with the full name of the Service of the shop deployed by hand, `productcatalogservice.boutique.svc.cluster.local`, as the proxy's stats print it in that namespace.
 
 - **No one complained.** Kustomize moved the VirtualService to `boutique-a` and left the name inside it as it was; the API server took it (`configured`, in a server dry run), and `istiod` pushed it to the proxies with only lines of info in its log.
 - **The catalog of the scenario was left without its deadline.** In the proxy of `frontend`, the route to the catalog of `boutique-a` had none (`0s`), and the route to the catalog of `boutique` got the 1 s: the rule of the scenario now acts on another namespace, on whatever pods with a proxy call it.
@@ -920,11 +922,11 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** none at run time. The route of the catalog in the proxy's `config_dump` (`timeout`), and the hosts in the render (`kubectl kustomize <overlay> | grep host:`).
 
-**Fix (decided):** short names in every rule, which Istio reads in the namespace of the rule (`productcatalogservice`, as `serviceAccounts: [frontend]` in fault 24): the same file is right in every scenario. CI fails if a rule of Istio in an overlay has a namespace, `.svc` or `/ns/` inside ([`check_render.py`](../kustomize/tests/check_render.py)).
+**Fix (decided):** short names in every rule, which Istio reads in the namespace of the rule (`productcatalogservice`, as `serviceAccounts: [frontend]` in fault 24): the same file is right in every scenario.
 
 ## 29. A service left out of the requests and limits
 
-**Provoked:** [`resources-forgotten`](../kind/lab/kustomize/resources-forgotten/kustomization.yaml), scenario B with the requests and limits of `adservice` missing from the security component ([`resources.yaml`](../kustomize/components/security/resources.yaml)), as when its patch is left out.
+**Provoked:** [`resources-forgotten`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/kustomize/resources-forgotten/kustomization.yaml), scenario B with the requests and limits of `adservice` missing from the security component ([`resources.yaml`](../kustomize/components/security/resources.yaml)), as when its patch is left out.
 
 - **The render was valid; Kyverno refused the Deployment,** already at `kubectl diff` and in the server dry run: `every container must set CPU and memory requests and limits`. Kyverno checks the template of the Deployment, and the `LimitRange` doesn't fill a template, only the pods created from it.
 - **Over B running, nothing changed:** the old Deployment of `adservice` stayed, with its values. **Created from scratch,** as the campaign does, `kubectl apply -k` applied everything else and `adservice` never existed: its Service had no pod behind it.
@@ -934,11 +936,11 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the refusal of Kyverno in the output of `kubectl diff`, of a server dry run or of `kubectl apply`; a Service with no endpoints; the warnings of `frontend`; the check of the ads in the e2e Job.
 
-**Fix (decided):** each Deployment carries its own values, in one patch per Deployment that names it. CI fails if a container of B or D lacks a request or a limit ([`check_render.py`](../kustomize/tests/check_render.py)), and a server dry run goes before each apply. The defaults of the `LimitRange` are only for the bare pods of the tests (the intruder, the noisy neighbor).
+**Fix (decided):** each Deployment carries its own values, in one patch per Deployment that names it. CI fails if a container of B or D lacks a request or a limit (`kube-linter`), and a server dry run goes before each apply. The defaults of the `LimitRange` are only for the bare pods of the tests (the intruder, the noisy neighbor).
 
 ## 30. Two replicas of the carts' database
 
-**Provoked:** [`replicas-everywhere`](../kind/lab/kustomize/replicas-everywhere/kustomization.yaml), scenario C with its two replicas given to every Deployment by kind alone, the rule for what goes to all of them, which reaches `redis-cart` too; created from scratch, as the campaign does.
+**Provoked:** [`replicas-everywhere`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/kustomize/replicas-everywhere/kustomization.yaml), scenario C with its two replicas given to every Deployment by kind alone, the rule for what goes to all of them, which reaches `redis-cart` too; created from scratch, as the campaign does.
 
 - **Kustomize, the API server and the probes took it.** In the server dry run, the only real change was `redis-cart` from 1 replica to 2, `configured` (each PDB also showed `configured`, unchanged: `kubectl diff` showed nothing on them). Both Redis were ready.
 - **Each replica of Redis was an empty Redis of its own.** The proxy of each replica of `cartservice` sends its commands to one of them, chosen when it connects.
@@ -946,7 +948,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** none from Kubernetes. Two pods of `redis-cart`; the carts in only one of them (`redis-cli DBSIZE`); the e2e Job, only some of the time.
 
-**Fix (decided):** the patch of the two replicas, the spread and the pause picks the ten services that keep no state by leaving out `redis-cart` in its target (`labelSelector: app!=redis-cart`). The rule of the overlays, revised: a target by kind alone only for what every Deployment needs, as the pod side of security; what goes to all but one says its exception in the target. CI checks both sides: the ten with two replicas, `redis-cart` with one ([`check_render.py`](../kustomize/tests/check_render.py)).
+**Fix (decided):** the patch of the two replicas, the spread and the pause picks the ten services that keep no state by leaving out `redis-cart` in its target (`labelSelector: app!=redis-cart`). The rule of the overlays, revised: a target by kind alone only for what every Deployment needs, as the pod side of security; what goes to all but one says its exception in the target. CI notices a second `redis-cart`: `kube-linter` counts the Deployments with two replicas.
 
 ## 31. A field that leaves git and stays in the cluster
 
@@ -959,7 +961,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the warning of `kubectl apply`; `kubectl-replace` among the managers of the object (`kubectl get deploy <name> -o jsonpath='{.metadata.managedFields[*].manager}'`); the field in the live object and not in the render.
 
-**Fix (decided):** the namespaces of the scenarios are only written by `kubectl apply -k` of their overlay (and by Argo CD, Task 13), never by `replace`, `edit` or `set`; to bring one back to git, `kubectl delete -k` and apply again, which also starts Redis empty. `kubectl replace -f kubernetes-manifests/` stays for the shop by hand only. Argo CD doesn't see such a field either, nor does it help to have it apply from the server side; `Replace=true` removes it at the next sync, which nothing asks for (fault 43). Redeploying does.
+**Fix (decided):** the namespaces of the scenarios are only written by `kubectl apply -k` of their overlay (and by Argo CD, Task 13), never by `replace`, `edit` or `set`; to bring one back to git, `kubectl delete -k` and apply again, which also starts Redis empty. `kubectl replace` stays for the shop by hand only. Argo CD doesn't see such a field either, nor does it help to have it apply from the server side; `Replace=true` removes it at the next sync, which nothing asks for (fault 43). Redeploying does.
 
 ## 32. A pod that tolerates a pool but isn't sent there
 
@@ -972,9 +974,9 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** `kubectl get pods -o wide` against the label of each node (`kubectl get nodes -L pool`); a DaemonSet's desired count against the number of nodes; `count(up{job="node-exporter"})` against `count(kube_node_info)`.
 
-**Fix (decided):** every pod of the shop takes both, the toleration of `app` with its value and a `nodeSelector` on `pool: app` (a toleration with `operator: Exists` would let it onto `carga` too): in each file of `kubernetes-manifests/`, and in the base of the six overlays as one patch for every Deployment, which [`check_render.py`](../kustomize/tests/check_render.py) checks in each overlay, along with the base rendering the shop by hand. The k6 pods (watch, load, e2e) take those of `carga`. A DaemonSet that must run on every node tolerates every `NoSchedule` taint, as node-exporter, Cilium and `istio-cni` do. The agent of Chaos Mesh only goes to `app`, where the pods to break are, with its toleration and its `nodeSelector` ([`chaos-mesh-values.yaml`](../kind/chaos-mesh-values.yaml)); without them it said 1 of 1 from `sistema`, and no network fault reached the shop (fault 39). The one that has every image on its node before a campaign begins carries both too, with the pool of each (fault 56).
+**Fix (decided):** every pod of the shop takes both, the toleration of `app` with its value and a `nodeSelector` on `pool: app` (a toleration with `operator: Exists` would let it onto `carga` too): in the base of the six overlays, as one patch for every Deployment. The k6 pods (watch, load, e2e) take those of `carga`. A DaemonSet that must run on every node tolerates every `NoSchedule` taint, as node-exporter, Cilium and `istio-cni` do. The agent of Chaos Mesh only goes to `app`, where the pods to break are, with its toleration and its `nodeSelector` ([`chaos-mesh-values.yaml`](../values/chaos-mesh-values.yaml)); without them it said 1 of 1 from `sistema`, and no network fault reached the shop (fault 39). The one that has every image on its node before a campaign begins carries both too, with the pool of each (fault 56).
 
-**With the pools, CoreDNS has two candidate nodes:** the control plane and `sistema`. `kubectl rollout restart` put both new replicas on `sistema`: the old ones, still terminating on the control plane, counted for the anti-affinity, a preference only. [`up.sh`](../kind/up.sh) now deletes one of two replicas that share a node: its replacement is placed while the other one is there, and goes to the other node.
+**With the pools, CoreDNS has two candidate nodes:** the control plane and `sistema`. `kubectl rollout restart` put both new replicas on `sistema`: the old ones, still terminating on the control plane, counted for the anti-affinity, a preference only. Deleting one of the two is what separates them: its replacement is placed while the other one is there, and goes to the other node. `up.sh` did it until 2026-12-22.
 
 ## 33. A target Prometheus can't read
 
@@ -1010,7 +1012,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 ## 35. A load with fixed users that misses the worst moments
 
-**Provoked:** scenario A, with the mesh and one replica per service, under two loads at once of the same mix of pages ([`k6/lib/mix.js`](../k6/lib/mix.js)), 30 s of warm-up and 2 min of measurement each: one at a constant arrival rate, 20 page loads a second whatever the shop's latency ([`k6/load.js`](../k6/load.js)); the other with 10 fixed users, each loading a page and waiting 0.5 s before the next, ~20 a second when the shop answers at once ([`k6/lab/fixed-vus.js`](../k6/lab/fixed-vus.js)). Once with a pod-kill of the catalog; once with the catalog frozen for 10 s (`kill -STOP` of its process, [freeze a pod](../kind/README.md#freeze-a-pod)).
+**Provoked:** scenario A, with the mesh and one replica per service, under two loads at once of the same mix of pages ([`k6/lib/mix.js`](../k6/lib/mix.js)), 30 s of warm-up and 2 min of measurement each: one at a constant arrival rate, 20 page loads a second whatever the shop's latency ([`k6/load.js`](../k6/load.js)); the other with 10 fixed users, each loading a page and waiting 0.5 s before the next, ~20 a second when the shop answers at once ([`fixed-vus.js`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/k6/lab/fixed-vus.js)). Once with a pod-kill of the catalog; once with the catalog frozen for 10 s (`kill -STOP` of its process, [freeze a pod](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#freeze-a-pod)).
 
 - **With the pod-kill, both saw the same.** 61 and 60 failed pages (503, no replica could answer), a p95 of 38 and 41 ms. The 503 came at once: the fixed users got their answer as fast as ever, and went on asking at their pace.
 - **With the freeze, the fixed users saw a shop almost unharmed.** Each page that needed the catalog waited for the deadline of the proxy (1 s) and failed. The constant rate kept asking 20 pages a second, all of them slow: a p95 of 1,002 ms and 157 failed pages. The fixed users, each stuck on its page, asked ~7 a second instead of 20: a p95 of 49 ms and 59 failed pages, 2.7 times fewer.
@@ -1019,7 +1021,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** fewer requests sent while the shop was slow (the request rate drops in the same minutes as the latency rises); a p95 that stays low while the p99 jumps; a different count of failures from two generators for the same fault.
 
-**Fix (decided):** the load and the witness of the campaign ask at a constant arrival rate, the same in the four scenarios (an open model), as AGENTS.md had set; the witness is an open model too, a new user every 0.5 s. A load with fixed users stays only as the lab of this fault. A fault that fails at once (a pod-kill with the mesh) hides nothing either way; one that hangs (a gray failure that drops packets, E2b) needs the open model.
+**Fix (decided):** the load and the witness of the campaign ask at a constant arrival rate, the same in the four scenarios (an open model), as AGENTS.md had set; the witness is an open model too, a new user every 0.5 s. The load with fixed users was only the lab of this fault, and was deleted on 2026-12-23. A fault that fails at once (a pod-kill with the mesh) hides nothing either way; one that hangs (a gray failure that drops packets, E2b) needs the open model.
 
 ## 36. The load generator as the bottleneck
 
@@ -1090,11 +1092,11 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the `apply chaos` lines of the controller for one experiment, more than the pods it names; `SuccessfulCreate` events of the ReplicaSet, one per kill.
 
-**Fix (decided):** one replica with the election on, the default of the chart ([`chaos-mesh-values.yaml`](../kind/chaos-mesh-values.yaml)). `inject.py` counts the kills in the log of the controller against the pods of the experiment, and no experiment is left waiting for a restart.
+**Fix (decided):** one replica with the election on, the default of the chart ([`chaos-mesh-values.yaml`](../values/chaos-mesh-values.yaml)). `inject.py` counts the kills in the log of the controller against the pods of the experiment, and no experiment is left waiting for a restart.
 
 ## 41. A gray failure that Kubernetes sees
 
-**Provoked:** the partition of E2b without its `target` ([`chaos/lab/e2b-no-target.yaml`](../chaos/lab/e2b-no-target.yaml)): the replica drops everything it sends, to anyone. In C′ (two replicas, no circuit breaker), with the load and the witness; and in C.
+**Provoked:** the partition of E2b without its `target` ([`e2b-no-target.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/chaos/lab/e2b-no-target.yaml)): the replica drops everything it sends, to anyone. In C′ (two replicas, no circuit breaker), with the load and the witness; and in C.
 
 - **The probes failed too.** They come from the kubelet of the node, and their answers no longer got out: the replica stopped being ready after ~25 s, out of the Service, and its container was restarted, once in C and twice in C′.
 - **So C′ looked far better than it is:** 211 failed requests of the load, against 721 with the target. The user stopped failing when Kubernetes took the replica out, which is what a gray failure is defined by not having. In C, 5 purchases lost, against 15 to 22.
@@ -1116,13 +1118,13 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 - **The rule goes with the pod.** Deleting the replica and its callers, or the namespace, once the controller has let go of it, leaves nothing.
 - **An agent that can't do its part can't undo it either** (2026-12-04, with its path to containerd changed to one where nobody is, as it could happen on other machines). The fault didn't go on, and the experiment didn't go away: the controller went on trying to take off what it had never put. `kubectl delete` waited, and the namespace would have waited too.
 
-**Signals:** an experiment older than its duration (`kubectl get networkchaos -A`); `AllRecovered: False`; the rule itself, in the network of the pod, with `1 references` ([`chaos/README.md`](../chaos/README.md#by-hand)).
+**Signals:** an experiment older than its duration (`kubectl get networkchaos -A`); `AllRecovered: False`; the rule itself, in the network of the pod, with `1 references` ([how to see it](https://github.com/pgr866/microservices-demo/blob/e6da8edb/chaos/README.md#by-hand)).
 
 **Fix (decided):** `inject.py` waits for `AllRecovered` up to 30 s past the duration, and the run isn't valid without it; it deletes the experiment and checks that it is gone; and the next run doesn't start while one is left. The duration stays in the object, so that the fault ends without the script. One that Chaos Mesh can't undo is let go of by force between two runs ([`campaign.py`](../campaign/campaign.py)), only because its pods are deleted right after. Before uninstalling Chaos Mesh, no experiment may be left.
 
 ## 43. Synced and healthy, with the shop down
 
-**Provoked:** scenario A as an application that follows git by itself ([`argocd/lab/application-a.yaml`](../argocd/lab/application-a.yaml)), with `selfHeal`, which undoes what is changed by hand, and then three changes by hand with `kubectl`.
+**Provoked:** scenario A as an application that follows git by itself ([`application-a.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/lab/application-a.yaml), since deleted), with `selfHeal`, which undoes what is changed by hand, and then three changes by hand with `kubectl`.
 
 - **A field that git says** (`REQUEST_TIMEOUT` of `frontend`): back in 0.7 s.
 - **A field that git doesn't mention** (`LOG_LEVEL=debug` in `frontend`): never seen. It was still there after ten syncs, each `Succeeded`, and `kubectl diff` doesn't show it either (fault 31).
@@ -1149,7 +1151,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** `Synced` and `Healthy` aren't it. The message of the last sync (`status.operationState.message`), the commit it is working on, and the shop.
 
-**Fix (decided):** `refresh: true` in the retries of every application. The render is checked before it gets to `main` ([`check_render.py`](../kustomize/tests/check_render.py), in CI, which counts the Deployments of each overlay and looks for labels in the selectors). And no commit reaches a scenario by itself ([ADR 0008](adr/0008-scenarios-deployed-on-request.md)).
+**Fix (decided):** `refresh: true` in the retries of every application. The render is checked in the CI before it gets to `main`. And no commit reaches a scenario by itself ([ADR 0008](adr/0008-scenarios-deployed-on-request.md)).
 
 ## 45. A tool that is never the same twice
 
@@ -1171,7 +1173,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 - **The application deleted by hand, the same:** 29 s. It carries a note (a finalizer) that has Argo CD delete its objects first. Without the note, it only forgets them, and they go on running.
 - **Nothing asks.** It is what a namespace in git means, and what makes `down` a single command. In the middle of a run it would be the end of the run.
 
-**Fix (decided):** the ApplicationSet may write applications, never delete them (`applicationsSync: create-update`): out of the list, C stayed up, and it isn't deleted either if its own file leaves git (`Prune=false`). A scenario is only taken down by `scenario.py`, or with its session. The other side of it: deleting the ApplicationSet left two of its applications behind, which the end of the session now deletes by name ([`argocd/session.sh`](../argocd/session.sh)).
+**Fix (decided):** the ApplicationSet may write applications, never delete them (`applicationsSync: create-update`): out of the list, C stayed up, and it isn't deleted either if its own file leaves git (`Prune=false`). A scenario is only taken down by `scenario.py`, or with the whole cluster. The other side of it: deleting the ApplicationSet left two of its applications behind, which have to be deleted by name (in AKS, a Job does it: [`nothing-left.yaml`](../terraform/modules/argocd/objects/templates/nothing-left.yaml)).
 
 ## 47. A script applied by hand that git puts back
 
@@ -1254,7 +1256,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** the slowest pages before the neighbor, against those of other runs of the same scenario; the CPU of the machine that isn't of any pod (`node_cpu_seconds_total` less that of the containers: 0.5 to 1 in a quiet run, 2 to 3.7 in that one); `free -m`; the failed probes of pods that have nothing to do with each other (`kubectl get events -A`).
 
-**Fix (decided):** in kind, nothing else on the machine while it measures, the memory looked at before (the API server restarted if it has grown, [`kind/README.md`](../kind/README.md#argo-cd)), and each run twice. In AKS each node is a machine of its own, and no one else is on it.
+**Fix (decided):** in kind, nothing else on the machine while it measures, the memory looked at before (the API server restarted if it has grown, [`kind/README.md`](../kind/README.md#before-measuring)), and each run twice. In AKS each node is a machine of its own, and no one else is on it.
 
 ## 53. A load that goes on without its run
 
@@ -1301,11 +1303,11 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 **Provoked:** the image of a service removed from one of the two nodes of the shop (`crictl rmi`), with the cluster at rest.
 
 - **The cluster has nothing to say.** An image that no pod uses isn't missed by anyone, and the node is `Ready`.
-- **The pod that lands there,** which the scheduler decides anew with each deployment, doesn't start in kind (`ErrImageNeverPull`), and in AKS it downloads the image then.
+- **The pod that lands there,** which the scheduler decides anew with each deployment, downloads the image then. When it was provoked, kind ran images built on this computer, in no registry, and the pod didn't start.
 
 **What it would cost:** in AKS, the download of an image inside the time that a pod takes to be ready. The recovery of E2 would be that of the registry, in some runs and not in others.
 
-**Signals:** `Pulling` in the events of a pod, for whoever looks; `ErrImageNeverPull`.
+**Signals:** `Pulling` in the events of a pod, for whoever looks.
 
 **Fix (decided):** before the first run, the batch puts a DaemonSet in each pool whose pod mounts every image that its pods may need as a volume. The kubelet has to have them, or fetch them, before it starts, and nothing of them is run, so it works with images that don't even have a shell. Here it stopped after 4 s, saying the node and the image.
 
@@ -1378,7 +1380,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** none in the pod, nor in Kyverno: it was admitted. Only reading the policy, or the images of a pod that is running against what the CD signed.
 
-**Fix (decided, [ADR 0023](adr/0023-what-a-signature-says.md)):** the policy asks for the signature of every image (`matchImageReferences: expression: "true"`) and its check looks at the three kinds of containers. The CI fails with a policy that asks it of fewer, or only warns, or lets in when Kyverno doesn't answer ([`ci/checks.py`](../ci/checks.py), `jobs`). The images of others that run in B and D are copied and signed by the CD, and the CI checks that none is left out (`published`).
+**Fix (decided, [ADR 0023](adr/0023-what-a-signature-says.md)):** the policy asks for the signature of every image (`matchImageReferences: glob: "*"`) and its check looks at the containers and at those of start; Kyverno refuses by itself any other that no check verified. The CI fails with a policy that asks it of fewer, or only warns, or lets in when Kyverno doesn't answer ([`ci/checks.py`](../ci/checks.py), `jobs`). The images of others that run in B and D are copied and signed by the CD, and the CI checks that none is left out (`published`).
 
 ## 62. A slow «yes» that becomes a «no»
 
@@ -1416,17 +1418,17 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 - **Its route was accepted by its Gateway,** and «not resolved»: the Service where it sends wasn't there (nor the namespace that lets it in).
 - **Argo CD gave the entrance as ill** (`Degraded`): the check of health that it brings for a route also asks that.
-- **And the session never ended:** the application that holds them all waits for each one to be healthy, wave after wave, and `argocd/session.sh` for that one. Without a word of error: «waiting for healthy state».
+- **And the session never ended:** the application that holds them all waits for each one to be healthy, wave after wave, and [`session.sh`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/session.sh), since deleted, for that one. Without a word of error: «waiting for healthy state».
 
 **What it would cost:** no session, until somebody deployed the scenario of production by hand, which the session itself is needed for.
 
 **Signals:** the application of the entrance `Degraded` with «Caused by HTTPRoute»; the route with `ResolvedRefs=False` and «RefNotPermitted».
 
-**Fix:** a check of health of our own for the routes (`kind/argocd-values.yaml`): healthy once its Gateway accepts it, ill if it refuses it, and where it sends, if it isn't there yet, in its message. Whether production is up is the business of production.
+**Fix:** a check of health of our own for the routes (`values/argocd-values.yaml`): healthy once its Gateway accepts it, and ill if it refuses it. Whether production is up is the business of production.
 
 ## 65. A session that goes on reading the branch before
 
-**Seen in kind, moving an open session from the branch of the work to a lab branch at the same commit,** to try the production that follows git ([`argocd/session.sh`](../argocd/session.sh) `start <the lab branch> c`, over the session that was there).
+**Seen in kind, moving an open session from the branch of the work to a lab branch at the same commit,** to try the production that follows git ([`session.sh`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/session.sh), since deleted, `start <the lab branch> c`, over the session that was there).
 
 - **The application that holds the session took the new branch,** and said `Synced` and `Healthy`.
 - **What it holds didn't:** the ApplicationSet, istiod and the scenario of production went on reading the branch before, 40 s and a minute later, without a word. A commit pushed to the new branch would have reached nobody.
@@ -1456,7 +1458,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 ## 67. An interval that covers less than it says
 
-**Seen comparing the analysis with R** ([`analysis/reference/`](../analysis/README.md#the-referee)), on two runs against two, the size of the [pilot](notas/pilot.md): the seconds until the user is served again, 3.3 and 4.0 in one scenario, 3.8 and 4.1 in the other.
+**Seen comparing the analysis with R** ([`analysis/reference/`](../analysis/README.md#r-as-the-referee)), on two runs against two, the size of the [pilot](notas/pilot.md): the seconds until the user is served again, 3.3 and 4.0 in one scenario, 3.8 and 4.1 in the other.
 
 - **The first version of the analysis** gave the shift, −0.3 s, with a 95 % interval from −0.8 to 0.2: the smallest and the largest of the four differences.
 - **R 4.6** gave the same shift, and an interval from −∞ to ∞, which covers 100 %.
@@ -1516,7 +1518,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** `<unknown>` in `kubectl get hpa`; `ScalingActive False` with `FailedGetContainerResourceMetric`; `kubectl get apiservice v1beta1.metrics.k8s.io` False, `MissingEndpoints`; a namespace `Terminating` with nothing in it.
 
-**Fix:** metrics-server at rest in kind, by Argo CD, which brings it back in seconds if it goes, and with `--kubelet-insecure-tls` ([`kind/metrics-server-values.yaml`](../kind/metrics-server-values.yaml)). `autoscaling/demo.py` asks before measuring that it answers for every node, and says no to a run where the autoscaler missed a reading; the CI looks that kind has it, and AKS doesn't get a second one.
+**Fix:** metrics-server at rest in kind, by Argo CD, which brings it back in seconds if it goes, and with `--kubelet-insecure-tls` ([`values/kind/metrics-server-values.yaml`](../values/kind/metrics-server-values.yaml)). `autoscaling/demo.py` asks before measuring that it answers for every node, and says no to a run where the autoscaler missed a reading; the CI looks that kind has it, and AKS doesn't get a second one.
 
 ## 71. An autoscaler that reads the proxy, or nothing
 
@@ -1536,7 +1538,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 ## 72. Argo CD and the autoscaler fight over the pods
 
-**Provoked in kind,** with D as the production of the session (`argocd/session.sh production d`), which follows git by itself and puts back what is changed by hand, and an autoscaler with a minimum of 3 pods of `frontend`, where git says 2: what an autoscaler does with load, without load.
+**Provoked in kind,** with D as the production of the session (now `argocd/scenario.py production boutique-d`), which follows git by itself and puts back what is changed by hand, and an autoscaler with a minimum of 3 pods of `frontend`, where git says 2: what an autoscaler does with load, without load.
 
 - **Every 15 s,** the autoscaler set 3 pods, and Argo CD, 2 to 5 s later, 2 again: 12 changes of the Deployment and some 16 pods created and killed in the first 2 minutes, each one with its 5 s of pause before stopping.
 - **Then Argo CD waited longer each time:** after the first minute it put them back once more a minute later, then two and a half minutes after that, and not again in the four that followed; the pauses go on growing, up to minutes, but it doesn't give up. The application went from `OutOfSync` to `Synced` and back, never still.
@@ -1547,5 +1549,5 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** the `generation` of the Deployment going up by itself; `SuccessfulRescale` of the autoscaler and syncs of Argo CD alternating; pods created and deleted with nothing failing.
 
-**Fix:** who writes each field. [`argocd/lab/application-autoscaled.yaml`](../argocd/lab/application-autoscaled.yaml) is D with the autoscaler in git, and tells Argo CD not to compare the pods of `frontend` (`ignoreDifferences`) nor to write them when it syncs (`RespectIgnoreDifferences`). With 80 page loads a second for 4 min, the autoscaler took `frontend` from 2 to 5 pods and Argo CD stayed `Synced` all along, without touching one. The template of the production doesn't change: no scenario has an autoscaler.
+**Fix:** who writes each field. [`application-autoscaled.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/lab/application-autoscaled.yaml), since deleted, is D with the autoscaler in git, and tells Argo CD not to compare the pods of `frontend` (`ignoreDifferences`) nor to write them when it syncs (`RespectIgnoreDifferences`). With 80 page loads a second for 4 min, the autoscaler took `frontend` from 2 to 5 pods and Argo CD stayed `Synced` all along, without touching one. The template of the production doesn't change: no scenario has an autoscaler.
 

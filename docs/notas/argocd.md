@@ -1,6 +1,6 @@
 # GitOps: Argo CD
 
-Task 13: that the cluster deploys what is in git, and only that. [Argo CD](https://argo-cd.readthedocs.io) in kind, the tools and the scenarios deployed from this repository, and a run with it working. Everything was done on the kind cluster on 2026-12-02, at 20 page loads a second, against a lab branch on GitHub since deleted. The faults provoked are in the [fault catalog](../fault-catalog.md) (43 to 48); the decision that shapes the rest, in [ADR 0008](../adr/0008-scenarios-deployed-on-request.md); the commands, in [`argocd/README.md`](../../argocd/README.md) and [`kind/README.md`](../../kind/README.md#argo-cd). This note keeps the model, the measurements and what they mean for the experiment.
+Task 13: that the cluster deploys what is in git, and only that. [Argo CD](https://argo-cd.readthedocs.io) in kind, the tools and the scenarios deployed from this repository, and a run with it working. Everything was done on the kind cluster on 2026-12-02, at 20 page loads a second, against a lab branch on GitHub since deleted. The faults provoked are in the [fault catalog](../fault-catalog.md) (43 to 48); the decision that shapes the rest, in [ADR 0008](../adr/0008-scenarios-deployed-on-request.md); the commands, in [`argocd/README.md`](../../argocd/README.md) and [`kind/README.md`](../../kind/README.md). This note keeps the model, the measurements and what they mean for the experiment.
 
 ## What it is
 
@@ -35,7 +35,7 @@ It compares the fields that are in git, as `kubectl diff` does, and a field with
 
 ## How it is used here (decided)
 
-**The tools follow git by themselves,** the three on: Prometheus and Grafana with `observability/`, Chaos Mesh and k6's namespace, also at rest; and in a session, Istio, Kyverno and its policies. The same charts, versions and values of `kind/` as before, which are those that will go to AKS. Argo CD adopted Prometheus, Chaos Mesh and k6 as Helm and `kubectl` had left them, without restarting a pod.
+**The tools follow git by themselves,** the three on: Prometheus and Grafana with `observability/`, Chaos Mesh and k6's namespace, also at rest; and in a session, Istio, Kyverno and its policies (since 23 December 2026, these are always there too, and there are no sessions to open and close). The same charts, versions and values (`values/`) as before, which are those that will go to AKS. Argo CD adopted Prometheus, Chaos Mesh and k6 as Helm and `kubectl` had left them, without restarting a pod.
 
 **The scenarios wait to be asked for** (ADR 0008): the ApplicationSet lists the six, and `scenario.py up` deploys one, from scratch and at the latest commit. Nothing follows git in the middle of a run.
 
@@ -60,7 +60,7 @@ It goes to the limitations of the thesis, with Chaos Mesh's.
 
 ## Prometheus, lighter
 
-Deploying a scenario for each run was going to fill the memory of Prometheus: the series of a pod stay in it two or three hours after the pod is gone, and eight deployments in two hours took it to ~1 GiB of 1.5. Most of those series were read by no one. Now each source has a list of what to keep (`kind/prometheus-values.yaml`, `observability/monitors.yaml`):
+Deploying a scenario for each run was going to fill the memory of Prometheus: the series of a pod stay in it two or three hours after the pod is gone, and eight deployments in two hours took it to ~1 GiB of 1.5. Most of those series were read by no one. Now each source has a list of what to keep (`values/prometheus-values.yaml`, `observability/monitors.yaml`):
 
 | | Before | Now |
 |---|---|---|
@@ -115,7 +115,7 @@ Alone, A gives the numbers of before; next to another scenario, a second more, w
 
 **The six scenarios** went up from the same definition; in B and D, through the whole admission. In D, B and A0, the e2e Job passed its 78 checks. And the run check earned its place before the runs: it is what found the application of Kyverno being put back again and again (fault 45).
 
-**The merge, rehearsed.** The files of this branch say `main`, where they weren't yet. So everything was tried with the revision changed in the cluster, and the merge itself with a lab branch in the place of `main`: before the merge, the application `tools` says `app path does not exist` and touches nothing; 208 s after it, with nobody doing anything, the five applications were Synced and Healthy, on the same pods. From an empty cluster, the two files of [`argocd/README.md`](../../argocd/README.md#at-rest) had the tools up in 108 s.
+**The merge, rehearsed.** The files of this branch say `main`, where they weren't yet. So everything was tried with the revision changed in the cluster, and the merge itself with a lab branch in the place of `main`: before the merge, the application `tools` says `app path does not exist` and touches nothing; 208 s after it, with nobody doing anything, the five applications were Synced and Healthy, on the same pods. From an empty cluster, the two files of [`argocd/README.md`](../../argocd/README.md#the-tools) had the tools up in 108 s.
 
 ## What it means for the experiment
 
@@ -126,6 +126,6 @@ Alone, A gives the numbers of before; next to another scenario, a second more, w
 
 ## Pending
 
-- **AKS** (Task 7, written and tried on kind, [terraform.md](terraform.md)): Terraform installs Argo CD and applies the three files of `argocd/` by hand here; what changes there (what some tools reserve, three replicas of Kyverno, the memory of Prometheus, the images) goes in with one parameter, `aks`, of the two applications that hold the rest.
-- **The images of the registry** (Task 10): one component, which the ApplicationSet adds to every scenario ([`argocd/README.md`](../../argocd/README.md#the-images-of-the-registry)), that of the registry of GitHub, in kind since the second block of Task 10 and in AKS too ([ADR 0027](../adr/0027-aks-reads-the-registry-of-github.md)).
+- **AKS** (Task 7, written and tried on kind, [terraform.md](terraform.md)): Terraform installs Argo CD and applies the three files of `argocd/`, which `kind/up.sh` applies here; what changes there (what some tools reserve, three replicas of Kyverno, the memory of Prometheus, the images) goes in with one parameter, `aks`, of the two applications that hold the rest.
+- **The images of the registry** (Task 10): one component, which the base of the scenarios takes ([`images-ghcr`](../../kustomize/components/images-ghcr/kustomization.yaml)), that of the registry of GitHub, in kind since the second block of Task 10 and in AKS too ([ADR 0027](../adr/0027-aks-reads-the-registry-of-github.md)).
 - **`main` protected** on GitHub, once CI is there (Task 6).

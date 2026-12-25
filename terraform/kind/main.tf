@@ -10,7 +10,7 @@ variable "revision" {
 }
 
 variable "aks" {
-  description = "With the values of aks/: whether what isn't the shop fits in its machine (cluster.yaml)."
+  description = "With the values of values/aks/: whether what isn't the shop fits in its machine (cluster.yaml)."
   type        = bool
   default     = true
 }

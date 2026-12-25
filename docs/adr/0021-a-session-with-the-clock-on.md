@@ -5,7 +5,7 @@
 
 ## Context
 
-The steps of the first session ([`terraform/README.md`](../../terraform/README.md#the-first-session)) were written for somebody who reads each plan and types «yes». Read in a hurry, that yes approves whatever the plan says. And the session isn't always run by who reads: the commands may be launched by a program, or by somebody else, while the author is away.
+The steps of the first session ([`terraform/README.md`](../../terraform/README.md#a-session)) were written for somebody who reads each plan and types «yes». Read in a hurry, that yes approves whatever the plan says. And the session isn't always run by who reads: the commands may be launched by a program, or by somebody else, while the author is away.
 
 With the machines on, the worst that can happen isn't a «no» but a cluster that nobody remembers: 0.40 € an hour, ~290 € a month, the whole credit in nine days. The warning of what is spent arrives 8 to 24 hours late ([ADR 0018](0018-terraform-by-what-lives-together.md)), and a session without the second factor can create and can't delete.
 

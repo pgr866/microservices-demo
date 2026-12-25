@@ -1,6 +1,6 @@
 # 0025. The scenarios of kind run the images of the registry, B and D ask for their signature, and Kyverno's time is counted per pod
 
-- Status: Accepted
+- Status: Accepted; since 2026-12-22 the base takes the component of the images itself, and nothing runs images built on this computer
 - Date: 2026-12-06
 
 ## Context

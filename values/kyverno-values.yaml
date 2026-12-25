@@ -1,0 +1,26 @@
+# Kyverno, which checks each new pod against our policies (kustomize/policies). Its version is in
+# argocd/tools.
+
+# Only in B and D: for the other namespaces, Kubernetes doesn't even ask it.
+config:
+  webhooks:
+    namespaceSelector:
+      matchLabels:
+        security: "on"
+
+# Nothing uses them: our policies only accept or refuse, they don't create, change or delete.
+backgroundController:
+  enabled: false
+cleanupController:
+  enabled: false
+
+# The chart reserves 100m for each, too much for AKS. The one of admission used 24m at most.
+admissionController:
+  container:
+    resources:
+      requests:
+        cpu: 25m
+reportsController:
+  resources:
+    requests:
+      cpu: 25m

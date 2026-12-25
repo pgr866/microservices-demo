@@ -1,10 +1,8 @@
 #!/bin/sh
-# The checks of checks.py in the image of its tools, which Docker builds again only if ci/ has changed.
+# The checks of checks.py, in the image of its tools. What they download is kept in ci-cache/.
 #
 #   ci/run.sh                  # every check
 #   ci/run.sh linter plans     # only these
-#
-# What they download is kept in ci-cache/. In GitHub Actions, their table goes to the summary of the run.
 set -eu
 cd "$(dirname "$0")/.."
 docker build --quiet --target platform --tag ci ci > /dev/null

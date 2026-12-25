@@ -28,14 +28,8 @@
       enabled: false,
     },
     {
-      // The sandbox image of the kind nodes, which the pods of kind/lab/ use
-      // because the nodes already have it: it goes with the node image.
-      matchPackageNames: ['registry.k8s.io/pause'],
-      enabled: false,
-    },
-    {
-      // Built locally by kind/load-images.sh for kubernetes-manifests/ and
-      // kustomize/base: in no registry, and the same name on Docker Hub isn't ours.
+      // The names of kustomize/base, which kustomize/components/images-ghcr points at the
+      // registry of GitHub: the same names on Docker Hub aren't ours.
       matchPackageNames: ['boutique/*'],
       enabled: false,
     },

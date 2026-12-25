@@ -1,21 +1,16 @@
-{{- /* In AKS only with a scenario of production. Without one, as in the campaign, there is no public address: nothing from the
-internet reaches the machine where k6 and Prometheus are, and Let's Encrypt isn't asked for a certificate that nobody would use
-(ADR 0030). In kind it has none anyway, and it is always there. */ -}}
 {{- if or (not .Values.aks) .Values.production }}
 {{- $host := ternary (printf "%s.%s.cloudapp.azure.com" .Values.azure.label .Values.azure.region) .Values.kind.host .Values.aks -}}
-# The entrance: istiod sees this Gateway and makes for it a Deployment and a Service, shop-istio, with a proxy of the same
-# image and version as the mesh (../kind/istiod-values.yaml). Its identity in the mesh is its ServiceAccount, so it
-# reaches the frontend of B and D with mTLS STRICT and their rules by identity as they are: frontend lets in any of the
-# mesh. It ends the TLS, and says so to frontend in X-Forwarded-Proto, over whatever the client sent.
+# The door: Istio makes a proxy from it, one more of the mesh, so B and D let it in with all their security. In AKS it is only
+# there with a scenario of production: without one, nothing has a public address (ADR 0030).
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
   name: shop
   annotations:
-    # cert-manager makes from this the certificate of the listener https, in the Secret that it names.
+    # Who signs the certificate (certificates.yaml).
     cert-manager.io/issuer: {{ ternary "letsencrypt" "test-authority" .Values.aks }}
     {{- if not .Values.aks }}
-    # In kind nothing gives an address of outside to a LoadBalancer, and Argo CD would wait for it for ever (fault 43).
+    # Kind has no public addresses to give, and Argo CD would wait for one for ever (fault 43).
     networking.istio.io/service-type: ClusterIP
     {{- end }}
 spec:
@@ -23,17 +18,13 @@ spec:
   {{- if .Values.aks }}
   infrastructure:
     annotations:
-      # On the Service that istiod makes: Azure gives its public address the name <label>.<region>.cloudapp.azure.com.
       service.beta.kubernetes.io/azure-dns-label-name: {{ .Values.azure.label }}
-      # How the balancer of Azure knows that the entrance is there. It asks each port as its appProtocol says, and istiod
-      # writes http and https: a GET of /, which has to answer 200. By HTTP the entrance answers 301, and by HTTPS it only
-      # speaks to whoever says its name: Azure would take both for down, and let nothing in, without a word (seen in the
-      # Service that istiod made in kind, and in the documentation of the cloud provider of Azure). A connection is enough.
+      # Azure looks whether each port is there by opening a connection. By default it asks for the page and waits for a 200,
+      # and the entrance answers 301 by HTTP: it would take it for down, and let nobody in.
       service.beta.kubernetes.io/port_80_health-probe_protocol: Tcp
       service.beta.kubernetes.io/port_443_health-probe_protocol: Tcp
   {{- end }}
   listeners:
-    # By plain HTTP only to be sent to HTTPS (routes.yaml), and, in AKS, for Let's Encrypt to check the name.
     - name: http
       hostname: {{ $host }}
       port: 80
@@ -43,7 +34,6 @@ spec:
       port: 443
       protocol: HTTPS
       tls:
-        mode: Terminate
         certificateRefs:
           - name: shop-tls
 {{- end }}

@@ -1,7 +1,5 @@
-# Lab: six short runs, ~21 min in all, to try campaign.py itself and to see it fail (faults 53 to 56 of
-# docs/fault-catalog.md), and what is repeated after a change that could move a measure (AGENTS.md, section
-# 2). Their numbers are worth little: the shop has had 30 s to warm up. The pod-kill also in B and D, where the
-# admission of the new pod asks Kyverno for the signature of its images (Task 10).
+# Six short runs, ~23 min: what is repeated in kind after a change that could move a measure. The numbers are worth little,
+# since the shop has had 30 s to warm up.
 name = "short"
 sessions = [1]
 seed = "lab"

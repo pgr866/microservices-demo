@@ -229,15 +229,13 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ci-cache
-          key: platform-${{ hashFiles('argocd/*/templates/*.yaml', 'kind/README.md', 'kind/cluster.yaml', 'terraform/**/.terraform.lock.hcl', 'ci/checks.py') }}
+          key: platform-${{ hashFiles('argocd/*/templates/*.yaml', 'kind/up.sh', 'kind/cluster.yaml', 'terraform/**/.terraform.lock.hcl', 'ci/checks.py') }}
           restore-keys: platform-
 
       - name: Run the checks
         run: ci/run.sh
 
-  # The analysis of the campaign (analysis/): that its statistics give what R gave, that it finds what was planted in
-  # campaigns made up and not what wasn't, and that it reads the pilot as campaign/tables.py does. In its own image,
-  # with numpy, scipy and matplotlib by their hashes, which isn't one of those that the CD builds.
+  # The analysis of the campaign: that its statistics give what R gives, and that it finds what is there and not what isn't.
   analysis:
     name: analysis
     runs-on: ubuntu-24.04

@@ -1,14 +1,9 @@
-"""A GitHub and an Azure that aren't there, for azure/infra.py: what the job of infra.yaml would be told by them.
+"""A GitHub and an Azure that aren't there, for azure/infra.py. checks.py changes one thing each time, and the question that
+it is for has to say no.
 
-checks.py gives it to the questions as it has to be, and then with one thing different each time: the question that it is for has
-to say no. It writes down whatever it is asked for, and refuses what it doesn't know. What it proves is that the questions see
-the difference, and that nothing but reading is asked for. Not that Azure answers so: it is written from its documentation,
-and put right with what the real ones answered.
-
-To create and destroy (checks.py, pipeline), it is told the file of the Terraform that isn't there (fake_terraform.py): the
-cluster is there when its state has it, and with it what Azure counts and the cluster itself, whose API server answers what
-azure/infra.py asks it. What who tries it can change there: "refuses" (how many times the cluster refuses the pass before it
-takes it), "apps" (the applications of Argo CD that are still there, as {name: finalizer}) and "left" (what it sees once destroyed).
+To create and destroy, it is told the file of the Terraform that isn't there (fake_terraform.py): the cluster is there when its
+state has it. refuses is how many times the cluster refuses the pass; apps, the applications of Argo CD that don't go; and left,
+what it sees once destroyed.
 """
 import base64
 import json

@@ -1,7 +1,7 @@
-# The branch, tag or commit of this repository that the applications read. ../tools.yaml gives them its own;
-# this one is for rendering the chart by hand (helm template argocd/tools).
+# For rendering it by hand (helm template argocd/tools). In the cluster, ../tools.yaml gives the values.
+
+# The branch, tag or commit that the applications read.
 revision: main
 
-# Whether the cluster is the one of AKS: then the files of values of ../../aks go over those of kind/. Terraform gives it (../../terraform/modules/argocd). In kind
-# nobody does, and what comes out is the same as without it.
+# In AKS Terraform says true, and values/aks/ counts too.
 aks: false

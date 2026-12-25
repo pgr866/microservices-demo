@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
 """An az and a gh that only remember: enough of both to run terraform/bootstrap.sh and azure/left.py without an account.
 
-checks.py puts it first in the PATH under both names. It keeps what is created in a file, $FAKE_AZURE, and refuses any
-command or option that it doesn't know. What it proves is what the scripts do with the answers, and what they ask for.
-Not that Azure would answer so: it is written from its documentation, by the same people as the scripts. What a session
-would have left behind is in its "left", put there by who tries it: {"type", "name", "resourceGroup"}, and "late" for what
-the list of the subscription doesn't have yet. And the passes that it gives, in "without": the services for which the second
-factor wasn't asked ("arm", or the address of one), or "all" when nobody has entered.
+checks.py puts it first in the PATH under both names. It keeps what is created in a file, $FAKE_AZURE, and refuses what it
+doesn't know. In that file, left is what a session left behind, and without, the passes without the second factor.
 """
 import base64
 import json

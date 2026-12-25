@@ -1,17 +1,12 @@
-# The infrastructure in Azure, by hand: it gets in without any password, says what its identity may do there, plans the
-# cluster for real and, when it is asked, creates or destroys the cluster and Argo CD (azure/infra.py, ADR 0020 and 0031).
+# The infrastructure in Azure, by hand and without any password: what its identity may do there, and the cluster and Argo CD,
+# created or destroyed (azure/infra.py, ADR 0020 and 0031).
 #
 #   gh workflow run infra.yaml                                  # ask: the questions. It creates nothing
 #   gh workflow run infra.yaml -f do=create -f revision=main    # plan, and once its summary has been seen, create
 #   gh workflow run infra.yaml -f do=destroy                    # Argo CD and the cluster, and what it sees then
 #
-# The author approves each job, in the page of the run: to create, two, the one that plans and, once its summary is read, the one
-# that pays. Never by itself: a merge would create a cluster outside of a session. Its net is that of the computer of the author,
-# armed before creating (terraform/README.md).
-#
-# It only exists once it is in main, and the environment admits no other branch: it can't be tried in a pull request. The CI
-# tries the script with a GitHub, an Azure and a Terraform that aren't there, and looks at what is written here (ci/checks.py,
-# jobs, infra and pipeline).
+# The author approves each job, in the page of the run: to create, the one that plans and, once its summary is read, the one that
+# pays. Before creating, the net of the computer of the author is armed (terraform/README.md).
 name: Infra
 on:
   workflow_dispatch:
@@ -28,7 +23,7 @@ on:
 
 permissions: {}
 
-# Two at once would ask for the same state. The second one waits: cut halfway, the first one could leave it locked.
+# Two at once would ask for the same state: the second one waits.
 concurrency:
   group: infra
   cancel-in-progress: false
@@ -39,18 +34,17 @@ jobs:
     if: inputs.do != 'destroy'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # What Azure looks at. Its rules, which Azure doesn't see, are of GitHub: somebody approves it, and only from main.
+    # Somebody has to approve it, and only from main.
     environment: azure
     permissions:
       contents: read
-      # To ask GitHub for the paper that says who this job is. It lets write nothing.
+      # To ask GitHub for the paper that says who this job is, which Azure changes for a pass.
       id-token: write
-    # The summary of what it would create, which the author approves in the next job: never the plan, which has the numbers
-    # of the account, and doesn't go from one job to another.
+    # The summary of what it would create, and never the plan, which has the numbers of the account.
     outputs:
       approved: ${{ steps.plan.outputs.approved }}
     steps:
-      # The only code of others in the job that has the pass. No cache either: what another job left isn't brought here.
+      # The only code of others next to the pass.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -58,8 +52,8 @@ jobs:
       - name: The tools
         run: docker build --target infra --tag infra ci
 
-      # exec: to cancel a run, GitHub tells only the shell, and Terraform has to know to let go of the state. What is typed in
-      # the form goes by the environment, never written into the command.
+      # exec: to cancel a run, GitHub tells only the shell, and Terraform has to let go of the state. What is typed in the form
+      # goes by the environment, never into the command.
       - name: Get into Azure, and plan
         id: plan
         env:

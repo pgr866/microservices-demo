@@ -1,6 +1,5 @@
-"""The figures of the analysis: for each hypothesis, the value of each scenario in each round, a dot each, and its
-median as a short line. For H1, also the quotient of each round, with the margin. Static SVG, one colour: the
-scenario is the position, not the colour, and the axes say what each dot is."""
+"""The figures of the analysis: for each hypothesis, a dot for each round of each scenario, and its median as a line. For H1,
+also the quotient of each round, with the margin."""
 import math
 
 import matplotlib

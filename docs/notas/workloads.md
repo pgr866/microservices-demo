@@ -26,7 +26,7 @@ deployment/productcatalogservice
 
 ## How it fails
 
-What the user (the [`watch`](../../kind/README.md#watch-the-shop) pod, ten requests a second to a product page) saw in each case:
+What the user (the [`watch`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#watch-the-shop) pod, ten requests a second to a product page) saw in each case:
 
 | Event | The user saw | Why |
 |---|---|---|
@@ -50,7 +50,7 @@ Three lessons come out of it:
 
 ## How it is measured
 
-- **What the user sees:** the `watch` pod ([`kind/watch/`](../../kind/watch/watch.js)), which prints the time of each change of answer and how long the previous one lasted.
+- **What the user sees:** the `watch` pod ([`kind/watch/`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/watch/watch.js)), which prints the time of each change of answer and how long the previous one lasted.
 - **What Kubernetes says:** `kubectl rollout status` and `history`; `kubectl describe pod` (`Last State`, `Exit Code`, events); `kubectl logs --previous`, the logs of the container that stopped; the conditions of the pod (`Ready` and when it changed) and its EndpointSlices.
 - **The exit code** says who stopped a container: 1 is the app, 143 is SIGTERM and 137 SIGKILL (the kubelet, or the kernel for memory). The JVM of `adservice` returns 143 on every normal stop.
 - **The kubelet's metrics:** `/api/v1/nodes/<node>/proxy/metrics/probes` has the duration of each probe (`prober_probe_duration_seconds`) and the count by result; `.../metrics/cadvisor` has the CPU periods throttled by the limit.

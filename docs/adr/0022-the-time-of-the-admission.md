@@ -1,6 +1,6 @@
-# 0022. The time of the admission of a pod comes from Kyverno and istiod; what the API server does inside, only from kind
+# 0022. The time of the admission of a pod comes from Kyverno and istiod
 
-- Status: Accepted; what Kyverno's time is divided by, replaced by [0025](0025-the-scenarios-run-the-images-of-the-registry.md)
+- Status: Accepted; what Kyverno's time is divided by, replaced by [0025](0025-the-scenarios-run-the-images-of-the-registry.md); the API server isn't read any more since 23 December 2026 (below)
 - Date: 2026-12-05
 
 ## Context
@@ -24,6 +24,8 @@ Three ways out were weighed:
 **The API server stays as the whole picture, only where it is one.** Its two rules say nothing where the one that answers has started at another time more than once in half an hour (`process_start_time_seconds`): in AKS, always; in kind, only after a second restart in that time. Not where its counter goes back: that only happens if pods were created in between (fault 59). What it does inside (the quota, Pod Security, the LimitRange) is measured in kind, and the memoria says it so.
 
 **The question `counters` of a session keeps asking whether the API server is one,** by the same sign as the rules. In AKS its «no» is only written down, if its rules say nothing; if they still give numbers, it is put right from here. Whether Kyverno and istiod gave a time for the pod of the kill is asked by `kill`.
+
+**Since 23 December 2026, nobody reads the API server,** nor asks `counters`: in AKS, where the campaign runs, its two rules would always be empty, and what they had to say in kind is in the table below and in the [security note](../notas/security.md).
 
 **Tried in kind on 5 December 2026,** a pod-kill of the catalog in each scenario:
 

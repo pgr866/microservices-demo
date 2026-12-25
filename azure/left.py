@@ -1,23 +1,12 @@
 #!/usr/bin/env python3
-"""Ask Azure whether anything of a session is still there, which is the only question that costs money if it is forgotten.
-
-It asks Azure and not Terraform, nor the cluster, which by then is gone: «Destroy complete!» speaks of what Terraform
-remembers having created, and of nothing else. It only reads, and it is free.
+"""Ask Azure whether anything of a session is still there. Terraform only speaks of what it remembers.
 
     python3 azure/left.py                   # at the end of a session
 
-Four questions, none of which is enough alone:
+It asks for the groups, for every thing in the subscription, for each kind of thing that is paid for, and for how many CPUs and
+addresses Azure counts as used. What has just been deleted may take a while to go: it asks again for up to 5 min (--wait).
 
-- Whether this is the right account. In another one there is nothing either, and everything would look fine: what always
-  lives there (terraform/bootstrap.sh) has to be there.
-- Which groups and which things there are in the whole subscription, against those that stay for good.
-- The same to who has each thing that is paid for: the list of the subscription is a copy, and it may be late.
-- How many CPUs and public addresses Azure counts as used in each region. It has nothing to do with the lists.
-
-What has just been deleted may take a while to go: it asks again for up to 5 min (--wait) before it says no.
-
-Exit code: 0 if nothing is left; 1 if something is; 2 if nobody knows, which isn't a yes. Only the standard library of
-Python, and az, signed in.
+Exit code: 0 if nothing is left; 1 if something is; 2 if nobody knows, which isn't a yes. It needs az, signed in.
 """
 import argparse
 import concurrent.futures
@@ -35,25 +24,25 @@ from public import public
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 STATE = "boutique-state"
-# The groups that stay, one of them empty; and the one that Azure makes by itself the first time that there is a network, free.
+# The groups that stay; and the one that Azure makes by itself with the first network, which is free.
 GROUPS = {STATE, "boutique-cluster"}
 AZURES = "NetworkWatcherRG"
-# What stays, with the group it is in. Case isn't always the same in what Azure answers.
+# What stays, with the group it is in.
 STAYS = {("microsoft.storage/storageaccounts", STATE), ("microsoft.managedidentity/userassignedidentities", STATE),
          ("microsoft.network/networkwatchers", AZURES.lower())}
-# The group that the registry of Azure had, until the images came from the registry of GitHub in AKS too (ADR 0027).
+# The group of the old registry of Azure (ADR 0027).
 OLD = "boutique-registry"
-# What is paid for, with who is asked for it, what it costs, and who should have taken it.
+# What is paid for: who is asked for it, what it costs, and the folder of Terraform that should have taken it.
 PAID = {
     "the cluster": (["aks", "list"], "0.40 € an hour, with its machines", "cluster"),
     "sets of machines": (["vmss", "list"], "0.12 to 0.15 € an hour for each machine", "cluster"),
     "machines": (["vm", "list"], "0.12 to 0.15 € an hour each", "cluster"),
-    # az disk list only looks at one group, which would have to be known: this is the same question to who it asks.
+    # az disk list only looks at one group: this asks for all of them.
     "disks": (["rest", "--method", "get", "--url", "/subscriptions/{subscriptionId}/providers/Microsoft.Compute/disks?api-version=2024-03-02"], "some euros a month each, also when nobody uses them", "cluster"),
     "public addresses": (["network", "public-ip", "list"], "0.005 € an hour each", "cluster"),
     "balancers": (["network", "lb", "list"], "0.02 € an hour each", "cluster"),
     "ways out to the internet": (["network", "nat", "gateway", "list"], "0.04 € an hour each", "cluster"),
-    # Nothing here makes one any more (ADR 0027): one that is there was made by hand.
+    # Nothing here makes one any more (ADR 0027).
     "registries": (["acr", "list"], "0.15 € a day", None),
 }
 
@@ -81,7 +70,6 @@ def look():
     for region in regions():
         asked[f"CPUs in {region}"] = ["vm", "list-usage", "--location", region]
         asked[f"addresses in {region}"] = ["network", "list-usages", "--location", region]
-    # Each az takes a second or two to start.
     with concurrent.futures.ThreadPoolExecutor(8) as together:
         found = dict(zip(asked, together.map(lambda command: az(*command), asked.values())))
 
@@ -149,7 +137,6 @@ def main():
     file = HERE / "answers" / f"{args.name or f'aks-{datetime.date.today()}'}.json"
     if file.exists():
         record = json.loads(file.read_text())
-        # As check.py writes it: nothing that says whose account it is.
         answer["said"] = public(answer["said"])
         record["left"] = {**answer, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
         file.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")

@@ -1,0 +1,27 @@
+# The kinds of Gateway API, which the public entrance uses. The version that Istio 1.32 asks for.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway-api
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tools
+  source:
+    repoURL: https://github.com/kubernetes-sigs/gateway-api.git
+    path: config/crd
+    targetRevision: v1.6.1
+  # What it installs has no namespace, but Argo CD asks for one.
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: istio-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true
+    syncOptions:
+      - ServerSideApply=true

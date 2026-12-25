@@ -1,12 +1,16 @@
 #!/bin/sh
-# Creates the kind cluster (if missing) and installs or updates Cilium.
-# Safe to run again: it only applies what changed.
+# Creates the kind cluster (if missing) with all that it needs: Cilium, Argo CD, and the tools and the list of scenarios
+# that Argo CD reads from git. Safe to run again: it only applies what changed.
+#
+#   kind/up.sh [revision]    # the branch, tag or commit of GitHub that Argo CD follows; main if none is given
 set -eu
 cd "$(dirname "$0")"
 
 CLUSTER=boutique
 CONTEXT="kind-$CLUSTER"
 CILIUM_VERSION=1.19.11
+ARGOCD_VERSION=10.20.4 # of its chart: Argo CD 3.6.4
+REVISION=${1:-main}
 
 for tool in docker kind kubectl helm cilium; do
   command -v "$tool" >/dev/null || { echo "Missing $tool (see README.md)" >&2; exit 1; }
@@ -27,7 +31,7 @@ fi
 helm upgrade --install cilium cilium \
   --repo https://helm.cilium.io --version "$CILIUM_VERSION" \
   --kube-context "$CONTEXT" --namespace kube-system \
-  --values cilium-values.yaml
+  --values ../values/kind/cilium-values.yaml
 
 # --wait prints the whole status again every few seconds until Cilium is up
 # (on a new cluster each node downloads its image first): show only the last.
@@ -39,24 +43,18 @@ fi
 cilium status --context "$CONTEXT"
 kubectl --context "$CONTEXT" wait --for=condition=Ready nodes --all --timeout=2m
 
-# CoreDNS is placed while the nodes get ready, and both replicas can land on the
-# first one that does: its anti-affinity is only a preference, checked when a pod
-# is placed. Only the control plane and sistema take it (it tolerates neither
-# carga nor app). If both replicas share a node, one of them is deleted: its
-# replacement is placed while the other one is still there, and the preference
-# sends it to the other node. A restart of the Deployment wouldn't do: the old
-# pods, still terminating, would push both new ones off their node, together.
-# On two nodes, the DNS no longer depends on a single one (fault 12).
-kubectl --context "$CONTEXT" rollout status deployment/coredns -n kube-system --timeout=2m
-# One line per pod that isn't terminating: its name and its node.
-coredns() {
-  kubectl --context "$CONTEXT" get pods -n kube-system -l k8s-app=kube-dns \
-    -o jsonpath='{range .items[*]}{.metadata.deletionTimestamp} {.metadata.name} {.spec.nodeName}{"\n"}{end}' |
-    awk 'NF == 2'
-}
-for _ in 1 2 3; do
-  [ "$(coredns | awk '{print $2}' | sort -u | wc -l)" -lt 2 ] || break
-  kubectl --context "$CONTEXT" delete pod -n kube-system --wait=false "$(coredns | awk 'NR == 1 {print $1}')"
-  kubectl --context "$CONTEXT" rollout status deployment/coredns -n kube-system --timeout=2m
+helm upgrade --install argocd argo-cd \
+  --repo https://argoproj.github.io/argo-helm --version "$ARGOCD_VERSION" \
+  --kube-context "$CONTEXT" --namespace argocd --create-namespace \
+  --values ../values/argocd-values.yaml --wait --timeout 15m
+
+# What Argo CD may do, and what it has to install: from here on it does it by itself.
+kubectl --context "$CONTEXT" apply -f ../argocd/projects.yaml
+for app in tools scenarios; do
+  sed "s|targetRevision: main\$|targetRevision: $REVISION|" "../argocd/$app.yaml" |
+    kubectl --context "$CONTEXT" apply -f -
 done
-kubectl --context "$CONTEXT" get pods -n kube-system -l k8s-app=kube-dns -o wide
+# If they followed another branch before, Argo CD has to be told to read git again (fault 65).
+kubectl --context "$CONTEXT" annotate application.argoproj.io tools scenarios -n argocd \
+  argocd.argoproj.io/refresh=hard --overwrite >/dev/null
+echo "Argo CD is installing the tools, a few minutes. To see them: kubectl get applications -n argocd"

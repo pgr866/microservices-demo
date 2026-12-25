@@ -1,0 +1,119 @@
+# Argo CD, in kind and in AKS. Its version is in kind/up.sh, and what it deploys, in argocd/.
+
+# Nothing uses them: logging in with other accounts, and messages when something fails.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+
+configs:
+  cm:
+    # The web page is only to look, without a password: it is reached with kubectl port-forward, which
+    # already needs access to the cluster.
+    admin.enabled: false
+    users.anonymous.enabled: true
+
+    # It never touches the faults of Chaos Mesh: k6/run.sh creates and deletes them.
+    resourceExclusionsAdditional:
+      - apiGroups: [chaos-mesh.org]
+        kinds: ["*"]
+
+    # An application is healthy only when all it has is deployed. Without this, the order of argocd/
+    # (Istio before what needs it) isn't kept (fault 48).
+    resource.customizations.health.argoproj.io_Application: |
+      local hs = { status = "Progressing", message = "Waiting for its first sync" }
+      local status = obj.status
+      if status == nil or status.health == nil or status.health.status == nil then
+        return hs
+      end
+      if status.operationState ~= nil and status.operationState.phase == "Running" then
+        hs.message = "Its sync is still running"
+        return hs
+      end
+      local policy = obj.spec.syncPolicy
+      if policy ~= nil and policy.automated ~= nil and status.sync ~= nil and status.sync.status == "OutOfSync" then
+        hs.message = "Not what git says yet"
+        return hs
+      end
+      hs.status = status.health.status
+      hs.message = status.health.message or ""
+      return hs
+
+    # The public entrance is healthy as soon as its Gateway accepts it, even if the scenario behind it
+    # isn't up yet (fault 64).
+    resource.customizations.health.gateway.networking.k8s.io_HTTPRoute: |
+      local hs = { status = "Progressing", message = "Waiting for its Gateway" }
+      if obj.status == nil or obj.status.parents == nil then
+        return hs
+      end
+      for _, parent in ipairs(obj.status.parents) do
+        for _, c in ipairs(parent.conditions or {}) do
+          if c.type == "Accepted" and c.status == "False" then
+            return { status = "Degraded", message = c.message or c.reason }
+          end
+        end
+      end
+      for _, parent in ipairs(obj.status.parents) do
+        for _, c in ipairs(parent.conditions or {}) do
+          if c.type == "Accepted" and c.status == "True" then
+            return { status = "Healthy", message = "Accepted by its Gateway" }
+          end
+        end
+      end
+      return hs
+
+  rbac:
+    policy.default: role:readonly
+
+  params:
+    # Plain HTTP: the port-forward is already encrypted.
+    server.insecure: true
+
+# Measured in kind. The controller needs the most memory: it keeps there every object it compares.
+# Without CPU limits, because none of them runs next to the shop.
+controller:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+repoServer:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+server:
+  # Only to look, for the API server too: the chart would let the page change anything.
+  clusterRoleRules:
+    enabled: true
+    rules:
+      - apiGroups: ["*"]
+        resources: ["*"]
+        verbs: [get, list, watch]
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+applicationSet:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+redis:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi

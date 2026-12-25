@@ -1,12 +1,7 @@
-# What R says of the data of analysis/reference/data, to check analysis/stats.py against it. Each answer is written
-# with the sha256 of its data, so that the CI knows they go together (analysis/check.py reference).
+# What R says of the data of analysis/reference/data, to check analysis/stats.py against it (README.md). It runs by hand.
 #
-#   docker build --tag reference analysis/reference
-#   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" reference
-#
-# mw-*: the exact two-sided p of coin's wilcox_test, ties included; with no ties, also the shift of wilcox.test and
-# its exact interval. art-*: ARTool's ANOVA with the round as a block. t-*: the 90 % interval of t.test and the larger
-# of its two one-sided tests against the margin of H1. holm: p.adjust.
+# mw-*: Mann-Whitney, exact also with ties (coin), and its interval. art-*: the aligned ranks (ARTool). t-*: the 90 %
+# interval and the two one-sided tests of H1. holm: Holm's correction.
 suppressPackageStartupMessages({
   library(ARTool)
   library(coin)

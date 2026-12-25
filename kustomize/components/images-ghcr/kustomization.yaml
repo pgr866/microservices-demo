@@ -1,6 +1,6 @@
 # The images of the scenarios, from the registry of GitHub, each one by its digest: those of the shop as the CD of main
-# signed them from the commit ac255804476e, and those of others by the copy that the CD keeps (ci/mirrors.toml). Argo CD adds it to
-# every scenario, in kind and in AKS (argocd/scenarios). Written by ci/component.py, which checks each signature before writing it.
+# signed them from the commit ac255804476e, and those of others by the copy that the CD keeps (ci/mirrors.toml). The base takes it,
+# so it is the same for every scenario, in kind and in AKS. Written by ci/component.py, which checks each signature before writing it.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 images:
@@ -36,12 +36,3 @@ images:
   digest: sha256:2aa0845b408786c8be43d8d9a38feb168eb8a79c33e9b1d15b4764d97af2f017
 - name: redis
   newName: ghcr.io/pgr866/boutique/redis
-patches:
-# In kind the images built here are loaded into the nodes and never downloaded; these are. redis-cart has none.
-- target:
-    kind: Deployment
-    labelSelector: app!=redis-cart
-  patch: |-
-    - op: replace
-      path: /spec/template/spec/containers/0/imagePullPolicy
-      value: IfNotPresent

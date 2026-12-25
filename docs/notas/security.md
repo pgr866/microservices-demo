@@ -1,6 +1,6 @@
 # Security
 
-The sixth block of Task 4: who may call the API server and with what (RBAC and the token of each pod), Pod Security Admission, Kyverno, the security factor by hand, and what it adds to the recovery of a killed pod. Everything was done by hand with `kubectl` on the kind cluster, with the watch pod and 20 page loads a second in the background ([`kind/load/`](../../kind/README.md#load-the-shop)), using the files of [`kind/lab/`](../../kind/lab/). The parts of the security factor that belong to the mesh (mTLS `STRICT`, `AuthorizationPolicy`, `istio-cni`) come in the mesh block, and `verifyImages` in week 8. The faults provoked are in the [fault catalog](../fault-catalog.md) (16 to 18, and additions to 3 and 6), with their commands and signals. This note keeps the model, the measurements side by side, and what they mean for the experiment.
+The sixth block of Task 4: who may call the API server and with what (RBAC and the token of each pod), Pod Security Admission, Kyverno, the security factor by hand, and what it adds to the recovery of a killed pod. Everything was done by hand with `kubectl` on the kind cluster, with the watch pod and 20 page loads a second in the background ([`kind/load/`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#load-the-shop)), using the files of [`kind/lab/`](https://github.com/pgr866/microservices-demo/tree/e6da8edb/kind/lab). The parts of the security factor that belong to the mesh (mTLS `STRICT`, `AuthorizationPolicy`, `istio-cni`) come in the mesh block, and `verifyImages` in week 8. The faults provoked are in the [fault catalog](../fault-catalog.md) (16 to 18, and additions to 3 and 6), with their commands and signals. This note keeps the model, the measurements side by side, and what they mean for the experiment.
 
 ## What it is
 
@@ -22,12 +22,12 @@ The sixth block of Task 4: who may call the API server and with what (RBAC and t
 
 **Kyverno** adds what Pod Security Admission doesn't check, as a webhook: the API server sends it each pod of the namespaces labeled `security=on` and waits for its answer (up to 10 s). Three policies, only validations ([`kyverno-policies.yaml`](../../kustomize/policies/kyverno-policies.yaml)): requests and limits in every container, images by digest, and no ServiceAccount token. Each also covers the template of Deployments and Jobs, so a Deployment that breaks one is refused at `kubectl apply`. `Deny` refuses; `Audit` lets it in and records it in a PolicyReport, one per object, that a background scan writes ~35-50 s later.
 
-**The security factor by hand** (scenarios B and D, without the mesh; [`kind/README.md`](../../kind/README.md#the-security-factor-by-hand)):
+**The security factor by hand** (scenarios B and D, without the mesh; [`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#the-security-factor-by-hand)):
 
 | Piece | What it protects against |
 |---|---|
 | Pod Security Admission at `restricted`, `v1.36`, in the three modes | A pod that runs as root, escalates, keeps capabilities or mounts the host |
-| Seccomp profile `RuntimeDefault` ([`security.yaml`](../../kind/lab/security.yaml)) | System calls no app needs; the one rule of `restricted` the manifests lacked |
+| Seccomp profile `RuntimeDefault` ([`security.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/lab/security.yaml)) | System calls no app needs; the one rule of `restricted` the manifests lacked |
 | No ServiceAccount token (`automountServiceAccountToken: false`, same patch) | A pod taken over using its token against the API server |
 | Kyverno: requests and limits, images by digest, no token | A Deployment that leaves its resources to the defaults; an image that changes under the same tag; a pod that mounts a token |
 | NetworkPolicies ([network](network.md)) | A pod reaching a service no rule lets it call, Redis included |
@@ -58,7 +58,7 @@ Four lessons come out of it:
 
 ## How it is measured
 
-- **What an identity may do:** `kubectl auth can-i --list --as=system:serviceaccount:<namespace>:<name>`; from inside a pod, its token as a bearer header ([`kind/README.md`](../../kind/README.md#rbac-and-the-token-of-a-pod)).
+- **What an identity may do:** `kubectl auth can-i --list --as=system:serviceaccount:<namespace>:<name>`; from inside a pod, its token as a bearer header ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#rbac-and-the-token-of-a-pod)).
 - **What a level of Pod Security Admission would reject:** `kubectl label --dry-run=server` on the namespace, and `kubectl apply --dry-run=server` in a namespace with the `warn` label. The pods it rejected: the `FailedCreate` events of the ReplicaSet and `pod_security_evaluations_total{decision="deny"}`.
 - **What Kyverno rejected or would reject:** the answer to `kubectl apply`; the PolicyReports (`kubectl get policyreports -n <namespace>`) and the `PolicyViolation` events.
 - **The cost of each step of the admission:** the API server's histograms, two readings around each pod-kill: `apiserver_request_duration_seconds` of `POST` to `pods` (the whole creation), `apiserver_admission_controller_admission_duration_seconds` by plugin (`PodSecurity`, `LimitRanger`, `ResourceQuota`) and `apiserver_admission_webhook_admission_duration_seconds` by webhook (`vpol.validate.kyverno.svc-fail`). They have no namespace label: only one namespace may be under test at a time, as the campaign already requires.

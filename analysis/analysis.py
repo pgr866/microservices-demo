@@ -4,20 +4,15 @@
     analysis/run.sh results/pilot/measures.csv                  # in its image, which has numpy, scipy and matplotlib
     python3 analysis/analysis.py <measures.csv> [--out <folder>]
 
-It reads measures.csv, which campaign/results.py wrote from the files of the runs that count (never Grafana), with
-the same reading and the same comparisons as campaign/tables.py, and writes in results/<plan>/analysis/:
+It reads measures.csv (campaign/results.py) and writes, in results/<plan>/analysis/:
 
-- report.md: what each test can say with so many rounds, and then each hypothesis, its comparisons and its verdict.
-- results.csv: the same, a row for each test, with its numbers unrounded.
+- report.md: each hypothesis, its comparisons and its verdict.
+- results.csv: the same, a row for each test.
 - <hypothesis>.svg: the values of each scenario, round by round.
 
-The tests (ADR 0032): H1 has to show that two scenarios are the same, with two one-sided tests on the quotient of each
-round (TOST, the margin of ADR 0012), and next to it the same question with no assumption about the shape; the others
-ask whether two scenarios differ, with an exact Mann-Whitney, and Holm within each hypothesis. Every comparison says
-how much, with its interval and how much that interval really covers. H4b has no p: how much at most. The aligned
-rank ANOVA (ART), for the two factors and their interaction, only for the latency and the CPU.
-
-Exit code: 1 if measures.csv can't be read.
+H1 has to show that two scenarios are the same: two one-sided tests (TOST) on the quotient of each round. The others ask
+whether two scenarios differ: an exact Mann-Whitney, with Holm within each hypothesis. H4b only says how much at most. The
+aligned rank ANOVA (ART) describes the two factors and their interaction, for the latency and the CPU.
 """
 import argparse
 import math
@@ -32,12 +27,12 @@ import stats  # noqa: E402
 import tables  # noqa: E402
 from results import rows, write  # noqa: E402
 
-LOW, HIGH = math.log(0.90), math.log(1.10)     # the margin of H1, 0.90 to 1.10 (ADR 0012), on the logarithms
+LOW, HIGH = math.log(0.90), math.log(1.10)     # the margin of H1 (ADR 0012), on the logarithms
 ALPHA = stats.ALPHA
-# Whether a number is compared as how many times (on its logarithm) or as how much more: as campaign/tables.py does.
+# Whether a number is compared as how many times (on its logarithm) or as how much more.
 HOW = {measure: how for _, _, _, numbers in tables.TABLES for measure, _, how, _ in numbers if how}
 # Each hypothesis, its test and its comparisons, fixed before measuring (ADR 0032): the experiment, the number, the
-# scenario with the thing and the one without it, and what the thing is. A family for Holm is a hypothesis.
+# scenario with the thing and the one without it, and what the thing is.
 FAMILIES = [
     ("H1", "The security doesn't make the shop slower nor dearer", "tost", [
         ("e1", "p95_ms", "b", "a", "the security"), ("e1", "p95_ms", "d", "c", "the security, with resilience"),
@@ -89,7 +84,7 @@ def logs(values, ratio):
 
 
 class Campaign:
-    """measures.csv, read as campaign/tables.py reads it, and what is missing from it."""
+    """measures.csv, and what is missing from it."""
 
     def __init__(self, path):
         self.data = tables.Measures(path)
@@ -105,8 +100,7 @@ class Campaign:
         return self.data.of(experiment, measure)
 
     def lacking(self, experiment, measure, found, *scenarios):
-        """The rounds of the campaign without a number of these scenarios, and why: no run that counts, or one whose
-        number is empty."""
+        """The rounds without a number of these scenarios, and why: no run that counts, or an empty number."""
         out = []
         for s in scenarios:
             empty = self.empty.get((experiment, measure, s), set())
@@ -133,7 +127,7 @@ def test_difference(campaign, experiment, measure, more, less, what):
 
 
 def test_same(campaign, experiment, measure, more, less, what):
-    """TOST on the logarithms of the quotients of each round, and the same question with no assumption about the shape."""
+    """TOST on the quotients of each round, and the same question with no assumption about the shape."""
     found = campaign.of(experiment, measure)
     quotients = tables.compare(found, more, less, "quotient")
     values = [math.log(v) for v in quotients.values() if v > 0]
@@ -206,7 +200,7 @@ def described(campaign, experiment, measure, more, less, what):
 
 
 def main_effect(campaign, measure):
-    """The security as one thing: in each round, the mean of the logarithms of B / A and D / C, with its interval."""
+    """The security as one thing: in each round, the mean of B / A and D / C, with its interval."""
     found = campaign.of("e1", measure)
     ba, dc = tables.compare(found, "b", "a", "quotient"), tables.compare(found, "d", "c", "quotient")
     values = [(math.log(ba[n]) + math.log(dc[n])) / 2 for n in ba if n in dc and ba[n] > 0 and dc[n] > 0]

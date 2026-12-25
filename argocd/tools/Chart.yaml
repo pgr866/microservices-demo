@@ -1,5 +1,4 @@
-# The applications of ../tools.yaml, as a Helm chart so that their revision is written once, there, and
-# not in each of them. Nothing else is a template.
+# A chart only to write the revision in one place, ../tools.yaml.
 apiVersion: v2
 name: tools
 version: 0.0.0

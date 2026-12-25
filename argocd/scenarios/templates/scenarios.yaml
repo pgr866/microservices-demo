@@ -1,25 +1,14 @@
-# One application per scenario, from a single definition: an ApplicationSet writes the template below once
-# for each element of its list, and keeps them as the template says. What differs between two scenarios is
-# in their overlays (kustomize/overlays), never here. The double braces are of the ApplicationSet: the
-# backquotes keep Helm, which fills in the revision, from reading them.
+# One application for each scenario, and one for the staging of the CD: this object writes the template below once for
+# each element of its list. What differs between two scenarios is in kustomize/overlays, not here.
 #
-# One more application, boutique-staging, for the staging of the CD (ADR 0030): deployed only when its job asks for
-# it, at the commit of the pull request of the digests, and deleted after. It is never production.
-{{- $scenarios := list "a" "b" "c" "d" "a0" "c-prime" }}
-{{- if and .Values.production (not (and (hasPrefix "boutique-" .Values.production) (has (trimPrefix "boutique-" .Values.production) $scenarios))) }}
-{{- fail (printf "production is %q: it has to be one of the scenarios, boutique-a to boutique-c-prime, or nothing" .Values.production) }}
-{{- end }}
+# What goes between backquotes is for Argo CD, not for Helm.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
   name: scenarios
   namespace: argocd
   annotations:
-    # After Istio, Kyverno and its policies, though its applications deploy nothing by themselves.
-    argocd.argoproj.io/sync-wave: "3"
-    # If this file leaves git, the ApplicationSet stays: deleting it would delete its applications, and
-    # each one its shop (fault 46). Deleting the application that holds it (../../scenarios.yaml) does take
-    # everything down, which is how a session ends.
+    # If this file left git, it would take every shop with it (fault 46).
     argocd.argoproj.io/sync-options: Prune=false
 spec:
   goTemplate: true
@@ -27,7 +16,7 @@ spec:
   generators:
     - list:
         elements:
-          {{- range append $scenarios "staging" }}
+          {{- range list "a" "b" "c" "d" "a0" "c-prime" "staging" }}
           - overlay: {{ . }}
             production: {{ eq (printf "boutique-%s" .) $.Values.production }}
           {{- end }}
@@ -37,9 +26,7 @@ spec:
       namespace: argocd
       labels:
         app.kubernetes.io/part-of: scenarios
-      # Deleting the application deletes the shop it deployed, its namespace included: that is how a
-      # scenario is taken down (argocd/scenario.py). The ApplicationSet writes the application again, with
-      # nothing deployed.
+      # Deleting the application deletes its shop: that is how scenario.py takes a scenario down.
       finalizers:
         - resources-finalizer.argocd.argoproj.io
     spec:
@@ -48,21 +35,11 @@ spec:
         repoURL: https://github.com/pgr866/microservices-demo.git
         path: {{ `kustomize/overlays/{{ .overlay }}` | quote }}
         targetRevision: {{ .Values.revision }}
-        # The images of the registry of GitHub, by digest, over each scenario and the staging, in kind and in AKS: those
-        # that the CD signed, written by its pull request (../../../ci/component.py, ADR 0027). Argo CD adds it to the
-        # components of the overlay.
-        kustomize:
-          components: [../../components/images-ghcr]
       destination:
         server: https://kubernetes.default.svc
         namespace: {{ `boutique-{{ .overlay }}` | quote }}
-      # No "automated": a scenario is deployed when a run asks for it, and then nobody touches it until it
-      # is over. With it, a commit in the middle of a measurement would be a rollout in the middle of a
-      # measurement (ADR 0008). Argo CD still compares it with git, and says when they differ.
-  # But the one that plays production, if a session asks for one (none by default, ADR 0029): it follows its revision by
-  # itself, each new commit within 3 min, and is put back as git says if somebody changes it. The campaign refuses to
-  # measure with one (campaign/campaign.py). The retries ask git again: without it, the commit that fixes a bad one waits
-  # for the retries of the bad one to run out (fault 44).
+  # A scenario doesn't follow git by itself, or a commit would change the shop in the middle of a measurement
+  # (ADR 0008). Only the one that plays production does (ADR 0029).
   templatePatch: |
     {{`{{- if .production }}`}}
     spec:
@@ -75,11 +52,7 @@ spec:
           refresh: true
           backoff:
             duration: 10s
-            factor: 2
-            maxDuration: 3m
     {{`{{- end }}`}}
   syncPolicy:
-    # It may write and update applications, never delete one: an element that leaves the list in git
-    # would take its shop with it, in the middle of a run or not (fault 46). Nor does it when it is deleted
-    # itself: the end of a session has to delete them (../../session.sh).
+    # It never deletes an application: a scenario that left the list would take its shop with it (fault 46).
     applicationsSync: create-update

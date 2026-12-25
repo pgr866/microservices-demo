@@ -1,32 +1,19 @@
 #!/usr/bin/env python3
-"""Ask a cluster everything that has to be true before the campaign is measured on it, and write down what it answers.
+"""Ask a cluster everything that has to be true before the campaign is measured on it, and write down what it answers
+(README.md). It is for the day when AKS is on, and it is rehearsed in kind.
 
-It is for the day when the cluster of AKS is on, at 0.40 € an hour, and it is rehearsed in kind: the same questions, one
-after another, with what is different there in a file of each cluster (aks.toml, kind.toml). Almost nothing is done
-here: who deploys, breaks and measures are the scripts of the experiment (argocd/, k6/, chaos/, isolation/, campaign/).
-This one puts them in order and judges what they say.
-
-    python3 azure/check.py list                       # the questions, in order, how long each takes and what a «no» means
-    python3 azure/check.py aks                        # all of them, ~30 min
+    python3 azure/check.py list                       # the questions, how long each takes and what a «no» means
+    python3 azure/check.py aks                        # all of them, ~50 min
     python3 azure/check.py aks breaker                # only this one (several); what it needs from the others, it does
     python3 azure/check.py compare one.json other.json      # what changed between two sessions
 
-Each answer is one of three:
+Each answer is yes, no (what happens, what to do, and whether something has to be done again), or not looked at, which is
+never a yes. Who deploys, breaks and measures are the scripts of the experiment: this one puts them in order.
 
-    yes             it was looked at, and it is so. It says what was looked at
-    no              it isn't. It says what happens, what to do, and whether something has to be done again
-    not looked at   nobody knows: what it needs said no, or the question broke. It is never a yes
+The cluster is the one that is named, whatever kubectl is on. The answers go to azure/answers/<cluster>-<date>.json, without
+any identifier of the account, and what each run left, to results/azure/. Nothing of this stays in the cluster.
 
-A «no» doesn't stop the others, but for those that it leaves without sense. The cluster is the one that is named, and it
-isn't taken from kubectl: this process and all that it starts have a kubeconfig of their own, with that cluster and no
-other, so that changing the context in another terminal changes nothing here.
-
-The answers go to azure/answers/<cluster>-<date>.json, with the versions of everything, and without any identifier of the
-account, since the repository is public; what each run left, to results/azure/. A question that is asked again the same
-day takes the place of its answer before, which is kept too. Nothing of this stays in the cluster, however it ends.
-
-Exit code: 0 if every answer is yes; 1 if one isn't; 2 if it couldn't begin. Only the standard library of Python, with
-kubectl, and from a checkout at the commit that Argo CD reads.
+Exit code: 0 if every answer is yes; 1 if one isn't; 2 if it couldn't begin.
 """
 import argparse
 import atexit
@@ -50,6 +37,8 @@ import threading
 import time
 import tomllib
 import traceback
+import urllib.parse
+import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -58,7 +47,6 @@ for folder in ("argocd", "campaign", "chaos", "isolation", "k6", "observability"
 import campaign  # noqa: E402
 import e3  # noqa: E402
 import export  # noqa: E402
-import mttr  # noqa: E402
 import scenario  # noqa: E402
 from inject import get, iso, kubectl, poll, ready, restarts, when  # noqa: E402
 from public import public  # noqa: E402
@@ -75,21 +63,20 @@ DNS_TIMEOUT = 180       # s for the pod that asks the DNS, its image included
 E2E_TIMEOUT = 240       # s for the tests of the shop: ~30 in kind
 SETTLE = 120            # s for a pod to be ready, or for Prometheus to have read once whoever has just started
 MARGIN = 600            # s past its length after which a run is stuck
-NOTICED = 1.5           # times slower the slowest pages have to be for the neighbor to have been noticed. In kind, 1.0 with its
-                        # limit and from 3.9 to 8.5 without it (AGENTS.md, H3)
-SAVED = 0.5             # the most purchases that may fail while a replica doesn't answer, with the circuit breaker. In kind, 8 to
-                        # 18 of every 100 with it, and 81 to 88 without it (ADR 0007)
-OURS = re.compile(r"argocd|boutique.*|cert-manager|chaos-mesh|default|entrance|istio-system|k6|kyverno|monitoring")       # namespaces; the others, of who runs the cluster
+NOTICED = 1.5           # times slower the slowest pages have to be for the neighbor to have been noticed (in kind, 1.0 with its
+                        # limit and from 3.9 without it)
+SAVED = 0.5             # the most purchases that may fail in a gray failure with the circuit breaker (in kind, up to 0.18 with it
+                        # and from 0.81 without it)
+OURS = re.compile(r"argocd|boutique.*|cert-manager|chaos-mesh|default|entrance|istio-system|k6|kyverno|monitoring")       # our namespaces
 COPIES = 6              # pod-kills of the catalog, to see how often the new pod waits seconds for the signature (ADR 0029)
-APART = 75              # s from one to the next: each one alone in what Prometheus reads, 15 s apart
-PAID = 1.0              # s of Kyverno with a pod that are the signature checked again, and not remembered: ~2 ms otherwise
-ENTRANCE_TIMEOUT = 600  # s for the address, the name and the certificate: Let's Encrypt asks through the entrance itself
+APART = 75              # s from one to the next
+PAID = 1.0              # s of Kyverno with a pod that mean that it checked the signature again: ~2 ms if it remembers it
+ENTRANCE_TIMEOUT = 600  # s for the address, the name and the certificate
 PRODUCTION = "c"        # the scenario that plays production in the second session (ADR 0029)
 
-# The load of these runs: half of that of kind, since the limits of the shop aren't sized for these machines yet, and what
-# is asked is whether things work, not how much. Their numbers aren't results of the experiment.
+# Half the load of kind, since the limits of the shop aren't sized for these machines yet. The numbers aren't results.
 LOAD = {"RATE": "10", "WITNESS_RATE": "2", "WARMUP": "30s", "FAULT_AT": "1m"}
-# Each run, with its scenario, what is done to it, and how long it is measured: the minute before, and what it takes.
+# Each run: its scenario, its fault, and how long it is measured.
 RUNS = {
     "intruder": ("d", "isolation/e3-intruder.yaml", "0s"),
     "gray": ("d", "chaos/e2b-gray.yaml", "3m30s"),
@@ -100,8 +87,7 @@ RUNS = {
 
 
 class No(Exception):
-    """It was looked at, and it isn't so: what happens, what to do, what it means, and whether those that need it have lost
-    their sense."""
+    """It was looked at, and it isn't so: what happens, what to do, what it means, and whether it stops those that need it."""
 
     def __init__(self, why, do, means=MEND, stops=True):
         super().__init__(why)
@@ -117,7 +103,7 @@ CHECKS = {}
 
 
 def asks(name, question, minutes, means, needs=()):
-    """A question: its name, how long it takes, the worst that its «no» can mean, and those without which it has no sense."""
+    """A question: its name, how long it takes, the worst that its «no» can mean, and those that it needs."""
     def add(ask):
         CHECKS[name] = Check(name, question, minutes, means, needs, ask)
         return ask
@@ -133,7 +119,7 @@ def stop(why):
 
 
 def only(context):
-    """kubectl, here and in everything that is started from here, with this cluster and no other."""
+    """kubectl, here and in all that is started from here, with this cluster and no other."""
     done = subprocess.run(["kubectl", "config", "view", "--raw", "--flatten", "--minify", "--context", context],
                           capture_output=True, text=True)
     if done.returncode:
@@ -189,7 +175,7 @@ class Session:
 
         def work():
             try:
-                campaign.images({"experiments": faults}, self.plan["components"])
+                campaign.images({"experiments": faults})
             except BaseException as error:
                 self.pulling["error"] = error
             self.pulling["seconds"] = round(time.time() - self.pulling["since"])
@@ -198,11 +184,11 @@ class Session:
         self.pulling["thread"].start()
 
     def shop(self, which):
-        """The scenario that a question needs, and no other: on the machines of the shop only one D fits."""
+        """The scenario that a question needs, and no other."""
         if self.scenario == which and not self.dirty:
             return None
         if self.scenario is None or self.dirty:
-            campaign.clean()        # also an experiment that Chaos Mesh can't undo, which would stop the runs after it
+            campaign.clean()
             self.dirty = False
         else:
             self.down()
@@ -217,17 +203,16 @@ class Session:
             self.scenario = None
 
     def produce(self, which):
-        """The scenario that plays production, or none, as a session gives it (argocd/session.sh): Argo CD deploys it by
-        itself, and the entrance goes to it. Next to it only the staging, and nothing that is measured."""
+        """The scenario that plays production, or none (argocd/scenario.py production)."""
         if self.producing == which:
             return None
         if which:
             self.down()
         began = time.time()
-        done = subprocess.run([str(ROOT / "argocd/session.sh"), "production", f"boutique-{which}" if which else "none"],
-                              capture_output=True, text=True)
-        if done.returncode:
-            raise No(f"argocd/session.sh production says: {(done.stderr or done.stdout).strip()[-400:]}", "kubectl get applications -n argocd says what it waits for")
+        try:
+            scenario.produce(f"boutique-{which}" if which else "none")
+        except scenario.Problem as problem:
+            raise No(str(problem), "kubectl get applications -n argocd says what it waits for")
         self.producing = which
         return round(time.time() - began)
 
@@ -240,7 +225,7 @@ class Session:
         where = self.out / name
         lasts = 80 if "intruder" in fault else campaign.seconds(LOAD["WARMUP"]) + campaign.seconds(length) + 15
         say(f"a run: {fault} on scenario {which.upper()}, {lasts / 60:.0f} min")
-        env = {k: v for k, v in os.environ.items() if k not in ("RATES", "STEP", "STOP", "MAX_VUS", "CPU")}
+        env = {k: v for k, v in os.environ.items() if k not in ("RATES", "STEP", "STOP")}
         env |= LOAD | {"DURATION": length, "FAULT": fault, "OUT": str(self.out)}
         self.out.mkdir(parents=True, exist_ok=True)
         began = time.time()
@@ -262,10 +247,9 @@ class Session:
             wrong = [(text.strip().splitlines() or ["k6/run.sh said nothing"])[-1]]
         run = {"wrong": wrong if code else [], "fault": read("fault.json"), "cost": read("mttr.json") or read("slowdown.json"),
                "described": read("run.json"), "began": began, "ended": time.time(), "log": f"results/azure/{self.out.name}/{name}.txt"}
-        # What Prometheus has of them is asked for at the end, and maybe alone.
         self.record.setdefault("runs", {})[name] = {"scenario": which, "began": began, "ended": run["ended"], "valid": not run["wrong"],
                                                     "fault": run["fault"].get("start")}
-        # What it left may be anything: the next one gets a scenario of its own.
+        # The next one gets a new scenario.
         self.dirty = bool(run["wrong"])
         self.runs[name] = run
         return run
@@ -273,10 +257,12 @@ class Session:
     def ask(self, expression, at=None):
         """A query of Prometheus: each series with its labels, and its value."""
         with campaign.prometheus() as url:
-            return [(r["metric"], float(r["value"][1])) for r in mttr.prometheus(url, expression, at or time.time())]
+            query = urllib.parse.urlencode({"query": expression, "time": at or time.time()})
+            with urllib.request.urlopen(f"{url}/api/v1/query?{query}", timeout=30) as answer:
+                return [(r["metric"], float(r["value"][1])) for r in json.load(answer)["data"]["result"]]
 
     def clean(self):
-        """Nothing of this stays in the cluster, however it ends: what does, if anything."""
+        """Takes everything of this out of the cluster; what is left, if anything."""
         mine, wrong = ["daemonset/images-app", "daemonset/images-carga", "pod/check-dns"], []
         kubectl("delete", *mine, "-n", "default", "--ignore-not-found", check=False)
         if self.producing:
@@ -296,8 +282,7 @@ class Session:
         return left + [n for n in kubectl("get", "namespaces", "-o", "name", check=False).split() if "/boutique-" in n]
 
 
-# The questions. First those that only read and would leave the others without sense; then, what takes a while on its own;
-# and last, what has to be provoked to be known.
+# The questions. First those that only read; last, those that provoke something.
 
 def version(image):
     """The tag of an image, without its registry nor its digest."""
@@ -357,7 +342,7 @@ def machines(s):
                 wrong.append(f"{alias(node)} is a {size}, and not a {plan.get('size')}")
             if info["kubeletVersion"] != server:
                 wrong.append(f"{alias(node)} has the version {info['kubeletVersion']}")
-            # The system of the machines can't be chosen in AKS: it is the newest of that day.
+            # The system of the machines can't be chosen in AKS.
             described[alias(node)] = {"pool": pool, "size": size, "system": info["osImage"], "kernel": info["kernelVersion"],
                                       "containerd": info["containerRuntimeVersion"],
                                       "image": labels.get("kubernetes.azure.com/node-image-version")}
@@ -373,7 +358,7 @@ def machines(s):
 
 @asks("names", "What our files look for by a name that isn't ours is there, with that name", 0.1, MEND, ["cluster"])
 def names(s):
-    # A monitor, a NetworkPolicy or a script that look for a label or a port that nobody has find nothing, and say nothing.
+    # Whoever looks for a label or a port that nobody has finds nothing, and says nothing.
     wrong, looked, system = [], [], get("pods", "-n", "kube-system")["items"]
     with_label = lambda k, v: [p for p in system if p["metadata"]["labels"].get(k) == v and ready(p)]
     everywhere = len(get("nodes")["items"])
@@ -394,7 +379,7 @@ def names(s):
     number = re.search(r":(\d+)/proxy/metrics", (ROOT / "isolation/e3.py").read_text())[1]
     silent = []
     for agent in agents:
-        # Through the API server, as isolation/e3.py does: without its counters, nobody says who stopped the intruder.
+        # Through the API server, as isolation/e3.py does.
         answer = kubectl("get", "--raw", f"/api/v1/namespaces/kube-system/pods/{agent['metadata']['name']}:{number}/proxy/metrics", check=False)
         if not re.search(r"^cilium_(drop|forward)_count_total", answer, re.MULTILINE):
             silent.append(public(agent["spec"]["nodeName"]))
@@ -409,21 +394,17 @@ def names(s):
         wrong.append((f"the DNS: no pod ready with {key}: {value}, which is who the NetworkPolicies let the shop ask", ", ".join(policies)))
     looked.append(f"{len(servers)} pods of the DNS")
 
-    labels = {"component": "apiserver", "provider": "kubernetes"}       # the chart of Prometheus
-    service = get("service", "kubernetes", "-n", "default")
-    if not labels.items() <= service["metadata"].get("labels", {}).items() or "https" not in [p.get("name") for p in service["spec"]["ports"]]:
-        wrong.append((f"the Service of the API server: it has {service['metadata'].get('labels')}", "kind/prometheus-values.yaml, kubeApiServer"))
     runtimes = {n["status"]["nodeInfo"]["containerRuntimeVersion"].split(":")[0] for n in get("nodes")["items"]}
     if runtimes != {"containerd"}:
-        wrong.append((f"who runs the containers: {', '.join(runtimes)}, and Chaos Mesh asks containerd", "kind/chaos-mesh-values.yaml"))
-    looked.append("the Service of the API server and containerd")
+        wrong.append((f"who runs the containers: {', '.join(runtimes)}, and Chaos Mesh asks containerd", "values/chaos-mesh-values.yaml"))
+    looked.append("containerd")
     if wrong:
         raise No("; ".join(w for w, _ in wrong), f"Write the name that there is in {', '.join(dict.fromkeys(f for _, f in wrong))}, push it, and "
                  "ask again: names, sources, intruder")
     return ", ".join(looked)
 
 
-# What Istio needs of Cilium (kind/cilium-values.yaml), which in AKS is as Microsoft has it and can't be changed.
+# What Istio needs of Cilium, which in AKS can't be changed.
 CILIUM = {
     "kube-proxy-replacement": ("true", "it takes the place of kube-proxy, as in kind"),
     "bpf-lb-sock-hostns-only": ("true", "otherwise it would choose the pod before the proxy sees the call"),
@@ -463,7 +444,7 @@ def dns(s):
     service = get("service", "kube-dns", "-n", "kube-system")["spec"]["clusterIP"]
     servers = {p["status"]["podIP"]: p["spec"]["nodeName"] for p in get("pods", "-n", "kube-system", "-l", "k8s-app=kube-dns")["items"] if ready(p)}
     s.fact("dns", {"replicas": len(servers), "machines": sorted(set(servers.values()))})
-    # From a machine of the shop, which is who asks. The image is that of Redis, which has nslookup and is needed there anyway.
+    # From a machine of the shop. The image is that of Redis, which has nslookup.
     image = re.search(r"image: (redis:\S+)", (ROOT / "isolation/e3-intruder.yaml").read_text())[1]
     pod = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "check-dns", "namespace": "default", "labels": {"azure-check": "dns"}},
            "spec": {"nodeSelector": {"pool": "app"}, "tolerations": [{"key": "pool", "value": "app", "effect": "NoSchedule"}], "restartPolicy": "Never",
@@ -495,11 +476,8 @@ def dns(s):
 
 
 def requested(spec):
-    """The CPU and the memory that the scheduler counts for a pod, in millicores and in MiB, as Kubernetes does it: its
-    containers and its sidecars (containers of start that go on running) together; or, if it is more, one of its
-    containers of start with the sidecars that started before it, since those of start run one after another, before the
-    rest. Cilium asks for its CPU like that in AKS, in one container of start: a count of the containers alone said that
-    it reserves nothing (first session). And what its class of runtime adds, if it has one."""
+    """The CPU and the memory that the scheduler counts for a pod, in millicores and in MiB: its containers and its sidecars
+    together or, if it is more, the biggest of its containers of start with the sidecars before it (fault 60)."""
     of = lambda c, what, nothing: str(c.get("resources", {}).get("requests", {}).get(what, nothing))
     asks = lambda c: [1000 * e3.cpu(of(c, "cpu", "0")), mebibytes(of(c, "memory", "0"))]
     add = lambda a, b: [x + y for x, y in zip(a, b)]
@@ -580,18 +558,18 @@ def images(s):
                  "questions, if what is missing isn't of the shop, go on alone" if "toomanyrequests" in str(error) else "The registry of GitHub doesn't let the machines in "
                  "without a password: its packages have to be public, as they were born (ADR 0023). Look at them on GitHub" if refused else
                  "The image isn't where it is asked for: the component of the images names a digest that the CD didn't push (ci/component.py)")
-    shop = {which: campaign.deployed(which, s.plan["components"]) for which in sorted({which for which, *_ in RUNS.values()})}
+    shop = {which: campaign.deployed(which) for which in sorted({which for which, *_ in RUNS.values()})}
     used = sorted(set(re.findall(r"^\s*(?:- )?image: (\S+)\s*$", "\n".join(shop.values()), re.MULTILINE)))
     registry = [i for i in used if i.startswith("ghcr.io/")]
     s.fact("images", {"of_the_shop": used, "seconds": s.pulling["seconds"]})
-    loose = [i for i in used if s.plan["components"] and "@sha256:" not in i]
+    loose = [i for i in used if "@sha256:" not in i]
     if loose:
         raise No(f"{listed(loose)}: not by digest", "ci/component.py writes the component of the images, in the pull request of the CD: is it in the revision that Argo CD reads?")
     return f"{len(used)} of the shop, {len(registry)} of them from the registry of GitHub, in {s.pulling['seconds']} s"
 
 
 def syncs():
-    """When Argo CD last wrote something of each application, and what. Not of the scenarios, which are asked for one by one."""
+    """When Argo CD last wrote something of each application, and what, but for the scenarios."""
     ops = {a["metadata"]["name"]: a.get("status", {}).get("operationState") for a in get("applications.argoproj.io", "-n", "argocd")["items"]}
     return {name: (when(op.get("finishedAt") or op["startedAt"]), [r for r in (op.get("syncResult") or {}).get("resources", [])])
             for name, op in ops.items() if op and not name.startswith("boutique-")}
@@ -606,11 +584,11 @@ def waiting_for(s):
 @asks("argocd", "Argo CD has brought everything: synced, healthy, and at this commit", 5, MEND, ["dns"])
 def argocd(s):
     if not scenario.get("application.argoproj.io", "scenarios", "-n", "argocd"):
-        raise No("no session is open: the application that holds Istio, Kyverno and the scenarios isn't there",
-                 "In AKS, terraform/argocd (terraform/README.md, step 5). In kind, argocd/session.sh start <this branch>")
-    # The questions deploy D and A, which don't fit next to a production, and put one themselves when they need it.
+        raise No("the application that holds the scenarios isn't there",
+                 "In AKS, terraform/argocd (terraform/README.md, step 5). In kind, kind/up.sh <this branch>")
+    # D and A, which the questions deploy, don't fit next to a production.
     if following := scenario.production():
-        raise No(f"{following} plays production, and follows git by itself", "argocd/session.sh production none: the questions put it themselves at the end")
+        raise No(f"{following} plays production, and follows git by itself", "argocd/scenario.py production none: the questions put it themselves at the end")
     began = changed = time.time()
     seen = None
     while wrong := waiting_for(s):
@@ -622,10 +600,6 @@ def argocd(s):
                      stops=bool(scenario.missing_tools()))
         time.sleep(5)
     apps = {a["metadata"]["name"]: a for a in get("applications.argoproj.io", "-n", "argocd")["items"]}
-    added = apps["boutique-d"]["spec"]["source"].get("kustomize", {}).get("components", [])
-    if added != s.plan["components"]:
-        raise No(f"to each scenario Argo CD adds {added or 'nothing'}, and not {s.plan['components'] or 'nothing'}",
-                 "It has been told that the cluster is another one: terraform/argocd gives it the parameter aks")
     s.fact("charts", {name: source["targetRevision"] for name, a in apps.items() for source in a["spec"].get("sources") or [a["spec"]["source"]]
                       if "chart" in source})
     return f"{len(apps)} applications at {s.head[:8]}, after {time.time() - began:.0f} s"
@@ -666,8 +640,7 @@ def disk(s):
         throws = limits["imageGCHighThresholdPercent"]
         found[alias(node)] = {"free_gb": round(has["availableBytes"] / 1e9, 1), "of_gb": round(has["capacityBytes"] / 1e9, 1),
                               "images_gb": round(has["usedBytes"] / 1e9, 1), "throws_away_at": throws}
-        # Past its limit, the kubelet deletes the images that nobody is using: those of the next scenario, which would be
-        # downloaded in the middle of a run.
+        # Past its limit, the kubelet deletes the images that nobody is using: those of the next scenario.
         if used > throws - 10:
             wrong.append(f"{alias(node)} has {used:.0f} % of its disk taken, and from {throws} % on it deletes images")
     s.fact("disk", found)
@@ -680,16 +653,14 @@ def disk(s):
 @asks("sources", "Prometheus reads each of its sources, in each machine", 0.5, MEND, ["argocd"])
 def sources(s):
     nodes, replicas = len(get("nodes")["items"]), len(get("pods", "-n", "kyverno", "-l", "app.kubernetes.io/component=admission-controller")["items"])
-    wanted = {"cilium-agent": nodes, "kubelet": nodes, "node-exporter": nodes, "kube-state-metrics": 1, "istiod": 1, "kyverno": replicas, "apiserver": 1}
-    # And of each one, something that only it has and that a rule reads.
+    wanted = {"cilium-agent": nodes, "kubelet": nodes, "kube-state-metrics": 1, "istiod": 1, "kyverno": replicas}
+    # And of each one, something that a rule reads.
     has = {"cilium-agent": "cilium_forward_count_total", "kubelet": "container_cpu_usage_seconds_total", "kube-state-metrics": "kube_pod_created",
-           "kubelet, the waits for a CPU": "container_pressure_cpu_waiting_seconds_total", "node-exporter": "node_cpu_seconds_total",
-           "apiserver, the creation of a pod": 'apiserver_request_duration_seconds_sum{verb="POST", resource="pods"}',
-           "apiserver, its admission": "apiserver_admission_webhook_admission_duration_seconds_sum"}
+           "kubelet, the waits for a CPU": "container_pressure_cpu_waiting_seconds_total"}
 
     def wrong():
         with campaign.prometheus() as url:
-            with mttr.urllib.request.urlopen(f"{url}/api/v1/targets?state=active", timeout=30) as answer:
+            with urllib.request.urlopen(f"{url}/api/v1/targets?state=active", timeout=30) as answer:
                 targets = json.load(answer)["data"]["activeTargets"]
         out = []
         for name, n in wanted.items():
@@ -698,19 +669,19 @@ def sources(s):
             errors = sorted({t["lastError"] for t in these if t["health"] != "up" and t["lastError"]})
             if up < n:
                 out.append(f"{name}: {up} of {n}" + (f" ({listed(errors, 1)})" if errors else ", and it doesn't even look for the others"))
-        # Of the last minute: Prometheus gives the last value that it has for 5 min, also of what it has just stopped keeping.
+        # Of the last minute: otherwise Prometheus gives the last value that it has, for 5 min.
         return out + [f"{who}: nothing of it is kept" for who, metric in has.items() if not s.ask(f"count_over_time({metric}[1m])")]
 
-    # Once Argo CD has written what it has to read, it takes a minute or more to get to it. And then, a minute of what it reads now.
+    # Prometheus takes a minute or more to read what Argo CD has written.
     synced = {name: at for name, (at, _) in syncs().items()}
     time.sleep(max(0, max(synced[name] for name in ("kube-prometheus-stack", "observability")) + SETTLE - time.time()))
-    with campaign.prometheus() as url, mttr.urllib.request.urlopen(f"{url}/api/v1/status/runtimeinfo", timeout=30) as answer:
+    with campaign.prometheus() as url, urllib.request.urlopen(f"{url}/api/v1/status/runtimeinfo", timeout=30) as answer:
         loaded = when(json.load(answer)["data"]["lastConfigTime"])
     time.sleep(max(0, loaded + 90 - time.time()))
     poll(time.time() + SETTLE, lambda: not wrong(), every=10)
     if found := wrong():
         raise No(listed(found, 6), "If it doesn't look for it, the name is another one: names says it. If nothing of it is kept, it has another name or isn't "
-                 "in the lists of kind/prometheus-values.yaml. Without the API server, the time of the admission (H4b) comes from Kyverno")
+                 "in the lists of values/prometheus-values.yaml. Without the API server, the time of the admission (H4b) comes from Kyverno")
     return f"{sum(wanted.values())} places, and {len(has)} metrics that the rules need"
 
 
@@ -764,7 +735,7 @@ def valid(run, do, means=MEND):
 
 
 def serving(run):
-    """The shop worked before anything was done to it. Otherwise what failed while it was on proves nothing of it."""
+    """The shop worked before the fault: otherwise what failed while it was on proves nothing."""
     before = run["cost"].get("before") or {}
     worked = run["cost"].get("baseline", 1 - before["failed"] / before["pages"] if before else 1)
     if worked < 0.9:
@@ -795,7 +766,7 @@ def intruder(s):
 
 @asks("probes", "With everything closed, the kubelet still gets to ask each pod whether it is well", 0.1, REDO, ["intruder"])
 def probes(s):
-    # It only means something if the policies are closing, which is what the intruder says. Also when this is asked alone.
+    # It only means something if the policies are closing, which is what the intruder says.
     run = s.run("intruder")
     stopped = {who for name, r in run["fault"].get("summary", {}).items() if name.startswith("intruder") for who in r["stopped_by"]}
     if run["wrong"] or "NetworkPolicy" not in stopped:
@@ -854,8 +825,8 @@ def mesh(s):
     s.fact("mesh", {"calls_of_each_replica": sorted(round(v) for v in replicas.values()), "encrypted": secure.get("mutual_tls", 0) / (sum(secure.values()) or 1)})
     if not replicas:
         raise No(f"Prometheus has no call to the catalog, with {proxies} proxies read", "If no page works either (e2e), the calls don't go through the proxies, and with STRICT "
-                 "nobody takes them: cilium says with which setting. Otherwise, it doesn't read the proxies (sources), or they don't see the calls: kind/README.md, «What the "
-                 "proxy sees and does»", REDO)
+                 "nobody takes them: cilium says with which setting. Otherwise, it doesn't read the proxies (sources), or they don't see the calls: docs/notas/mesh.md, «What "
+                 "it needs from Cilium»", REDO)
     share = min(replicas.values()) / sum(replicas.values())
     if len(replicas) != 2 or share < 0.4:
         raise No(f"of the calls to the catalog, its replicas got {', '.join(f'{v:.0f}' for v in replicas.values())}", "The proxy isn't who chooses the replica: Cilium does, before it. "
@@ -889,10 +860,8 @@ def kill(s):
 
 @asks("copies", "With the copies of Kyverno that there are, how often the new pod of a pod-kill waits seconds for the signature", 8, NOTE, ["shop"])
 def copies(s):
-    # Each copy of Kyverno remembers the images whose signature it has checked, for an hour; the new pod of a pod-kill may go to
-    # one that never saw its image, and pay seconds of going to the registry and to Sigstore. In kind there is one copy, and
-    # it never happens; in AKS three. It is measured as it is: it is what a cluster with the signature pays, and what H4b asks
-    # (ADR 0029). Here, how often: COPIES kills of the catalog in D, each one alone in what Prometheus reads.
+    # Each copy of Kyverno remembers the signatures that it has checked. With three, as in AKS, the new pod may go to one that
+    # never saw its image, and pay seconds. It is a result of H4b (ADR 0029): here, how often it happens.
     s.shop("d")
     replicas = sorted(p["metadata"]["name"] for p in get("pods", "-n", "kyverno", "-l", "app.kubernetes.io/component=admission-controller")["items"])
     catalog = lambda: [p for p in get("pods", "-n", "boutique-d", "-l", "app=productcatalogservice")["items"] if "deletionTimestamp" not in p["metadata"]]
@@ -907,9 +876,7 @@ def copies(s):
         kills.append(began)
         time.sleep(max(0, began + APART - time.time()))
     time.sleep(campaign.LATE)
-    # The counters of each copy as they were read last before the kill, and 50 s after: what they went up is the new pod alone,
-    # since the next kill comes 75 s after. Not increase(), which guesses what goes beyond the readings, nor a window that
-    # begins with the kill: the first reading after it may already have the new pod in it, and then it went up nothing.
+    # The counters of each copy before the kill, and 50 s after. Not increase(), which guesses beyond the readings.
     of = 'resource_kind="Pod", resource_request_operation="create"'
     read = lambda what, at: {m["pod"]: v for m, v in s.ask(f"kyverno_admission_review_duration_seconds_{what}{{{of}}}", at)}
     each = []
@@ -978,11 +945,7 @@ def numbers(s):
     time.sleep(max(0, last + campaign.LATE - time.time()))
     since = min(r["began"] for r in done.values())
     empty, found, unknown = [], 0, []
-    # Where the API server is several, its rules are right to be empty: counters looks at them.
-    several = bool(s.ask(SEVERAL_HEADS, last + campaign.LATE))
     for rule in export.records():
-        if several and rule in OF_THE_HEAD:
-            continue
         series = s.ask(f"count_over_time({rule}[{last + campaign.LATE - since:.0f}s])", last + campaign.LATE)
         # Those of a scenario, of one that was measured; the others say nothing of whose they are.
         series = [m for m, _ in series if m.get("namespace", "boutique-").startswith("boutique-")]
@@ -992,62 +955,25 @@ def numbers(s):
             empty.append(rule)
         else:
             unknown.append(rule)
-    # k6 counts the pages of the witness and sends them; its proxy counts them too, and Prometheus reads it.
+    # k6 counts the pages that it asks for and sends them; the proxies count them too, and Prometheus reads them.
     name, run = next((n, r) for n, r in done.items() if n in ("gray", "kill", "neighbor"))
     at, of = when(run["fault"]), f'namespace="boutique-{run["scenario"]}"'
-    sent = sum(v for _, v in s.ask(f'namespace_role:k6_requests:rate1m{{{of}, role="witness"}}', at))
-    seen = sum(v for _, v in s.ask(f"namespace:witness_requests:rate1m{{{of}}}", at))
-    s.fact("numbers", {"rules_with_data": found, "empty": empty, "witness_pages_a_second": {"k6": round(sent, 2), "its_proxy": round(seen, 2)}})
+    sent = sum(v for _, v in s.ask(f"namespace_role:k6_requests:rate1m{{{of}}}", at))
+    seen = sum(v for _, v in s.ask(f'namespace_service:istio_requests:rate1m{{{of}, service="frontend"}}', at))
+    s.fact("numbers", {"rules_with_data": found, "empty": empty, "pages_a_second": {"k6": round(sent, 2), "the_proxies": round(seen, 2)}})
     if empty:
-        raise No(f"nothing in {listed(empty, 6)}", "Its source isn't read (sources), or what it reads isn't kept: the lists of kind/prometheus-values.yaml and of "
+        raise No(f"nothing in {listed(empty, 6)}", "Its source isn't read (sources), or what it reads isn't kept: the lists of values/prometheus-values.yaml and of "
                  "observability/monitors.yaml. Put it right, push it, and ask for a fault and this one again: cut numbers")
     if not sent or not seen or abs(sent - seen) > 0.15 * max(sent, seen):
-        raise No(f"of the witness, k6 counts {sent:.1f} pages a second, and its proxy {seen:.1f}", "One of the two isn't whole: sources, and the holes of Prometheus", MEND)
+        raise No(f"k6 counts {sent:.1f} pages a second, and the proxies {seen:.1f}", "One of the two isn't whole: sources, and the holes of Prometheus", MEND)
     if unknown:
         raise NotLooked(f"{found} rules have data, and nothing happened that {listed(unknown)} would count")
-    return f"{found} rules, and {sent:.1f} pages a second of the witness for k6 and {seen:.1f} for its proxy"
-
-
-# The rules that read the counters of the API server, and say nothing where it is several (observability/rules.yaml): where the
-# one that answers has started at another time more than once in half an hour. Once is a restart.
-OF_THE_HEAD = ("apiserver:pod_create_duration_seconds:mean_rate1m", "name:apiserver_admission_webhook_duration_seconds:mean_rate1m")
-CHANGED = 'changes(process_start_time_seconds{job="apiserver"}[30m])'
-SEVERAL_HEADS = f"{CHANGED} > 1"
-
-
-@asks("counters", "The counters of the API server are of a single one, and don't jump", 0.3, MEND, ["argocd"])
-def counters(s):
-    # A managed control plane may be several, behind one address. Each has its own counters: read from one and then from another,
-    # they go up and down, and Prometheus takes each time that they go down for a restart. A single one that was started again
-    # is no harm: it goes down once, and that is what Prometheus expects. Where they are several, the time of the admission of
-    # H4b comes from Kyverno and istiod, which are ours (ADR 0022; kill says whether it could be read), and the rules of the API
-    # server have to say nothing: a mean across two copies would be a number that means nothing, in the results.
-    # It asks what those rules ask, when the one that answers started: a counter only goes back if pods were created in between,
-    # and two restarts of kind with none between them went back once (fault 59).
-    born = {re.search(r"^process_start_time_seconds (\S+)", kubectl("get", "--raw", "/metrics"), re.MULTILINE)[1] for _ in range(8)}
-    created = 'apiserver_request_duration_seconds_count{verb="POST", resource="pods", subresource=""}'
-    if not (kept := s.ask(f"resets({created}[30m])")):
-        raise NotLooked("Prometheus has no counter of the pods created: sources")
-    if not (changed := s.ask(CHANGED)):
-        raise NotLooked("Prometheus doesn't keep when the API server started: process_start_time_seconds, in the list of kind/prometheus-values.yaml")
-    jumps, changes = max(v for _, v in kept), max(v for _, v in changed)
-    restarted = any(time.time() - float(b) < 1800 for b in born)
-    s.fact("api_servers", {"seen": len(born), "jumps_in_30_min": jumps, "changes_in_30_min": changes, "restarted": restarted})
-    if len(born) > 1 or changes > 1:
-        said = (f"{len(born)} API servers answered in 8 readings; in 30 min, the one that answered changed {changes:.0f} times, "
-                f"and the counter of the pods created went back {jumps:.0f}")
-        # While the one that answers keeps changing: before that, a single one gave numbers that were right.
-        if mixed := [rule for rule in OF_THE_HEAD if s.ask(f"count_over_time(({rule} and on () {SEVERAL_HEADS})[30m:15s])")]:
-            raise No(f"{said}, and {listed(mixed)} still give numbers, which mix them", "They have to say nothing where the API server that answers "
-                     "changes: observability/rules.yaml, boutique.admission, and process_start_time_seconds in the list of kind/prometheus-values.yaml")
-        raise No(f"{said}; its rules say nothing, as they should", "Nothing: the time of the admission (H4b) comes from Kyverno and istiod "
-                 "(ADR 0022), and kill says whether it could be read. What the API server does inside (the quota, Pod Security) is measured in kind", NOTE)
-    return f"{len(born)} answered in 8 readings, and in 30 min it changed {changes:.0f} times" + (", when it was started again" if restarted else "")
+    return f"{found} rules, and {sent:.1f} pages a second for k6 and {seen:.1f} for the proxies"
 
 
 @asks("steady", "A quarter of an hour later, everything is still as git says, and nobody has had to put it right", 0.1, MEND, ["argocd"])
 def steady(s):
-    # AKS changes things by itself. If Argo CD puts one back, it syncs again, and again, and at any moment it may say Synced.
+    # AKS changes things by itself, and Argo CD would put them back again and again.
     rest = max(at for at, _ in syncs().values()) + QUIET - time.time()
     if rest > 0:
         say(f"waiting for the quarter of an hour since the last sync: {rest / 60:.0f} min")
@@ -1060,7 +986,7 @@ def steady(s):
         ago = listed(f"{name}, {(time.time() - now[name][0]) / 60:.0f} min ago" for name in again)
         raise No(f"Argo CD had to sync again: {ago}" + (f". What it wrote: {listed(what)}" if what else ""),
                  "Somebody changes it and Argo CD puts it back. If it is AKS, the field goes in the ignoreDifferences of its application, or the object gets the annotation "
-                 "that keeps AKS away (aks/istiod-values.yaml)")
+                 "that keeps AKS away (values/istiod-values.yaml)")
     if wrong := waiting_for(s):
         raise No(listed(wrong), "kubectl describe application <its name> -n argocd says what is different")
     return f"{len(now)} applications, the last of them synced {(time.time() - max(at for at, _ in now.values())) / 60:.0f} min ago"
@@ -1080,8 +1006,8 @@ def production(s):
     if problems := scenario.untouched(f"boutique-{PRODUCTION}"):
         raise No(listed(problems), "what Argo CD doesn't look at: argocd/scenario.py check boutique-c")
     try:
-        campaign.session_at(s.head)
-        raise No("the campaign would measure with it", "campaign/campaign.py, session_at")
+        campaign.ready_at(s.head)
+        raise No("the campaign would measure with it", "campaign/campaign.py, ready_at")
     except campaign.Stop as stop:
         refused = str(stop)
     return f"boutique-{PRODUCTION}, by itself, in {took} s, at {revision[:8]}; and the campaign says: {refused}"
@@ -1118,7 +1044,7 @@ def entrance(s):
     began, wrong, last = time.time(), [], "it was never asked"
     if s.plan["provider"] == "kind":
         host = re.search(r"^\s+host: (\S+)", values, re.MULTILINE)[1]
-        # The test authority that cert-manager made in the cluster: no browser believes it, and here it is believed by hand.
+        # The test authority that cert-manager made in the cluster.
         if not poll(time.time() + SETTLE, lambda: (get("secret", "shop-tls", "-n", "entrance") or {}).get("data", {}).get("ca.crt"), every=2):
             raise No("cert-manager hasn't made the certificate of the entrance", "kubectl describe certificate -n entrance")
         authority = base64.b64decode(get("secret", "shop-tls", "-n", "entrance")["data"]["ca.crt"]).decode()
@@ -1182,8 +1108,7 @@ def entrance(s):
 
 @asks("staging", "The staging of the CD goes up next to the production, passes the test of the shop, and leaves nothing", 6, MEND, ["production"])
 def stage(s):
-    # The same script that the job of GitHub runs, from here and with what kubectl has: the job only adds its way in, which
-    # is tried when it runs in the session (.github/workflows/staging.yaml). At this commit, without a pull request.
+    # The same script that the job of GitHub runs, at this commit and without a pull request.
     s.produce(PRODUCTION)
     began = time.time()
     env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_ACTIONS", "GITHUB_TOKEN")}
@@ -1247,7 +1172,7 @@ def ask_all(s, wanted):
     """The questions, in their order. Whoever needs one that said no isn't asked."""
     asked = {}
     for name in wanted:
-        # Only of those asked now: alone, a question is asked because something has changed since they were.
+        # Only of those asked now: alone, a question is asked because something has changed.
         missing = [n for n in CHECKS[name].needs if n in asked and asked[n]["answer"] != "yes" and asked[n].get("stops", True)]
         if missing:
             new = {"at": iso(time.time()), "question": CHECKS[name].question, "answer": "not looked at", "seconds": 0,

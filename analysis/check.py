@@ -1,23 +1,16 @@
 #!/usr/bin/env python3
 """Whether the analysis says what it should, before it says anything of the campaign: the job analysis of the CI.
 
-    docker build --tag analysis analysis
-    docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" analysis                         # every check
-    docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" analysis python3 analysis/check.py known   # one
+    analysis/run.sh check                       # every check
+    analysis/run.sh check known                 # one
 
-- reference: its statistics give what R gives (reference/answers.json), on data whose hash R wrote down with them.
-- known: campaigns made up with a known answer: a security that costs 3 % comes out equivalent and one of 20 % doesn't,
-  a neighbor that doesn't bother isn't shown to, an interaction planted is found, an infinite value ranks last, a run
-  that is missing is said, and two rounds can't. Every verdict appears at least once: an analysis that has never
-  said no says nothing.
-- rates: a thousand made-up campaigns each: how often it finds what isn't there (about 5 %, never over 7 %, with
-  rounds that move a lot and the other factor moving everything) and how often H1 shows what is.
-- tables: its numbers are those of campaign/tables.py, on the pilot.
-- pilot: the analysis of the pilot runs and says what it said when this was written.
-- reader: an infinite number and an empty one, as campaign/results.py writes them and the analysis reads them.
-- holm: Holm's correction, on p-values whose answer is worked out by hand.
+- reference: its statistics give what R gives (reference/).
+- known: in made-up campaigns whose answer is known, it finds it. Every verdict has to come out at least once.
+- rates: how often it finds what isn't there, and how often H1 shows what is, in a thousand made-up campaigns each.
+- pilot: the analysis of the pilot says what it said when it was written.
+- reader: it reads an infinite number and an empty one for what they are.
 
-Exit code: 1 if a check fails; each failure says why.
+Exit code: 1 if a check fails.
 """
 import hashlib
 import json
@@ -25,7 +18,6 @@ import math
 import pathlib
 import random
 import re
-import statistics
 import sys
 import tempfile
 
@@ -35,7 +27,7 @@ sys.path.insert(0, str(ROOT / "analysis"))
 import analysis  # noqa: E402
 import fake  # noqa: E402
 import stats  # noqa: E402
-import tables  # noqa: E402
+from results import rows  # noqa: E402
 
 HERE = ROOT / "analysis"
 PILOT = HERE / "data/pilot-measures.csv"
@@ -71,7 +63,7 @@ def reference():
         if hashlib.sha256(path.read_bytes()).hexdigest() != said["sha256"]:
             wrong.append(f"{name}: it isn't the data that R answered for (its sha256)")
             continue
-        found = tables.rows(path)
+        found = rows(path)
         if name.startswith("mw-"):
             x = [float(r["value"]) for r in found if r["group"] == "x"]
             y = [float(r["value"]) for r in found if r["group"] == "y"]
@@ -168,7 +160,7 @@ def known():
     seen(two)
     for key in [("H2", "mann-whitney", "got_in", "B − A"), ("H4a", "mann-whitney", "served_again_s", "C − A"), ("H4c", "mann-whitney", "failed_while_on", "C − C′")]:
         expect(wrong, two, key, "can't with 2 v 2", "two rounds")
-    # Where R can't answer (coin, with every value the same): nothing apart, p = 1.
+    # Where R can't answer: every value the same.
     if stats.mann_whitney([0] * 5, [0] * 5)["p"] != 1:
         wrong.append("two groups with every value the same don't give p = 1")
     missing = {"differ", "not shown", "equivalent", "inconclusive", "not equivalent", "can't"} - verdicts
@@ -208,8 +200,6 @@ def rates():
         logs = [by[r, 1, 0] - by[r, 0, 0] for r in range(1, 6)]               # B / A of each round
         return stats.tost(logs, analysis.LOW, analysis.HIGH)["p"] < stats.ALPHA
 
-    # Without rounds, about 3 %: with five against five, the p just under 5 % is 8/252. With rounds that move both
-    # alike, fewer: Mann-Whitney ignores the round, which costs it power and never makes it find what isn't there.
     found = share(lambda: whitney(0.0, 1.0))
     lines.append(f"  Mann-Whitney, nothing there, no rounds: {100 * found:.1f} % of the times (between 1 and 7 %)")
     if not 0.01 <= found <= 0.07:
@@ -234,39 +224,6 @@ def rates():
     if found < 0.80:
         wrong.append(f"TOST, a security that costs 3 %: equivalent only {100 * found:.1f} % of the times")
     print(f"rates: {DRAWS} campaigns of five rounds for each\n" + "\n".join(lines))
-    return wrong
-
-
-def tables_same():
-    """The numbers of the analysis, against those of campaign/tables.py, on the pilot."""
-    wrong = []
-    data = tables.Measures(PILOT)
-    _, rows = tables.hypotheses(data)
-    campaign, out = analysis.analyse(PILOT)
-    medians = {(r["hypothesis"], r["measure"], r["comparison"]): r["estimate"] for r in out if r["test"] == "median"}
-    theirs = {}
-    for r in rows:
-        theirs.setdefault((r["hypothesis"], r["measure"], r["what"]), []).append(float(r["value"]))
-    compared = 0
-    for (hypothesis, measure, label), values in theirs.items():
-        if (hypothesis, measure, label) in medians:
-            compared += 1
-            if not math.isclose(statistics.median(values), medians[hypothesis, measure, label], rel_tol=1e-3, abs_tol=1e-4):
-                wrong.append(f"{hypothesis} {measure} {label}: median {medians[hypothesis, measure, label]} here, and of {values} in tables.py")
-    for r in out:
-        if r["test"] != "tost" or r.get("estimate") is None:
-            continue
-        label = next((k for k in theirs if k[0] == "H1" and k[1] == r["measure"] and k[2].startswith(r["comparison"] + ":")), None)
-        if label is None:
-            wrong.append(f"H1 {r['measure']} {r['comparison']}: tables.py doesn't have it")
-            continue
-        compared += 1
-        mean = math.exp(sum(math.log(v) for v in theirs[label]) / len(theirs[label]))
-        if not math.isclose(mean, r["estimate"], rel_tol=1e-3):
-            wrong.append(f"H1 {r['measure']} {r['comparison']}: {r['estimate']:.4f} here and {mean:.4f} from the quotients of tables.py")
-    if compared < 40:
-        wrong.append(f"only {compared} numbers compared with tables.py")
-    print(f"tables: {compared} numbers of the pilot, the same in tables.py")
     return wrong
 
 
@@ -298,8 +255,8 @@ def pilot():
 
 
 def reader():
-    """What campaign/results.py writes of a number worse than any that could be measured (infinite) and of one that is
-    missing (empty), and that the analysis reads both for what they are."""
+    """campaign/results.py writes infinite a number worse than any, and empty one that is missing, and the analysis reads
+    them so."""
     import results
     wrong = []
     if results.worst(None, True) != math.inf or results.worst(None, False) is not None or results.worst(2.5, True) != 2.5:
@@ -323,18 +280,7 @@ def reader():
     return wrong
 
 
-def holm():
-    """Holm's correction, worked out by hand: 0.005 × 4, 0.01 × 3, 0.03 × 2 and then never less than that, 0.04 × 1."""
-    found, wrong = stats.holm([0.01, 0.04, 0.03, 0.005, None]), []
-    if [None if v is None else round(v, 12) for v in found] != [0.03, 0.06, 0.06, 0.02, None]:
-        wrong.append(f"Holm of 0.01, 0.04, 0.03 and 0.005 gives {found}, not 0.03, 0.06, 0.06 and 0.02")
-    if stats.holm([0.5, 0.6]) != [1.0, 1.0] or stats.holm([]) != []:
-        wrong.append("Holm doesn't stop at 1, or fails with nothing")
-    print("holm: two families worked out by hand")
-    return wrong
-
-
-CHECKS = {"reference": reference, "known": known, "rates": rates, "tables": tables_same, "pilot": pilot, "reader": reader, "holm": holm}
+CHECKS = {"reference": reference, "known": known, "rates": rates, "pilot": pilot, "reader": reader}
 
 
 def main():

@@ -1,6 +1,8 @@
 # Measuring the cluster: node pools, Prometheus and Grafana
 
-The first block of Task 14: the kind cluster in the three node pools of AKS, Prometheus and Grafana on the pool of the tools, what each of them reads without instrumenting the code, the queries of each hypothesis, the three custom metrics, the dashboards as code, and the export of the results before a cluster is destroyed. Everything was done on the kind cluster on 2026-12-01, recreated with four workers, with Istio and Kyverno installed as in [`kind/README.md`](../../kind/README.md#istio), scenarios A, B and C two at a time, the watch pod and a load of 20 page loads a second. The faults provoked are in the [fault catalog](../fault-catalog.md) (32 to 34); the commands, in [`kind/README.md`](../../kind/README.md#prometheus-and-grafana) and [`observability/README.md`](../../observability/README.md). This note keeps the model, the measurements and what they mean for the experiment.
+The first block of Task 14: the kind cluster in the three node pools of AKS, Prometheus and Grafana on the pool of the tools, what each of them reads without instrumenting the code, the queries of each hypothesis, the three custom metrics, the dashboards as code, and the export of the results before a cluster is destroyed. Everything was done on the kind cluster on 2026-12-01, recreated with four workers, with Istio and Kyverno ([`kind/`](../../kind/README.md#versions)), scenarios A, B and C two at a time, the watch pod and a load of 20 page loads a second. The faults provoked are in the [fault catalog](../fault-catalog.md) (32 to 34); the commands, in [`observability/README.md`](../../observability/README.md). This note keeps the model, the measurements and what they mean for the experiment.
+
+**Gone since 23 December 2026,** though the note still tells what they said: node-exporter, which nothing read; the times of the API server, which would always be empty in AKS; and the rules that counted the witness from its own proxy, the same as k6.
 
 ## What it is
 
@@ -14,16 +16,16 @@ The first block of Task 14: the kind cluster in the three node pools of AKS, Pro
 
 **A recording rule.** A query that Prometheus runs every 15 s and stores as a series of its own, with a name: the queries of the experiment are written once, in [`observability/rules.yaml`](../../observability/rules.yaml), and the dashboards and the export read those names. A recorded series also stays after the namespace of its scenario is gone.
 
-**A dashboard as code.** A Grafana dashboard is a JSON file: its panels, each with its query. The three of the experiment are in git, [`observability/dashboards/`](../../observability/dashboards); `kubectl apply -k observability` puts them in a ConfigMap, which Grafana mounts as files and reads again every 30 s. In the browser they are read-only: a change goes through git, like the rest of the cluster.
+**A dashboard as code.** A Grafana dashboard is a JSON file: its panels, each with its query. Those of the experiment are in git, [`observability/dashboards/`](../../observability/dashboards); `kubectl apply -k observability` puts them in a ConfigMap, which Grafana mounts as files and reads again every 30 s. In the browser they are read-only: a change goes through git, like the rest of the cluster.
 
 ## The node pools
 
 **Recreated with four workers (decided):** one `sistema`, one `carga` and two `app`, as AKS will have them (Task 7). Each is a label, `pool=<name>`, and for `carga` and `app` also a taint with the same key and value, set when each node joins ([`kind/cluster.yaml`](../../kind/cluster.yaml)). A taint keeps off every pod that doesn't tolerate it; a toleration only lets a pod in, and a `nodeSelector` sends it there: it takes both.
 
-- **The shop goes to `app`, the shop by hand too (decided).** The toleration and the `nodeSelector` of `app` are in each file of `kubernetes-manifests/` and in the base of the six overlays, one patch for every Deployment: the base still renders the shop by hand, which [`check_render.py`](../../kustomize/tests/check_render.py) now checks as well. Without them, the 11 pods of the shop by hand landed on `sistema`, next to Prometheus; with them, 6 and 5 on the two `app` nodes, and scenario C, 11 and 10, one replica of each service on each node.
+- **The shop goes to `app`, the shop by hand too (decided).** The toleration and the `nodeSelector` of `app` are in the base of the six overlays, one patch for every Deployment. Without them, the 11 pods of the shop by hand landed on `sistema`, next to Prometheus; with them, 6 and 5 on the two `app` nodes, and scenario C, 11 and 10, one replica of each service on each node.
 - **k6 goes to `carga` (decided):** the watch, the load and the e2e Job, with the toleration and the `nodeSelector` of `carga`.
 - **Everything else goes to `sistema` with no change:** Prometheus, Grafana, istiod, Kyverno, the operator of Cilium. The DaemonSets that must be on every node tolerate every taint: Cilium, `istio-cni` and node-exporter.
-- **CoreDNS, on the control plane and `sistema` (decided).** They are its only candidates (it tolerates the taint of the control plane, not those of the pools), and a restart put both replicas on `sistema`: [`up.sh`](../../kind/up.sh) now deletes one of two replicas that share a node, and the replacement goes to the other (fault 32).
+- **CoreDNS, on the control plane and `sistema` (decided).** They are its only candidates (it tolerates the taint of the control plane, not those of the pools), and a restart put both replicas on `sistema` (fault 32). `up.sh` spread them until 2026-12-22; now they may share a node, and a pod of the DNS deleted by hand goes to the other.
 - **In kind, the pools separate the scheduling, not the CPU.** The five nodes are containers of the same machine and share its 8 CPU: a pod on `sistema` still takes CPU from the shop. What kind checks is that each pod lands where it will in AKS; the isolation itself, with a VM per pool, only comes there.
 
 ## Where each metric comes from
@@ -33,13 +35,13 @@ None of them needs a line of code in the services, and all of them are the same 
 - **The CPU, memory and throttling of each container:** cAdvisor, a part of the kubelet of each node, which reads the cgroups of each container. The CPU as seconds used (a counter), the throttling as periods of 100 ms run and periods stopped by the limit (two counters), the memory in use (a gauge). The proxy of Istio is a container of its own, apart from the app.
 - **The state of each pod:** kube-state-metrics, which reads the API and turns each object into series: replicas ready per Deployment, and the times each pod was created and became ready.
 - **The admission of a pod:** Kyverno, how long it took with each new pod, and istiod, how long it took to add its proxy, each pod of them a target of its own; and the API server, how long each whole creation took and each webhook it waited for, only where it is one (below, [after the first Azure session](#the-time-of-the-admission-after-the-first-azure-session)).
-- **The packets dropped by a NetworkPolicy:** the agent of Cilium on each node, by reason and direction, with no pod or namespace. Enabled in [`kind/cilium-values.yaml`](../../kind/cilium-values.yaml); whether the managed Cilium of AKS serves it the same way, in the first Azure session.
-- **The requests, errors, latency and ejections of the mesh:** the proxy of each pod. For each request, its caller, the service called, the answer and who reported it (the proxy of the caller, `source`, or that of the pod called, `destination`), and a histogram of its duration; and the counters of the circuit breaker that [`kind/istiod-values.yaml`](../../kind/istiod-values.yaml) keeps.
+- **The packets dropped by a NetworkPolicy:** the agent of Cilium on each node, by reason and direction, with no pod or namespace. Enabled in [`values/kind/cilium-values.yaml`](../../values/kind/cilium-values.yaml); whether the managed Cilium of AKS serves it the same way, in the first Azure session.
+- **The requests, errors, latency and ejections of the mesh:** the proxy of each pod. For each request, its caller, the service called, the answer and who reported it (the proxy of the caller, `source`, or that of the pod called, `destination`), and a histogram of its duration; and the counters of the circuit breaker that [`values/istiod-values.yaml`](../../values/istiod-values.yaml) keeps.
 - **The latency each user saw, exactly:** k6, when its scripts exist (Task 12). Meanwhile, the user who watches is the watch pod, as its own proxy saw it.
 
 ## Only what is needed
 
-kube-prometheus-stack brings far more than the experiment reads. Measured on the cluster with the shop alone, then trimmed ([`kind/prometheus-values.yaml`](../../kind/prometheus-values.yaml)):
+kube-prometheus-stack brings far more than the experiment reads. Measured on the cluster with the shop alone, then trimmed ([`values/prometheus-values.yaml`](../../values/prometheus-values.yaml)):
 
 - **Off (decided):** Alertmanager, until the SLOs; the chart's ~150 rules and ~30 dashboards; the scrapes of etcd, the scheduler and the controller manager, which AKS manages out of reach (so nothing measured depends on them); kube-proxy and CoreDNS.
 - **Trimmed to the series used (decided):** the API server gave ~25,000 series, half of all, and only those of the creation of a pod and its admission stay (~1,200), with when it started; istiod and Kyverno, of their ~100 and ~230, only the time of each with each pod; the kubelet's own ~10,000 go, cAdvisor and the probes stay; node-exporter keeps 69 of ~1,000 series per node, and Cilium 2 of its metrics (~5 series per node of ~1,400). From ~54,000 series to ~11,000 with the shop alone.
@@ -90,7 +92,7 @@ Four lessons come out of it:
 1. **Empty is not zero, and not an error.** A query that finds nothing answers `success`. Check that each source has its targets up, give 0 where 0 is the truth (throttling without a limit, ejections without a circuit breaker), and keep a count of the series each query gave (the manifest of the export).
 2. **A failure is born as a new series.** Count failures as the value now minus the value a minute ago, a missing series counting as 0, not with `rate()`; and take the exact count of a fault from k6.
 3. **Rate first, then sum; and never across scenarios.** Every rule keeps `namespace`, and sums the buckets per scenario and service before a percentile.
-4. **A pool takes a toleration and a selector, and a DaemonSet that measures every node tolerates every taint.** CI checks the first; for the second, the number of targets against the number of nodes.
+4. **A pool takes a toleration and a selector, and a DaemonSet that measures every node tolerates every taint.** For the second, the number of targets against the number of nodes.
 
 ## The validation in kind
 

@@ -13,10 +13,9 @@
 # limitations under the License.
 
 # What the four scenarios share: the 10 services and redis-cart, each with its Deployment, Service
-# and ServiceAccount, as in kubernetes-manifests/ but without requests and limits. Those go in the
-# security component, with the values each service had here: in A and C the containers of the shop
-# have none, so that a noisy neighbor can take their CPU (the Istio proxy brings its own, the same
-# in the four). Every pod goes to the app pool, as in kubernetes-manifests/. See ../README.md.
+# and ServiceAccount, without requests and limits. Those go in the security component: in A and C
+# the containers of the shop have none, so that a noisy neighbor can take their CPU (the Istio proxy
+# brings its own, the same in the four). See ../README.md.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -30,35 +29,11 @@ resources:
 - productcatalogservice.yaml
 - recommendationservice.yaml
 - shippingservice.yaml
+components:
+# The image of each service, by its digest, as the CD signed it: the same for every scenario.
+- ../components/images-ghcr
 patches:
-# Every Deployment to the app pool (app-pool.yaml).
-- path: app-pool.yaml
+# What the eleven pods have in common, written once: a file of a service only holds what is its own.
+- path: every-pod.yaml
   target:
     kind: Deployment
-# The image of each service, for the four scenarios: the only place where it is set, so that
-# they can't run different versions. Here, the images built by kind/load-images.sh, as in the shop
-# by hand. Argo CD adds on top of each scenario a component that points the same names at the
-# registry of GitHub by digest (../components/images-ghcr, in kind and AKS); the overlays of the
-# scenarios never set images. redis-cart's image, from
-# Docker Hub, is pinned by digest in cartservice.yaml, like in compose.yaml.
-images:
-- name: boutique/adservice
-  newTag: local
-- name: boutique/cartservice
-  newTag: local
-- name: boutique/checkoutservice
-  newTag: local
-- name: boutique/currencyservice
-  newTag: local
-- name: boutique/emailservice
-  newTag: local
-- name: boutique/frontend
-  newTag: local
-- name: boutique/paymentservice
-  newTag: local
-- name: boutique/productcatalogservice
-  newTag: local
-- name: boutique/recommendationservice
-  newTag: local
-- name: boutique/shippingservice
-  newTag: local

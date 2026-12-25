@@ -1,10 +1,6 @@
-# What AKS puts in each machine, and what it keeps for itself. With it, checks.py adds up what is reserved in each pool and
-# says whether it fits: a pod that doesn't stays Pending, with everything else saying that it is fine.
-#
-# What it keeps, from https://learn.microsoft.com/azure/aks/node-resource-reservations. What it puts in, as the first session
-# saw it on 5 December 2026 (docs/notas/azure-session.md), with what the scheduler counts for each pod: its containers, or
-# its biggest container of start if that is more. The CPU was as others' clusters had said; two numbers of the memory
-# weren't. Microsoft may change it on any day: each session asks it again (azure/check.py, reserved).
+# What AKS puts in each machine, and what it keeps for itself (https://learn.microsoft.com/azure/aks/node-resource-reservations),
+# as the first session saw it. checks.py says with it whether everything fits. Microsoft may change it on any day: each session
+# asks it again (azure/check.py, reserved).
 
 [kept]
 cpu = { 2 = 100, 4 = 140 }  # in millicores, by the CPUs of the machine

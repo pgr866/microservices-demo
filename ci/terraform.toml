@@ -1,6 +1,5 @@
-# What each folder of terraform/ creates, and who the bootstrap lets do what. checks.py compares both with what comes
-# out of them, and fails with one more and with one less: what is in a folder is destroyed with it, and what is
-# left out of it goes on costing.
+# What each folder of terraform/ creates, and whom the bootstrap lets do what. checks.py fails with one more and with one less:
+# what is in a folder is destroyed with it, and what is left out of it goes on costing.
 
 [budget]
 lives = "always, and it is free"
@@ -20,22 +19,18 @@ creates = [
 ["modules/argocd"]
 lives = "as long as its cluster"
 creates = [
-    "helm_release.applications[\"scenarios\"]",
-    "helm_release.applications[\"tools\"]",
+    "helm_release.scenarios",
+    "helm_release.tools",
     "helm_release.argocd",
     "helm_release.projects",
 ]
 
-# What terraform/net.py destroys when a session is lost, in this order: each one before what it stands on, since Argo CD lives
-# in the cluster. And what it never touches: the warning. Each folder
-# that has its state in Azure is in one of the two, or it would be left on. checks.py runs the net against a Terraform that
-# isn't there, and compares what it does with this.
+# What terraform/net.py destroys, in this order, when a session is lost; and what it never touches.
 [net]
 destroys = ["argocd", "cluster"]
 never = ["budget"]
 
-# Those of bootstrap.sh, in the order in which it gives them. None is over the whole subscription. may_give: the only role
-# that its owner can give to somebody else, and only to machines.
+# Those that bootstrap.sh gives, in its order. may_give: the only role that its owner can give, and only to machines.
 
 [[permission]]
 who = "user"
@@ -74,8 +69,7 @@ where = "boutique-cluster"
 may_give = "Network Contributor"
 why = "azurerm_role_assignment.network: the cluster, over its network."
 
-# What Trivy finds in terraform/ and has to find, as kube-linter in the manifests. With the rules that it has inside, which
-# change with its version and not from one day to the next.
+# What Trivy finds in terraform/ and has to find.
 
 [[finding]]
 id = "AZU-0041"

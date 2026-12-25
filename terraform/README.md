@@ -14,7 +14,7 @@ Everything that is created in Azure, as code: the network, the cluster of AKS wi
 | [`net.py`](net.py) | The net: a timer of this computer that, at the time fixed when it was armed, destroys Argo CD and the cluster, and asks Azure whether anything is left | While a session lasts | |
 | [`kind/`](kind) | The same Argo CD on a small cluster of kind, to try it for real | Minutes | Nothing |
 
-What changes in the tools when they are in AKS is in [`aks/`](../aks), over the values of [`kind/`](../kind): Argo CD takes it when it is told that the cluster is that one.
+What changes in the tools when they are in AKS is in [`values/aks/`](../values/aks), over the values of [`values/`](../values): Argo CD takes it when it is told that the cluster is that one.
 
 ## Without an account
 
@@ -177,7 +177,7 @@ python3 terraform/session.py create argocd -var revision=main
 python3 azure/check.py aks
 ```
 
-The checkout has to be at the revision that Argo CD reads, pushed. It asks 25 questions in ~30 min, without anybody, and writes the answers in `azure/answers/`. At the end it says what to do, and what the machines have cost so far.
+The checkout has to be at the revision that Argo CD reads, pushed. It asks 28 questions in ~50 min, without anybody, and writes the answers in `azure/answers/`. At the end it says what to do, and what the machines have cost so far.
 
 | What it says at the end | What to do |
 |---|---|
@@ -191,15 +191,15 @@ The checkout has to be at the revision that Argo CD reads, pushed. It asks 25 qu
 **In the second,** what section 2 of AGENTS.md says: the questions again, with the four of the CD at their end; calibrate the rate, fix the requests, limits and quota; the CD from end to end, with the staging and TLS; and a short round as the campaign will be. The part of the CD, with C as production ([ADR 0029](../docs/adr/0029-the-cd-with-the-cluster.md) and [0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)):
 
 ```sh
-python3 azure/check.py aks                                   # the 29; production, entrance and staging last, with C as production, and then none
-CONTEXT=boutique-aks argocd/session.sh production c          # C plays production: Argo CD deploys it, and it follows main by itself
+python3 azure/check.py aks                                   # the 28; production, entrance and staging last, with C as production, and then none
+CONTEXT=boutique-aks python3 argocd/scenario.py production boutique-c     # C plays production: Argo CD deploys it, and it follows main by itself
 gh workflow run staging.yaml -R pgr866/microservices-demo --ref main -f pull=<the pull request of the digests>
 ```
 
 **You:** approve the staging in the page of its run (the environment `azure`); ~5 min, and its summary says what each step saw. If it passed, merge the pull request of the digests: C takes the new images within 3 min, without stopping (in kind, 2 min 52 s and not one page failed). The entrance, `https://boutique-tfm.spaincentral.cloudapp.azure.com`, shows it meanwhile. Then, before the short round, which refuses to measure with a production:
 
 ```sh
-CONTEXT=boutique-aks argocd/session.sh production none       # C taken down, and the entrance, its address and its certificate with it
+CONTEXT=boutique-aks python3 argocd/scenario.py production none           # C taken down, and the entrance, its address and its certificate with it
 ```
 
 **The short round, as the campaign will be, from GitHub** ([ADR 0033](../docs/adr/0033-the-pipeline-of-the-experiment.md)): a plan of one round with the rate that was calibrated, pushed to `main`, and then

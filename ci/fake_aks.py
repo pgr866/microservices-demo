@@ -1,18 +1,9 @@
-"""A cluster of AKS that isn't there: what azure/check.py would be told by it before anything of ours is in.
-
-checks.py gives it to the questions that only read, as it was planned, and then with one thing different each time: each of
-them has to be a «no». kind can't rehearse these, since it has no sizes, no zones and nothing of Azure's. What it proves is
-that the questions see the difference, not that AKS is like this. It is made of:
-
-- what Terraform plans (azure/aks.toml) and what we count on Azure to put in (ci/capacity.toml), with Cilium asking for
-  its CPU as the first session saw it, in a container of start that runs before the others,
-- and Cilium as Microsoft tries it for this version of Kubernetes, on 4 December 2026: the names, the ports and the settings
-  of https://github.com/Azure/azure-container-networking, test/integration/manifests/cilium/v1.19/ebpf/overlay.
+"""A cluster of AKS that isn't there, for azure/check.py: what Terraform plans (azure/aks.toml), what Azure puts in
+(ci/capacity.toml), and Cilium as Microsoft installs it. checks.py changes one thing each time, and each has to be a «no».
 """
 import copy
 import json
 import re
-import time
 
 CILIUM_CONFIG = {"kube-proxy-replacement": "true", "bpf-lb-sock": "false", "bpf-lb-sock-hostns-only": "true", "cni-exclusive": "false",
                  "enable-k8s-networkpolicy": "true", "enable-policy": "default", "enable-l7-proxy": "true", "ipam": "delegated-plugin",
@@ -28,13 +19,10 @@ class Cluster:
     def __init__(self, plan, capacity, version):
         self.version, self.config, self.counters = version, dict(CILIUM_CONFIG), "cilium_forward_count_total 1\n"
         self.nodes, self.pods, self.used = [], [], 0.4
-        self.born, self.jumps = [1e9], 0            # each API server behind the address, and how often a counter went back
-        self.mixed = False                          # whether the rules of the API server give numbers all the same
         self.listed = copy.deepcopy(capacity)       # what the list says that Azure puts in, which azure/check.py reads
         for pool, p in plan["pools"].items():
             for i in range(p["machines"]):
                 self.node(pool, i, p, capacity)
-        self.services = {"kubernetes": ({"component": "apiserver", "provider": "kubernetes"}, "https"), "kube-dns": ({"k8s-app": "kube-dns"}, "dns")}
 
     def node(self, pool, i, plan, capacity):
         name = f"aks-{pool}-12345678-vmss00000{i}"
@@ -79,27 +67,11 @@ class Cluster:
             return {"items": self.nodes}
         if kind == "configmap":
             return {"data": self.config}
-        if kind == "service":
-            labels, port = self.services[words[0]]
-            return {"metadata": {"labels": labels}, "spec": {"clusterIP": "10.96.0.10", "ports": [{"name": port}]}}
         if kind == "pods":
             wanted = dict([option("-l").split("=")]) if option("-l") else {}
             return {"items": [p for p in self.pods if option("-n") in (None, p["metadata"]["namespace"])
                               and wanted.items() <= p["metadata"]["labels"].items()]}
         raise RuntimeError(f"the fake AKS doesn't know: get {kind} {' '.join(words)}")
-
-    def ask(self, expression, at=None):
-        if expression.startswith("resets("):
-            return [({}, self.jumps)]
-        # When the one that answers started changes at each reading where it is several, and once where one was started again.
-        several = len(set(self.born)) > 1
-        changes = 12 if several else int(time.time() - self.born[0] < 1800)
-        # The rules of the API server: empty where it is several, unless they mix them.
-        if "apiserver:" in expression or ":apiserver" in expression:
-            return [({}, 4)] if self.mixed or not several else []
-        if "process_start_time_seconds" in expression:
-            return [] if expression.endswith("> 1") and changes <= 1 else [({}, changes)]
-        raise RuntimeError(f"the fake AKS doesn't know the query: {expression}")
 
     def kubectl(self, *words, check=True):
         said = " ".join(words)
@@ -107,9 +79,6 @@ class Cluster:
             return json.dumps({"serverVersion": {"gitVersion": self.version}})
         if re.search(r"pods/cilium-\d+:9962/proxy/metrics$", said):
             return self.counters
-        if said == "get --raw /metrics":            # one of them answers, and the next time, another one
-            self.born = self.born[1:] + self.born[:1]
-            return f"process_start_time_seconds {self.born[0]}\n"
         if said.endswith("/stats/summary"):
             size = 48e9
             return json.dumps({"node": {"runtime": {"imageFs": {"availableBytes": size * (1 - self.used), "capacityBytes": size, "usedBytes": 9e9}}}})

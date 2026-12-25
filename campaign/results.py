@@ -1,28 +1,19 @@
 #!/usr/bin/env python3
 """Whether each run of a campaign counts, its numbers, and the index of what there is and what is missing.
 
-campaign.py calls it after each run, and for its command index. Everything is read again from the files of each
-run, each time: nothing is written by hand, nothing is added up along the way, and a run that was deleted, cut or
-never made can't hide, since the plan says which ones there have to be.
+campaign.py calls it. It reads the files of every run each time, so nothing is written by hand. It writes, in
+results/<plan>/:
 
-A run counts if none of these is wrong with it, and none of them looks at its number (ADR 0011):
+    index.csv       a row for each attempt of each run, and one for each run that is missing
+    measures.csv    every number of the runs that count, one a row: what the analysis reads
 
-- It got to its end, and k6/run.sh ended well: the scenario was what git says, before and after, and the fault
-  was the one asked for.
-- k6 ended well and sent all it was asked to.
-- It is the run that its directory says: its name, its scenario, its rate, its fault, its commit, and the pages of
-  the witness are of its time. Two runs whose times overlap are both wrong.
-- Prometheus has it whole, without holes.
-- In kind, the machine was quiet: what isn't the cluster used no more CPU than the plan says, and there was memory.
+A run counts if none of these is wrong with it (ADR 0011). None of them looks at its number:
 
-It writes, in results/<plan>/:
-
-    index.csv       a row for each attempt of each run, and one for each run that is missing: what it was, when,
-                    the commit it measured, whether it counts, why not, and its main number
-    measures.csv    every number of the runs that count, one a row, with the factors of its scenario: what the
-                    analysis reads. inf is a number worse than any that could be measured; empty, one that is missing
-
-Only the standard library of Python.
+- It got to its end, with the scenario as git says and the fault that was asked for (k6/run.sh).
+- k6 sent all it was asked to.
+- Its files are its own, and no other run was going on at the same time.
+- Prometheus has it without holes.
+- In kind, the machine was quiet.
 """
 import csv
 import json
@@ -80,7 +71,7 @@ def within(points, since, until):
 
 
 def total(points):
-    """The mean over time of the sum of the series that there are at each moment."""
+    """The sum of the series at each moment, and its mean over time."""
     at = {}
     for p in points:
         at[p["unix"]] = at.get(p["unix"], 0) + p["value"]
@@ -92,9 +83,8 @@ def rounded(value, digits):
 
 
 def worst(value, censored):
-    """A number that a valid run couldn't give because it was worse than any that could be measured: infinite, and not
-    empty, which is a number that is missing. The witness never served again within the run, or the slowest pages of a
-    stretch had more than 5 % failed. Dropped, the worst run of a scenario would make it look better (ADR 0032)."""
+    """A number that was worse than any that could be measured is infinite, and not empty: without it, the worst run of a
+    scenario would make it look better (ADR 0032)."""
     return math.inf if value is None and censored else value
 
 
@@ -117,8 +107,7 @@ def judge(where, plan, cell):
         return {**verdict, "valid": False, "status": "not valid", "problems": problems or ["k6/run.sh left nothing"]}
     problems += identity(where, plan, cell, began, ran, said) + sent(where, cell, ran) + whole(where, cell, ran) + machine(where, plan)
     if not problems:
-        # A number that can't be read is a mistake of whoever reads it, here, and no reason to repeat the run: its
-        # files are what they are, and will give it once this is right.
+        # A number that can't be read is a mistake of this script, and no reason to repeat the run.
         try:
             verdict["measures"] = measures(where, plan, cell)
             verdict["number"] = verdict["measures"].get(NUMBERS[cell["experiment"]][0])
@@ -128,7 +117,7 @@ def judge(where, plan, cell):
 
 
 def identity(where, plan, cell, began, ran, said):
-    """It is the run that its directory says, and not another one put there."""
+    """It is the run that its directory says."""
     wanted = {"run": where.name, "namespace": f"boutique-{cell['scenario']}", "fault": cell.get("fault", "")}
     if not cell.get("steps") and "intruder" not in cell.get("fault", ""):
         wanted |= {"rates": {"load": plan["load"]["rate"], "witness": plan["load"]["witness"]}, "warmup": plan["load"]["warmup"],
@@ -160,13 +149,11 @@ def sent(where, cell, ran):
 
 
 def whole(where, cell, ran):
-    """What Prometheus has of it has no holes. A curve doesn't show them: where there is no reading, Prometheus
-    answers with the last one for up to 5 min. So the readings themselves are counted, 4 a minute."""
+    """What Prometheus has of it has no holes. A curve doesn't show them, so the readings are counted: 4 a minute."""
     if not (where / "prometheus/manifest.json").exists():
         return ["what Prometheus has of it wasn't exported"]
     if not (ran.get("end") and ran.get("rates")):
-        return []           # the intruder has no load, ends before there is a minute of it, and its answer is in its file
-    # The first minute of k6 is still being counted, and its last seconds too.
+        return []           # the intruder has no load, and its answer is in its file
     begin, end = when(ran["start"]) + 75, when(ran["end"]) - 30
     out, counts = [], {"its containers": within(series(where, "recorded_containers"), begin, end)}
     for role in ran.get("rates", {}):
@@ -203,24 +190,21 @@ def measures(where, plan, cell):
     if samples:
         out["desktop_cpu"] = round(statistics.fmean(float(s["desktop_cpu"]) for s in samples), 2)
         out["machine_free_mib"] = min(int(s["free_mib"]) for s in samples)
-        out["machine_mhz"] = round(statistics.fmean(float(s["mhz"] or 0) for s in samples))
     memory = {}
     for p in series(where, "platform_memory_bytes"):
         for name, pod, container in (("apiserver", "kube-apiserver", "kube-apiserver"), ("prometheus", "prometheus-", "prometheus"),
-                                     ("istiod", "istiod", "discovery"), ("argocd", "argocd-application", "application-controller")):
+                                     ("argocd", "argocd-application", "application-controller")):
             if p["pod"].startswith(pod) and p["container"] == container:
                 memory[name] = max(memory.get(name, 0), p["value"])
     out |= {f"{k}_mib": round(v / 2**20) for k, v in memory.items()}
-    if held := series(where, "prometheus_series"):
-        out["prometheus_series"] = int(max(p["value"] for p in held))
     out["deploy_s"] = load(where / "attempt.json")["deploy_s"]
     return out
 
 
 def consumption(where, since, until, pages):
-    """The CPU of the whole scenario, of its apps and of its proxies, also for each page; what the limit stopped."""
+    """The CPU of the scenario, of its apps, of its proxies and for each page, and how often a limit stopped it."""
     used = within(series(where, "namespace_pod_container:cpu_usage_seconds:rate1m"), since, until)
-    if not used:            # a stretch shorter than what the rule needs, in a plan of the lab
+    if not used:            # shorter than what the rule needs, in a short plan
         return {}
     out = {"cpu_app": total([p for p in used if p["container"] != "istio-proxy"]),
            "cpu_proxies": total([p for p in used if p["container"] == "istio-proxy"]) or 0.0}
@@ -237,8 +221,7 @@ def consumption(where, since, until, pages):
 
 
 def steps(where, plan, cell):
-    """E1: the latency of each step from the summary of k6, exact; its CPU, from Prometheus, of the part of the
-    step whose last minute is all within it."""
+    """E1: the latency of each step, from the summary of k6, and its CPU, from Prometheus."""
     began = when(load(where / "calibration.state")["startedAt"]) + seconds(plan["load"]["warmup"])
     each, out = seconds(cell["step"]), {}
     for i, step in enumerate(load(where / "calibration-summary.json")["steps"]):
@@ -252,7 +235,7 @@ def steps(where, plan, cell):
 
 
 def with_load(where, plan, cell):
-    """A run with the load and the witness: how the shop was before anything happened, and what the fault cost."""
+    """A run with the load and the witness: how the shop was before the fault, and what the fault cost."""
     pages = [{"start": int(r["unix_ms"]) / 1000, "ms": int(r["ms"]), "ok": 200 <= int(r["status"]) < 400}
              for r in rows(where / "witness-requests.csv") if r["phase"] != "warmup"]
     first, at = pages[0]["start"], seconds(plan["load"]["fault_at"])
@@ -268,7 +251,7 @@ def with_load(where, plan, cell):
 
 
 def nothing(where, pages, first, at):
-    """No fault: the same two stretches as the neighbor's, 2 min and 2 min. How far from 1 is nothing (ADR 0010)."""
+    """Without a fault: the same two stretches as with the neighbor, to see how far from 1 is nothing (ADR 0010)."""
     before, after = slowdown.stretch(pages, first, first + at), slowdown.stretch(pages, first + at, first + 2 * at)
     return {f"times_slower_{k}": worst(slowdown.ratio(after, before, f"{k}_ms"), too_many_failed(before, after, f"{k}_ms"))
             for k in ("p95", "p50")}
@@ -280,8 +263,7 @@ def too_many_failed(before, during, key):
 
 
 def admission(where, since, rule):
-    """How long a part of the admission took with the pod that replaced the one killed, in ms; 1 min of its rule, which
-    is empty when no pod is created."""
+    """How long a part of the admission took with the new pod, in ms."""
     took = [p["value"] for p in within(series(where, rule), since, since + 75)]
     return rounded(1000 * statistics.median(took), 1) if took else None
 
@@ -289,16 +271,12 @@ def admission(where, since, rule):
 def kill(where, pages, first, at):
     cost, fault = load(where / "mttr.json"), load(where / "fault.json")
     since, security = when(fault["start"]), FACTORS[load(where / "run.json")["namespace"].removeprefix("boutique-")][1]
-    # The time of the admission of H4b (ADR 0022, 0025): what Kyverno took with the new pod, its two questions. Its webhooks only look at the
-    # namespaces with security, so in A and C nobody asks it, and that is a 0; but only if istiod says that there was a
-    # new pod to admit, and in B and D only if Kyverno says so: otherwise the number can't be read.
+    # H4b (ADR 0022, 0025). In A and C nobody asks Kyverno, which is a 0, if istiod says that there was a new pod.
     injection = admission(where, since, "istiod:sidecar_injection_duration_seconds:mean_rate1m")
     kyverno = admission(where, since, "kyverno:pod_admission_duration_seconds:mean_rate1m")
     return {"served_again_s": worst(cost["served_again_s"], True), "pod_ready_s": max(p["ready_s"] for p in cost["new_pods"]),
             "purchases_failed": cost["witness_after"]["failed"], "kyverno_ms": kyverno if security else 0 if injection is not None else None,
-            "injection_ms": injection,
-            # The whole creation, as the API server saw it: where it is one, as in kind; empty in AKS.
-            "admission_ms": admission(where, since, "apiserver:pod_create_duration_seconds:mean_rate1m")}
+            "injection_ms": injection}
 
 
 def gray(where, pages, first, at):
@@ -351,8 +329,7 @@ def write_index(out, plan, cells):
     """index.csv and measures.csv, from what there is; the rows of the index."""
     verdicts = {cell["id"]: [judge(d, plan, cell) for d in found(out, plan, cell)] for cell in cells}
     every = [v for tried in verdicts.values() for v in tried]
-    # Two runs at once were measured with each other's load: neither of them counts. Not files put in the directory
-    # of another run, whose times are those of the run they came from.
+    # Two runs at once were measured with each other's load: neither of them counts.
     own = lambda v: load(out / v["run"] / "run.json").get("run") == v["run"]
     timed = sorted((v for v in every if v["start"] and v["end"] and own(v)), key=lambda v: v["start"])
     for a, b in zip(timed, timed[1:]):
@@ -376,7 +353,7 @@ def write_index(out, plan, cells):
         for name, value in counts["measures"].items():
             name, _, step = name.partition("@")
             numbers.append({**base, **factors, "measure": name, "step": step, "value": value})
-    known = {v["run"] for v in every} | {"tables"}
+    known = {v["run"] for v in every} | {"tables", "analysis"}
     index += [{"run": d.name, "status": "not in the plan", "directory": d.name, "why": "a directory that is none of the plan's"}
               for d in sorted(out.glob("*")) if d.is_dir() and d.name not in known]
     out.mkdir(parents=True, exist_ok=True)
@@ -399,7 +376,7 @@ def write(path, fields, lines):
 
 
 def print_index(index, out):
-    """The index, to be read; 1 if something is missing or there is something that shouldn't."""
+    """Prints the index; 1 if something is missing or shouldn't be there."""
     for r in index:
         shown = r.get("why") or f"{r['number']} {r['unit']}"
         print(f"{r.get('position', ''):>3}  {r['run']:18} {r.get('attempt') or '':>1}  {r['status']:15} {(r.get('start') or '')[:19]:19}  "

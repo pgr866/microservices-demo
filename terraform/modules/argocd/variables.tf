@@ -5,7 +5,7 @@ variable "revision" {
 }
 
 variable "aks" {
-  description = "Whether the cluster is the one of AKS: with the values of aks/ over those of kind/, and an entrance from the internet."
+  description = "Whether the cluster is the one of AKS: with the values of values/aks/ over those of values/, and an entrance from the internet."
   type        = bool
   default     = false
 }

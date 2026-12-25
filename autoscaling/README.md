@@ -11,7 +11,7 @@ The autoscaler (HPA, *HorizontalPodAutoscaler*) of a Deployment is a controller 
 
 **A small example.** In D, the app of each pod of `frontend` reserves 100m, a tenth of a CPU. If the two pods use 90m each, they are at 90 %; the target is 80 %, so the autoscaler asks for 2 × 90 / 80 = 2.25 pods, rounded up to 3. With a third pod each one uses ~60m, 60 %, and it stays there. It adds pods at once; it takes them away only when it hasn't needed them for 5 minutes, and it lets a difference of up to 10 % be.
 
-**Where the readings come from:** metrics-server, which asks the kubelet of each node every 15 s and serves the last reading through the API server. kind has it at rest, as AKS does ([`kind/README.md`](../kind/README.md#metrics-server)).
+**Where the readings come from:** metrics-server, which asks the kubelet of each node every 15 s and serves the last reading through the API server. kind has it at rest, as AKS does ([`metrics-server-values.yaml`](../values/kind/metrics-server-values.yaml)).
 
 **Only the CPU of the app, not of the whole pod.** Each pod of D has two containers, the app and the proxy of Istio. The proxy reserves 20m and uses more than the app: with the CPU of the whole pod, the share is mostly the proxy's, and the autoscaler follows it (fault 71). So the metric is the container's (`ContainerResource`), `server`. In A and C the app reserves nothing, and a share of nothing can't be read: there an autoscaler does nothing.
 
@@ -19,13 +19,11 @@ The autoscaler (HPA, *HorizontalPodAutoscaler*) of a Deployment is a controller 
 
 ## Run it
 
-In kind, with a session open and nothing else deployed:
+In kind, with no scenario deployed:
 
 ```sh
-argocd/session.sh start
 python3 autoscaling/demo.py                 # ~40 min: both runs, the comparison and each yes or no
 python3 autoscaling/demo.py --only autoscaled --rates 20,60,100 --step 1m      # a shorter one
-argocd/session.sh stop
 ```
 
 Each run deploys D from scratch with Argo CD, sends it the load of the calibration ([`k6/calibrate.js`](../k6/calibrate.js): a warm-up, then steps of 2 min from 20 to 120 page loads a second), and takes it down. The run with the autoscaler creates it before the load, and after the load waits until it takes the pods away. Every 5 s it writes down what the autoscaler read and asked for, and the pods of `frontend` ready.
@@ -54,12 +52,4 @@ Deleting the autoscaler doesn't give `frontend` back its two pods: they stay as 
 
 ## With Argo CD
 
-A scenario that follows git by itself and has an autoscaler fights it: git says 2 pods, the autoscaler asks for more, Argo CD puts them back to 2, and the autoscaler asks again (fault 72). [`argocd/lab/application-autoscaled.yaml`](../argocd/lab/application-autoscaled.yaml) is D with the autoscaler in git, and Argo CD told not to compare nor write the pods of `frontend`:
-
-```sh
-sed 's|targetRevision: main|targetRevision: lab/x|' argocd/lab/application-autoscaled.yaml | kubectl apply -f -
-kubectl get application lab-autoscaled -n argocd -w
-kubectl delete application lab-autoscaled -n argocd            # with its namespace
-```
-
-With a session open and D not deployed by the ApplicationSet: the two would write the same namespace.
+A scenario that follows git by itself and has an autoscaler fights it: git says 2 pods, the autoscaler asks for more, Argo CD puts them back to 2, and the autoscaler asks again (fault 72). The way out is to tell Argo CD not to compare nor write the pods of `frontend` (`ignoreDifferences` and `RespectIgnoreDifferences`), as [a lab, since deleted](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/lab/application-autoscaled.yaml), did with D.

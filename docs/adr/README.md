@@ -25,7 +25,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0019](0019-the-questions-of-a-session.md) | The questions of a session in Azure, and what a «no» decides, are written before asking |
 | [0020](0020-the-job-that-gets-into-azure.md) | One job of GitHub gets into Azure, by hand, with no code of others, and shows a summary instead of the plan |
 | [0021](0021-a-session-with-the-clock-on.md) | A session with the clock on applies only the plan that was checked, and a net destroys it at its limit |
-| [0022](0022-the-time-of-the-admission.md) | The time of the admission of a pod comes from Kyverno and istiod; what the API server does inside, only from kind (H4b) |
+| [0022](0022-the-time-of-the-admission.md) | The time of the admission of a pod comes from Kyverno and istiod (H4b) |
 | [0023](0023-what-a-signature-says.md) | A signature says that the CD of main built, tried and scanned that digest; and in B and D only that runs |
 | [0024](0024-the-images-reach-git-by-a-pull-request.md) | The digests that the CD publishes reach git by a pull request of the CD |
 | [0025](0025-the-scenarios-run-the-images-of-the-registry.md) | The scenarios of kind run the images of the registry, B and D ask for their signature, and Kyverno's time is counted per pod (H4b) |

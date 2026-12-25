@@ -6,7 +6,8 @@
 
 | Path | What it holds |
 |---|---|
-| [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount, every pod in the `app` node pool ([`base/app-pool.yaml`](base/app-pool.yaml)). It renders the manifests of [`kubernetes-manifests/`](../kubernetes-manifests/README.md) without their requests and limits, which belong to the security factor. |
+| [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount, and, written once in [`every-pod.yaml`](base/every-pod.yaml), what the eleven pods share: the `app` node pool, a user that isn't root and the least privileges of the container. Without requests and limits, which belong to the security factor. |
+| [`components/images-ghcr`](components/images-ghcr/kustomization.yaml) | The image of each service, by the digest that the CD signed. The base takes it. |
 | [`components/mesh`](components/mesh/kustomization.yaml) | What the mesh adds in the four scenarios: the Istio proxy in every pod of the namespace, and a deadline of 1 s per call to the catalog. |
 | [`components/chaos`](components/chaos/kustomization.yaml) | What lets Chaos Mesh provoke a fault in the scenario (E2, E2b): an annotation on its namespace, the same in the four and C′. It changes nothing else. |
 | [`components/security`](components/security/kustomization.yaml) | The security factor (B and D): the labels of Pod Security Admission and Kyverno on the namespace, the requests and limits of each service, seccomp and no token, the NetworkPolicies, a `LimitRange` and a quota, mTLS `STRICT` and who may call each service. |
@@ -14,8 +15,6 @@
 | [`components/entrance`](components/entrance/kustomization.yaml) | Lets the public entrance ([`entrance/`](../entrance/README.md)), in its own namespace, reach the `frontend` of the scenario: a `ReferenceGrant`, with no pod and no traffic of its own. |
 | [`policies/`](policies/kustomization.yaml) | What the security factor installs once for the whole cluster, with Kyverno: its three policies, which act on the namespaces that `components/security` labels. |
 | [`overlays/`](overlays) | One per scenario, each in a namespace it creates: `a`, `b`, `c` and `d`, and the variants `a0` (A without the mesh, for the performance test) and `c-prime` (C without the circuit breaker, for the gray failure). And `staging`, the staging of the CD, which is never measured. |
-| [`tests/`](tests/README.md) | The check of what each overlay renders. |
-| [`kustomization.yaml`](kustomization.yaml) | The base on its own, for CI. |
 
 Every scenario also has `entrance`:
 
@@ -28,9 +27,9 @@ Every scenario also has `entrance`:
 | [`a0`](overlays/a0/kustomization.yaml) | `boutique-a0` | none |
 | [`c-prime`](overlays/c-prime/kustomization.yaml) | `boutique-c-prime` | mesh, chaos, resilience, without the circuit breaker |
 
-**The staging of the CD** ([`staging`](overlays/staging/kustomization.yaml), in `boutique-staging`) is B without `chaos` nor `entrance`, and with the test of the shop ([`e2e/`](../e2e/README.md)) as a hook of Argo CD: a Job that it runs once everything is synced and healthy, and whose end is that of the sync ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). B and not D: next to C, which plays production, D doesn't fit in the two machines of the shop. CI checks that it is B and nothing else.
+**The staging of the CD** ([`staging`](overlays/staging/kustomization.yaml), in `boutique-staging`) is B without `chaos` nor `entrance`, and with the test of the shop ([`e2e/`](../e2e/README.md)) as a hook of Argo CD: a Job that it runs once everything is synced and healthy, and whose end is that of the sync ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). B and not D: next to C, which plays production, D doesn't fit in the two machines of the shop.
 
-What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`kind/istiod-values.yaml`](../kind/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`policies/`](policies/kyverno-policies.yaml)).
+What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`values/istiod-values.yaml`](../values/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`policies/`](policies/kyverno-policies.yaml)).
 
 ## How the pieces compose
 
@@ -48,44 +47,38 @@ The rules of the overlays (faults 25 to 31):
 
 ## A new scenario
 
-For a run, Argo CD deploys it: an overlay is one more line in the list of its ApplicationSet ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), and `python3 argocd/scenario.py up boutique-b` brings it up from scratch ([`argocd/README.md`](../argocd/README.md#a-session)). By hand, for a lab, with no session started:
-
-Each overlay creates its namespace, with the labels its components give it. A server dry run stores nothing, not even the namespace, so the first time every object fails with `namespaces "boutique-b" not found`; and a namespace without its labels would leave Kyverno out of the dry run. The namespace goes first, alone (it is the only object with the label `kubernetes.io/metadata.name`):
+A new overlay goes in the list `HOLDS` of [`ci/checks.py`](../ci/checks.py), with what it has to have, and is one more line in the list of the ApplicationSet of Argo CD ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), which deploys it from scratch, with the mesh and the policies it needs already there ([`argocd/README.md`](../argocd/README.md#a-scenario)):
 
 ```sh
-kubectl apply -k kustomize/overlays/b -l kubernetes.io/metadata.name   # the namespace, with its labels
-kubectl apply -n boutique-b --dry-run=server -l app=intruder -f isolation/e3-intruder.yaml   # a bare pod through the whole admission
-kubectl apply --dry-run=server -k kustomize/overlays/b                  # what the API server would refuse
-kubectl apply -k kustomize/overlays/b
-kubectl delete -k kustomize/overlays/b                                  # the namespace and everything in it
+python3 argocd/scenario.py up boutique-b
+python3 argocd/scenario.py down boutique-b
 ```
 
-`kubectl delete -k` takes the whole namespace, the test pods applied apart too (~16 s); applying again before it is gone is refused (`being terminated`): `kubectl wait --for=delete namespace/boutique-b` first. A label set by hand on the namespace is undone by the next apply. Istio and Kyverno have to be installed first, with Kyverno's policies ([`kind/README.md`](../kind/README.md#the-scenarios)); A0 needs neither.
+Each overlay creates its namespace, with the labels its components give it, and it goes with the namespace: also the test pods applied apart.
 
 ## See it before applying it
 
 ```sh
 kubectl kustomize kustomize/overlays/d                          # what it generates; the cluster isn't involved
-python3 kustomize/tests/check_render.py                         # what each overlay holds, and what each factor adds
 kubectl diff -k kustomize/overlays/d                            # what would change in its namespace, field by field
 kubectl apply --dry-run=server -k kustomize/overlays/d          # what the API server would refuse
 ```
 
-The base sets no namespace, so `-n` chooses where it goes; each overlay sets its own. `kubectl diff` asks the API server what `apply` would do, so it also shows what admission would refuse, and prints nothing when the namespace already holds exactly what the overlay generates. Against the shop deployed by hand from `kubernetes-manifests/` it prints nothing either, but not because they are the same: the base no longer has requests and limits, and the shop by hand, last written by `kubectl replace`, keeps them (fault 31).
+The base sets no namespace, so `-n` chooses where it goes; each overlay sets its own. `kubectl diff` asks the API server what `apply` would do, so it also shows what admission would refuse, and prints nothing when the namespace already holds exactly what the overlay generates. It prints nothing either for a field that isn't in git and was written with `kubectl replace`, `edit` or `set`, which stays there (fault 31).
 
-Kustomize says nothing about a change that matches nothing, or more than meant: an `images` entry with a name no container has, a patch whose `target` picks no object, or one that picks one too many, as `redis-cart` in a patch of replicas by kind (fault 30). A patch that names its object inside it fails the render when that object doesn't exist. And `kubectl apply` is not a transaction: a label added to the selectors gets every Deployment refused and every Service changed, and the shop goes down (faults 25 to 27; [`docs/notas/kustomize.md`](../docs/notas/kustomize.md), [`docs/notas/scenarios.md`](../docs/notas/scenarios.md); the labs, in [`kind/lab/kustomize/`](../kind/README.md#what-kustomize-doesnt-say)).
+Kustomize says nothing about a change that matches nothing, or more than meant: an `images` entry with a name no container has, a patch whose `target` picks no object, or one that picks one too many, as `redis-cart` in a patch of replicas by kind (fault 30). A patch that names its object inside it fails the render when that object doesn't exist. And `kubectl apply` is not a transaction: a label added to the selectors gets every Deployment refused and every Service changed, and the shop goes down (faults 25 to 27; [`docs/notas/kustomize.md`](../docs/notas/kustomize.md), [`docs/notas/scenarios.md`](../docs/notas/scenarios.md)).
 
 ## Node pools
 
-The shop runs on the `app` node pool, in kind ([`kind/cluster.yaml`](../kind/cluster.yaml)) and in AKS (Task 7): its nodes carry the label `pool=app` and the taint `pool=app:NoSchedule`, which keeps every other pod off. [`base/app-pool.yaml`](base/app-pool.yaml) gives every Deployment of the base the toleration of that taint, with its value, and a `nodeSelector` on the label: the toleration only lets a pod in, and alone left 2 of 11 pods on the node of the tools (fault 32 of the [fault catalog](../docs/fault-catalog.md)). The same lines are in each file of `kubernetes-manifests/`. The six overlays inherit them; with two replicas, the spread of the resilience factor counts only the two nodes of `app`, one replica on each.
+The shop runs on the `app` node pool, in kind ([`kind/cluster.yaml`](../kind/cluster.yaml)) and in AKS (Task 7): its nodes carry the label `pool=app` and the taint `pool=app:NoSchedule`, which keeps every other pod off. [`base/every-pod.yaml`](base/every-pod.yaml) gives every Deployment of the base the toleration of that taint, with its value, and a `nodeSelector` on the label: the toleration only lets a pod in, and alone left 2 of 11 pods on the node of the tools (fault 32 of the [fault catalog](../docs/fault-catalog.md)). The six overlays inherit them; with two replicas, the spread of the resilience factor counts only the two nodes of `app`, one replica on each.
 
 ## Images
 
-The image of each of the 10 services is set in one place, the `images` block of [`base/kustomization.yaml`](base/kustomization.yaml), so that the scenarios can't run different versions; the manifests of the base only name each image (`boutique/<service>`). In the base it is the image built by [`kind/load-images.sh`](../kind/load-images.sh), tag `local`, never pulled, as in the shop by hand. **The scenarios run those of the registry:** a component points the same names at the images that the CD signed, by digest, and lets the nodes pull them, and the ApplicationSet of Argo CD adds it to every scenario ([`argocd/README.md`](../argocd/README.md#the-images-of-the-registry)): [`components/images-ghcr`](components/images-ghcr), the same in kind and in AKS, written by [`ci/component.py`](../ci/component.py) after checking each signature, in the pull request of the CD. The overlays never set images. `redis-cart`'s image is pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) where it comes from, Docker Hub, as in `compose.yaml` and `kubernetes-manifests/`; the same component points it at the copy that the CD keeps ([`ci/mirrors.toml`](../ci/mirrors.toml)). Rendered alone, an overlay isn't the scenario that runs: in B and D its images would be refused.
+The base names each image (`boutique/<service>`), and one component that it takes, [`components/images-ghcr`](components/images-ghcr), points the ten at the registry of GitHub, by the digest that the CD signed: the same in kind and in AKS, written by [`ci/component.py`](../ci/component.py) after checking each signature, in the pull request of the CD. The overlays never set images, so the scenarios can't run different versions. `redis-cart`'s image is pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) where it comes from, Docker Hub, as in `compose.yaml`; the same component points it at the copy that the CD keeps ([`ci/mirrors.toml`](../ci/mirrors.toml)).
 
 ## CI
 
 The job `platform` of [`ci.yaml`](../.github/workflows/ci.yaml), in every pull request and without a cluster ([`ci/README.md`](../ci/README.md)):
 
-- **The render:** every folder here, and what each overlay holds ([`tests/check_render.py`](tests/check_render.py)): each component reaches every object it should and no other, every image is the expected one, every port is one where somebody listens, no rule names a namespace inside it, every pod of the shop goes to the `app` pool, and each factor adds exactly the same in both pairs of scenarios that differ by it. It prints what each factor adds, and checks that the base renders the shop by hand of `kubernetes-manifests/` without its requests and limits.
+- **The render:** every folder here, that no file is left out, and that each scenario has what its factors put there, and no other has it (the list `HOLDS` of [`ci/checks.py`](../ci/checks.py)): the mesh, the deadline of the catalog, the security, the two replicas, the circuit breaker.
 - **The objects:** each field against the schema of its kind, also those of Istio and Kyverno; the bad practices that `kube-linter` finds, which have to be those of [`ci/kube-linter.toml`](../ci/kube-linter.toml); and the policies of [`policies/`](policies) over each scenario.

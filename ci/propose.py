@@ -1,18 +1,12 @@
 #!/usr/bin/env python3
-"""Open, or bring up to date, the pull request that takes to git the images that the CD has just signed: the component of
-the images, written by ci/component.py, which checks each signature before writing it, on a branch of its own, cd/images,
-from the commit that the CD built. Merging it is the approval to deploy them (ADR 0024 and 0028).
+"""Open, or bring up to date, the pull request with the digests of the images that the CD has just signed (ADR 0028).
 
-GitHub creates the CI of a pull request opened with the token of a workflow, and holds it until somebody who may write in
-the repository approves it: in the pull request, «Approve workflows to run». Then it runs as in any other, and its check is
-the one that main requires. A CI asked for by hand on the branch ran green, and didn't count for the pull request (ADR 0028).
+    python3 ci/propose.py 84dacc52916f        # in the CD, once it has signed: the first 12 characters of its commit
 
-    python3 ci/propose.py 84dacc52916f        # in the CD, once it has signed: the tag, the first 12 characters of its commit
+component.py writes them; this pushes them to the branch cd/images, and never to main. GitHub holds the CI of that pull
+request until the author presses «Approve workflows to run». Merging it is the approval to deploy the images.
 
-With GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SERVER_URL and GITHUB_API_URL, as GitHub Actions gives them; --summary <file> adds
-there what it did. It pushes only to cd/images, never to main, which only takes pull requests. Exit code: 0 if the pull request
-is there with these images, or if they were already in git; 1 otherwise. Only the standard library of Python, git, and docker
-for ci/component.py.
+Exit code: 0 if the pull request is there with these images, or if they were already in git; 1 otherwise.
 """
 import argparse
 import base64
@@ -65,8 +59,7 @@ def git(tree, *command, env=None):
 
 
 def propose(tag, token, repository, api, remote, tree=ROOT, ask=http, run=None):
-    """The pull request with the images of this tag: what was done, a line each. tree: the checkout where the component is
-    written and committed; remote: where the branch goes."""
+    """The pull request with the images of this tag: what was done, a line each."""
     path = component.COMPONENT.relative_to(ROOT)
     if wrong := component.write(tag, into=tree / path):
         raise No("the component isn't written: " + "; ".join(wrong))
@@ -74,7 +67,7 @@ def propose(tag, token, repository, api, remote, tree=ROOT, ask=http, run=None):
         return [f"the component already has the images of {tag}: nothing to propose"]
     title = f"The images that the CD signed from {tag}"
     git(tree, "commit", "--quiet", "--message", title, "--", str(path), env=BOT)
-    # The token goes in a header, as actions/checkout does it: not in the address, which git may write down.
+    # The token goes in a header, and not in the address, which git may write down.
     basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
     git(tree, "push", "--force", "--quiet", remote, f"HEAD:refs/heads/{BRANCH}", env={
         "GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraHeader",
