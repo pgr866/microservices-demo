@@ -35,7 +35,7 @@ python3 campaign/tables.py campaign/pilot.toml              # what it says about
 
 The only place that says what is run. A round is every experiment once on each of its scenarios; `sessions = [2]` is one session of two rounds, and the campaign in AKS will be `[3, 2]`. The order comes from `seed`, and every second round goes backwards ([ADR 0011](../docs/adr/0011-order-and-repetition-of-the-runs.md)). `[reference]` is scenario A without a fault, again and again, to see what the hours do.
 
-For AKS, another plan: its own `name`, the rate of its calibration ([ADR 0006](../docs/adr/0006-calibration-of-the-rate.md)), a warm-up of 3 min ([ADR 0013](../docs/adr/0013-the-warm-up.md)) and no `[machine]`, which is only for kind.
+For AKS, another plan: its own `name`, the rate of its calibration ([ADR 0006](../docs/adr/0006-calibration-of-the-rate.md)), the steps of E1 at half, once and one and a half that rate ([ADR 0012](../docs/adr/0012-what-e1-compares.md)), a warm-up of 3 min ([ADR 0013](../docs/adr/0013-the-warm-up.md)) and no `[machine]`, which is only for kind.
 
 ## What it leaves
 

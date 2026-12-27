@@ -72,6 +72,9 @@ def read_plan(path):
             raise Stop(f"{name}: A0 is only for the load without a fault: without a mesh, nothing is comparable")
         if "fault" in e and not (ROOT / e["fault"]).exists():
             raise Stop(f"{name}: there is no {e['fault']}")
+        # What H1 compares is the step at the rate of the campaign: without it, every run would count and have no number.
+        if "steps" in e and plan["load"]["rate"] not in e["steps"]:
+            raise Stop(f"{name}: its steps {e['steps']} don't have the rate of the campaign, {plan['load']['rate']}")
     return plan
 
 
@@ -416,7 +419,7 @@ def export(where):
         return
     begin, end = json.loads((where / "attempt.json").read_text()), json.loads((where / "done.json").read_text())
     time.sleep(max(0, scenario.when(end["end"]) + LATE - time.time()))
-    platform = '{namespace=~"kube-system|monitoring|argocd|istio-system|kyverno|chaos-mesh|k6"}'
+    platform = '{namespace=~"kube-system|monitoring|argocd"}'
     shop, run = f'{{namespace="boutique-{begin["scenario"]}"}}', f'{{run="{begin["run"]}"}}'
     # How many readings there are of the last minute: a hole doesn't show in a curve (results.py).
     queries = {"recorded_containers": f"max(count_over_time(namespace_pod_container:cpu_usage_seconds:rate1m{shop}[1m]))",
