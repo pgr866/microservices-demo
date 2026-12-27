@@ -1,10 +1,4 @@
-# The autoscaler (HPA) of frontend, for the demo of README.md, in scenario D and out of the experiment: no scenario of the
-# campaign has one (AGENTS.md, Task 9; ADR 0034). Without a namespace: it goes in the one it is created in, boutique-d.
-#
-# Every 15 s the controller asks metrics-server how much CPU each pod of frontend is using, as a share of what its
-# container reserves (100m in D, kustomize/components/security/resources.yaml), and asks for as many pods as keep the
-# average at 80 %: desired = ceil(pods now x average now / 80 %). It adds them at once, and takes them away only when no
-# lower count has been asked for in the last 5 min, which is the default.
+# The autoscaler (HPA) of frontend, for the demo of README.md: in scenario D of kind, and in no scenario of the campaign.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -14,14 +8,13 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: frontend
-  # The two of git, which the resilience factor gives and its budget of disruptions counts on.
+  # The two that D has.
   minReplicas: 2
-  # 8 pods of frontend at most, 6 more than D. Its quota (kustomize/components/security/quota-shop.yaml) would let it reach
-  # 17 and still take one more for a rollout, so it never stops the autoscaler: chosen so, as Task 9 of AGENTS.md asks.
+  # The quota of D would let it reach 17, so it never stops it.
   maxReplicas: 8
   metrics:
-    # The CPU of the container of the app, not of the whole pod: the proxy of Istio reserves 20m and uses more than
-    # the app, and with it the average of the pod is the proxy's (fault 71).
+    # The CPU of the app, and not of the whole pod: the proxy of Istio uses more than the app, and the autoscaler would follow
+    # it (fault 71). 80 % of what the app reserves.
     - type: ContainerResource
       containerResource:
         name: cpu

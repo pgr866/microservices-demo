@@ -1516,7 +1516,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** `<unknown>` in `kubectl get hpa`; `ScalingActive False` with `FailedGetContainerResourceMetric`; `kubectl get apiservice v1beta1.metrics.k8s.io` False, `MissingEndpoints`; a namespace `Terminating` with nothing in it.
 
-**Fix:** metrics-server at rest in kind, by Argo CD, which brings it back in seconds if it goes, and with `--kubelet-insecure-tls` ([`values/kind/metrics-server-values.yaml`](../values/kind/metrics-server-values.yaml)). `autoscaling/demo.py` asks before measuring that it answers for every node, and says no to a run where the autoscaler missed a reading.
+**Fix:** metrics-server at rest in kind, by Argo CD, which brings it back in seconds if it goes, and with `--kubelet-insecure-tls` ([`values/kind/metrics-server-values.yaml`](../values/kind/metrics-server-values.yaml)). `kubectl get hpa` says at once whether it reads.
 
 ## 71. An autoscaler that reads the proxy, or nothing
 
