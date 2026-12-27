@@ -233,7 +233,7 @@ class Job:
 
     def cluster(self):
         """The way into the cluster of AKS: where it is, its certificate, and the pass of the identity, which is an administrator
-        of it. azure/staging.py and campaign/pipeline.py use it too."""
+        of it. azure/staging.py uses it too."""
         group, name = CLUSTER
         url = (f"{AZURE}{self.subscription}/resourceGroups/{group}/providers/Microsoft.ContainerService/managedClusters/{name}"
                "/listClusterUserCredential?api-version=2024-09-01")
@@ -588,7 +588,7 @@ def kube(job, path):
 
 
 def kubeconfig(server, authority, bearer):
-    """The way into the cluster, as kubectl and the provider of Helm read it. campaign/pipeline.py uses it too."""
+    """The way into the cluster, as kubectl and the provider of Helm read it."""
     return {"apiVersion": "v1", "kind": "Config", "current-context": CONTEXT,
             "clusters": [{"name": CONTEXT, "cluster": {"server": server, "certificate-authority-data": base64.b64encode(authority.encode()).decode()}}],
             "users": [{"name": "github", "user": {"token": bearer.removeprefix("Bearer ")}}],

@@ -1283,7 +1283,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** none in the data. Only against a list of what there had to be.
 
-**Fix (decided):** the index ([`results.py`](../campaign/results.py)) isn't a log of what was done, but what there is against the plan. The deleted run has its row, `missing`, and the command exits with 1. Each run has to say of itself what its directory says, in its own files: its name, its scenario, its rate, its fault, its commit, and witness pages of its own time. The copied ones said `boutique-a` where `boutique-c` was expected, and the run wasn't valid. The third directory is `not in the plan`.
+**Fix (decided):** the index ([`results.py`](../campaign/results.py)) isn't a log of what was done, but what there is against the plan. The deleted run has its row, `missing`, and the command exits with 1. The files of A in the place of C were noticed too, until 27 December 2026: each run had to say of itself what its directory says. Nobody but whoever provoked it had ever mixed them, and that check went ([ADR 0036](adr/0036-the-campaign-in-two-scripts.md)).
 
 ## 55. A good run repeated because of whoever reads it
 
@@ -1309,7 +1309,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** `Pulling` in the events of a pod, for whoever looks.
 
-**Fix (decided):** before the first run, the batch puts a DaemonSet in each pool whose pod mounts every image that its pods may need as a volume. The kubelet has to have them, or fetch them, before it starts, and nothing of them is run, so it works with images that don't even have a shell. Here it stopped after 4 s, saying the node and the image.
+**Fix (decided):** before the first run, the batch puts a DaemonSet in each pool whose pod mounts every image that its pods may need as a volume. The kubelet has to have them, or fetch them, before it starts, and nothing of them is run, so it works with images that don't even have a shell. If one doesn't get there in 10 min, the campaign stops and says why.
 
 ## 57. A service that stops after its ten thousandth call
 
@@ -1485,13 +1485,11 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** a traceback in the log of the campaign that ends in `scenario.py`; exit code 1 with no line `N runs, M missing`; a scenario up with no run going on.
 
-**Fix:** a list is read without `--ignore-not-found` (`every`, in `scenario.py`), and `campaign.py` ends with 2 when it breaks, as when it can't go on: the job of the round says no, and the next rounds don't run. The CI breaks `campaign.py` on purpose and looks that it ends with 2. The scenario left up, the next attempt took down, as it always does. Repeated, the short plan ended with every run valid at the first try.
-
-**The first fix caught too much.** The break went before the time that is up in the code, and caught it too: the second rehearsal in GitHub, with a job of 12 min, saw its round stopped by the time end with 2, «the campaign couldn't go on», and the job red, where it had to end with 3 and let the next job go on. The time that is up goes first now, and the CI looks at both endings, a break and a time up, with the order of before it says «when its time is up it ends with 2, and not 3».
+**Fix:** a list is read without `--ignore-not-found` (`every`, in `scenario.py`), and `campaign.py` ended with 2 when it broke. Since 27 December 2026 it needs no codes: 0 if every run is there and valid, and anything else puts the job of the round in red, for the author to look at before approving the next one ([ADR 0036](adr/0036-the-campaign-in-two-scripts.md)). The scenario left up, the next attempt took down, as it always does. Repeated, the short plan ended with every run valid at the first try.
 
 ## 69. A command that isn't there passes nothing on
 
-**Seen in the first rehearsal of the pipeline of the experiment,** with kind inside a machine of GitHub and the scripts in the image of [`campaign/Dockerfile`](../campaign/Dockerfile). Kind, Argo CD, the tools and the session came up in 10 min; then each run ended in 2 min, not valid, with the same last line: `error: no objects passed to create`. After four in a row the campaign stopped, as it has to ([ADR 0011](adr/0011-order-and-repetition-of-the-runs.md)), the round said no, and the job ended red with what it had measured kept.
+**Seen in the first rehearsal of the pipeline of the experiment,** with kind inside a machine of GitHub and the scripts in the image of [`campaign/Dockerfile`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/campaign/Dockerfile). Kind, Argo CD, the tools and the session came up in 10 min; then each run ended in 2 min, not valid, with the same last line: `error: no objects passed to create`. After four in a row the campaign stopped, as it has to ([ADR 0011](adr/0011-order-and-repetition-of-the-runs.md)), the round said no, and the job ended red with what it had measured kept.
 
 - **`k6/run.sh` writes the Jobs of k6 with `envsubst`, and hands them to `kubectl create` through a pipe.** On the computer of the author, `envsubst` comes with the system. In the image, Alpine with what was asked for and nothing else, it wasn't there.
 - **The pipe went on with nothing:** `kubectl` got an empty input and said that, and its line was the one that the index kept. The `command not found` was further up, in the log of the run.
@@ -1502,7 +1500,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** every run of every scenario not valid in the same way, in a couple of minutes; a last line of `kubectl` about its input, not about the cluster; `command not found` in `output.txt`.
 
-**Fix:** `envsubst` in the image, and the image checks, when it is built, every command that the scripts run, and that `date` gives milliseconds: without one it isn't built, and says which. Tried taking `envsubst` out: «envsubst is missing».
+**Fix:** `envsubst` in the image, and the image checks, when it is built, every command that the scripts run, and that `date` gives milliseconds: without one it isn't built, and says which. Tried taking `envsubst` out: «envsubst is missing». Since 27 December 2026 there is no such image: the job runs in the machine of GitHub, an Ubuntu, and installs `envsubst`.
 
 ## 70. An autoscaler with nothing to read
 

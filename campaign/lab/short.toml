@@ -1,6 +1,5 @@
 # Six short runs, ~23 min: what is repeated in kind after a change that could move a measure. The numbers are worth little,
 # since the shop has had 30 s to warm up.
-name = "short"
 sessions = [1]
 seed = "lab"
 attempts = 3
@@ -19,9 +18,3 @@ fault = "chaos/e2-pod-kill.yaml"
 [experiments.e3i]
 scenarios = ["a", "b"]
 fault = "isolation/e3-intruder.yaml"
-
-[machine]
-desktop_cpu = 2.0
-free_mib = 1000
-before_mib = 3500
-control_plane = "boutique-control-plane"

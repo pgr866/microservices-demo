@@ -9,15 +9,11 @@ For each run it deploys the scenario from scratch (argocd/scenario.py), runs the
 scenario, exports what Prometheus has of it (observability/export.py) and says whether it counts (results.py). One that
 doesn't is repeated at once, and never because of its number (ADR 0011).
 
-run takes --session N, --round N (or next), --run ID (several), and --for 5h15m, which begins nothing that couldn't end
-within that time. Exit code: 0 if every run is there and valid; 1 if one is missing; 2 if it couldn't go on; 3 if its time
-was up.
+To run only a part: --session N, --round N, or --run ID (several). Exit code: 0 if every run is there and valid.
 """
 import argparse
 import contextlib
-import csv
 import datetime
-import fcntl
 import json
 import os
 import pathlib
@@ -26,10 +22,8 @@ import re
 import signal
 import subprocess
 import sys
-import threading
 import time
 import tomllib
-import traceback
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 for folder in ("argocd", "chaos", "campaign"):
@@ -41,20 +35,14 @@ from inject import experiments, get, iso, kubectl, seconds  # noqa: E402
 SCENARIOS = {"a0", "a", "b", "c", "d", "c-prime"}
 IN_A_ROW = 4            # attempts in a row that fail before giving up: it is the cluster, not the run
 DEPLOYS = 3             # times that a scenario is deployed before giving up
-PATIENCE = 1800         # s that it waits for the machine to be quiet
 LATE = 45               # s until the last readings of a run are in Prometheus (observability/rules.yaml)
 OVERHEAD = 75           # s around each run: the scenario up and down, the checks, the export
 MARGIN = 600            # s past its length after which a run is stuck
-PULLING = 300           # s that a registry may refuse an image before giving up
 PAUSE = "registry.k8s.io/pause:3.10"
 
 
 class Stop(Exception):
     """The campaign can't go on, whatever the next run is."""
-
-
-class TimeUp(Exception):
-    """The time that it was given is over before the next attempt could end: the same command goes on."""
 
 
 def say(text):
@@ -64,7 +52,8 @@ def say(text):
 # The plan and its order
 
 def read_plan(path):
-    plan = tomllib.loads(pathlib.Path(path).read_text())
+    """The plan of a file, whose name is that of its results."""
+    plan = tomllib.loads(pathlib.Path(path).read_text()) | {"name": pathlib.Path(path).stem}
     for name, e in plan["experiments"].items():
         if unknown := set(e["scenarios"]) - SCENARIOS:
             raise Stop(f"{name}: there is no scenario {', '.join(sorted(unknown))}")
@@ -110,22 +99,6 @@ def roles(cell):
     return [] if "intruder" in cell.get("fault", "") else ["load", "witness"]
 
 
-def pending(out, plan, cell):
-    """Whether a run has something left to do: no attempt of it counts, and it may be tried again."""
-    tried = results.found(out, plan, cell)
-    return not any(results.judge(d, plan, cell)["valid"] for d in tried) and len(tried) < plan["attempts"]
-
-
-def next_round(out, plan, todo):
-    """The first round with something left to do; None if there is none."""
-    return next((c["round"] for c in todo if pending(out, plan, c)), None)
-
-
-def fits(deadline, plan, cell):
-    """Whether an attempt of the run can end before the time that was given is over."""
-    return not deadline or time.time() + length(plan, cell) + OVERHEAD + LATE <= deadline
-
-
 def length(plan, cell):
     """How long a run lasts, in seconds."""
     if cell.get("steps"):
@@ -133,7 +106,7 @@ def length(plan, cell):
     return seconds(plan["load"]["warmup"]) + seconds(plan["load"]["duration"]) + 30 if roles(cell) else 70
 
 
-# What is measured
+# Before the runs
 
 def commit():
     """The commit of this checkout, which can't have changes on top of it."""
@@ -143,54 +116,18 @@ def commit():
     return git("rev-parse", "HEAD")
 
 
-def same_campaign(out, path, plan, head, why):
-    """The plan and the commit are those that these results were begun with; the first time, it writes them down."""
-    record = out / "campaign.json"
-    now = {"plan": plan, "order": [c["id"] for c in cells(plan)]}
-    if not record.exists():
-        record.write_text(json.dumps({**now, "file": str(path), "commits": [{"commit": head, "since": iso(time.time())}]}, indent=1) + "\n")
-        return
-    before = json.loads(record.read_text())
-    if {k: before[k] for k in now} != now:
-        raise Stop(f"{path} isn't the plan that {out} was begun with: give the new one another name")
-    if before["commits"][-1]["commit"] != head:
-        if not why:
-            raise Stop(f"{out} was measured at {before['commits'][-1]['commit'][:8]}, and this is {head[:8]}. With --why 'the "
-                       "reason', it goes on and the reason stays in campaign.json")
-        before["commits"].append({"commit": head, "since": iso(time.time()), "why": why})
-        record.write_text(json.dumps(before, indent=1) + "\n")
+def one_commit(out, head):
+    """A campaign is measured at one commit, its plan included."""
+    if others := {json.loads(f.read_text())["commit"][:8] for f in out.glob("*/attempt.json")} - {head[:8]}:
+        raise Stop(f"{out} was measured at {', '.join(sorted(others))}, and this is {head[:8]}: take that folder away, or give the "
+                   "plan another name")
 
 
-# Before each run
-
-def behind(head):
-    """The applications of this repository that Argo CD doesn't have at a commit yet."""
-    git, late = scenario.application("tools")["spec"]["source"]["repoURL"], []
-    for app in get("applications.argoproj.io", "-n", scenario.ARGOCD)["items"]:
-        name, spec, sync = app["metadata"]["name"], app["spec"], app.get("status", {}).get("sync", {})
-        if not any(s["repoURL"] == git for s in spec.get("sources") or [spec["source"]]):
-            continue
-        at = sync.get("revisions") or [sync.get("revision", "")]
-        # The scenarios are only synced when one is brought up.
-        if head not in at or (not name.startswith("boutique-") and (sync.get("status") != "Synced" or "operation" in app)):
-            late.append(f"{name} ({sync.get('status', 'Unknown')}, at {', '.join(r[:8] for r in at)})")
-    return late
-
-
-def ready_at(head):
-    """The tools are ready, and Argo CD has everything at the commit of this checkout: otherwise it would sync it in the
-    middle of a run."""
-    if behind(head):
-        say(f"waiting for Argo CD to read {head[:8]}")
-        for app in get("applications.argoproj.io", "-n", scenario.ARGOCD)["items"]:
-            scenario.patch(app["metadata"]["name"], {"metadata": {"annotations": {"argocd.argoproj.io/refresh": "normal"}}})
-        scenario.poll(180, lambda: not behind(head), every=5)
-    if late := behind(head):
-        raise Stop(f"this checkout is {head[:8]}, and these applications aren't: {'; '.join(late)}. Push it, or have them read "
-                   "this branch (argocd/README.md)")
+def ready():
+    """The tools are ready, and no scenario plays production: Argo CD would deploy each new commit of it in the middle of a
+    run, and the internet would reach it (ADR 0029)."""
     if problems := scenario.missing_tools():
         raise Stop("the tools aren't ready: " + "; ".join(problems))
-    # A production would deploy each new commit in the middle of a run, and the internet would reach it (ADR 0029).
     if following := scenario.production():
         raise Stop(f"{following} plays production, and follows git by itself: argocd/scenario.py production none")
 
@@ -202,138 +139,51 @@ def deployed(name):
 
 def images(plan):
     """Every image that a run needs, on every node that may need it: otherwise it would be downloaded in the middle of a
-    run. A DaemonSet for each pool mounts each image as a volume, so the node has to download it and nothing runs."""
+    run (fault 56). A DaemonSet for each pool mounts each image as a volume: the node downloads it, and nothing of it runs."""
     read = lambda *files: "\n".join((ROOT / f).read_text() for f in files)
-    used = {s for e in plan["experiments"].values() for s in e["scenarios"]}
-    shop = "\n".join(deployed(s) for s in sorted(used))
+    shop = "\n".join(deployed(s) for s in sorted({s for e in plan["experiments"].values() for s in e["scenarios"]}))
     faults = {e["fault"] for e in plan["experiments"].values() if e.get("fault", "").startswith("isolation/")}
     proxy = read("values/istiod-values.yaml")
     pools = {"app": shop + proxy + read(*sorted(faults)), "carga": proxy + read("k6/job.yaml")}
-    names = []
     for pool, text in pools.items():
         wanted = sorted(set(re.findall(r"^\s*(?:- )?image: (\S+)\s*$", text, flags=re.MULTILINE)))
-        names.append(name := f"images-{pool}")
-        labels = {"app.kubernetes.io/name": name}
+        labels = {"app.kubernetes.io/name": f"images-{pool}"}
         volumes = [{"name": f"image-{i}", "image": {"reference": w}} for i, w in enumerate(wanted)]
-        tolerations = [{"key": "pool", "operator": "Equal", "value": pool, "effect": "NoSchedule"}]
-        daemon = {"apiVersion": "apps/v1", "kind": "DaemonSet", "metadata": {"name": name, "namespace": "default", "labels": labels},
+        daemon = {"apiVersion": "apps/v1", "kind": "DaemonSet",
+                  "metadata": {"name": f"images-{pool}", "namespace": "default", "labels": labels},
                   "spec": {"selector": {"matchLabels": labels}, "template": {"metadata": {"labels": labels}, "spec": {
-                      "nodeSelector": {"pool": pool}, "tolerations": tolerations,
+                      "nodeSelector": {"pool": pool},
+                      "tolerations": [{"key": "pool", "operator": "Equal", "value": pool, "effect": "NoSchedule"}],
                       "automountServiceAccountToken": False, "terminationGracePeriodSeconds": 0, "volumes": volumes,
                       "containers": [{"name": "pause", "image": PAUSE,
                                       "volumeMounts": [{"name": v["name"], "mountPath": f"/{v['name']}"} for v in volumes]}]}}}}
         subprocess.run(["kubectl", "apply", "-f", "-"], input=json.dumps(daemon), text=True, capture_output=True, check=True)
     try:
-        for pool, name in zip(pools, names):
-            nodes, refused = len(get("nodes", "-l", f"pool={pool}")["items"]), {}
-
-            def missing():
-                """Why one will never get there: its registry goes on saying no."""
-                pods = get("pods", "-n", "default", "-l", f"app.kubernetes.io/name={name}")["items"]
-                waiting = [(p["spec"].get("nodeName"), c["state"]["waiting"]) for p in pods for c in p["status"].get("containerStatuses", [])
-                           if "waiting" in c["state"]]
-                for node, w in waiting:
-                    if w["reason"] in ("ErrImagePull", "ImagePullBackOff") and time.time() - refused.setdefault(node, time.time()) > PULLING:
-                        return f"{node}: {w.get('message', w['reason'])}"
-                return None
-
-            ready = lambda: get("daemonset", name, "-n", "default")["status"].get("numberReady", 0) == nodes > 0
-            scenario.poll(900, lambda: ready() or missing(), every=2)
-            if not ready():
-                raise Stop(f"an image isn't on every node of {pool}: {missing() or 'it is taking more than 15 min'}")
+        for pool in pools:
+            wait = ["kubectl", "rollout", "status", f"daemonset/images-{pool}", "-n", "default", "--timeout=10m"]
+            if subprocess.run(wait, capture_output=True).returncode:
+                pods = get("pods", "-n", "default", "-l", f"app.kubernetes.io/name=images-{pool}")["items"]
+                why = {c["state"]["waiting"].get("message") for p in pods for c in p["status"].get("containerStatuses", [])
+                       if "waiting" in c["state"]}
+                raise Stop(f"an image isn't on every node of {pool} after 10 min: {'; '.join(filter(None, why)) or 'no reason given'}")
         say("every image is on every node that needs it")
     finally:
-        kubectl("delete", "daemonset", *names, "-n", "default", "--ignore-not-found", check=False)
+        kubectl("delete", "daemonset", *(f"images-{pool}" for pool in pools), "-n", "default", "--ignore-not-found", check=False)
 
 
 def clean():
-    """Nothing of another run: a load that goes on alone would be measured with the next one."""
-    for job in get("jobs", "-n", "k6")["items"]:
-        say(f"left by a run that was cut: the Job {job['metadata']['name']}, deleted")
-        kubectl("delete", "job", job["metadata"]["name"], "-n", "k6", "--timeout=120s")
+    """Nothing left of a run that was cut: its load would be measured with the next one (fault 53)."""
+    kubectl("delete", "jobs", "--all", "-n", "k6", "--timeout=120s")
     for left in experiments():
         kind, name = left.split()
         where, name = name.split("/")
-        say(f"left by a run that was cut: {left}, deleted")
         kubectl("delete", f"{kind}.chaos-mesh.org", name, "-n", where, "--timeout=60s", check=False)
-        # Chaos Mesh keeps it until it has undone it in every pod. If it can't, it is taken off by force: its pods go right
-        # below, with their scenario.
-        if kubectl("get", f"{kind}.chaos-mesh.org", name, "-n", where, "--ignore-not-found", "-o", "name"):
-            say(f"Chaos Mesh can't undo it: {left} is taken off by force, and its pods go with their scenario")
-            kubectl("patch", f"{kind}.chaos-mesh.org", name, "-n", where, "--type", "merge", "-p", '{"metadata":{"finalizers":null}}')
+        # Chaos Mesh keeps it until it has undone it in every pod. If it can't, by force: its pods go now, with their scenario.
+        kubectl("patch", f"{kind}.chaos-mesh.org", name, "-n", where, "--type", "merge", "-p", '{"metadata":{"finalizers":null}}', check=False)
     # And the staging of the CD, if its job was cut before it took it down.
     for s in sorted(SCENARIOS | {"staging"}):
         if scenario.get("namespace", f"boutique-{s}"):
-            say(f"left from before: boutique-{s}, taken down")
             scenario.down(f"boutique-{s}")
-
-
-class Machine(threading.Thread):
-    """Only in kind, whose nodes share the machine with a desktop: every 5 s, the CPU that the desktop uses and the memory
-    left."""
-
-    FIELDS = ["time", "desktop_cpu", "free_mib"]
-
-    def __init__(self, path=None):
-        super().__init__(daemon=True)
-        self.path, self.rows, self.over, self.last = path, [], threading.Event(), None
-
-    def sample(self):
-        read = lambda path: pathlib.Path(path).read_text()
-        desktop = int(re.search(r"usage_usec (\d+)", read("/sys/fs/cgroup/user.slice/cpu.stat"))[1]) / 1e6
-        free = int(re.search(r"MemAvailable:\s+(\d+) kB", read("/proc/meminfo"))[1]) // 1024
-        now, before, self.last = time.time(), self.last, (time.time(), desktop)
-        if before:
-            self.rows.append([iso(now), round((desktop - before[1]) / (now - before[0]), 2), free])
-
-    def run(self):
-        self.sample()
-        while not self.over.wait(5):
-            self.sample()
-        with self.path.open("w", newline="") as f:
-            csv.writer(f).writerows([self.FIELDS, *self.rows])
-
-    def stop(self):
-        self.over.set()
-        self.join()
-
-
-def fresh_apiserver(node):
-    """Only in kind: the API server started again, since it grows with every deployment and gives nothing back
-    (kind/README.md#before-measuring)."""
-    subprocess.run(["docker", "exec", node, "sh", "-c", "crictl stop $(crictl ps --name kube-apiserver -q)"], capture_output=True, check=True)
-    answers = lambda: subprocess.run(["kubectl", "get", "--raw", "/readyz"], capture_output=True).returncode == 0
-    time.sleep(10)
-    if not scenario.poll(180, answers, every=3):
-        raise Stop("the API server didn't come back")
-    time.sleep(60)          # everybody asks it for everything again
-    tools = lambda: not scenario.missing_tools()
-    if not scenario.poll(300, tools, every=10):
-        raise Stop("after starting the API server again: " + "; ".join(scenario.missing_tools()))
-
-
-def quiet(limits):
-    """Waits until the machine is quiet enough to measure."""
-    deadline, said, restarted = time.time() + PATIENCE, False, False
-    while limits:
-        machine = Machine()
-        machine.sample()
-        time.sleep(5)
-        machine.sample()
-        _, desktop, free = machine.rows[0]
-        if desktop <= limits["desktop_cpu"] and free >= limits["before_mib"]:
-            return
-        if free < limits["before_mib"] and not restarted:
-            say(f"{free} MiB left with no scenario up, under {limits['before_mib']}: the API server is started again")
-            fresh_apiserver(limits["control_plane"])
-            restarted = True
-            continue
-        if time.time() > deadline:
-            raise Stop(f"the machine isn't quiet in {PATIENCE // 60} min: {desktop} CPU used outside the cluster, {free} MiB left")
-        if not said:
-            say(f"waiting for a quiet machine: {desktop} CPU used outside the cluster, {free} MiB left")
-            said = True
-        time.sleep(15)
 
 
 # A run
@@ -350,36 +200,31 @@ def deploy(namespace, head):
                 raise Stop(f"{namespace} can't be deployed, {DEPLOYS} times") from None
             time.sleep(60)
     if (revision := scenario.state(scenario.application(namespace))[2]) != head:
-        raise Stop(f"{namespace} is at {revision[:8]}, and the campaign at {head[:8]}: what Argo CD reads has changed")
+        raise Stop(f"{namespace} is at {revision[:8]}, and this checkout at {head[:8]}: push it, or have Argo CD read this branch "
+                   "(argocd/README.md)")
 
 
 def attempt(out, plan, cell, number, head):
     """One run, with its scenario deployed before and deleted after; its directory."""
     name, namespace = f"{plan['name']}-{cell['id']}-{number}", f"boutique-{cell['scenario']}"
     clean()
-    quiet(plan.get("machine"))
     began = time.time()
     deploy(namespace, head)
     where = out / name
     where.mkdir(parents=True)
     # On which node each pod is: what changes most from one deployment to the next.
     nodes = {p["metadata"]["name"]: p["spec"]["nodeName"] for p in get("pods", "-n", namespace)["items"]}
-    about = {**cell, "run": name, "attempt": number, "commit": head, "deploy": iso(began), "deploy_s": round(time.time() - began),
-             "nodes": nodes}
-    (where / "attempt.json").write_text(json.dumps(about, indent=1) + "\n")
+    (where / "attempt.json").write_text(json.dumps({**cell, "run": name, "attempt": number, "commit": head, "deploy": iso(began),
+                                                    "nodes": nodes}, indent=1) + "\n")
 
     load = plan["load"]
-    ours = {"OUT": str(out), "RATE": load["rate"], "WITNESS_RATE": load["witness"], "WARMUP": load["warmup"], "DURATION": load["duration"],
+    told = {"OUT": out, "RATE": load["rate"], "WITNESS_RATE": load["witness"], "WARMUP": load["warmup"], "DURATION": load["duration"],
             "FAULT": cell.get("fault", ""), "FAULT_AT": load["fault_at"]}
     if cell.get("steps"):
-        ours |= {"RATES": ",".join(map(str, cell["steps"])), "STEP": cell["step"], "STOP": "false"}
-    env = {k: v for k, v in os.environ.items() if k not in ("RATES", "STEP", "STOP")}
-    machine = Machine(where / "machine.csv") if plan.get("machine") else None
-    if machine:
-        machine.start()
+        told |= {"RATES": ",".join(map(str, cell["steps"])), "STEP": cell["step"], "STOP": "false"}
     with (where / "output.txt").open("w") as log:
         child = subprocess.Popen([str(ROOT / "k6/run.sh"), namespace, name, *roles(cell)], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
-                                 env=env | {k: str(v) for k, v in ours.items()})
+                                 env=os.environ | {k: str(v) for k, v in told.items()})
         try:
             code = child.wait(timeout=length(plan, cell) + MARGIN)
         except subprocess.TimeoutExpired:
@@ -391,9 +236,6 @@ def attempt(out, plan, cell, number, head):
             child.terminate()
             child.wait(timeout=180)
             raise
-        finally:
-            if machine:
-                machine.stop()
     (where / "done.json").write_text(json.dumps({"exit": code, "end": iso(time.time())}) + "\n")
     scenario.down(namespace)
     return where
@@ -414,51 +256,31 @@ def prometheus():
 
 
 def export(where):
-    """What Prometheus has of a run that ended, with the memory of the tools."""
+    """What Prometheus has of a run that ended."""
     if not (where / "done.json").exists() or (where / "prometheus/manifest.json").exists():
         return
     begin, end = json.loads((where / "attempt.json").read_text()), json.loads((where / "done.json").read_text())
     time.sleep(max(0, scenario.when(end["end"]) + LATE - time.time()))
-    platform = '{namespace=~"kube-system|monitoring|argocd"}'
-    shop, run = f'{{namespace="boutique-{begin["scenario"]}"}}', f'{{run="{begin["run"]}"}}'
-    # How many readings there are of the last minute: a hole doesn't show in a curve (results.py).
-    queries = {"recorded_containers": f"max(count_over_time(namespace_pod_container:cpu_usage_seconds:rate1m{shop}[1m]))",
-               "recorded_k6": f"max by (role) (count_over_time(namespace_role:k6_requests:rate1m{run}[1m]))",
-               "platform_memory_bytes": f"namespace_pod_container:memory_working_set_bytes{platform}"}
     for _ in range(3):
         with contextlib.suppress(RuntimeError), prometheus() as url:
             done = subprocess.run([sys.executable, str(ROOT / "observability/export.py"), "--prometheus", url, "--start", begin["deploy"],
-                                   "--end", end["end"], "--namespace", f"boutique-{begin['scenario']}", "--out", str(where / "prometheus"),
-                                   *[a for q in queries.items() for a in ("--query", "=".join(q))]], capture_output=True, text=True)
+                                   "--end", end["end"], "--namespace", f"boutique-{begin['scenario']}", "--out", str(where / "prometheus")],
+                                  capture_output=True, text=True)
             if done.returncode == 0:
                 return
             say(f"{where.name}: not exported: {done.stderr.strip()[-300:]}")
         time.sleep(20)
-    say(f"{where.name}: its measures are still in Prometheus, and nowhere else")
 
 
 def run(args, plan, out):
+    todo = [c for c in cells(plan) if args.session in (None, c["session"]) and args.round in (None, c["round"])
+            and (not args.run or c["id"] in args.run)]
+    if not todo:
+        raise Stop("the plan has no such run")
     out.mkdir(parents=True, exist_ok=True)
-    lock = (out / ".lock").open("w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        raise Stop(f"{out} is already being run, by another process") from None
     head = commit()
-    todo = [c for c in cells(plan) if (not args.session or c["session"] == args.session) and (not args.run or c["id"] in args.run)]
-    if args.run and (unknown := set(args.run) - {c["id"] for c in todo}):
-        raise Stop(f"not in the plan: {', '.join(sorted(unknown))}")
-    if args.round:
-        number = next_round(out, plan, todo) if args.round == "next" else int(args.round)
-        if number is None:
-            say("nothing left to do" + (f" in session {args.session}" if args.session else ""))
-            return 0
-        if not (todo := [c for c in todo if c["round"] == number]):
-            raise Stop(f"there is no round {number}" + (f" in session {args.session}" if args.session else ""))
-        say(f"round {number}: {len(todo)} runs")
-    deadline = time.time() + seconds(args.budget) if args.budget else None
-    same_campaign(out, args.plan, plan, head, args.why)
-    ready_at(head)
+    one_commit(out, head)
+    ready()
     images(plan)
     failed, gaps = 0, []
     for place, cell in enumerate(todo, 1):
@@ -474,8 +296,6 @@ def run(args, plan, out):
                 break
             if commit() != head:
                 raise Stop("this checkout is at another commit than when it was started")
-            if not fits(deadline, plan, cell):
-                raise TimeUp(f"{cell['id']} wouldn't end within the time given ({args.budget}): what is left goes on with the same command")
             say(f"{place} of {len(todo)}: {cell['id']}, attempt {len(tried) + 1}, {length(plan, cell) / 60:.0f} min")
             where = attempt(out, plan, cell, len(tried) + 1, head)
             export(where)
@@ -503,22 +323,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("command", choices=["plan", "run", "index"])
     parser.add_argument("plan", help="the plan (campaign/*.toml)")
-    parser.add_argument("--out", help="where the results go (results/<name of the plan>)")
     parser.add_argument("--session", type=int, help="run: only this session of the plan")
+    parser.add_argument("--round", type=int, help="run: only this round of the plan, with its reference runs")
     parser.add_argument("--run", action="append", metavar="ID", help="run: only this run of the plan; several")
-    parser.add_argument("--round", help="run: only this round of the plan, with its reference runs; next, the first that has something left to do")
-    parser.add_argument("--for", dest="budget", metavar="TIME", help="run: begin no attempt that couldn't end within this time, as 5h15m")
-    parser.add_argument("--why", help="run: why it goes on at another commit than the one it was begun at")
     args = parser.parse_args()
     # A pipeline that is cancelled sends SIGTERM: as Ctrl+C.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
-    if args.round and args.round != "next" and not args.round.isdigit():
-        parser.error("--round is a number, or next")
-    if args.budget and not seconds(args.budget):
-        parser.error("--for is a time, as 5h15m")
     try:
         plan = read_plan(args.plan)
-        out = pathlib.Path(args.out or ROOT / "results" / plan["name"]).resolve()
+        out = ROOT / "results" / plan["name"]
         if args.command == "plan":
             show(plan)
         elif args.command == "run":
@@ -526,19 +339,9 @@ def main():
         else:
             sys.exit(results.print_index(results.write_index(out, plan, cells(plan)), out))
     except (Stop, scenario.Problem, RuntimeError) as problem:
-        say(f"STOPPED: {problem}")
-        sys.exit(2)
-    except TimeUp as up:
-        say(f"TIME IS UP: {up}")
-        sys.exit(3)
-    except Exception:
-        # Python's own 1 would say that the runs ended and some are missing (fault 68).
-        traceback.print_exc()
-        say("STOPPED: it broke, above. The same command goes on from there, once it is put right")
-        sys.exit(2)
+        sys.exit(f"STOPPED: {problem}")
     except KeyboardInterrupt:
-        say("CUT: what was going on is kept as such, and the same command goes on from there")
-        sys.exit(130)
+        sys.exit("CUT: the same command goes on from there")
 
 
 if __name__ == "__main__":

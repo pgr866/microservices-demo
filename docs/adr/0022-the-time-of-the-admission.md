@@ -45,4 +45,4 @@ Kyverno tells B and D from A and C; istiod is there in the four.
 - `verifyImages` (Task 10) is inside Kyverno's time, but through a webhook of its own: two questions for each pod, and so Kyverno's time is now divided by the pods ([ADR 0025](0025-the-scenarios-run-the-images-of-the-registry.md)).
 - Three replicas of Kyverno in AKS are three targets, each with its counters: a rate for each and then a sum, so their number doesn't matter.
 - The series of istiod are born with the first pod it injects: before that, empty is right.
-- Section 1 of AGENTS.md (H4) and the table of H4b in [`campaign/tables.py`](../../campaign/tables.py) say it so.
+- Section 1 of AGENTS.md (H4) and the numbers of H4b in [`analysis/hypotheses.py`](../../analysis/hypotheses.py) say it so.

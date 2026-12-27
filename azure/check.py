@@ -575,9 +575,23 @@ def syncs():
             for name, op in ops.items() if op and not name.startswith("boutique-")}
 
 
+def behind(head):
+    """The applications of this repository that Argo CD doesn't have at a commit yet."""
+    git, late = scenario.application("tools")["spec"]["source"]["repoURL"], []
+    for app in get("applications.argoproj.io", "-n", "argocd")["items"]:
+        name, spec, sync = app["metadata"]["name"], app["spec"], app.get("status", {}).get("sync", {})
+        if not any(source["repoURL"] == git for source in spec.get("sources") or [spec["source"]]):
+            continue
+        at = sync.get("revisions") or [sync.get("revision", "")]
+        # The scenarios are only synced when one is brought up.
+        if head not in at or (not name.startswith("boutique-") and (sync.get("status") != "Synced" or "operation" in app)):
+            late.append(f"{name} ({sync.get('status', 'Unknown')}, at {', '.join(r[:8] for r in at)})")
+    return late
+
+
 def waiting_for(s):
     """What Argo CD hasn't got ready."""
-    late = campaign.behind(s.head)
+    late = behind(s.head)
     return scenario.missing_tools() + ([f"this checkout is at {s.head[:8]}, and {len(late)} applications aren't: {listed(late, 2)}"] if late else [])
 
 
@@ -1006,8 +1020,8 @@ def production(s):
     if problems := scenario.untouched(f"boutique-{PRODUCTION}"):
         raise No(listed(problems), "what Argo CD doesn't look at: argocd/scenario.py check boutique-c")
     try:
-        campaign.ready_at(s.head)
-        raise No("the campaign would measure with it", "campaign/campaign.py, ready_at")
+        campaign.ready()
+        raise No("the campaign would measure with it", "campaign/campaign.py, ready")
     except campaign.Stop as stop:
         refused = str(stop)
     return f"boutique-{PRODUCTION}, by itself, in {took} s, at {revision[:8]}; and the campaign says: {refused}"

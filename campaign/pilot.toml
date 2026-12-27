@@ -1,7 +1,5 @@
-# The pilot: the whole campaign, small and in kind (README.md).
+# The pilot: the whole campaign, small and in kind (README.md). Its results go to results/pilot.
 
-# The name of the results: results/pilot.
-name = "pilot"
 # The rounds of each session: here, one session of two. In a round, every experiment goes once on each of its scenarios.
 sessions = [2]
 # The order is drawn from it: the same seed gives the same order.
@@ -46,11 +44,3 @@ fault = "isolation/e3-intruder.yaml"
 [experiments.e3n]
 scenarios = ["a", "b", "c", "d"]
 fault = "isolation/e3-neighbor.yaml"
-
-# Only in kind, whose nodes share the machine with a desktop (fault 52). A run isn't valid if the desktop used more CPU
-# than this, or if there was less memory left. With less than before_mib before a run, the API server is started again.
-[machine]
-desktop_cpu = 1.0
-free_mib = 1500
-before_mib = 3500
-control_plane = "boutique-control-plane"

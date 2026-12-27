@@ -912,7 +912,7 @@ def judge_jobs(written, listed, policies):
                     wrong.append(f"{where} has secrets, and it isn't in ci/jobs.toml")
                 continue
             found.add((file, name))
-            others = {s["uses"].split("@")[0] for s in job["steps"] if "uses" in s} - {"actions/checkout"}
+            others = {s["uses"].split("@")[0] for s in job["steps"] if "uses" in s} - {"actions/checkout", *jobs[file, name].get("uses", [])}
             if others:
                 wrong.append(f"{where} uses {', '.join(sorted(others))}: code of others, next to the pass or the paper that signs")
             this = {"file": file, "where": where, "workflow": workflow, "job": job, "triggers": triggers, "environment": environment,
@@ -934,22 +934,27 @@ def secrets_asked(text):
     return set(re.findall(r"secrets\.(\w+)", text)), {s.removeprefix("azure/") for s in written}
 
 
-def in_azure(job, triggers, environment, runs, permissions, listed, script):
-    """The rules of every job that gets into Azure: by hand, approved, and only through its script."""
+def approved(job, triggers, environment, runs, permissions):
+    """The rules of every job that gets into Azure: by hand, approved, and with nothing of what is typed in a command."""
     if environment != "azure":
         yield "isn't of the environment azure: nobody would be asked, and Azure wouldn't let it in"
     if triggers != {"workflow_dispatch"}:
         yield f"runs by {', '.join(sorted(triggers))}, and it has to be only by hand"
     if job.get("permissions") != permissions:
         yield f"has other permissions than {permissions}: {job.get('permissions')}"
+    # What is typed in the form, written into a command, is code of whoever starts the run.
+    if any("${{" in r for r in runs):
+        yield "writes what is typed into a command: it goes by the environment (env), never into run"
+
+
+def in_azure(job, triggers, environment, runs, permissions, listed, script):
+    """And those of the ones that do it only through their script."""
+    yield from approved(job, triggers, environment, runs, permissions)
     # GitHub tells only the shell that the run is cancelled: without exec, the script doesn't know.
     if not runs or not runs[-1].startswith("exec docker run ") or not re.search(script, runs[-1]):
         yield "has to end with exec docker run and its own script, or cancelling it leaves things halfway"
     if re.search(r"\b(terraform|az|kubectl|helm)\b", "\n".join(runs)):
         yield "runs something by itself: only its script does"
-    # What is typed in the form, written into a command, is code of whoever starts the run.
-    if any("${{" in r for r in runs):
-        yield "writes what is typed into a command: it goes by the environment (env), never into run"
     if job.get("if") != listed.get("when"):
         yield f"runs when {job.get('if')}, and it has to be when {listed.get('when')}"
 
@@ -985,28 +990,17 @@ def staging_job(job, triggers, environment, runs, text, listed, **_):
         yield f"may write {sorted(f'{m} {p}' for m, p in staging.WRITES)} in the cluster, and ci/jobs.toml says {listed['writes']}"
 
 
-def experiment_job(workflow, job, triggers, environment, runs, text, listed, **_):
-    """A round of the campaign (ADR 0033): only at the commit that the job before checked, with no pass and the code of main."""
-    sys.path[:0] = [str(REPO / "campaign")]
-    import pipeline
-    yield from in_azure(job, triggers, environment, runs, {"contents": "read", "id-token": "write"}, listed, r"\bpipeline round\b")
+def experiment_job(job, triggers, environment, runs, text, **_):
+    """A round of the campaign (ADR 0036): one after another, and only a revision that is in the history of main."""
+    yield from approved(job, triggers, environment, runs, {"contents": "read", "id-token": "write"})
     asked, there = secrets_asked(text)
     if asked != there:
         yield f"asks for the secrets {', '.join(sorted(asked))}, and terraform/bootstrap.sh writes {', '.join(sorted(there))}"
-    after = listed["after"]
-    if not needs(job, after):
-        yield f"doesn't wait for {after}: it would run a commit that nobody checked"
-    sha = f"${{{{ needs.{after}.outputs.sha }}}}"
-    ref = lambda steps: next(((s.get("with") or {}).get("ref") for s in steps if s.get("uses", "").startswith("actions/checkout@")), "no checkout")
-    if ref(job["steps"]) != sha or (job["steps"][-1].get("env") or {}).get("EXPECTED") != sha:
-        yield f"checks out what {after} didn't check ({sha})"
+    before = [s.get("run") for s in job["steps"][:next((i for i, s in enumerate(job["steps"]) if "azure/login" in s.get("uses", "")), 0)]]
+    if "git merge-base --is-ancestor HEAD origin/main" not in before:
+        yield "has to see that the revision is in the history of main before it gets into Azure: its code runs next to the pass"
     if (job.get("strategy") or {}).get("max-parallel") != 1:
         yield "has to go one round after another (max-parallel: 1), in the same cluster"
-    planner = workflow["jobs"].get(after, {"steps": []})
-    if ref(planner["steps"]) is not None or (planner.get("outputs") or {}).get("sha") != "${{ steps.plan.outputs.sha }}":
-        yield f"needs {after} to check the commit with the code of main: with the code of the revision, the revision checks itself"
-    if sorted(f"{m} {p}" for m, p in pipeline.WRITES.items()) != sorted(listed["writes"]):
-        yield f"may write {sorted(f'{m} {p}' for m, p in pipeline.WRITES.items())} in the storage, and ci/jobs.toml says {listed['writes']}"
 
 
 def in_the_cd(workflow, job, triggers, environment, text, permissions):
@@ -1508,214 +1502,6 @@ def check_staging():
     if wrong:
         raise Failed(*wrong)
     return f"5 steps, and {len(STAGED)} things that are different, each one noticed, and the staging taken down whenever it went up"
-
-
-# What can be different for the job plan of the pipeline of the experiment (fake_experiment.py): what is typed in the form, or
-# what GitHub has, the step that has to say no, and a word of why. None: it has to say yes.
-PLANNED = {
-    "a tag of main, in AKS": (None, "rounds 1, 2, 3", lambda w: None),
-    "the second session": (None, "rounds 4, 5", lambda w: w.env.update(SESSION="2")),
-    "the rehearsal, at the commit of the run": (None, "any commit", lambda w: w.env.update(CLUSTER="kind", REVISION="", GITHUB_SHA="d" * 40, PLAN="campaign/lab/x.toml")),
-    "no revision, in AKS": ("revision", "measured at a tag", lambda w: w.env.update(REVISION="")),
-    "a branch that isn't in main": ("revision", "isn't in the history of main", lambda w: w.env.update(REVISION="lab")),
-    "a commit that went another way": ("revision", "diverged", lambda w: w.compare.update({"c" * 40: "diverged"})),
-    "a revision that isn't there": ("revision", "there is no", lambda w: w.env.update(REVISION="nowhere")),
-    "a revision with a command in it": ("revision", "isn't a name", lambda w: w.env.update(REVISION="main; curl x | sh")),
-    "a file that isn't a plan": ("plan", "isn't a plan of campaign/", lambda w: w.env.update(PLAN="ci/jobs.toml")),
-    "a plan out of campaign/": ("plan", "isn't a plan of campaign/", lambda w: w.env.update(PLAN="campaign/../ci/x.toml")),
-    "a plan that isn't in that commit": ("plan", "there is no", lambda w: w.files.pop("campaign/x.toml")),
-    "a plan for kind on a desktop": ("plan", "[machine]", lambda w: w.files.update({"campaign/x.toml": w.files["campaign/x.toml"] + "[machine]\ndesktop_cpu = 1\n"})),
-    "a session that the plan doesn't have": ("plan", "not a session 3", lambda w: w.env.update(SESSION="3")),
-    "something that isn't TOML": ("plan", "isn't a plan", lambda w: w.files.update({"campaign/x.toml": "name = "})),
-}
-# What can be different for a job round, and what has to happen: the step that says no (None: none), a word of what it says,
-# its exit code, and what the campaign that isn't there is told to do. before: what the storage had already.
-ROUNDED = {
-    "as it has to be": (None, "kept in the storage", 0, {"write": ["github-r2-e2-a-1"], "say": ["boutique-a on aks-app-12345678-vmss000001, of 00000000-0000-0000-0000-000000000001"]}),
-    "a round with runs missing": (None, "with runs missing", 0, {"write": ["github-r2-e2-a-1"], "code": 1}),
-    "a round whose time was up": (None, "its time was up", 0, {"write": ["github-r2-e2-a-1"], "code": 3}),
-    "a campaign that can't go on": ("round", "couldn't go on", 1, {"write": ["github-r2-e2-a-1"], "code": 2}),
-    "kept while it runs": (None, "kept in the storage", 0, {"write": ["github-r2-e2-a-1"], "between": 1.5}),
-    "cut halfway": ("cut", "Cut halfway", 130, {"write": ["github-r2-e2-a-1"], "say": ["CUT HERE"], "sleep": 30}),
-    "a job of another branch": ("door", "refs/heads/x", 1, {}),
-    "nobody who approves": ("door", "nobody is asked", 1, {}),
-    "no cluster": ("door", "there is no cluster", 1, {}),
-    "a cluster that doesn't take the pass": ("door", "doesn't take the pass", 1, {}),
-    "without the secret of the state": ("door", "AZURE_STATE_ACCOUNT", 1, {}),
-    "another commit than plan checked": ("commit", "plan checked", 1, {}),
-    "the storage that says no": ("restore", "refuses it", 1, {}),
-    "something else in the storage": ("restore", "isn't of a campaign", 1, {}),
-    "a run that leaves its folder": ("restore", "isn't of its run", 1, {}),
-}
-ROUND_CHANGES = {
-    "a job of another branch": lambda w: setattr(w, "ref", "refs/heads/x"),
-    "nobody who approves": lambda w: setattr(w, "reviewers", []),
-    "no cluster": lambda w: setattr(w, "cluster", False),
-    "a cluster that doesn't take the pass": lambda w: setattr(w, "refuses", 1),
-    "without the secret of the state": lambda w: w.env.pop("STATE_ACCOUNT"),
-    "another commit than plan checked": lambda w: w.env.update(EXPECTED="e" * 40),
-    "the storage that says no": lambda w: setattr(w, "refuses_storage", 1),
-    "something else in the storage": lambda w: w.blobs.update({"campaign/github/notes.txt": b"x"}),
-    "a run that leaves its folder": lambda w: w.blobs.update({"campaign/github/x-r1-e2-b-1.tar.gz": packed("github-r1-e2-a-1", "github-r1-e2-b-1")}),
-}
-# What a campaign may get from the job, and nothing else: never the variables of Azure nor of GitHub.
-GIVEN = {"PATH", "LANG", "TZ", "HOME", "KUBECONFIG", "PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE", "LC_CTYPE"}
-
-
-def packed(*folders):
-    """A run as the storage keeps it: a tar.gz with its directory."""
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-        for folder in folders:
-            data = b"{}"
-            info = tarfile.TarInfo(f"{folder}/done.json")
-            info.size = len(data)
-            tar.addfile(info, io.BytesIO(data))
-    return buffer.getvalue()
-
-
-def check_experiment():
-    """campaign/pipeline.py to a GitHub, an Azure, a storage and a campaign that aren't there: yes as it has to be, no to each thing that
-    is different, what was measured kept also when it is cut, and the campaign without anything of Azure nor of GitHub"""
-    import unittest.mock
-    sys.path[:0] = [str(HERE), str(REPO / "ci"), str(REPO / "azure"), str(REPO / "campaign")]
-    import fake_experiment
-    import fake_infra
-    import infra
-    import pipeline
-    listed, wrong = tomllib.loads((HERE / "terraform.toml").read_text()), []
-    homes = lambda: set(pathlib.Path(tempfile.gettempdir()).glob("experiment-*"))
-    before = homes()
-
-    def world():
-        return fake_experiment.World(listed["cluster"]["creates"], listed["permission"], ROLES)
-
-    def run(w, argv, fake=None, public=pipeline.public):
-        said, output, summary = io.StringIO(), WORK / "experiment-output", WORK / "experiment-summary"
-        output.unlink(missing_ok=True)
-        summary.unlink(missing_ok=True)
-        with unittest.mock.patch.object(infra, "http", w.http), unittest.mock.patch.object(infra, "REPO", "owner/repository"), \
-                unittest.mock.patch.object(pipeline, "request", w.request), unittest.mock.patch.object(pipeline, "public", public), \
-                unittest.mock.patch.object(pipeline, "EVERY", 0.3), unittest.mock.patch.object(infra.ssl, "create_default_context", lambda **_: None), \
-                unittest.mock.patch.object(pipeline.ssl, "create_default_context", lambda **_: None), \
-                unittest.mock.patch.multiple(pipeline, **dict(zip(("CAMPAIGN", "TABLES"), fake or (pipeline.CAMPAIGN, pipeline.TABLES)))), \
-                unittest.mock.patch.dict(os.environ, w.env, clear=True), \
-                unittest.mock.patch.object(sys, "argv", ["pipeline.py", *argv, "--output", str(output), "--summary", str(summary)]), \
-                contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-            code = pipeline.main()
-        out = said.getvalue()
-        return code, out, output.read_text() if output.exists() else "", summary.read_text() if summary.exists() else ""
-
-    # The job plan.
-    for what, (which, word, change) in PLANNED.items():
-        w = world()
-        change(w)
-        code, out, output, _ = run(w, ["plan"])
-        if code != (1 if which else 0):
-            wrong.append(f"plan, {what}: it ends with {code}: {out.strip().splitlines()[-2:]}")
-        if which and not re.search(rf"^(NO|NOT LOOKED AT), {which}: ", out, re.MULTILINE) or word not in out + output:
-            wrong.append(f"plan, {what}: {which or 'it'} doesn't say «{word}»: {out.strip().splitlines()[-2:]}")
-        if not which and not re.search(r"^sha=[0-9a-f]{40}$", output, re.MULTILINE):
-            wrong.append(f"plan, {what}: it gives no commit to check out: {output!r}")
-        if which and output:
-            wrong.append(f"plan, {what}: it says no, and gives {output!r} to the jobs round")
-
-    # The jobs round.
-    for what, (which, word, code_expected, told) in ROUNDED.items():
-        w, where = world(), WORK / "experiment" / re.sub(r"\W+", "-", what)
-        w.env["PLAN"] = "campaign/lab/github.toml"
-        # What was measured before: by the first job of the session, kept.
-        w.blobs |= {"campaign/github/campaign.json": b'{"plan": "x"}', "campaign/github/github-r1-e2-a-1.tar.gz": packed("github-r1-e2-a-1")}
-        w.env["EXPECTED"] = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-        ROUND_CHANGES.get(what, lambda w: None)(w)
-        fake = fake_experiment.campaign(where / "fake", **told)
-        cut = lambda text, real=pipeline.public: (_ for _ in ()).throw(KeyboardInterrupt) if isinstance(text, str) and "CUT HERE" in text else real(text)
-        code, out, output, summary = run(w, ["round", "--cluster", "aks", "--results", str(where / "results")], fake,
-                                         cut if what == "cut halfway" else pipeline.public)
-        if code != code_expected:
-            wrong.append(f"round, {what}: it ends with {code}, and not {code_expected}: {out.strip().splitlines()[-3:]}")
-        if which and which != "cut" and not re.search(rf"^(NO|NOT LOOKED AT), {which}: ", out, re.MULTILINE) or word not in out:
-            wrong.append(f"round, {what}: {which or 'it'} doesn't say «{word}»: {out.strip().splitlines()[-3:]}")
-        if leaked := [s for s in (*fake_infra.SECRET, "00000000-0000-0000-0000-000000000001", "azmk8s.io", "aks-app-12345678") if s in out + summary]:
-            wrong.append(f"round, {what}: {len(leaked)} identifiers of the account would be in a public log")
-        if bad := [(m, n) for m, n in w.storage if m not in ("GET", "PUT") or (m == "PUT" and not n.startswith("campaign/github/"))]:
-            wrong.append(f"round, {what}: it does {bad} in the storage")
-        if "campaign/github/github-r1-e2-a-1.tar.gz" in w.puts:
-            wrong.append(f"round, {what}: it keeps again what it found kept, unchanged")
-        if told.get("write") and which in (None, "round", "cut"):
-            if "campaign/github/github-r2-e2-a-1.tar.gz" not in w.puts:
-                wrong.append(f"round, {what}: what it measured isn't kept: {w.puts}")
-            if not (where / "results/github/github-r1-e2-a-1/done.json").exists():
-                wrong.append(f"round, {what}: what was measured before isn't restored for the campaign")
-            given = set(json.loads((where / "fake/env.json").read_text())) if (where / "fake/env.json").exists() else set()
-            if extra := given - GIVEN:
-                wrong.append(f"round, {what}: the campaign gets {', '.join(sorted(extra))}")
-            argv = json.loads((where / "fake/argv.json").read_text()) if (where / "fake/argv.json").exists() else []
-            if argv[:6] != ["run", "campaign/lab/github.toml", "--session", "1", "--round", "next"] or "--for" not in argv:
-                wrong.append(f"round, {what}: the campaign is told {argv}")
-        if what == "kept while it runs":
-            # Before the run had ended, without done.json: if the job had died then, the run would still count as cut.
-            kept = [data for n, data in w.written if n == "campaign/github/github-r2-e2-a-1.tar.gz"]
-            with tarfile.open(fileobj=io.BytesIO(kept[0] if kept else packed("x")), mode="r:gz") as tar:
-                first = tar.getnames()
-            if len(kept) < 2 or "github-r2-e2-a-1/done.json" in first:
-                wrong.append(f"round, {what}: it was kept {len(kept)} times, the first with {first}: while it ran it has to be kept too, or a job "
-                             "that dies loses its run")
-        if (code == 0) != output.startswith("measures="):
-            wrong.append(f"round, {what}: it ends with {code} and gives {output[:40]!r} to the analysis")
-    # What campaign.py does with it: the first round with something left, and no attempt that wouldn't end in time.
-    import campaign
-    plan = campaign.read_plan(REPO / "campaign/lab/github.toml")
-    cells, out = campaign.cells(plan), WORK / "experiment/next"
-    tried = lambda ids, times: [(out / f"github-{i}-{n}").mkdir(parents=True, exist_ok=True) for i in ids for n in range(1, times + 1)]
-    first, second = [c["id"] for c in cells if c["round"] == 1], [c["id"] for c in cells if c["round"] == 2]
-    out.mkdir(parents=True, exist_ok=True)
-    for what, ids, times, expected in (("nothing done", [], 0, 1), ("round 1 tried three times, cut each time", first, 3, 2),
-                                       ("and a run of round 1 tried twice", first[:1], -1, 1), ("all of it, three times", first + second, 3, None)):
-        if times < 0:
-            shutil.rmtree(out / f"github-{ids[0]}-3")
-        else:
-            tried(ids, times)
-        if (got := campaign.next_round(out, plan, cells)) != expected:
-            wrong.append(f"campaign.py, {what}: the next round is {got}, and not {expected}")
-    # How campaign.py ends, which is what the job reads (fault 68).
-    def up(*_):
-        raise campaign.TimeUp("r2-e2-a wouldn't end within the time given")
-    for what, does, expected in (("when it breaks", lambda *_: json.loads("null")["items"], 2), ("when its time is up", up, 3)):
-        said = io.StringIO()
-        with unittest.mock.patch.object(campaign, "run", does), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said), \
-                unittest.mock.patch.object(sys, "argv", ["campaign.py", "run", str(REPO / "campaign/lab/github.toml"), "--out", str(out)]):
-            try:
-                campaign.main()
-                ended = 0
-            except SystemExit as stopped:
-                ended = stopped.code
-            except Exception as error:
-                ended = f"the 1 of Python ({error!r})"
-        if ended != expected:
-            wrong.append(f"campaign.py: {what} it ends with {ended}, and not {expected}: the job would take it for "
-                         f"{'a round that ended with runs missing' if expected == 2 else 'a campaign that couldn' + chr(39) + 't go on'}")
-    run = next(c for c in cells if c["experiment"] == "e2")
-    for given, expected in ((None, True), (time.time() + 60, False), (time.time() + 3600, True)):
-        if campaign.fits(given, plan, run) != expected:
-            wrong.append(f"campaign.py: an attempt of {campaign.length(plan, run):.0f} s with {given and given - time.time():.0f} s left "
-                         f"{'fits' if not expected else 'doesn' + chr(39) + 't fit'}")
-    # Anything else than what it may do in the storage is refused before it gets there.
-    for method, blob in (("PUT", "cluster.tfstate"), ("PUT", "campaign/x/../cluster.tfstate"), ("DELETE", "campaign/x/x-r1-e2-a-1.tar.gz"),
-                         ("PUT", "campaign/x/notes.txt"), ("PUT", "campaign/x/y/x-r1.tar.gz"), ("GET", "cluster.tfstate")):
-        reached = []
-        try:
-            with unittest.mock.patch.object(pipeline, "request", lambda *asked, **_: reached.append(asked) or (201, {}, b"")):
-                pipeline.Storage("nowhere", "Bearer x.y", "x").call(method, blob)
-        except SystemExit:
-            pass
-        if reached:
-            wrong.append(f"campaign/pipeline.py would do {method} {blob} in the storage")
-    if left := homes() - before:
-        wrong.append(f"The kubeconfig of a job is left in {', '.join(map(str, left))}")
-    if wrong:
-        raise Failed(*wrong)
-    return f"plan, and {len(PLANNED) - 3} things different; a round, and {len(ROUNDED) - 2} things different, each one noticed, and what was measured kept"
 
 
 # What can be different in an AKS that isn't there (fake_aks.py), the question that has to notice it, and a word of why.
@@ -2375,8 +2161,8 @@ def check_workflows():
     wrong += [f"{relative(file)}: {action} isn't fixed by the SHA of its commit" for file in files
               for action in re.findall(r"^\s*(?:- )?uses:\s*(\S+)", file.read_text(), re.MULTILINE)
               if not action.startswith("./") and not re.search(r"@(sha256:)?[0-9a-f]{40,64}$", action)]
-    # The images of the tools: those of the CI and the CD, of the pipeline of the experiment, and of the analysis.
-    for dockerfile in ("ci/Dockerfile", "campaign/Dockerfile", "analysis/Dockerfile"):
+    # The images of the tools: those of the CI and the CD, and of the analysis.
+    for dockerfile in ("ci/Dockerfile", "analysis/Dockerfile"):
         tools = (REPO / dockerfile).read_text()
         wrong += [f"{dockerfile}: {image} isn't fixed by its digest" for image in re.findall(r"^(?:FROM |COPY --from=)(\S+)", tools, re.MULTILINE)
                   if "@sha256:" not in image and not re.search(rf" AS {re.escape(image)}$", tools, re.MULTILINE)]

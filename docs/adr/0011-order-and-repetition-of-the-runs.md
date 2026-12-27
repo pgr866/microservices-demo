@@ -1,6 +1,6 @@
 # 0011. The order of the runs, and when one is repeated
 
-- Status: Accepted
+- Status: Accepted; when a run doesn't count, and going on at another commit, replaced by [0036](0036-the-campaign-in-two-scripts.md)
 - Date: 2026-12-03
 
 ## Context

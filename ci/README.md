@@ -39,7 +39,6 @@ ci/run.sh linter plans        # only these
 |---|---|
 | `k6`, `plans` | Each script of k6 loads, and each plan of `campaign/` can be read |
 | `autoscaling` | The demo of the autoscaler reads the app and fits in the quota |
-| `experiment` | [`campaign/pipeline.py`](../campaign/pipeline.py), against what isn't there |
 
 **Azure**
 

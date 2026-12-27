@@ -8,8 +8,7 @@
 One file for each rule, with a value every 15 s, and a manifest.json that says how many series each one gave: one
 with 0 isn't an error for Prometheus (fault 33). campaign/campaign.py runs it after each run of the campaign.
 
---namespace leaves out the other scenarios, but not what has no scenario (Kyverno, istiod, Cilium). --query adds a
-query of its own, as name=query.
+--namespace leaves out the other scenarios, but not what has no scenario (Kyverno, istiod, Cilium).
 """
 import argparse
 import csv
@@ -80,7 +79,6 @@ def main():
     parser.add_argument("--start", help="ISO 8601 time, UTC with Z")
     parser.add_argument("--end", help="ISO 8601 time, UTC with Z (default: now)")
     parser.add_argument("--namespace", help="only the series of this scenario")
-    parser.add_argument("--query", action="append", default=[], metavar="NAME=QUERY")
     parser.add_argument("--out", required=True, help="directory for the CSV files")
     args = parser.parse_args()
 
@@ -92,7 +90,6 @@ def main():
     queries = {name: name for name in records()}
     if args.namespace:
         queries = {name: f'{name}{{namespace="{args.namespace}"}} or ({name} unless {name}{{namespace!=""}})' for name in queries}
-    queries |= dict(q.split("=", 1) for q in args.query)
 
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

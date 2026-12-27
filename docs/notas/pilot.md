@@ -10,7 +10,7 @@ None of the numbers below is a result of the campaign. They were measured on a l
 
 **Why the order matters.** Over hours, things change by themselves. If A always goes first and D last, whatever the hours do is put down to D. So what is compared goes together, in blocks of minutes, the order is drawn and not chosen, and every second round goes backwards: who went first goes last, and what grows steadily costs all of them the same ([ADR 0011](../adr/0011-order-and-repetition-of-the-runs.md)). And the same thing, A with no fault, is measured at the beginning, in the middle and at the end, to see what the hours did.
 
-**When a run is repeated.** Only when it doesn't count, for a reason written before measuring that a script checks, and that never looks at the number: the fault wasn't the one asked for, the scenario wasn't what git says, k6 sent less than it was asked to, Prometheus has holes, the machine was busy. A run that gives a strange number is a result. To repeat it until it looks right is to choose the results, also when it is done with the best of intentions and with a good reason found afterwards.
+**When a run is repeated.** Only when it doesn't count, for a reason written before measuring that a script checks, and that never looks at the number: the fault wasn't the one asked for, the scenario wasn't what git says, k6 sent less than it was asked to, Prometheus has nothing of it. A run that gives a strange number is a result. To repeat it until it looks right is to choose the results, also when it is done with the best of intentions and with a good reason found afterwards.
 
 **An index that says what is missing.** What there is can't say what there isn't. The plan says which runs there have to be, and the index has a row for each one, made or not.
 
@@ -18,7 +18,7 @@ None of the numbers below is a result of the campaign. They were measured on a l
 
 One file says what is run ([`campaign/pilot.toml`](../../campaign/pilot.toml)), and a script goes through it: it deploys the scenario from scratch, runs the experiment, takes it down, exports what Prometheus has of it, and judges whether it counts. Stopped at any moment, the same command goes on with what is missing. Nothing is written down apart from the results: what is done is what is in their directory.
 
-**Before the first run** it checks that every image is on every node that may need it, with a pod that mounts each image as a volume and runs none. **Before each run,** that nothing is left of another one, that the machine is quiet, and that what is deployed is the commit of the campaign.
+**Before the first run** it checks that every image is on every node that may need it, with a pod that mounts each image as a volume and runs none. **Before each run,** that nothing is left of another one, and that what is deployed is the commit of the campaign.
 
 **Tried first with a plan of four short runs,** cut, killed and spoiled on purpose: the load went on without its batch (fault 53), a deleted run and one with the files of another (54), an image taken from a node (56), a Deployment scaled by hand in the middle of a run, which didn't count and was repeated. It also repeated good runs by itself, twice, because the script that reads them was wrong (55).
 
@@ -39,7 +39,7 @@ E1 is the load in steps, with no fault. In the lab, up to 60 page loads a second
 
 ## What the pilot gave
 
-All 47 runs counted and none was repeated. Every table comes from `campaign/tables.py`, from the files of the runs. The two values are the two rounds.
+All 47 runs counted and none was repeated. Every table comes from the files of the runs, never by hand. The two values are the two rounds.
 
 **H1, the security doesn't cost:** the slowest pages at 20 a second, and the CPU for each page.
 

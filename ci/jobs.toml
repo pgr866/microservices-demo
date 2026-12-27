@@ -7,7 +7,7 @@
 #   images       pushes the images and signs them, only from main. trusted_by: the policy that believes its signature
 #   digests      opens the pull request with the digests, after the job that signs
 #   staging      deploys the staging in AKS and deletes it. writes: what it may write in the cluster
-#   experiment   a round of the campaign in AKS. writes: what it may write in the storage
+#   experiment   a round of the campaign in AKS. uses: the only action of others that may sit next to the pass
 
 [[job]]
 workflow = "infra.yaml"
@@ -63,7 +63,5 @@ why = "The staging of the CD (ADR 0030): in the cluster, where its pass is that 
 workflow = "experiment.yaml"
 name = "round"
 does = "experiment"
-when = "inputs.cluster == 'aks'"
-after = "plan"
-writes = ["PUT tfstate/campaign/<plan>/<run>.tar.gz and campaign.json"]
-why = "A round of the campaign (ADR 0033), at the commit that plan checked to be in main. It keeps what was measured next to the state of Terraform, and never writes a state."
+uses = ["azure/login"]
+why = "A round of the campaign (ADR 0036), at a commit of the history of main. It keeps what was measured next to the state of Terraform."

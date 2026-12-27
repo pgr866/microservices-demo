@@ -16,6 +16,7 @@ It leaves:
 | File | What it does |
 |---|---|
 | [`analysis.py`](analysis.py) | The tests of each hypothesis, the verdicts and the report |
+| [`hypotheses.py`](hypotheses.py) | What each hypothesis compares, and how `measures.csv` is read |
 | [`stats.py`](stats.py) | The statistics, each one written out |
 | [`figures.py`](figures.py) | The figures |
 | [`check.py`](check.py), [`fake.py`](fake.py) | The checks of the CI, with made-up campaigns whose answer is known |

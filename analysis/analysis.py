@@ -23,14 +23,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "campaign"))
 sys.path.insert(0, str(ROOT / "analysis"))
 import figures  # noqa: E402
+import hypotheses  # noqa: E402
 import stats  # noqa: E402
-import tables  # noqa: E402
 from results import rows, write  # noqa: E402
 
 LOW, HIGH = math.log(0.90), math.log(1.10)     # the margin of H1 (ADR 0012), on the logarithms
 ALPHA = stats.ALPHA
 # Whether a number is compared as how many times (on its logarithm) or as how much more.
-HOW = {measure: how for _, _, _, numbers in tables.TABLES for measure, _, how, _ in numbers if how}
+HOW = {measure: how for _, _, _, numbers in hypotheses.TABLES for measure, _, how in numbers if how}
 # Each hypothesis, its test and its comparisons, fixed before measuring (ADR 0032): the experiment, the number, the
 # scenario with the thing and the one without it, and what the thing is.
 FAMILIES = [
@@ -52,7 +52,7 @@ FAMILIES = [
 ]
 MESH = [("e1", "p95_ms", "a", "a0", "the mesh"), ("e1", "cpu_ms_per_page", "a", "a0", "the mesh")]   # described, no verdict
 ART = [("H1", "e1", "p95_ms"), ("H1", "e1", "cpu_ms_per_page"), ("H3", "e3n", "times_slower_p95")]
-WHAT = {measure: what for _, _, _, numbers in tables.TABLES for measure, what, _, _ in numbers}
+WHAT = {measure: what for _, _, _, numbers in hypotheses.TABLES for measure, what, _ in numbers}
 FIELDS = ["hypothesis", "test", "experiment", "measure", "comparison", "what", "n", "m", "estimate", "low", "high", "coverage",
           "superiority", "p", "p_holm", "verdict", "note"]
 
@@ -71,7 +71,7 @@ def shown(value, ratio=False):
         return "–"
     if ratio:
         return "∞" if value == math.inf else f"{value:.3f}"
-    return tables.number(value).replace("inf", "∞")
+    return hypotheses.number(value).replace("inf", "∞")
 
 
 def back(value, ratio):
@@ -87,7 +87,7 @@ class Campaign:
     """measures.csv, and what is missing from it."""
 
     def __init__(self, path):
-        self.data = tables.Measures(path)
+        self.data = hypotheses.Measures(path)
         everything = rows(path)
         self.rounds = self.data.rounds
         self.sessions = {int(r["round"]): int(r["session"]) for r in everything if r["experiment"] != "ref"}
@@ -129,7 +129,7 @@ def test_difference(campaign, experiment, measure, more, less, what):
 def test_same(campaign, experiment, measure, more, less, what):
     """TOST on the quotients of each round, and the same question with no assumption about the shape."""
     found = campaign.of(experiment, measure)
-    quotients = tables.compare(found, more, less, "quotient")
+    quotients = hypotheses.compare(found, more, less, "quotient")
     values = [math.log(v) for v in quotients.values() if v > 0]
     row = {"experiment": experiment, "measure": measure, "comparison": f"{name(more)} / {name(less)}", "what": what,
            "n": len(values), "m": len(values), "note": "; ".join(campaign.lacking(experiment, measure, found, more, less))}
@@ -190,7 +190,7 @@ def family(campaign, hypothesis, test, comparisons):
 def described(campaign, experiment, measure, more, less, what):
     """A comparison with no hypothesis: the quotient of each round, its mean and its 90 % interval."""
     found = campaign.of(experiment, measure)
-    values = [math.log(v) for v in tables.compare(found, more, less, "quotient").values() if v > 0]
+    values = [math.log(v) for v in hypotheses.compare(found, more, less, "quotient").values() if v > 0]
     found_interval = stats.interval(values)
     row = {"hypothesis": "H1", "test": "described", "experiment": experiment, "measure": measure, "comparison": f"{name(more)} / {name(less)}",
            "what": what, "n": len(values), "m": len(values), "verdict": "described"}
@@ -202,7 +202,7 @@ def described(campaign, experiment, measure, more, less, what):
 def main_effect(campaign, measure):
     """The security as one thing: in each round, the mean of B / A and D / C, with its interval."""
     found = campaign.of("e1", measure)
-    ba, dc = tables.compare(found, "b", "a", "quotient"), tables.compare(found, "d", "c", "quotient")
+    ba, dc = hypotheses.compare(found, "b", "a", "quotient"), hypotheses.compare(found, "d", "c", "quotient")
     values = [(math.log(ba[n]) + math.log(dc[n])) / 2 for n in ba if n in dc and ba[n] > 0 and dc[n] > 0]
     found_interval = stats.interval(values)
     row = {"hypothesis": "H1", "test": "described", "experiment": "e1", "measure": measure, "comparison": "B / A and D / C",
@@ -241,8 +241,8 @@ def aligned(campaign, hypothesis, experiment, measure):
 def scenarios(campaign):
     """Each number of each hypothesis in each scenario: its median, with the smallest and the largest."""
     out = []
-    for hypothesis, _, experiment, numbers in tables.TABLES:
-        for measure, what, _, _ in numbers:
+    for hypothesis, _, experiment, numbers in hypotheses.TABLES:
+        for measure, what, _ in numbers:
             found = campaign.of(experiment, measure)
             for scenario in sorted(found):
                 s = stats.spread(found[scenario].values())
@@ -320,7 +320,7 @@ def report(campaign, out, plan):
             text += ["Decides: two one-sided tests on the quotient of each round, its 90 % interval within 0.90 and 1.10 (ADR 0012), Holm over the four.", ""]
             lines = [[head(r), str(r["n"]), interval_text(r, True), probability(r.get("p")), probability(r.get("p_holm")), r["verdict"], r.get("note", "")]
                      for r in rows_of]
-            text += tables.table(["", "rounds", "quotient (90 % interval)", "p", "Holm", "verdict", ""], lines)
+            text += hypotheses.table(["", "rounds", "quotient (90 % interval)", "p", "Holm", "verdict", ""], lines)
             text += ["Next to it, and not deciding: whether they differ at all (Mann-Whitney, not paired) and by how many times.", ""]
             for c in comparisons:
                 r = test_difference(campaign, *c)
@@ -335,13 +335,13 @@ def report(campaign, out, plan):
             if test == "interval":
                 text += ["No p: how much the security adds, and at most how much (the upper end of the interval).", ""]
                 lines = [[head(r), f"{r['n']} v {r['m']}", interval_text(r, quotient(r["measure"])), r["verdict"], r.get("note", "")] for r in rows_of]
-                text += tables.table(["", "runs", "how much more (interval)", "verdict", ""], lines)
+                text += hypotheses.table(["", "runs", "how much more (interval)", "verdict", ""], lines)
             else:
                 text += [f"Decides: exact Mann-Whitney, Holm over the {len(rows_of)}." if len(rows_of) > 1 else "Decides: exact Mann-Whitney, alone.", ""]
                 lines = [[head(r), f"{r['n']} v {r['m']}", ("× " if quotient(r["measure"]) else "") + interval_text(r, quotient(r["measure"])),
                           share(r.get("superiority")), probability(r.get("p")), probability(r.get("p_holm")), r.get("verdict", ""), r.get("note", "")]
                          for r in rows_of]
-                text += tables.table(["", "runs", "how much (interval)" if not ratio else "how many times (interval)", "first larger in", "p", "Holm",
+                text += hypotheses.table(["", "runs", "how much (interval)" if not ratio else "how many times (interval)", "first larger in", "p", "Holm",
                                       "verdict", ""], lines)
             if hypothesis == "H2":
                 attempts = campaign.of("e3i", "attempts")
@@ -350,10 +350,10 @@ def report(campaign, out, plan):
         if arts:
             text += ["The two factors and their interaction (ART, the round as a block; described, not corrected):", ""]
             lines = [[r["measure"], r["comparison"], shown(r.get("estimate")), probability(r.get("p")), r["verdict"], r.get("note", "")] for r in arts]
-            text += tables.table(["", "effect", "F", "p", "verdict", ""], lines)
+            text += hypotheses.table(["", "effect", "F", "p", "verdict", ""], lines)
     text += ["## Each scenario", "", "The median of each number, and from the smallest to the largest value.", ""]
-    for hypothesis, _, experiment, numbers in tables.TABLES:
-        for measure, what, _, _ in numbers:
+    for hypothesis, _, experiment, numbers in hypotheses.TABLES:
+        for measure, what, _ in numbers:
             found = [r for r in out if r["test"] == "median" and (r["hypothesis"], r["experiment"], r["measure"]) == (hypothesis, experiment, measure)]
             if found:
                 text.append(f"- {hypothesis}, {what}: " + "; ".join(f"{r['comparison']} {shown(r['estimate'])} ({shown(r['low'])} to {shown(r['high'])}, {r['n']})"

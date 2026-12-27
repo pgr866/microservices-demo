@@ -7,13 +7,11 @@ results/<plan>/:
     index.csv       a row for each attempt of each run, and one for each run that is missing
     measures.csv    every number of the runs that count, one a row: what the analysis reads
 
-A run counts if none of these is wrong with it (ADR 0011). None of them looks at its number:
+A run counts if none of these is wrong with it (ADR 0011 and 0036). None of them looks at its number:
 
 - It got to its end, with the scenario as git says and the fault that was asked for (k6/run.sh).
 - k6 sent all it was asked to.
-- Its files are its own, and no other run was going on at the same time.
-- Prometheus has it without holes.
-- In kind, the machine was quiet.
+- Prometheus has its CPU.
 """
 import csv
 import json
@@ -29,7 +27,6 @@ for folder in ("chaos", "k6"):
 import slowdown  # noqa: E402
 from inject import seconds, when  # noqa: E402
 
-WHOLE = 0.9             # share of the time of a run in which Prometheus has to have every reading
 SETTLE = 30             # s of each step of E1 that are left out (k6/calibrate.js)
 # The mesh, the security and the resilience of each scenario.
 FACTORS = {"a0": (0, 0, 0), "a": (1, 0, 0), "b": (1, 1, 0), "c": (1, 0, 1), "d": (1, 1, 1), "c-prime": (1, 0, 1)}
@@ -42,8 +39,7 @@ NUMBERS = {
     "e3i": ("got_in", "of the attempts got in"),
     "e3n": ("times_slower_p95", "times slower the slowest pages"),                  # ADR 0010
 }
-INDEX = ["position", "run", "experiment", "scenario", "session", "round", "attempt", "status", "start", "minutes", "commit", "number", "unit",
-         "why", "directory"]
+INDEX = ["position", "run", "experiment", "scenario", "session", "round", "attempt", "status", "start", "commit", "number", "unit", "why"]
 MEASURES = ["session", "round", "position", "run", "experiment", "scenario", "mesh", "security", "resilience", "measure", "step", "value"]
 
 
@@ -93,9 +89,8 @@ def worst(value, censored):
 def judge(where, plan, cell):
     """A run: whether it counts, why not, and its numbers."""
     began, done, ran, said = (load(where / f) for f in ("attempt.json", "done.json", "run.json", "scenario.json"))
-    verdict = {"run": where.name, "cell": cell, "attempt": began.get("attempt"), "start": ran.get("start") or began.get("deploy"),
-               "end": ran.get("end") or done.get("end"), "commit": said.get("commit") or began.get("commit"), "measures": {}, "number": None,
-               "unread": ""}
+    verdict = {"cell": cell, "attempt": began.get("attempt"), "start": ran.get("start") or began.get("deploy"),
+               "commit": said.get("commit") or began.get("commit"), "measures": {}, "number": None, "unread": ""}
     if not done:
         return {**verdict, "valid": False, "status": "cut", "problems": ["it was cut before its end"]}
     problems = []
@@ -105,7 +100,7 @@ def judge(where, plan, cell):
         problems += wrong or [f"k6/run.sh ended with {done['exit']}: {(log or ['nothing said'])[-1]}"]
     if not ran:
         return {**verdict, "valid": False, "status": "not valid", "problems": problems or ["k6/run.sh left nothing"]}
-    problems += identity(where, plan, cell, began, ran, said) + sent(where, cell, ran) + whole(where, cell, ran) + machine(where, plan)
+    problems += sent(where, ran) + exported(where, ran)
     if not problems:
         # A number that can't be read is a mistake of this script, and no reason to repeat the run.
         try:
@@ -116,24 +111,7 @@ def judge(where, plan, cell):
     return {**verdict, "valid": not problems, "status": "not valid" if problems else "valid", "problems": problems}
 
 
-def identity(where, plan, cell, began, ran, said):
-    """It is the run that its directory says."""
-    wanted = {"run": where.name, "namespace": f"boutique-{cell['scenario']}", "fault": cell.get("fault", "")}
-    if not cell.get("steps") and "intruder" not in cell.get("fault", ""):
-        wanted |= {"rates": {"load": plan["load"]["rate"], "witness": plan["load"]["witness"]}, "warmup": plan["load"]["warmup"],
-                   "duration": plan["load"]["duration"]}
-    out = [f"its files are of another run: {k} is {ran.get(k)!r}, and not {v!r}" for k, v in wanted.items() if ran.get(k) != v]
-    if said.get("commit") != began["commit"]:
-        out.append(f"it measured the commit {str(said.get('commit'))[:8]}, and the campaign is at {began['commit'][:8]}")
-    pages = rows(where / "witness-requests.csv")
-    if pages and ran.get("end"):
-        first, last = (int(pages[i]["unix_ms"]) / 1000 for i in (0, -1))
-        if not when(ran["start"]) <= first <= last <= when(ran["end"]):
-            out.append("the pages of its witness aren't of its time")
-    return out
-
-
-def sent(where, cell, ran):
+def sent(where, ran):
     """k6 got to its end and sent what it was asked to (fault 36)."""
     out = []
     for role in ran.get("rates", {}):
@@ -148,57 +126,20 @@ def sent(where, cell, ran):
     return out
 
 
-def whole(where, cell, ran):
-    """What Prometheus has of it has no holes. A curve doesn't show them, so the readings are counted: 4 a minute."""
+def exported(where, ran):
+    """Prometheus has the CPU of a run with a load. The intruder has none, and its answer is in its file."""
     if not (where / "prometheus/manifest.json").exists():
         return ["what Prometheus has of it wasn't exported"]
-    if not (ran.get("end") and ran.get("rates")):
-        return []           # the intruder has no load, and its answer is in its file
-    begin, end = when(ran["start"]) + 75, when(ran["end"]) - 30
-    out, counts = [], {"its containers": within(series(where, "recorded_containers"), begin, end)}
-    for role in ran.get("rates", {}):
-        counts[f"k6 ({role})"] = [p for p in within(series(where, "recorded_k6"), begin, end) if p["role"] == role]
-    for what, points in counts.items():
-        good, expected = sum(p["value"] >= 3 for p in points), max(1, int((end - begin) / 15))
-        if good < WHOLE * expected:
-            out.append(f"Prometheus is missing readings of {what}: it has them {100 * good / expected:.0f} % of the time")
-    return out
-
-
-def machine(where, plan):
-    """The machine of kind was quiet (fault 52)."""
-    limits, samples = plan.get("machine"), rows(where / "machine.csv")
-    if not limits:
-        return []
-    if not samples:
-        return ["nobody looked at the machine while it lasted"]
-    desktop, free = statistics.fmean(float(s["desktop_cpu"]) for s in samples), min(int(s["free_mib"]) for s in samples)
-    out = []
-    if desktop > limits["desktop_cpu"]:
-        out.append(f"something outside the cluster used {desktop:.2f} CPU, over the {limits['desktop_cpu']} of the plan (fault 52)")
-    if free < limits["free_mib"]:
-        out.append(f"the machine had {free} MiB left, under the {limits['free_mib']} of the plan (fault 52)")
-    return out
+    if ran.get("rates") and not series(where, "namespace_pod_container:cpu_usage_seconds:rate1m"):
+        return ["Prometheus has nothing of its CPU"]
+    return []
 
 
 # Its numbers
 
 def measures(where, plan, cell):
     """Every number of a run, by name; those of each step of E1, as name@rate."""
-    out = {"e1": steps, "e3i": intruder}.get(cell["experiment"], with_load)(where, plan, cell)
-    samples = rows(where / "machine.csv")
-    if samples:
-        out["desktop_cpu"] = round(statistics.fmean(float(s["desktop_cpu"]) for s in samples), 2)
-        out["machine_free_mib"] = min(int(s["free_mib"]) for s in samples)
-    memory = {}
-    for p in series(where, "platform_memory_bytes"):
-        for name, pod, container in (("apiserver", "kube-apiserver", "kube-apiserver"), ("prometheus", "prometheus-", "prometheus"),
-                                     ("argocd", "argocd-application", "application-controller")):
-            if p["pod"].startswith(pod) and p["container"] == container:
-                memory[name] = max(memory.get(name, 0), p["value"])
-    out |= {f"{k}_mib": round(v / 2**20) for k, v in memory.items()}
-    out["deploy_s"] = load(where / "attempt.json")["deploy_s"]
-    return out
+    return {"e1": steps, "e3i": intruder}.get(cell["experiment"], with_load)(where, plan, cell)
 
 
 def consumption(where, since, until, pages):
@@ -327,24 +268,13 @@ def found(out, plan, cell):
 
 def write_index(out, plan, cells):
     """index.csv and measures.csv, from what there is; the rows of the index."""
-    verdicts = {cell["id"]: [judge(d, plan, cell) for d in found(out, plan, cell)] for cell in cells}
-    every = [v for tried in verdicts.values() for v in tried]
-    # Two runs at once were measured with each other's load: neither of them counts.
-    own = lambda v: load(out / v["run"] / "run.json").get("run") == v["run"]
-    timed = sorted((v for v in every if v["start"] and v["end"] and own(v)), key=lambda v: v["start"])
-    for a, b in zip(timed, timed[1:]):
-        if b["start"] < a["end"]:
-            for v, other in ((a, b), (b, a)):
-                v.update(valid=False, status="not valid", problems=[*v["problems"], f"at the same time as {other['run']}"])
-
     index, numbers = [], []
     for cell in cells:
         base = {k: cell[k] for k in ("position", "experiment", "scenario", "session", "round")} | {"run": cell["id"]}
-        tried = verdicts[cell["id"]]
+        tried = [judge(d, plan, cell) for d in found(out, plan, cell)]
         for v in tried:
-            index.append({**base, "attempt": v["attempt"], "status": v["status"], "start": v["start"], "minutes": minutes(v),
-                          "commit": (v["commit"] or "")[:8], "number": v["number"], "unit": NUMBERS[cell["experiment"]][1],
-                          "why": "; ".join(v["problems"]) or v["unread"], "directory": v["run"]})
+            index.append({**base, "attempt": v["attempt"], "status": v["status"], "start": v["start"], "commit": (v["commit"] or "")[:8],
+                          "number": v["number"], "unit": NUMBERS[cell["experiment"]][1], "why": "; ".join(v["problems"]) or v["unread"]})
         counts = next((v for v in tried if v["valid"]), None)
         if not counts:
             index.append({**base, "status": "missing", "why": f"tried {len(tried)} times" if tried else "never made"})
@@ -353,19 +283,10 @@ def write_index(out, plan, cells):
         for name, value in counts["measures"].items():
             name, _, step = name.partition("@")
             numbers.append({**base, **factors, "measure": name, "step": step, "value": value})
-    known = {v["run"] for v in every} | {"tables", "analysis"}
-    index += [{"run": d.name, "status": "not in the plan", "directory": d.name, "why": "a directory that is none of the plan's"}
-              for d in sorted(out.glob("*")) if d.is_dir() and d.name not in known]
     out.mkdir(parents=True, exist_ok=True)
     write(out / "index.csv", INDEX, index)
     write(out / "measures.csv", MEASURES, numbers)
     return index
-
-
-def minutes(verdict):
-    if not (verdict["start"] and verdict["end"]):
-        return ""
-    return round((when(verdict["end"]) - when(verdict["start"])) / 60, 1)
 
 
 def write(path, fields, lines):
@@ -376,19 +297,16 @@ def write(path, fields, lines):
 
 
 def print_index(index, out):
-    """Prints the index; 1 if something is missing or shouldn't be there."""
+    """Prints the index; 1 if a run is missing or its number can't be read, or if there is more than one commit."""
     for r in index:
         shown = r.get("why") or f"{r['number']} {r['unit']}"
-        print(f"{r.get('position', ''):>3}  {r['run']:18} {r.get('attempt') or '':>1}  {r['status']:15} {(r.get('start') or '')[:19]:19}  "
+        print(f"{r['position']:>3}  {r['run']:18} {r.get('attempt') or '':>1}  {r['status']:10} {(r.get('start') or '')[:19]:19}  "
               f"{r.get('commit', ''):8}  {shown}")
-    count = lambda status: sum(r["status"] == status for r in index)
-    planned = len({r["position"] for r in index if r.get("position")})
-    commits = sorted({r["commit"] for r in index if r["status"] == "valid"})
-    print(f"\n{planned} runs in the plan: {planned - count('missing')} done, {count('missing')} missing. {count('not valid')} attempts "
-          f"weren't valid, {count('cut')} were cut, and {count('not in the plan')} directories aren't of the plan.")
-    print(f"Measured: {', '.join(commits) or 'nothing'}" + (", MORE THAN ONE COMMIT" if len(commits) > 1 else "")
-          + f". In {out}/index.csv and measures.csv")
+    missing = sum(r["status"] == "missing" for r in index)
     unread = sum(r["status"] == "valid" and bool(r["why"]) for r in index)
+    commits = sorted({r["commit"] for r in index if r["status"] == "valid"})
+    print(f"\n{len({r['position'] for r in index})} runs in the plan, {missing} missing. Measured at {', '.join(commits) or 'no commit'}"
+          + (", MORE THAN ONE" if len(commits) > 1 else "") + f". In {out}/index.csv and measures.csv")
     if unread:
         print(f"{unread} runs count and their number can't be read: results.py has to be put right, not the runs")
-    return 1 if unread or count("missing") or count("not in the plan") or len(commits) > 1 else 0
+    return 1 if missing or unread or len(commits) > 1 else 0

@@ -6,7 +6,7 @@ import matplotlib
 
 matplotlib.use("svg")
 import matplotlib.pyplot as plt  # noqa: E402
-import tables  # noqa: E402
+import hypotheses  # noqa: E402
 
 DOT, INK, SOFT, GRID, BAND = "#257de0", "#191919", "#666666", "#e6e6e6", "#efefef"
 ORDER = ["a0", "a", "b", "c", "c-prime", "d"]
@@ -59,7 +59,7 @@ def draw(campaign, families, what, where):
         if hypothesis == "H1":
             for experiment, measure in measures:
                 found = campaign.of(experiment, measure)
-                groups = {f"{name(m)} / {name(less)}": list(tables.compare(found, m, less, "quotient").values())
+                groups = {f"{name(m)} / {name(less)}": list(hypotheses.compare(found, m, less, "quotient").values())
                           for m, less in (("b", "a"), ("d", "c"))}
                 if any(groups.values()):
                     panels.append((groups, f"{what.get(measure, measure).split(',')[0]}: the quotient of each round", "band"))
