@@ -15,7 +15,7 @@ The autoscaler (HPA, *HorizontalPodAutoscaler*) of a Deployment is a controller 
 
 **Only the CPU of the app, not of the whole pod.** Each pod of D has two containers, the app and the proxy of Istio. The proxy reserves 20m and uses more than the app: with the CPU of the whole pod, the share is mostly the proxy's, and the autoscaler follows it (fault 71). So the metric is the container's (`ContainerResource`), `server`. In A and C the app reserves nothing, and a share of nothing can't be read: there an autoscaler does nothing.
 
-**Its maximum fits in the quota of D,** with room for one pod more of `frontend`: 8, where the quota would let it reach 17. The CI counts it (`ci/checks.py autoscaling`).
+**Its maximum fits in the quota of D,** with room for one pod more of `frontend`: 8, where the quota would let it reach 17.
 
 ## Run it
 

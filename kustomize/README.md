@@ -47,7 +47,7 @@ The rules of the overlays (faults 25 to 31):
 
 ## A new scenario
 
-A new overlay goes in the list `HOLDS` of [`ci/checks.py`](../ci/checks.py), with what it has to have, and is one more line in the list of the ApplicationSet of Argo CD ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), which deploys it from scratch, with the mesh and the policies it needs already there ([`argocd/README.md`](../argocd/README.md#a-scenario)):
+A new overlay goes in the lists `holds` of [`ci/check.sh`](../ci/check.sh), with what it has to have, and is one more line in the list of the ApplicationSet of Argo CD ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), which deploys it from scratch, with the mesh and the policies it needs already there ([`argocd/README.md`](../argocd/README.md#a-scenario)):
 
 ```sh
 python3 argocd/scenario.py up boutique-b
@@ -74,11 +74,11 @@ The shop runs on the `app` node pool, in kind ([`kind/cluster.yaml`](../kind/clu
 
 ## Images
 
-The base names each image (`boutique/<service>`), and one component that it takes, [`components/images-ghcr`](components/images-ghcr), points the ten at the registry of GitHub, by the digest that the CD signed: the same in kind and in AKS, written by [`ci/component.py`](../ci/component.py) after checking each signature, in the pull request of the CD. The overlays never set images, so the scenarios can't run different versions. `redis-cart`'s image is pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) where it comes from, Docker Hub, as in `compose.yaml`; the same component points it at the copy that the CD keeps ([`ci/mirrors.toml`](../ci/mirrors.toml)).
+The base names each image (`boutique/<service>`), and one component that it takes, [`components/images-ghcr`](components/images-ghcr), points the ten at the registry of GitHub, by the digest that the CD signed: the same in kind and in AKS, written by [`ci/publish.sh`](../ci/publish.sh) after signing them, in the pull request of the CD. The overlays never set images, so the scenarios can't run different versions. `redis-cart`'s image is pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) where it comes from, Docker Hub, as in `compose.yaml`; the same component points it at the copy that the CD keeps ([`ci/mirrors.txt`](../ci/mirrors.txt)).
 
 ## CI
 
 The job `platform` of [`ci.yaml`](../.github/workflows/ci.yaml), in every pull request and without a cluster ([`ci/README.md`](../ci/README.md)):
 
-- **The render:** every folder here, that no file is left out, and that each scenario has what its factors put there, and no other has it (the list `HOLDS` of [`ci/checks.py`](../ci/checks.py)): the mesh, the deadline of the catalog, the security, the two replicas, the circuit breaker.
-- **The objects:** each field against the schema of its kind, also those of Istio and Kyverno; the bad practices that `kube-linter` finds, which have to be those of [`ci/kube-linter.toml`](../ci/kube-linter.toml); and the policies of [`policies/`](policies) over each scenario.
+- **The render:** every folder here, and that each scenario has what its factors put there, and no other has it (`holds`, in [`ci/check.sh`](../ci/check.sh)): the mesh, the deadline of the catalog, the security, the two replicas, the circuit breaker.
+- **The objects:** each field against the schema of its kind, also those of Istio and Kyverno; the bad practices that `kube-linter` knows, but for those that are done on purpose; and the policies of [`policies/`](policies) over each scenario.

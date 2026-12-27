@@ -1,4 +1,4 @@
-"""A GitHub and an Azure that aren't there, for azure/infra.py. checks.py changes one thing each time, and the question that
+"""A GitHub and an Azure that aren't there, for azure/infra.py. simulate.py changes one thing each time, and the question that
 it is for has to say no.
 
 To create and destroy, it is told the file of the Terraform that isn't there (fake_terraform.py): the cluster is there when its

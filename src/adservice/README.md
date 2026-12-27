@@ -81,7 +81,7 @@ docker build -f Dockerfile.dev --target codegen --build-context protos=../../pro
 
 ## Vulnerability scan
 
-Builds the production image and scans it with Trivy, for vulnerabilities and secrets and for misconfigurations in its build instructions. The CI does it in every pull request and **only informs** ([`ci/`](../../ci/README.md#the-images)); the CD will run it with `--severity CRITICAL --exit-code 10`, **blocking** the promotion of the image (with 1, the code of an error, not being able to look would be the same as finding something).
+Builds the production image and scans it with Trivy, for vulnerabilities and secrets and for misconfigurations in its build instructions. The CI does it in every pull request and **only informs** ([`ci/`](../../ci/README.md#the-images)); the CD signs no image if one has a critical vulnerability or a secret.
 
 ```bash
 docker build -t adservice:prod .

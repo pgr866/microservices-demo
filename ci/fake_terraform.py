@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A Terraform that only remembers, to run the scripts that use it without an account.
 
-checks.py puts it first in the PATH, as terraform. It keeps in a file, $FAKE_TERRAFORM, for each folder: "code" (what it
+simulate.py puts it first in the PATH, as terraform. It keeps in a file, $FAKE_TERRAFORM, for each folder: "code" (what it
 creates), "state", "changes" (what it would do with something that is there), "keeps" (what a destroy would leave), "fails" (how
 many times destroy fails) and "stops" (after how many things an apply stops, and why). "kubeconfig" is the name of the cluster
 that the folder argocd looks for. Its plan is its JSON, so that what is applied can be told from what was checked.

@@ -76,7 +76,7 @@ Each of these was provoked, with pull requests that were closed without merging.
 | Nothing in the file of the coverage, or a word | Compared as text, a word is more than 70 | It has to be a number |
 | A test that fails | No report, if it fails inside `docker build` | The exit code goes in a file |
 | A linter that doesn't run | No findings | Nobody, by the author's decision: finding nothing gives no warning. Its log is in its step |
-| A new directory in `src/` that nobody put in the matrix, or a service that went out of it | The others, all green | The check `ci` of [`ci/checks.py`](../../ci/README.md) compares `src/` with the matrix |
+| A new directory in `src/` that nobody put in the matrix, or a service that went out of it | The others, all green | Nobody since 27 December 2026 ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)): the ten are there, and there won't be more |
 | The last job without `if: always()`, with eight services in red | It is skipped, and [GitHub takes a skipped check as passed](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions) | It always runs, and only accepts jobs that ended well |
 | Tests that Go remembers from an earlier run, with its cache kept | `ok (cached)`, without running them | `-count=1` |
 | More than ten findings in a service | GitHub shows ten for each step | The log has them all |

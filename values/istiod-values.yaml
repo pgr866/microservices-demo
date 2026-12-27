@@ -45,7 +45,7 @@ meshConfig:
 global:
   proxy:
     # The copy signed by the CD, by digest: B and D refuse any other. It changes with the version of
-    # Istio, first in ci/mirrors.toml.
+    # Istio, first in ci/mirrors.txt.
     image: ghcr.io/pgr866/boutique/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0
 
     # The same in the four scenarios. Those of the chart don't fit: they reserve too much, and their

@@ -210,7 +210,8 @@ jobs:
       # Also when the shop fails: the images are there.
       - name: Scan the images (only informs)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ci/images.py --summary "$GITHUB_STEP_SUMMARY"
+        continue-on-error: true
+        run: docker compose -f e2e/compose.yaml config --images | grep ^boutique/ | xargs ci/scan.sh "$RUNNER_TEMP/reports"
 
   # The manifests, Argo CD, the experiment, Terraform and the workflows themselves. Every tool is in ci/Dockerfile: here
   # nothing is used but Docker.
@@ -229,7 +230,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ci-cache
-          key: platform-${{ hashFiles('argocd/*/templates/*.yaml', 'kind/up.sh', 'kind/cluster.yaml', 'terraform/**/.terraform.lock.hcl', 'ci/checks.py') }}
+          key: platform-${{ hashFiles('argocd/*/templates/*.yaml', 'kind/up.sh', 'kind/cluster.yaml', 'terraform/**/.terraform.lock.hcl', 'ci/check.sh') }}
           restore-keys: platform-
 
       - name: Run the checks
@@ -248,8 +249,7 @@ jobs:
       - name: The same report
         run: analysis/run.sh check
 
-  # The only check that a pull request requires. Every other job of this workflow goes in needs: ci/checks.py says it if
-  # one doesn't, and if a service of src/ isn't in the matrix.
+  # The only check that a pull request requires. Every other job of this workflow goes in needs, or it blocks nothing.
   ci:
     name: ci
     needs: [services, shop, platform, analysis]

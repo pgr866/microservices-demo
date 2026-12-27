@@ -1,6 +1,6 @@
 # 0030. The staging is B, asked of Argo CD by a job that gets into the cluster with the pass of Azure; and the entrance of AKS only with a production
 
-- Status: Accepted
+- Status: Accepted; the CI doesn't keep `ci/jobs.toml` since [0038](0038-the-tools-check-and-sign.md)
 - Date: 2026-12-17
 
 ## Context
@@ -23,7 +23,7 @@ Three things were found before writing it:
 
 **The job gets into the cluster with the identity of GitHub that there is** (decided by the author), from its paper to a pass of Azure, as the job of the infrastructure ([ADR 0020](0020-the-job-that-gets-into-azure.md)), and from there: a third pass, for the application that every AKS with Entra ID believes, and the address of the cluster and its certificate, which Azure gives to whoever may get in. No kubelogin nor `az`: HTTP by hand, in [`azure/infra.py`](../../azure/infra.py), where the pipeline of the infrastructure will take it from. **That identity is an administrator of the cluster,** to install Argo CD; what limits the job is its script, [`azure/staging.py`](../../azure/staging.py), which may write two things, the sync of its application and its deletion, and the CI, which looks that it can't do more. A second identity, narrower, would have needed a role of Kubernetes with its number, which can't be in git, a new environment and changes in the bootstrap, and nothing of it could be tried without Azure.
 
-**Its rules in [`ci/jobs.toml`](../../ci/jobs.toml),** a kind of job of its own: of the environment `azure`, only by hand, to read the repository and the pull request and to ask for its paper, nothing that writes in GitHub, no code of others, `exec docker run` last, only `azure/staging.py`, and without the secret of the state. The number of the pull request goes by the environment, never written into the command.
+**Its rules in `ci/jobs.toml`,** a kind of job of its own: of the environment `azure`, only by hand, to read the repository and the pull request and to ask for its paper, nothing that writes in GitHub, no code of others, `exec docker run` last, only `azure/staging.py`, and without the secret of the state. The number of the pull request goes by the environment, never written into the command.
 
 **The production is the value of the session** ([ADR 0029](0029-the-cd-with-the-cluster.md)): for that scenario, and only for it, the ApplicationSet adds the automated sync. `argocd/scenario.py production <scenario|none>` changes it, in kind and in AKS; taking it away takes the scenario down. The campaign, `argocd/scenario.py` and the questions of a session refuse to work with one.
 

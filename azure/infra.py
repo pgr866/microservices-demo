@@ -58,7 +58,7 @@ CLUSTER = ("boutique-cluster", "boutique")
 # What the job is given, with the secret that each one is in (terraform/bootstrap.sh).
 GIVEN = {"ARM_CLIENT_ID": "AZURE_CLIENT_ID", "ARM_TENANT_ID": "AZURE_TENANT_ID", "ARM_SUBSCRIPTION_ID": "AZURE_SUBSCRIPTION_ID",
          "STATE_ACCOUNT": "AZURE_STATE_ACCOUNT"}
-# The only things that Terraform is told, for each command, the same as in ci/jobs.toml.
+# The only things that Terraform is told, for each command.
 RUNS = {"ask": ("init", "plan", "show", "state list"),
         "create": ("init", "plan", "show", "state list", "apply"),
         "destroy": ("init", "plan", "show", "state list", "apply")}
@@ -407,7 +407,7 @@ def what_it_plans(job):
         wrong, summary = session.compare("cluster", "create", changes, done["state"])
         summary += session.describe(done["plan"])
         if wrong:
-            raise No("; ".join(wrong), "nothing will be created. What is decided is in ci/terraform.toml, and the CI looks at it")
+            raise No("; ".join(wrong), "nothing will be created. What is decided is in ci/terraform.toml")
         job.approved = summary
         return " ".join(line.strip() for line in summary)
     expected = set(tomllib.loads((ROOT / "ci/terraform.toml").read_text())["cluster"]["creates"])
@@ -420,7 +420,7 @@ def what_it_plans(job):
         raise No(f"{len(there)} are already there, and cost: {', '.join(there)}", "a session that is open, or one that nobody has closed: terraform/README.md, step 7")
     if created != expected:
         raise No("; ".join(f"{what}: {', '.join(sorted(which))}" for what, which in (
-            ("it would create as well", created - expected), ("it wouldn't create", expected - created)) if which), "ci/terraform.toml says what each folder creates, and the CI looks at it")
+            ("it would create as well", created - expected), ("it wouldn't create", expected - created)) if which), "ci/terraform.toml says what each folder creates")
     return f"{len(created)} to create, 0 to change and 0 to delete: {', '.join(sorted(created))}"
 
 
@@ -559,7 +559,7 @@ def planned(job, folder, action, variables=()):
     print("\n".join(public(summary)), flush=True)
     if wrong:
         file.unlink()
-        raise No("; ".join(wrong), "nothing has been applied. What is decided is in ci/terraform.toml, and the CI looks at it")
+        raise No("; ".join(wrong), "nothing has been applied. What is decided is in ci/terraform.toml")
     CHECKED[str(file)] = fingerprint(file)
     return file, summary, sum(actions != ["no-op"] for actions in changes.values())
 

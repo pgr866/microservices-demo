@@ -35,14 +35,14 @@ from infra import No, NotLooked
 from public import public
 
 REPO = infra.REPO
-BRANCH, BASE = "cd/images", "main"      # those of ci/propose.py
+BRANCH, BASE = "cd/images", "main"      # those of the job digests of cd.yaml
 COMPONENT = "kustomize/components/images-ghcr/kustomization.yaml"
 NAMESPACE = "boutique-staging"
 ARGOCD = "/apis/argoproj.io/v1alpha1/namespaces/argocd/applications"
 APP = f"{ARGOCD}/{NAMESPACE}"
-# All that it may write in the cluster, the same as in ci/jobs.toml.
+# All that it may write in the cluster.
 WRITES = {("PATCH", APP), ("DELETE", APP)}
-# The productions that leave room for it (ci/checks.py, capacity).
+# The productions that leave room for it (ci/simulate.py, capacity).
 NEIGHBORS = {"boutique-a", "boutique-c"}
 DEPLOY_TIMEOUT = 900    # s for B to be up and its test to end: ~2 min in kind; in AKS each machine downloads the images
 DOWN_TIMEOUT = 300      # s for the namespace to go: 15 to 30 in kind

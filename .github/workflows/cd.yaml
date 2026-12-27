@@ -11,10 +11,10 @@ on:
     paths:
       - src/**
       - e2e/**
-      - ci/mirrors.toml
+      - ci/mirrors.txt
       - ci/Dockerfile
-      - ci/images.py
-      - ci/publish.py
+      - ci/scan.sh
+      - ci/publish.sh
       - .github/workflows/cd.yaml
   workflow_dispatch:
 
@@ -38,6 +38,8 @@ jobs:
       packages: write
       # To ask GitHub for the paper that says who this job is, which signs the images.
       id-token: write
+    outputs:
+      component: ${{ steps.publish.outputs.component }}
     env:
       IMAGES: ghcr.io/${{ github.repository_owner }}/boutique
     defaults:
@@ -65,7 +67,10 @@ jobs:
         run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
 
       - name: Push, scan, and sign if every one passes
-        run: python3 ci/publish.py --summary "$GITHUB_STEP_SUMMARY"
+        id: publish
+        run: |
+          ci/publish.sh
+          { echo "component<<END"; cat kustomize/components/images-ghcr/kustomization.yaml; echo END; } >> "$GITHUB_OUTPUT"
 
   digests:
     name: digests
@@ -79,15 +84,26 @@ jobs:
       contents: write
       # To open the pull request, or to bring it up to date.
       pull-requests: write
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: The pull request with the images that were signed
+      - name: The digests of what was signed
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 ci/propose.py "${GITHUB_SHA::12}" --summary "$GITHUB_STEP_SUMMARY"
+          COMPONENT: ${{ needs.images.outputs.component }}
+        run: echo "$COMPONENT" > kustomize/components/images-ghcr/kustomization.yaml
+
+      # Merging it is the approval to deploy them (ADR 0024 and 0028). Its CI waits until the author presses «Approve workflows
+      # to run», because a workflow opened it.
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          branch: cd/images
+          commit-message: The images that the CD signed from ${{ github.sha }}
+          title: The images that the CD signed from ${{ github.sha }}
+          body: |
+            The ten images of the shop, by the digest that the CD signed in [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+
+            - **Merging it is the approval to deploy them.** Argo CD takes them to each scenario that is deployed from then on, and to the one that plays production.
+            - Its CI waits for an approval: «Approve workflows to run».
+            - To go back, revert it.

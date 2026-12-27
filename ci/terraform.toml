@@ -1,4 +1,4 @@
-# What each folder of terraform/ creates, and whom the bootstrap lets do what. checks.py fails with one more and with one less:
+# What each folder of terraform/ creates, and whom the bootstrap lets do what. simulate.py fails with one more and with one less:
 # what is in a folder is destroyed with it, and what is left out of it goes on costing.
 
 [budget]

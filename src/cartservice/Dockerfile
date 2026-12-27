@@ -43,6 +43,8 @@ RUN apk upgrade --no-cache && \
     adduser -D -u 1000 -G cartservice cartservice
 WORKDIR /app
 COPY --from=builder /cartservice .
+# .NET puts its libraries inside of one file. This is their list, for Trivy to see them.
+COPY --from=builder /app/obj/release/*/linux-*/cartservice.deps.json /usr/share/cartservice/
 USER 1000:1000
 EXPOSE 7070
 ENV DOTNET_EnableDiagnostics=0 \

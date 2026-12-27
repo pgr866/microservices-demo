@@ -1,4 +1,4 @@
-"""A GitHub, an Azure and a cluster of AKS that aren't there, for azure/staging.py. checks.py changes one thing each time: the
+"""A GitHub, an Azure and a cluster of AKS that aren't there, for azure/staging.py. simulate.py changes one thing each time: the
 step that it is for has to say no, and whatever went up has to be taken down.
 """
 import copy

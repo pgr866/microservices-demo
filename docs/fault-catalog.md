@@ -897,7 +897,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the first one, the error of the API server before anything is applied. The second one, none: only the render (`kubectl kustomize <dir> | grep REQUEST_TIMEOUT`) or a diff with nothing where a change was expected.
 
-**Fix (decided):** each patch names its object inside the patch, which fails the render if it doesn't exist; a patch for every Deployment uses a `target` by kind alone. CI looks in the render of each overlay for what each factor has to put there, and only there (the list `HOLDS` of [`checks.py`](../ci/checks.py)), and `kube-linter` counts what it finds in each one.
+**Fix (decided):** each patch names its object inside the patch, which fails the render if it doesn't exist; a patch for every Deployment uses a `target` by kind alone. CI looks in the render of each overlay for what each factor has to put there, and only there (`holds`, in [`check.sh`](../ci/check.sh)).
 
 ## 27. A label added to the selectors
 
@@ -1380,7 +1380,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** none in the pod, nor in Kyverno: it was admitted. Only reading the policy, or the images of a pod that is running against what the CD signed.
 
-**Fix (decided, [ADR 0023](adr/0023-what-a-signature-says.md)):** the policy asks for the signature of every image (`matchImageReferences: glob: "*"`) and its check looks at the containers and at those of start; Kyverno refuses by itself any other that no check verified. The CI fails with a policy that asks it of fewer, or only warns, or lets in when Kyverno doesn't answer ([`ci/checks.py`](../ci/checks.py), `jobs`). The images of others that run in B and D are copied and signed by the CD, and the CI checks that none is left out (`published`).
+**Fix (decided, [ADR 0023](adr/0023-what-a-signature-says.md)):** the policy asks for the signature of every image (`matchImageReferences: glob: "*"`) and its check looks at the containers and at those of start; Kyverno refuses by itself any other that no check verified. The CI fails with a policy that only warns, or lets in when Kyverno doesn't answer ([`ci/check.sh`](../ci/check.sh)). The images of others that run in B and D are copied and signed by the CD; one that is left out doesn't get in.
 
 ## 62. A slow «yes» that becomes a «no»
 
@@ -1516,7 +1516,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** `<unknown>` in `kubectl get hpa`; `ScalingActive False` with `FailedGetContainerResourceMetric`; `kubectl get apiservice v1beta1.metrics.k8s.io` False, `MissingEndpoints`; a namespace `Terminating` with nothing in it.
 
-**Fix:** metrics-server at rest in kind, by Argo CD, which brings it back in seconds if it goes, and with `--kubelet-insecure-tls` ([`values/kind/metrics-server-values.yaml`](../values/kind/metrics-server-values.yaml)). `autoscaling/demo.py` asks before measuring that it answers for every node, and says no to a run where the autoscaler missed a reading; the CI looks that kind has it, and AKS doesn't get a second one.
+**Fix:** metrics-server at rest in kind, by Argo CD, which brings it back in seconds if it goes, and with `--kubelet-insecure-tls` ([`values/kind/metrics-server-values.yaml`](../values/kind/metrics-server-values.yaml)). `autoscaling/demo.py` asks before measuring that it answers for every node, and says no to a run where the autoscaler missed a reading.
 
 ## 71. An autoscaler that reads the proxy, or nothing
 
@@ -1532,7 +1532,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** in `kubectl top pods --containers`, the proxy using more than the app; `kubectl describe hpa`, «missing request for cpu in container …»; `AmbiguousSelector` with two.
 
-**Fix:** the autoscaler of the demo reads only the container of the app (`ContainerResource`, `server`), in D, where it reserves 100m. The CI says no to one that reads the whole pod, to a container that isn't in D or that reserves nothing, and to a minimum that isn't the 2 pods of git. Where the app reserves nothing, a target in millicores instead of a share works: `--cpu=200m` in A read 3m per pod at once.
+**Fix:** the autoscaler of the demo reads only the container of the app (`ContainerResource`, `server`), in D, where it reserves 100m. Where the app reserves nothing, a target in millicores instead of a share works: `--cpu=200m` in A read 3m per pod at once.
 
 ## 72. Argo CD and the autoscaler fight over the pods
 

@@ -1,5 +1,5 @@
 """A cluster of AKS that isn't there, for azure/check.py: what Terraform plans (azure/aks.toml), what Azure puts in
-(ci/capacity.toml), and Cilium as Microsoft installs it. checks.py changes one thing each time, and each has to be a «no».
+(ci/capacity.toml), and Cilium as Microsoft installs it. simulate.py changes one thing each time, and each has to be a «no».
 """
 import copy
 import json

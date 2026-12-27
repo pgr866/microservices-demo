@@ -17,8 +17,7 @@ spec:
   # The two of git, which the resilience factor gives and its budget of disruptions counts on.
   minReplicas: 2
   # 8 pods of frontend at most, 6 more than D. Its quota (kustomize/components/security/quota-shop.yaml) would let it reach
-  # 17 and still take one more for a rollout, so it never stops the autoscaler: chosen so, as Task 9 of AGENTS.md asks,
-  # and counted by the CI (ci/checks.py autoscaling).
+  # 17 and still take one more for a rollout, so it never stops the autoscaler: chosen so, as Task 9 of AGENTS.md asks.
   maxReplicas: 8
   metrics:
     # The CPU of the container of the app, not of the whole pod: the proxy of Istio reserves 20m and uses more than

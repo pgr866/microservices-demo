@@ -557,14 +557,14 @@ def images(s):
         raise No(str(error), "Docker Hub gives so many downloads to each address, and this one has had them. It is over by itself in some hours: the rest of the "
                  "questions, if what is missing isn't of the shop, go on alone" if "toomanyrequests" in str(error) else "The registry of GitHub doesn't let the machines in "
                  "without a password: its packages have to be public, as they were born (ADR 0023). Look at them on GitHub" if refused else
-                 "The image isn't where it is asked for: the component of the images names a digest that the CD didn't push (ci/component.py)")
+                 "The image isn't where it is asked for: the component of the images names a digest that the CD didn't push (ci/publish.sh)")
     shop = {which: campaign.deployed(which) for which in sorted({which for which, *_ in RUNS.values()})}
     used = sorted(set(re.findall(r"^\s*(?:- )?image: (\S+)\s*$", "\n".join(shop.values()), re.MULTILINE)))
     registry = [i for i in used if i.startswith("ghcr.io/")]
     s.fact("images", {"of_the_shop": used, "seconds": s.pulling["seconds"]})
     loose = [i for i in used if "@sha256:" not in i]
     if loose:
-        raise No(f"{listed(loose)}: not by digest", "ci/component.py writes the component of the images, in the pull request of the CD: is it in the revision that Argo CD reads?")
+        raise No(f"{listed(loose)}: not by digest", "ci/publish.sh writes the component of the images, in the pull request of the CD: is it in the revision that Argo CD reads?")
     return f"{len(used)} of the shop, {len(registry)} of them from the registry of GitHub, in {s.pulling['seconds']} s"
 
 

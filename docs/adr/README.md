@@ -41,6 +41,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0035](0035-a-ci-of-actions.md) | A CI of actions, with no scripts inside: the stages decide, and the workflow only calls them |
 | [0036](0036-the-campaign-in-two-scripts.md) | The campaign in two scripts, and its pipeline with what Microsoft and GitHub already have |
 | [0037](0037-the-analysis-with-scipy.md) | The analysis in one script, with the tests of scipy: how much, by the median and the range, and the two factors by the quotients of each round |
+| [0038](0038-the-tools-check-and-sign.md) | The CI and the CD call each tool, without scripts of our own in between; what nobody checks now |
 
 ## Template
 

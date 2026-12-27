@@ -95,7 +95,7 @@ One thing at a time in kind, each question asked alone, and then put back:
 
 **What nobody notices:**
 
-- **D without the policy that closes everything.** The others already close, on their way, all that matters here, and the intruder stays out all the same. The cluster can't tell; the CI does, since a file that nobody includes is an error there.
+- **D without the policy that closes everything.** The others already close, on their way, all that matters here, and the intruder stays out all the same. The cluster can't tell; the CI does, which looks for it in B and D and nowhere else.
 - **That the shop is closed, in the tests of its pages.** They pass just the same without a single policy. That is why they say only that it works.
 - **A fight, while it lasts.** Argo CD said `Synced` and `Healthy` in the middle of it, and the question that only looks at that said yes.
 - **What Microsoft changes tomorrow.** The answers are those of that day. The same questions are asked in each session of the campaign, and compared.

@@ -70,7 +70,7 @@ Each overlay went in the same way: the namespace alone, a bare pod and the overl
 
 ## How it is measured
 
-- **What each overlay holds, and what each factor adds:** [`check_render.py`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kustomize/tests/check_render.py), which went on 2026-12-22 for a list of seven lines in `ci/checks.py`, without a cluster: `kubectl kustomize`, then `kubectl label --local -o json` (which turns the YAML into JSON), the name of each namespace replaced, and the leaves of each object compared one by one.
+- **What each overlay holds, and what each factor adds:** [`check_render.py`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kustomize/tests/check_render.py), which went on 2026-12-22 for a list of seven lines, now in `ci/check.sh`, without a cluster: `kubectl kustomize`, then `kubectl label --local -o json` (which turns the YAML into JSON), the name of each namespace replaced, and the leaves of each object compared one by one.
 - **What the API server would refuse:** `kubectl diff -k` and `kubectl apply --dry-run=server -k`, once the namespace exists; for a bare pod, `kubectl apply --dry-run=server -f <pod> -o json`, which shows the pod as admitted, proxy and defaults included.
 - **What the proxy does:** the timeout of each route in its `config_dump`; the replicas it ejected (`health_flags`) and its counters (`ejections_enforced_total`, `upstream_rq_timeout`), as in the [mesh note](mesh.md).
 - **What the user saw:** the watch pod; the pages that failed, the error lines of `frontend` (with `-l` and `--tail=-1`: with a selector, `kubectl logs` keeps only the last 10 lines of each pod).

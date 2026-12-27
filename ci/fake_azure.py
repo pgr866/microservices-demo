@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An az and a gh that only remember: enough of both to run terraform/bootstrap.sh and azure/left.py without an account.
 
-checks.py puts it first in the PATH under both names. It keeps what is created in a file, $FAKE_AZURE, and refuses what it
+simulate.py puts it first in the PATH under both names. It keeps what is created in a file, $FAKE_AZURE, and refuses what it
 doesn't know. In that file, left is what a session left behind, and without, the passes without the second factor.
 """
 import base64

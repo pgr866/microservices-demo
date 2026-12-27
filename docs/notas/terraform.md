@@ -182,17 +182,16 @@ What it protected against, a pass that creates and can't delete, is read before 
 | Each argument exists, and has a value that it takes | `terraform validate`, with the exact provider | It is the provider itself that says it. The first time it found a missing one |
 | It says what was decided | `terraform test`, with an Azure that isn't there | That nobody undoes it without noticing: the taint, the zone, that nothing updates itself |
 | What can't be had is refused | The same, asking for it | That the message comes before the plan, and not after ten minutes of creating |
-| What each folder creates | The plan of those tests, against a list | That what has to last isn't in what is destroyed, and that no permission is added on the way |
+| What each folder creates | Its plan, against a list, before applying it | That what has to last isn't in what is destroyed, and that no permission is added on the way |
 | The bootstrap can run twice | The script itself, with an `az` that only remembers | That the second time it creates nothing, and that it gives those permissions and no others |
 | It fits | What is reserved, added up by machine | That no pod stays waiting. Checked against a real scheduler |
-| No known mistakes | Trivy | Little: see below |
 | Argo CD goes up and down | `kind` | All of it: it is the same module |
 
 **An Azure that isn't there says yes to everything.** Those tests compare what is written with what we decided, and both were written by the same people. They say nothing of whether Azure would take it. What they are for is the day that somebody changes a line.
 
-**Trivy or checkov.** Both look for known mistakes in Terraform, and neither was very useful. Trivy found five things and checkov twenty, all of them decided: without paid extras, with the door of the cluster on the internet because GitHub has to reach it. Then eight real mistakes were put in, one by one. Trivy noticed two, checkov four, and neither of them the cluster as the owner of everything, a public address on each machine, or the back door that runs commands. Those are in the tests now. Trivy stays, which was already in the CI and is one file; checkov is 830 MB. As with `kube-linter`, there are no exceptions: a list of the five that it has to find, with the reason. `tflint` stays out: what it adds is style, and it stopped with an error in one of our lines.
+**Trivy or checkov.** Both look for known mistakes in Terraform, and neither was very useful. Trivy found five things and checkov twenty, all of them decided: without paid extras, with the door of the cluster on the internet because GitHub has to reach it. Then eight real mistakes were put in, one by one. Trivy noticed two, checkov four, and neither of them the cluster as the owner of everything, a public address on each machine, or the back door that runs commands. Those are in the tests now. Trivy stayed until 27 December 2026 ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)): it had never found anything else. `tflint` stays out: what it adds is style, and it stopped with an error in one of our lines.
 
-**Given an empty folder, the three say that everything is fine.**
+**Given an empty folder, `validate`, the tests and Trivy say that everything is fine.**
 
 ## Tried on kind
 
@@ -247,8 +246,8 @@ On 4 December 2026, with the author signed in and the second factor. The bootstr
 | A pod that doesn't fit | `Pending`, with Terraform, Helm and the rest of Argo CD saying that they have finished | What is reserved is added up |
 | AKS changes by itself the programs that look at each pod, so that they leave its own alone | Argo CD undoes it, AKS does it again, and nobody says anything but that it isn't `Synced` | An annotation for the only one that matters. Imitated in kind: without it, undone within two seconds |
 | Somebody takes the approval away from the environment, or lets in another branch | Nothing. Azure goes on opening: for it, the paper is the same | `infra.yaml` looks at those rules, each time that it runs. The bootstrap puts them back |
-| A job names an environment that doesn't exist | GitHub creates it, without any rule. That is how the repository had `gke-staging`, inherited from Google and now deleted | The CI only admits `azure`, in the job that is on its list |
-| A secret that isn't there | It is empty, and the job goes on | The CI compares those that the job asks for with those that the bootstrap writes; the script says which one is missing |
+| A job names an environment that doesn't exist | GitHub creates it, without any rule. That is how the repository had `gke-staging`, inherited from Google and now deleted | Whoever reads the pull request |
+| A secret that isn't there | It is empty, and the job goes on | The script says which one is missing |
 | A job is cancelled while it plans | GitHub tells only the shell, and Docker and Terraform don't know. Killed, Terraform leaves the state locked for whoever comes next | `exec`, so that Docker takes the place of the shell. Tried with and without, over a Terraform that only locks: without it, locked; with it, free in a second |
 | The trust in GitHub is taken away from the identity | It stops the new passes. One that is already out goes on being worth its 24 hours (by what it is; not tried) | Take its permissions away, not the trust |
 | Azure is asked for a list that one may not see | `200`, and the list has less in it | What must not be seen is asked for one by one |
@@ -259,7 +258,7 @@ On 4 December 2026, with the author signed in and the second factor. The bootstr
 
 Over a copy, and five of them in a pull request that was closed. The eight that were asked for, each with its reason in the message: the pool without its taint, a machine of the B series, more than 6 CPUs, more than 4 of a family, a region that isn't offered, the updates on, the registry with the cluster, a provider that isn't fixed and a permission too many.
 
-**Nine passed the first time,** and have a check now: the provider that isn't fixed (it looked at the file of fingerprints, which still had the good version), the state of a folder in that of another, another patch of Kubernetes than in kind, other addresses for the pods, the 250 pods by default, the drivers of disks on, the cluster that is paid for, GitHub trusted from a job without the environment, and the number of an account in a file.
+**Nine passed the first time,** and had a check of their own until 27 December 2026 ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)); those in the tests of Terraform, and the number of an account, still do: the provider that isn't fixed (it looked at the file of fingerprints, which still had the good version), the state of a folder in that of another, another patch of Kubernetes than in kind, other addresses for the pods, the 250 pods by default, the drivers of disks on, the cluster that is paid for, GitHub trusted from a job without the environment, and the number of an account in a file.
 
 **And what nobody notices:**
 
@@ -268,10 +267,10 @@ Over a copy, and five of them in a pull request that was closed. The eight that 
 - **A limit of the subscription that has changed,** for the same reason.
 - **The second mistake of a folder.** When Terraform refuses something, it plans no further: the rest comes out once the first is fixed.
 
-**And of what GitHub does in Azure,** thirty more over a copy, and the four that were asked for in two pull requests that were closed ([#42](https://github.com/pgr866/microservices-demo/pull/42), [#43](https://github.com/pgr866/microservices-demo/pull/43)). The CI noticed all that loosen something: the job without its environment, with more permissions, run by a push or each night, with somebody else's action, with the plan as a file, that applies. Four weren't noticed; two have a check now, an image without its digest and the job without `exec`, and the other two changed nothing.
+**And of what GitHub does in Azure,** thirty more over a copy, and the four that were asked for in two pull requests that were closed ([#42](https://github.com/pgr866/microservices-demo/pull/42), [#43](https://github.com/pgr866/microservices-demo/pull/43)). The CI noticed all that loosen something: the job without its environment, with more permissions, run by a push or each night, with somebody else's action, with the plan as a file, that applies. That check went on 27 December 2026 too: it was against mistakes, and it had only found those put there to try it. What stays:
 
-- **The check of the CI is only for `main`.** Who can push a branch runs there whatever they want, without it: what stops that is the environment and Azure.
-- **It is against mistakes, not against somebody.** Who changes the script and the list in the same pull request loosens both at once, and the CI says yes. It is read before it is merged.
+- **The environment and Azure,** which only open to `main` with an approval. They are what stops whoever can push a branch, who runs there whatever they want.
+- **The pull request, read before it is merged.** What each job may do is written next to it.
 - **The account of GitHub of the author is above all of it.** It approves, changes the rules and can skip them.
 
 ## Five lessons
