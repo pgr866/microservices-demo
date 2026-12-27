@@ -9,7 +9,6 @@ What the pipelines run besides the checks of each service, which are in its `Doc
 | [`scan.sh`](scan.sh) | Looks for vulnerabilities and secrets in the images, with Trivy. In the CI it only informs; in the CD it stops the signature |
 | [`publish.sh`](publish.sh) | The CD: pushes the images, scans them and signs them, all of them or none |
 | [`mirrors.txt`](mirrors.txt) | The images of others that run in B and D, and where each one comes from |
-| [`terraform.toml`](terraform.toml), [`capacity.toml`](capacity.toml) | What Terraform creates in each folder, and what AKS puts in each machine |
 | [`Dockerfile`](Dockerfile) | The tools, each one by its digest |
 
 ## The checks of the platform
@@ -52,8 +51,7 @@ git restore kustomize/components/images-ghcr && rm cosign.key cosign.pub
 ## The staging
 
 ```bash
-gh workflow run staging.yaml -R pgr866/microservices-demo --ref main -f pull=63     # during a session in Azure; the author approves it
-python3 azure/staging.py 63                                                          # the same, from here, on the cluster of kubectl
+gh workflow run staging.yaml      # during a session in Azure; the author approves it
 ```
 
-Deploys scenario B with the images of that pull request in `boutique-staging`, tries the shop, and deletes it ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)).
+Deploys scenario B with the images of the pull request of the digests in `boutique-staging`, tries the shop, and deletes it ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)).

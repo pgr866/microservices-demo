@@ -1173,7 +1173,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 - **The application deleted by hand, the same:** 29 s. It carries a note (a finalizer) that has Argo CD delete its objects first. Without the note, it only forgets them, and they go on running.
 - **Nothing asks.** It is what a namespace in git means, and what makes `down` a single command. In the middle of a run it would be the end of the run.
 
-**Fix (decided):** the ApplicationSet may write applications, never delete them (`applicationsSync: create-update`): out of the list, C stayed up, and it isn't deleted either if its own file leaves git (`Prune=false`). A scenario is only taken down by `scenario.py`, or with the whole cluster. The other side of it: deleting the ApplicationSet left two of its applications behind, which have to be deleted by name (in AKS, a Job does it: [`nothing-left.yaml`](../terraform/modules/argocd/objects/templates/nothing-left.yaml)).
+**Fix (decided):** the ApplicationSet may write applications, never delete them (`applicationsSync: create-update`): out of the list, C stayed up, and it isn't deleted either if its own file leaves git (`Prune=false`). A scenario is only taken down by `scenario.py`, or with the whole cluster. The other side of it: deleting the ApplicationSet left two of its applications behind, which have to be deleted by name (in AKS, a Job does it: [`nothing-left.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/terraform/modules/argocd/objects/templates/nothing-left.yaml)).
 
 ## 47. A script applied by hand that git puts back
 
@@ -1353,7 +1353,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** `resets()` of a counter that only grows, where nobody restarted anything; `process_start_time_seconds` of the API server that changes from one reading to the next.
 
-**Fix (decided, [ADR 0022](adr/0022-the-time-of-the-admission.md)):** the time of the admission comes from Kyverno and istiod, one target for each of their pods. The two rules of the API server say nothing where the one that answers has started at another time more than once in half an hour, and the question `counters` ([`azure/check.py`](../azure/check.py)) asks that same thing: in kind it now said no, only written down, with the rules silent, as they should be.
+**Fix (decided, [ADR 0022](adr/0022-the-time-of-the-admission.md)):** the time of the admission comes from Kyverno and istiod, one target for each of their pods. The two rules of the API server say nothing where the one that answers has started at another time more than once in half an hour, and the question `counters` ([`azure/check.py`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/azure/check.py)) asks that same thing: in kind it now said no, only written down, with the rules silent, as they should be.
 
 ## 60. What a pod reserves isn't the sum of its containers
 
@@ -1366,7 +1366,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** `kubectl describe node`, which counts as the scheduler does, against the sum of the requests of the containers.
 
-**Fix:** the question counts as the scheduler does: the containers and the sidecars (containers of start that go on running) together, or the biggest container of start with the sidecars started before it, whichever is more ([`azure/check.py`](../azure/check.py), `requested`). The CI counts with the same function. Its AKS that isn't there asks for Cilium's CPU in a container of start, with a list that says it reserves nothing: with the old count the question said yes to that list, and now it says no.
+**Fix:** the question counts as the scheduler does: the containers and the sidecars (containers of start that go on running) together, or the biggest container of start with the sidecars started before it, whichever is more ([`azure/check.py`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/azure/check.py), `requested`). The CI counts with the same function. Its AKS that isn't there asks for Cilium's CPU in a container of start, with a list that says it reserves nothing: with the old count the question said yes to that list, and now it says no.
 
 ## 61. A signature asked of only some images
 
@@ -1443,7 +1443,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 ## 66. A hook that fails says only its name
 
-**Seen on the kind of [`terraform/kind`](../terraform/kind/cluster.yaml), destroying Argo CD with an application that nothing lets go** (a finalizer of nobody, `example.org/nobody-removes-this`), with the Job that deletes what is left limited to 90 s instead of 10 min.
+**Seen on the kind of [`terraform/kind`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/terraform/kind/cluster.yaml), destroying Argo CD with an application that nothing lets go** (a finalizer of nobody, `example.org/nobody-removes-this`), with the Job that deletes what is left limited to 90 s instead of 10 min.
 
 - **Terraform stopped at the projects of Argo CD,** and said only: `job nothing-left failed: BackoffLimitExceeded`. Neither which application, nor why.
 - **The reason was in the cluster,** in the log of the Job: `timed out waiting for the condition on applications/stuck`, and in the application itself, being deleted and held by its finalizer.
@@ -1454,7 +1454,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** `BackoffLimitExceeded` from Helm on the release `argocd-projects`; the pod `nothing-left-…` in `argocd`, ended with an error; an application with `deletionTimestamp` and a finalizer.
 
-**Fix:** when Argo CD doesn't go, [`azure/infra.py`](../azure/infra.py) asks the cluster itself, with its pass: which applications are still there, which are being deleted and held by what, and the last lines of the Job. And it goes on to the cluster, which takes Argo CD with it. Repeated once the application let go, the destroy went on from where it was, and ended in 10 s.
+**Fix:** when Argo CD doesn't go, [`azure/infra.py`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/azure/infra.py) asks the cluster itself, with its pass: which applications are still there, which are being deleted and held by what, and the last lines of the Job. And it goes on to the cluster, which takes Argo CD with it. Repeated once the application let go, the destroy went on from where it was, and ended in 10 s. **Since 27 December 2026 there is no such Job:** Argo CD goes with its cluster ([ADR 0039](adr/0039-azure-with-terraform-and-a-few-commands.md)).
 
 ## 67. An interval that covers less than it says
 

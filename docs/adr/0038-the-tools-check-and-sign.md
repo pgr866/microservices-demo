@@ -23,7 +23,7 @@ Most of the script asked a tool, read its answer and compared it with a list of 
 
 **`cartservice` carries the list of its libraries,** in its image, and Trivy reads it like any other. Until now the list was taken from the build and given to Trivy apart.
 
-**Whether D and the noisy neighbor fit in AKS is a sum of the same script:** in the fullest machine of the shop, what Azure puts in ([`ci/capacity.toml`](../../ci/capacity.toml)), our two agents, a pod of each pair with its proxy, and the neighbor. It is the machine where only 40m are left. That of the tools has 151m, and only changes with a tool; the scheduler says it, and the questions of a session.
+**Whether D and the noisy neighbor fit in AKS is a sum of the same script:** in the fullest machine of the shop, what Azure puts in, our two agents, a pod of each pair with its proxy, and the neighbor. It is the machine where only 40m are left. That of the tools has 151m, and only changes with a tool; the scheduler says it, and the questions of a session.
 
 **The pretended Azure goes,** with the seven simulations that ran the scripts of `azure/` and `terraform/` against it: some 1,400 lines. They found mistakes while those scripts were written, and since then only what was put there on purpose. And the two times that the real Azure answered something else, the pretended one had the same mistake as the script.
 
@@ -39,7 +39,7 @@ Each of these was seen by the version before, and none had ever stopped a pull r
 - **That each image of B and D is signed.** Kyverno says it, by not letting it in.
 - **The scripts of `azure/` and `terraform/`,** but for a mistake of syntax. A new one would show during a session, with the machines on, at 0.40 € an hour. Creating and destroying from GitHub, and the staging, have only been run against the pretended Azure and in kind: the second session is the first time.
 - **That what is in the machine of the tools fits,** nor the staging next to the production: 1,749 of 1,900m and 1,250 of 1,900m, the last time that they were added up, on 27 December 2026.
-- **That a new resource of Terraform is in `ci/terraform.toml`.** The plan of the session says it, before anything is created. And that every file of `kustomize/` is in some `kustomization.yaml`.
+- **That a new resource of Terraform was meant.** The plan says it, before anything is created. And that every file of `kustomize/` is in some `kustomization.yaml`.
 - **That Kubernetes and Argo CD have the same version in kind and in Terraform.** A comment next to that of Argo CD says so.
 - **The known mistakes of Terraform** that `trivy config` looks for: it found five, all of them decided.
 

@@ -9,7 +9,7 @@ They only read the repository, but for the two jobs of `cd.yaml` and those that 
   - **`analysis`** checks that the analysis of the campaign still says the same ([`analysis/`](../../analysis/README.md)).
 - [cd.yaml](cd.yaml): when something of an image is merged into `main`. It builds, tries, scans and signs the images, and opens the pull request with their digests ([`ci/`](../../ci/README.md#the-images)).
 - [staging.yaml](staging.yaml): by hand, during a session in Azure. It tries that pull request in the cluster of AKS ([`ci/`](../../ci/README.md#the-staging)).
-- [infra.yaml](infra.yaml): by hand. It creates and destroys the cluster and Argo CD in Azure ([`azure/`](../../azure/README.md#from-github)).
+- [infra.yaml](infra.yaml): by hand. It creates and destroys the cluster and Argo CD in Azure ([`terraform/`](../../terraform/README.md)).
 - [experiment.yaml](experiment.yaml): by hand. A session of the campaign in AKS, a job for each round ([`campaign/`](../../campaign/README.md#from-github)).
 
 The author approves each job that gets into Azure, in the page of the run.

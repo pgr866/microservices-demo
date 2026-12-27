@@ -3,7 +3,7 @@
 # the signature, the admission, the policies of the network and of the mesh, the quota. It doesn't have the resilience,
 # which the scenario that plays production has, C; and D doesn't fit next to C in the two machines of the shop (ADR 0030).
 #
-# Argo CD deploys it when the job of the staging asks for it (.github/workflows/staging.yaml, azure/staging.py), at the
+# Argo CD deploys it when the job of the staging asks for it (.github/workflows/staging.yaml), at the
 # commit of the pull request, and deletes it after, whatever happened. Never in the campaign: Chaos Mesh can't touch it,
 # and the public entrance doesn't go to it.
 apiVersion: kustomize.config.k8s.io/v1beta1

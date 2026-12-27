@@ -10,4 +10,3 @@ RUN pip install --root-user-action=ignore --disable-pip-version-check --no-cache
     && pip uninstall -y --root-user-action=ignore pip
 WORKDIR /repo
 USER 1000:1000
-CMD ["python3", "analysis/check.py"]

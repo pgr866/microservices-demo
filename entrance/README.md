@@ -34,4 +34,4 @@ If it says 503 with the shop up, the computer has slept for a day: the certifica
 
 ## In AKS
 
-It has a public address, `https://boutique-tfm.spaincentral.cloudapp.azure.com`, and a certificate of Let's Encrypt, only while there is a scenario of production ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). `python3 azure/check.py aks entrance` tries it.
+It has a public address, `https://boutique-tfm.spaincentral.cloudapp.azure.com`, and a certificate of Let's Encrypt, only while there is a scenario of production ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)).

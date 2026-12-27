@@ -1,6 +1,6 @@
 # The CD: what goes out, and who believes it
 
-Task 10, but for what needs the cluster. When something is merged into `main`, the images of the shop go out to a registry, scanned and signed, and Kyverno, in B and D, lets in only what has that signature. Here, what a signature says and what it doesn't, how a job of GitHub signs without a key, what a scanner can stop, why the images of others go out with ours, and what asking for a signature costs a new pod. The registry is the one of GitHub (GHCR), in kind and in AKS. The third block puts a public entrance with TLS in front of the shop, and the fourth takes the images that were signed to git by a pull request of the CD, and prepares what needs the cluster: the staging of that pull request, a production that follows git, and the entrance in AKS. The decisions are in ADR [0023](../adr/0023-what-a-signature-says.md), [0024](../adr/0024-the-images-reach-git-by-a-pull-request.md), [0025](../adr/0025-the-scenarios-run-the-images-of-the-registry.md), [0026](../adr/0026-the-public-entrance.md), [0027](../adr/0027-aks-reads-the-registry-of-github.md), [0028](../adr/0028-the-pull-request-of-the-digests.md), [0029](../adr/0029-the-cd-with-the-cluster.md), [0030](../adr/0030-the-staging-and-the-way-into-the-cluster.md) and [0038](../adr/0038-the-tools-check-and-sign.md), which on 27 December 2026 changed its four scripts for one; how to run it, in [`ci/README.md`](../../ci/README.md#the-images) and [`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#the-signature-of-the-cd).
+Task 10, but for what needs the cluster. When something is merged into `main`, the images of the shop go out to a registry, scanned and signed, and Kyverno, in B and D, lets in only what has that signature. Here, what a signature says and what it doesn't, how a job of GitHub signs without a key, what a scanner can stop, why the images of others go out with ours, and what asking for a signature costs a new pod. The registry is the one of GitHub (GHCR), in kind and in AKS. The third block puts a public entrance with TLS in front of the shop, and the fourth takes the images that were signed to git by a pull request of the CD, and prepares what needs the cluster: the staging of that pull request, a production that follows git, and the entrance in AKS. The decisions are in ADR [0023](../adr/0023-what-a-signature-says.md), [0024](../adr/0024-the-images-reach-git-by-a-pull-request.md), [0025](../adr/0025-the-scenarios-run-the-images-of-the-registry.md), [0026](../adr/0026-the-public-entrance.md), [0027](../adr/0027-aks-reads-the-registry-of-github.md), [0028](../adr/0028-the-pull-request-of-the-digests.md), [0029](../adr/0029-the-cd-with-the-cluster.md), [0030](../adr/0030-the-staging-and-the-way-into-the-cluster.md), [0038](../adr/0038-the-tools-check-and-sign.md) and [0039](../adr/0039-azure-with-terraform-and-a-few-commands.md), which on 27 December 2026 changed its scripts for one, and that of the staging for three commands; how to run it, in [`ci/README.md`](../../ci/README.md#the-images) and [`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#the-signature-of-the-cd).
 
 ## What goes out, and when
 
@@ -281,31 +281,18 @@ ADR 0029 said D, the most closed scenario, so that the staging sees first what t
 
 **The test of the shop is a hook of Argo CD:** a Job that it runs once everything is synced and healthy, `PostSync`, and whose end is the end of the sync. If the test fails, the sync fails. The Job stays until the application is deleted, so that its log can be read. The same Job as in every pull request ([`e2e/`](../../e2e/README.md)); the overlay only adds the annotation, without touching `e2e/`, which the CD builds from.
 
-**What is staged is what merging gives.** The pull request has to be open, from `cd/images` of this repository into `main`, change nothing but the component of the images, have all of `main` (otherwise what is deployed isn't what the merge gives) and its CI green, as GitHub says when it would let it be merged. And there has to be room: no scenario up but the production, if it is A or C, and no run going on.
+**What is staged is the last commit of the pull request of the digests.** That it changes only the component of the images, and that it has all of `main`, the author looks at in the pull request. And there has to be room: no scenario up but the production, if it is A or C. A round of the campaign and a staging are in the same group of GitHub, so one waits for the other.
 
 ### How a job of GitHub gets into the cluster
 
-**With the identity that there is,** decided by the author: its paper changed for a pass of Azure, as the job of the infrastructure does ([ADR 0020](../adr/0020-the-job-that-gets-into-azure.md)). From there, two more requests:
+**With the identity that there is,** decided by the author: `azure/login` changes its paper for a pass of Azure, as in [`experiment.yaml`](../../.github/workflows/experiment.yaml). From there, two more things:
 
-1. **A third pass,** for the application that every AKS with Entra ID believes: a number that is the same in every directory of Microsoft. The cluster takes it as who the identity is.
-2. **Where the cluster is, and its certificate:** Azure gives them to whoever may get in, in a kubeconfig, by a POST that reads. Its user is a program, kubelogin, that the job doesn't need: it keeps the address and the certificate, and speaks HTTP with its pass.
+1. **Where the cluster is, and its certificate:** `az aks get-credentials` writes them in a kubeconfig.
+2. **Another pass,** for the application that every AKS with Entra ID believes: a number that is the same in every directory of Microsoft. The cluster takes it as who the identity is. On 17 December 2026 **Azure gave it** ([the run](https://github.com/pgr866/microservices-demo/actions/runs/50126817464)): that the cluster takes it, only the second session says.
 
-[`azure/infra.py`](../../azure/infra.py) does both, and the pipeline of the infrastructure takes it from there since 17 December 2026: it writes the address, the certificate and the pass in a kubeconfig of its own, to give Terraform the cluster where it installs Argo CD ([ADR 0031](../adr/0031-the-pipeline-that-creates-and-destroys.md)). `infra.yaml` asks for the third pass in its question `door`, and on 17 December 2026 **Azure gave it** ([the run](https://github.com/pgr866/microservices-demo/actions/runs/50126817464)): that the cluster takes it, only the second session says.
+**That identity is an administrator of the cluster,** since it has to install Argo CD. What limits the staging is what its job says, three commands of `kubectl` on one application. A narrower identity would have needed a role of Kubernetes with its number, which can't be in git, a new environment and changes in the bootstrap, and nothing of it could be tried without Azure.
 
-**That identity is an administrator of the cluster,** since it has to install Argo CD. What limits the staging is its script, [`azure/staging.py`](../../azure/staging.py): in the cluster it may write two things, the sync of its application and its deletion, and anything else it refuses before asking. A narrower identity would have needed a role of Kubernetes with its number, which can't be in git, a new environment and changes in the bootstrap, and nothing of it could be tried without Azure.
-
-### Who may do what
-
-**What its job may do** ([`staging.yaml`](../../.github/workflows/staging.yaml)):
-
-- Of the environment `azure`: the author approves each run, and only from `main`.
-- Only by hand, with the number of the pull request, which goes by the environment and never inside the command: what is typed in a form isn't code.
-- To read the repository and the pull request, and to ask for its paper. Nothing that writes in GitHub.
-- No code of others but the action that downloads the repository, and no cache.
-- `exec docker run` last: cancelling it reaches the script, which takes the staging down.
-- Only `azure/staging.py`, without the secret of the state, which it doesn't touch.
-
-**The script was tried** against a GitHub, an Azure and a cluster that weren't there, in 18 cases: each one says no where it has to, and whatever went up is taken down.
+**What the job may do is in [`staging.yaml`](../../.github/workflows/staging.yaml):** of the environment `azure`, so the author approves each run, and only from `main`; to read the repository, and to ask for its paper. Until 27 December 2026 a script did it, with more questions before and after ([ADR 0039](../adr/0039-azure-with-terraform-and-a-few-commands.md)).
 
 ### The production
 

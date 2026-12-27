@@ -46,7 +46,7 @@ run "the_machines" {
   }
   assert {
     condition     = !azurerm_kubernetes_cluster.this.storage_profile[0].disk_driver_enabled && !azurerm_kubernetes_cluster.this.storage_profile[0].file_driver_enabled && !azurerm_kubernetes_cluster.this.workload_identity_enabled
-    error_message = "What Azure adds and nobody uses is off: ci/capacity.toml counts on it, and with it the noisy neighbor doesn't fit in D."
+    error_message = "What Azure adds and nobody uses is off: ci/check.sh counts on it, and with it the noisy neighbor doesn't fit in D."
   }
 }
 

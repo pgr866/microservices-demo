@@ -8,15 +8,8 @@ FROM aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b
 # checks the signature as Kyverno will.
 FROM ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d AS cosign
 
-# What there is in Azure: the version that the state is written with (terraform/*/versions.tf).
+# What there is in Azure: the version of terraform/*/versions.tf and of .github/workflows/infra.yaml.
 FROM hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f AS terraform
-
-# The job that gets into Azure (.github/workflows/infra.yaml), with what it needs and nothing else.
-FROM python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS infra
-COPY --from=terraform /bin/terraform /usr/local/bin/
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
-WORKDIR /repo
-ENTRYPOINT ["python3", "azure/infra.py"]
 
 FROM python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS helm
 # The version that Argo CD 3.6.4 brings: it is the one that renders the charts in the cluster.

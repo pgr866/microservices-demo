@@ -66,4 +66,4 @@ Each application belongs to a project, and is refused if it asks for something o
 
 ## In AKS
 
-Terraform installs Argo CD and applies the same files ([`terraform/modules/argocd`](../terraform/modules/argocd/main.tf)), and tells them that it is AKS. With that, [`values/aks/`](../values/aks) counts too, and the public entrance has an address of the internet.
+Terraform installs Argo CD and applies the same files ([`terraform/argocd`](../terraform/argocd/main.tf)), and tells them that it is AKS. With that, [`values/aks/`](../values/aks) counts too, and the public entrance has an address of the internet.
