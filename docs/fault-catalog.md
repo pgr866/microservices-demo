@@ -1458,7 +1458,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 ## 67. An interval that covers less than it says
 
-**Seen comparing the analysis with R** ([`analysis/reference/`](../analysis/README.md#r-as-the-referee)), on two runs against two, the size of the [pilot](notas/pilot.md): the seconds until the user is served again, 3.3 and 4.0 in one scenario, 3.8 and 4.1 in the other.
+**Seen comparing the analysis with R** ([`analysis/reference/`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/analysis/README.md#r-as-the-referee)), on two runs against two, the size of the [pilot](notas/pilot.md): the seconds until the user is served again, 3.3 and 4.0 in one scenario, 3.8 and 4.1 in the other.
 
 - **The first version of the analysis** gave the shift, −0.3 s, with a 95 % interval from −0.8 to 0.2: the smallest and the largest of the four differences.
 - **R 4.6** gave the same shift, and an interval from −∞ to ∞, which covers 100 %.
@@ -1469,7 +1469,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** R and the analysis disagree only on the ends of the interval, never on the shift nor on p; the interval is exactly the smallest and largest difference.
 
-**Fix:** the interval of R 4.6, and next to it, always, how much it really covers. With two against two the report says that there is no interval, and H4b that it can't bound. The CI compares with R (`analysis/check.py reference`), and fails with the version before: it was broken on purpose to see it.
+**Fix:** the interval of R 4.6, and next to it, always, how much it really covers. With two against two the report says that there is no interval, and H4b that it can't bound. Since 27 December 2026 the analysis doesn't give that interval, but the median of each scenario and from its lowest to its highest value, which claim nothing more than what was seen ([ADR 0037](adr/0037-the-analysis-with-scipy.md)).
 
 ## 68. An empty list taken for none
 

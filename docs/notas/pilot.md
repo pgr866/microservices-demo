@@ -132,8 +132,7 @@ Scenario A with no fault, at 22:26, 1:05 and 3:45:
 
 **The analysis** of the plan, written and tried with these data in its own block ([note](analysis.md), [ADR 0032](../adr/0032-the-analysis-of-the-campaign.md)), finds what it needs in `measures.csv`: a row for each number, with its experiment, scenario, factors, round, session and place in the order. What it fixed:
 
-- **The ANOVA of aligned ranks is for latencies and CPU.** In E2 and H2 whole scenarios are 0 in every run, or 1: the count is the result, and Mann-Whitney compares it.
-- **A0 and C′ stay out of it,** since they aren't one of the two factors. They are compared only with A and with C.
+- **A0 and C′ are compared only with A and with C,** since they aren't one of the two factors.
 - **The block is the round,** which holds the four scenarios a few minutes apart, and not the session, which is made of rounds. Here there was only one session.
 - **The comparisons are within a round** (B / A, D / C), written down before measuring, two to four for each hypothesis, with Holm within each one. H1, paired by round; the others, not paired: with five pairs, a paired rank test can't ever show anything.
 - **Two rounds can't show a difference,** however far apart: Mann-Whitney of two against two gives 1 in 3 at best. What the pilot says is in the [note](analysis.md#what-the-pilot-says).

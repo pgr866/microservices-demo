@@ -1,6 +1,6 @@
 # 0032. The analysis of the campaign: a test for each question, fixed before measuring
 
-- Status: Accepted
+- Status: Accepted; how much two scenarios differ, H4b, the two factors and who does the sums, replaced by [0037](0037-the-analysis-with-scipy.md)
 - Date: 2026-12-17
 
 ## Context

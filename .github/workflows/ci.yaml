@@ -235,7 +235,7 @@ jobs:
       - name: Run the checks
         run: ci/run.sh
 
-  # The analysis of the campaign: that its statistics give what R gives, and that it finds what is there and not what isn't.
+  # The analysis of the campaign: two whose answer is known still give the same report.
   analysis:
     name: analysis
     runs-on: ubuntu-24.04
@@ -245,7 +245,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Run the checks
+      - name: The same report
         run: analysis/run.sh check
 
   # The only check that a pull request requires. Every other job of this workflow goes in needs: ci/checks.py says it if
