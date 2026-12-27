@@ -1,6 +1,6 @@
 # 0020. One job of GitHub gets into Azure, with no code of others, and shows a summary instead of the plan
 
-- Status: Accepted; since [0031](0031-the-pipeline-that-creates-and-destroys.md), three jobs, and those that create and destroy apply the plan that they compared; the job of the campaign has the action of Microsoft next to its pass, since [0036](0036-the-campaign-in-two-scripts.md)
+- Status: Accepted; since [0031](0031-the-pipeline-that-creates-and-destroys.md), three jobs, and those that create and destroy apply the plan that they compared; the job of the campaign has the action of Microsoft next to its pass, since [0036](0036-the-campaign-in-two-scripts.md); without the pretended Azure in the CI since [0038](0038-the-tools-check-and-sign.md)
 - Date: 2026-12-05
 
 ## Context

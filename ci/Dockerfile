@@ -25,11 +25,7 @@ ADD --checksum=sha256:d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07da
 RUN tar -xzf /tmp/helm.tar.gz -C /usr/local/bin --strip-components 1 linux-amd64/helm
 
 FROM python:3.15.3-alpine3.25@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b AS platform
-# bash and jmespath, for terraform/bootstrap.sh and the az that simulate.py makes up for it; git, for kustomize to read the
-# definitions of Gateway API where Argo CD reads them.
-RUN apk add --no-cache bash jq git \
-    && echo 'jmespath==1.0.1 --hash=sha256:02e2e4cc71b5bcab88332eebf907519190dd9e6e82107fa7f83b1003a6252980' > /tmp/requirements.txt \
-    && pip install --no-cache-dir --require-hashes --requirement /tmp/requirements.txt
+RUN apk add --no-cache bash jq git
 # Renders Kustomize, and turns YAML into JSON. The version of the cluster (kind/cluster.yaml).
 COPY --from=registry.k8s.io/kubectl:v1.36.4@sha256:b8d523e7b8cdc5e3caa0f8891ee9f504abf137dec786e6e0ddd33e4f272c2f13 /bin/kubectl /usr/local/bin/
 COPY --from=helm /usr/local/bin/helm /usr/local/bin/

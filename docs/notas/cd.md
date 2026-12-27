@@ -305,7 +305,7 @@ ADR 0029 said D, the most closed scenario, so that the staging sees first what t
 - `exec docker run` last: cancelling it reaches the script, which takes the staging down.
 - Only `azure/staging.py`, without the secret of the state, which it doesn't touch.
 
-**The CI tries the script** against a GitHub, an Azure and a cluster that aren't there, in 18 cases: each one says no where it has to, and whatever went up is taken down.
+**The script was tried** against a GitHub, an Azure and a cluster that weren't there, in 18 cases: each one says no where it has to, and whatever went up is taken down.
 
 ### The production
 
@@ -339,7 +339,7 @@ With a session at the branch, and C as production:
 | The balancer of Azure probing the entrance by HTTP | Address and name, and nothing let in | TCP |
 | Let's Encrypt and the free names of Azure | A certificate refused for a limit that isn't ours | Its staging server, a value |
 | A staging launched during a run | Two scenarios next to each other, one of them measured | The staging says no with a run going on; a run, with any sync |
-| D as the staging next to C | A pod `Pending`, with everything else green | B; and the CI adds up the staging next to A and C |
+| D as the staging next to C | A pod `Pending`, with everything else green | B |
 | A counter read from the moment of what it counts | `copies` said that Kyverno had said nothing of six new pods: the first reading after each kill already had the new pod, and from there the counter went up nothing | The counters read just before each kill and 50 s after, without what Prometheus guesses between readings |
 
 ### Tried before merging, and what only after

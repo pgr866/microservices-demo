@@ -129,7 +129,7 @@ The form says what to do: ask, which is what it did until now, create or destroy
 - **`create`** is approved by the author once that summary has been read. It plans again, and applies only if its summary is the same and the list is that of `ci/terraform.toml`, and only that plan, from a file that the same process made and compared. Then it gets into the cluster, and does the same with Argo CD.
 - **`destroy`,** one approval: Argo CD and the cluster, each only if its plan deletes what its state has. Then what it sees.
 
-**Why two approvals.** With one, the author approves before the plan exists, and what stops it is only the list, which goes by names. A plan with the same names and other values passes it: three machines of the shop instead of two, or another zone. Only the summary that the author read stops that. The CI tries it.
+**Why two approvals.** With one, the author approves before the plan exists, and what stops it is only the list, which goes by names. A plan with the same names and other values passes it: three machines of the shop instead of two, or another zone. Only the summary that the author read stops that.
 
 **What goes from one job to the other is the summary, never the plan.** As an output of the job, which GitHub passes on and doesn't show; the plan has the numbers of the account, and stays in the memory of each job. GitHub drops an output that has a secret in it: the summary has none.
 
@@ -159,7 +159,7 @@ What it protected against, a pass that creates and can't delete, is read before 
 
 ### How it was tried
 
-- **In the CI, against a Terraform and an Azure of lies:** a session created and destroyed, and sixteen things different: one already open, a resource more, before and after the approval, a plan with other values once approved, something created between the approval and the create, a create cut halfway that is repeated, a permission that is missing halfway, a cluster that takes the pass late and one that never does, a destroy cut that is repeated, Argo CD that doesn't go, something left that it sees, nothing approved, a revision that isn't there and one with a command in it, and a role that creates and can't delete. Each one with its «no» and its reason, and no identifier in the log. And fifteen ways of giving the three jobs more than they need.
+- **In the CI, against a Terraform and an Azure of lies** (until 27 December 2026, [ADR 0038](../adr/0038-the-tools-check-and-sign.md)): a session created and destroyed, and sixteen things different: one already open, a resource more, before and after the approval, a plan with other values once approved, something created between the approval and the create, a create cut halfway that is repeated, a permission that is missing halfway, a cluster that takes the pass late and one that never does, a destroy cut that is repeated, Argo CD that doesn't go, something left that it sees, nothing approved, a revision that isn't there and one with a command in it, and a role that creates and can't delete. Each one with its «no» and its reason, and no identifier in the log. And fifteen ways of giving the three jobs more than they need.
 - **Six breaks on purpose, in the script:** not comparing with the summary, not deleting its home, without the question `deletes`, a line of Terraform without the filter, going on after a «no», and not waiting for the cluster. The CI said no to each.
 - **On a kind of its own,** [`terraform/kind`](../../terraform/kind/cluster.yaml): from the image of the job, which has no `kubectl`, with a token of an account of Kubernetes in place of the pass of Azure. Argo CD installed in 42 s; destroyed in 20, with an application left behind that the Job deleted, and its namespace with it. With one held by a finalizer, the destroy stopped and the job said which, and why; repeated once it let go, it ended in 10 s. And the code of the job itself, its way in and its compared plan, did the same.
 
@@ -183,8 +183,8 @@ What it protected against, a pass that creates and can't delete, is read before 
 | It says what was decided | `terraform test`, with an Azure that isn't there | That nobody undoes it without noticing: the taint, the zone, that nothing updates itself |
 | What can't be had is refused | The same, asking for it | That the message comes before the plan, and not after ten minutes of creating |
 | What each folder creates | Its plan, against a list, before applying it | That what has to last isn't in what is destroyed, and that no permission is added on the way |
-| The bootstrap can run twice | The script itself, with an `az` that only remembers | That the second time it creates nothing, and that it gives those permissions and no others |
-| It fits | What is reserved, added up by machine | That no pod stays waiting. Checked against a real scheduler |
+| The bootstrap can run twice | The script itself, with an `az` that only remembered (until 27 December 2026, [ADR 0038](../adr/0038-the-tools-check-and-sign.md)) | That the second time it creates nothing, and that it gives those permissions and no others |
+| It fits | What is reserved in the fullest machine of the shop, added up ([`ci/check.sh`](../../ci/check.sh)) | That no pod stays waiting. Checked against a real scheduler |
 | Argo CD goes up and down | `kind` | All of it: it is the same module |
 
 **An Azure that isn't there says yes to everything.** Those tests compare what is written with what we decided, and both were written by the same people. They say nothing of whether Azure would take it. What they are for is the day that somebody changes a line.
@@ -278,7 +278,7 @@ Over a copy, and five of them in a pull request that was closed. The eight that 
 1. **Where each thing is written decides when it dies.** It is the only thing that can't be mended afterwards.
 2. **In Azure, what isn't said has a value,** and it is chosen for who wants to be up to date, not for who measures.
 3. **«Complete» means that everything was asked for.** Whether it works has to be asked to somebody else.
-4. **A test with a pretended Azure checks our memory, not Azure.** It is worth having, and it is worth knowing: the two times that the real one answered something else, ours had been written with the same mistake as the question.
+4. **A test with a pretended Azure checks our memory, not Azure.** It was worth having while the scripts were written, and it went later ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)): the two times that the real one answered something else, ours had been written with the same mistake as the question.
 5. **What can only be tried once it is merged is tried in pieces before.** Each refusal, in branches where it had to happen; the plan and the lock, with the author's session; and the questions, with everything that could be different. What was left for the real run was little, and that is where the two surprises were.
 
 ## Pending

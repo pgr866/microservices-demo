@@ -67,6 +67,23 @@ for how in "- Deny" "failurePolicy: Fail"; do
   [[ $(grep -cF -- "$how" "$OUT/policies.yaml") == $(grep -c "^kind:" "$OUT/policies.yaml") ]] || no "a policy of Kyverno without «$how»"
 done
 
+step "D and the noisy neighbor fit in the machines of the shop in AKS"
+# What is reserved in the fullest one, in millicores: Azure, our two agents, a pod of each pair with its proxy, and Redis or
+# the neighbor, which go to different machines. A machine of 2 CPUs gives 1900.
+reserves() { # <file> <the part of it that says how much>
+  awk -v part="$2:" '$1 == part {on = 1} on && $1 == "requests:" {here = 1} here && $1 == "cpu:" {print $2 + 0; exit}' "$1"
+}
+proxy=$(reserves values/istiod-values.yaml proxy)
+azure=$(awk -F'cpu = ' '/^\[/ {on = /everywhere/} on {sum += $2} END {print sum}' ci/capacity.toml)
+agents=$(($(reserves values/istio-cni-values.yaml resources) + $(reserves values/chaos-mesh-values.yaml chaosDaemon)))
+shop=$(kubectl label --local -f "$OUT/d.yaml" ci- -o json | jq -s --argjson proxy "$proxy" \
+  --argjson neighbor "$(reserves isolation/e3-neighbor.yaml resources)" '
+  [.[] | select(.kind == "Deployment") | {pods: .spec.replicas,
+    cpu: ($proxy + (.spec.template.spec.containers[0].resources.requests.cpu | rtrimstr("m") | tonumber))}]
+  | (map(select(.pods == 2).cpu) | add) + ([$neighbor, (.[] | select(.pods != 2).cpu)] | max)')
+echo "Azure $azure, agents $agents, the shop and the neighbor $shop: $((azure + agents + shop)) of 1900"
+((azure + agents + shop <= 1900)) || no "a pod would stay Pending in AKS"
+
 step "The rules of Prometheus"
 kubectl label --local -f observability/rules.yaml ci- -o json | jq .spec | promtool check rules --lint=none
 
@@ -74,7 +91,7 @@ step "Terraform: its format, what the provider says, and its tests"
 terraform fmt -check -recursive terraform
 export TF_PLUGIN_CACHE_DIR=$CACHE/terraform CHECKPOINT_DISABLE=1
 mkdir -p "$TF_PLUGIN_CACHE_DIR"
-for folder in terraform/{budget,cluster,argocd,kind}; do
+for folder in terraform/{budget,cluster,modules/argocd,argocd,kind}; do
   export TF_DATA_DIR=$OUT/$folder
   terraform -chdir="$folder" init -backend=false -input=false -lockfile=readonly > /dev/null
   terraform -chdir="$folder" validate -no-color

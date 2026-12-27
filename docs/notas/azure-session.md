@@ -29,7 +29,7 @@ Everything here can be installed, `Running` and green, and do nothing. So almost
 | | What | What it is worth |
 |---|---|---|
 | **Rehearsed** | The DNS, the policies, the probes, the mesh, the circuit breaker, Chaos Mesh, the neighbor, the numbers of each hypothesis, Argo CD | The same code, on the same versions. What it says in AKS will be about AKS, and not about the script |
-| **Imitated** | What Azure reserves, the sizes and the zones | On an AKS that isn't there, written from its documentation: the CI changes one thing each time, and the question has to notice. It says that it sees the difference, not that AKS is like that |
+| **Imitated** | What Azure reserves, the sizes and the zones | On an AKS that isn't there, written from its documentation: the CI changed one thing each time, until 27 December 2026 ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)), and the question had to notice. It says that it sees the difference, not that AKS is like that |
 | | The download of the images, by their digest | From a registry on this computer, with Argo CD as if the cluster was the one of AKS. And from one that says no |
 | | AKS changing what Argo CD keeps | A loop that changes the same object every ten seconds |
 | | What is left at the end | An Azure that only remembers, and then the real account, only reading |
@@ -186,7 +186,7 @@ And one that said no and was put right in the session: **the intruder didn't fit
 |---|---|---|
 | The command line of Azure gets its output option before the command | It doesn't know the command, and installs by itself an extension in preview that takes the place of the commands of AKS. Its error is another one | The option after the command; and, during a session, `az config set extension.use_dynamic_install=no` |
 | A pod asks for its CPU in its container of start | The question says that it reserves nothing; the scheduler counts it | The question counts as the scheduler does: the containers, or the biggest container of start if it is more |
-| The CI image is built with its own copy of `ci/capacity.toml` | A change in the list says nothing until the image is built again | `docker build --tag ci ci` before `docker run ... ci capacity` |
+| The CI image is built with its own copy of `ci/capacity.toml` | A change in the list says nothing until the image is built again | `ci/run.sh`, which reads the list of the repository |
 | The machines show less memory than their size | 7,937 MiB of 8 GiB, and 15,989 of 16. The CI counts the size: 300 to 450 MiB of room that isn't there | Harmless with 4.5 GB to spare; to be written down if memory becomes tight |
 | `az aks get-credentials` | `kubectl` is left on the new cluster | `kubectl config use-context kind-boutique` right after it |
 | `azure/left.py` writes its answer into the answers of the day, if they are there | Its test in the CI, without a name, would have written what an Azure that isn't there says into the real ones of that day. The repository is mounted read-only, and it failed instead | The test gives it a name of its own |
@@ -234,7 +234,7 @@ What is lost: the net needs this computer on and with the network; if not, the p
 
 ### How it was tried
 
-- **In the CI, against a Terraform and an Azure that aren't there** ([`fake_terraform.py`](../../ci/fake_terraform.py), [`fake_azure.py`](../../ci/fake_azure.py)): a whole session, created and destroyed, and twelve things different, each with its «no» and its reason. A resource more, one less, another name, a state with something of another folder, a destroy that would leave one, something there that it would change, the second factor missing in either pass, nobody in Azure, a plan changed once checked and a yes without a plan; and a create cut halfway, which has to go on. And the net, as it was armed and in four situations: a cluster that fails twice, one that doesn't go, an Azure that doesn't let it in and a cluster that Terraform doesn't know of. With the order changed, or the registry left out, the check has to notice.
+- **In the CI, against a Terraform and an Azure that weren't there** (until 27 December 2026, [ADR 0038](../adr/0038-the-tools-check-and-sign.md)): a whole session, created and destroyed, and twelve things different, each with its «no» and its reason. A resource more, one less, another name, a state with something of another folder, a destroy that would leave one, something there that it would change, the second factor missing in either pass, nobody in Azure, a plan changed once checked and a yes without a plan; and a create cut halfway, which has to go on. And the net, as it was armed and in four situations: a cluster that fails twice, one that doesn't go, an Azure that doesn't let it in and a cluster that Terraform doesn't know of. With the order changed, or the registry left out, the check has to notice.
 - **Eight things broken on purpose, in a copy:** the order of the net, the net without the registry, the list without it, a new folder with its state in Azure, the comparison letting one more through, not looking at the state, applying without the file and not asking for the second factor. The CI said no to each one, with its reason.
 - **On this computer, the net as a rehearsal,** which only says what it would run: armed a minute ahead, it went off at its second and let the computer sleep again. A restart, imitated: armed, its timer stopped as if the computer were off, its time let pass, and started again: it went off within a second. Taken away, no unit, lock nor file was left. Armed for real with nobody in Azure, it says that at its time it couldn't destroy anything, and ends with an error.
 
@@ -246,7 +246,7 @@ What is lost: the net needs this computer on and with the network; if not, the p
 | az loses its pass during the session | The net goes off, and can't get in | `look` asks az: once in the middle of the session |
 | The net is armed before entering Azure | It is there, and would destroy nothing | `arm` says it, and ends with an error |
 | A new folder with its state in Azure | The net and `session.py` don't know it, and it is left on | The CI: each one is in what the net destroys or in what it never touches, and in `session.py` |
-| Somebody changes the order of the net, or leaves a folder out | Argo CD without its cluster, or the registry on | The CI compares what the net does with `ci/terraform.toml` |
+| Somebody changes the order of the net, or leaves a folder out | Argo CD without its cluster, or the registry on | Its order is on one line of [`net.py`](../../terraform/net.py) |
 
 ### What isn't known yet
 
@@ -268,7 +268,7 @@ The same day, at home, what the session left that touches what is measured (faul
 
 - **The time of the admission (H4b) comes from Kyverno and istiod,** the same in kind and in AKS, and what the API server does inside only from kind ([ADR 0022](../adr/0022-the-time-of-the-admission.md); [observability.md](observability.md#the-time-of-the-admission-after-the-first-azure-session)). The rules of the API server say nothing where the one that answers changes, and `counters` asks the same: in AKS its «no» is only written down. `kill` asks whether Kyverno and istiod gave a time for the new pod: that is what the second session needs. (Since 23 December 2026 neither those rules nor `counters` exist: in AKS they would never say anything.)
 - **`reserved` counts what the scheduler counts:** the containers and the sidecars, or the biggest container of start if that is more. The AKS that isn't there asks for Cilium's CPU in a container of start, and tries a list that says that it reserves nothing: with the old count the question said yes to it, and now it says no.
-- **The CI counts each pod in the same way,** with what the LimitRange of its scenario gives to whoever says nothing, and adds up next to each scenario each part of E3 on its own: the neighbor next to `frontend`, or the three pods of the intruder together. With 100m each it fails, 2,010 of 1,900m next to D; with the 10m written, it passes, and leaves 160m in that machine.
+- **The CI counted each pod in the same way,** with what the LimitRange of its scenario gives to whoever says nothing, and adds up next to each scenario each part of E3 on its own: the neighbor next to `frontend`, or the three pods of the intruder together. With 100m each it fails, 2,010 of 1,900m next to D; with the 10m written, it passes, and leaves 160m in that machine.
 - **The short plan in kind, again:** the same as before, and the new numbers in their place.
 
 ## Pending

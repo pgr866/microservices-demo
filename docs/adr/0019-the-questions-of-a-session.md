@@ -1,6 +1,6 @@
 # 0019. The questions of a session in Azure, and what a «no» decides, are written before asking
 
-- Status: Accepted
+- Status: Accepted; without the pretended Azure in the CI since [0038](0038-the-tools-check-and-sign.md)
 - Date: 2026-12-04
 
 ## Context

@@ -1,4 +1,4 @@
-# The cluster of AKS, for check.py: what terraform/cluster creates, which the CI compares. What Azure puts in each machine is in
+# The cluster of AKS, for check.py: what terraform/cluster creates. What Azure puts in each machine is in
 # ci/capacity.toml.
 context = "boutique-aks"        # the name that terraform/cluster gives it in the kubeconfig
 provider = "azure"              # what each machine says of itself (spec.providerID)

@@ -538,7 +538,7 @@ def reserved(s):
     total = "; ".join(f"{name} gives out {m['gives_out']['cpu_m']:g}m and has {sum(m['reserved_m'].values())}m taken" for name, m in sorted(seen.items()))
     if notes:
         raise No(f"{listed(dict.fromkeys(notes), 6)}. {total}",
-                 "Write it in ci/capacity.toml, and docker run ... ci capacity says whether everything still fits (ci/README.md). "
+                 "Write it in ci/capacity.toml, and ci/run.sh says whether D still fits. "
                  + (f"There are {more:g}m less than we counted on" if more > 0 else "There is as much room as we counted on, or more"),
                  MEND if more > 0 else NOTE)
     return total

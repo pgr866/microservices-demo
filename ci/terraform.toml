@@ -1,5 +1,5 @@
-# What each folder of terraform/ creates, and whom the bootstrap lets do what. simulate.py fails with one more and with one less:
-# what is in a folder is destroyed with it, and what is left out of it goes on costing.
+# What each folder of terraform/ creates. Before creating anything, terraform/session.py and azure/infra.py compare the plan with
+# it, and stop with one more or one less: what is in a folder is destroyed with it, and what is left out goes on costing.
 
 [budget]
 lives = "always, and it is free"
@@ -25,30 +25,14 @@ creates = [
     "helm_release.projects",
 ]
 
-# What terraform/net.py destroys, in this order, when a session is lost; and what it never touches.
-[net]
-destroys = ["argocd", "cluster"]
-never = ["budget"]
-
-# Those that bootstrap.sh gives, in its order. may_give: the only role that its owner can give, and only to machines.
-
-[[permission]]
-who = "user"
-role = "Storage Blob Data Contributor"
-where = "tfstate"
-why = "To read and write the state. Being the owner of the subscription lets nobody read what is in it."
-
-[[permission]]
-who = "user"
-role = "Azure Kubernetes Service RBAC Cluster Admin"
-where = "boutique-cluster"
-why = "To get into the cluster, which is the same: the owner can delete it and not look inside."
+# What terraform/bootstrap.sh lets the identity of GitHub do, and nothing else. may_give: the only role that it can give, and only
+# to machines.
 
 [[permission]]
 who = "github"
 role = "Storage Blob Data Contributor"
 where = "tfstate"
-why = "The same state, from the pipeline of the infrastructure (Task 11)."
+why = "To read and write the state, from the pipeline of the infrastructure (Task 11)."
 
 [[permission]]
 who = "github"
@@ -68,30 +52,3 @@ role = "Role Based Access Control Administrator"
 where = "boutique-cluster"
 may_give = "Network Contributor"
 why = "azurerm_role_assignment.network: the cluster, over its network."
-
-# What Trivy finds in terraform/ and has to find.
-
-[[finding]]
-id = "AZU-0041"
-where = "cluster/main.tf"
-why = "Who may knock on the door of the cluster, by address: anybody. The machines of GitHub have a different one each time, and the author's too. What lets in is the identity, with nothing else on."
-
-[[finding]]
-id = "AZU-0065"
-where = "cluster/main.tf"
-why = "The same: a door inside of the network, which GitHub couldn't reach."
-
-[[finding]]
-id = "AZU-0040"
-where = "cluster/main.tf"
-why = "The logs of the cluster in Azure Monitor, which are paid for and put one more pod on each machine, next to the shop. What is measured is in our Prometheus."
-
-[[finding]]
-id = "AZU-0066"
-where = "cluster/main.tf"
-why = "The policies of Azure. Those of the experiment are of Kyverno, and only in B and D: these would be in the four scenarios."
-
-[[finding]]
-id = "AZU-0067"
-where = "cluster/main.tf"
-why = "The disks with a key of our own. There is none: the system is in the cache of each machine, and is lost with it."

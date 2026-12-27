@@ -224,13 +224,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # The charts of the tools, the schemas of Kubernetes and the providers of Terraform, which come from seven places
-      # that aren't ours. With them kept, only a pull request that changes a version needs them to answer.
+      # The schemas of each kind and the providers of Terraform, which come from places that aren't ours. With them kept, only a
+      # pull request that changes a version needs them to answer.
       - name: Cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ci-cache
-          key: platform-${{ hashFiles('argocd/*/templates/*.yaml', 'kind/up.sh', 'kind/cluster.yaml', 'terraform/**/.terraform.lock.hcl', 'ci/check.sh') }}
+          key: platform-${{ hashFiles('kind/cluster.yaml', 'terraform/**/.terraform.lock.hcl', 'ci/check.sh') }}
           restore-keys: platform-
 
       - name: Run the checks

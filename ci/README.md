@@ -4,9 +4,8 @@ What the pipelines run besides the checks of each service, which are in its `Doc
 
 | File | What it is |
 |---|---|
-| [`run.sh`](run.sh) | Runs the checks of the platform: `check.sh` and then `simulate.py`, in the image with the tools |
-| [`check.sh`](check.sh) | The manifests, Terraform, the scripts and the workflows, each one with the tool that knows of it |
-| [`simulate.py`](simulate.py), `fake_*.py` | The scripts of Azure, against an Azure, a GitHub and a Terraform that aren't there; and whether what is reserved fits in AKS |
+| [`run.sh`](run.sh) | Runs `check.sh` in the image with the tools |
+| [`check.sh`](check.sh) | The checks of the platform: the manifests, Terraform, the scripts and the workflows, each one with the tool that knows of it, and whether D fits in the machines of AKS |
 | [`scan.sh`](scan.sh) | Looks for vulnerabilities and secrets in the images, with Trivy. In the CI it only informs; in the CD it stops the signature |
 | [`publish.sh`](publish.sh) | The CD: pushes the images, scans them and signs them, all of them or none |
 | [`mirrors.txt`](mirrors.txt) | The images of others that run in B and D, and where each one comes from |
@@ -16,12 +15,10 @@ What the pipelines run besides the checks of each service, which are in its `Doc
 ## The checks of the platform
 
 ```bash
-ci/run.sh                       # all of them; the first time it downloads the charts, the schemas and the providers
-ci/run.sh check                 # only check.sh, in some seconds
-ci/run.sh simulate capacity     # only one of the simulations
+ci/run.sh       # ~20 s; the first time, it downloads the tools, the schemas and the providers
 ```
 
-`check.sh` stops at the first tool that says no, and its last title says which one it was.
+It stops at the first tool that says no, and its last title says which one it was.
 
 **A new scenario** goes in the lists `holds` of `check.sh`, with what it has to have.
 

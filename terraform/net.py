@@ -33,8 +33,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "azure"))
 from public import public  # noqa: E402
 
-# Each one before what it stands on: Argo CD lives in the cluster. Never the budget, which is the warning. The CI compares
-# it with ci/terraform.toml, and with what the net does.
+# Each one before what it stands on: Argo CD lives in the cluster. Never the budget, which is the warning.
 ORDER = ("argocd", "cluster")
 # How many times, and for how long each one at most.
 TRIES = {"argocd": (1, 300), "cluster": (3, None)}

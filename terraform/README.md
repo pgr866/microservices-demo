@@ -19,7 +19,7 @@ What changes in the tools when they are in AKS is in [`values/aks/`](../values/a
 ## Without an account
 
 ```sh
-ci/run.sh terraform bootstrap capacity scanner identifiers
+ci/run.sh
 ```
 
 The same that the CI runs ([`ci/README.md`](../ci/README.md)). With Terraform 1.17 on this computer, in one folder:

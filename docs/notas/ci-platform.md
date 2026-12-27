@@ -94,7 +94,7 @@ Each one was provoked, over a copy of the repository or in pull requests that we
 | The whole CI, now | 137 to 145 s |
 | The same, when the dependencies change and there is no cache | 3.5 to 4.5 min |
 | `shop` | 125 s: 47 of building, 15 of trying and 37 of scanning |
-| `platform` | 50 to 60 s |
+| `platform` | 50 to 60 s; `check.sh`, since 27 December 2026, ~15 s on the computer of the author |
 
 - **Building is the slowest,** and the only place where a cache pays for itself. It takes it from 110 to 50 or 60 s, less the 15 that it costs: the four services in Go compile the same libraries, and `adservice` downloads from a place that sometimes refuses it, which here would block the pull request.
 - **The list of vulnerabilities isn't kept.** It takes 17 s, and what it is worth is being of today.

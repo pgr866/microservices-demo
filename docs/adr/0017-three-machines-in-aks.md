@@ -1,6 +1,6 @@
 # 0017. Three machines in AKS: two for the shop, and one for everything else
 
-- Status: Accepted
+- Status: Accepted; since [0038](0038-the-tools-check-and-sign.md) the CI adds up only the machines of the shop (`ci/check.sh`)
 - Date: 2026-12-04
 
 ## Context
