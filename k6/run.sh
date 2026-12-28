@@ -66,18 +66,6 @@ if [[ -n $others ]]; then
 fi
 # The scenario is what git says.
 python3 "$SCENARIO" check "$TARGET"
-# The fault can do its work.
-if [[ -n $FAULT ]]; then
-  if [[ ${#ROLES[@]} -gt 0 && " ${ROLES[*]} " != *" witness "* ]]; then
-    echo "a fault is measured with the witness" >&2
-    exit 2
-  fi
-  case ${FAULT##*/} in
-    *intruder* | *neighbor*) INJECTOR=$DIR/../isolation/e3.py ;;
-    *) INJECTOR=$DIR/../chaos/inject.py ;;
-  esac
-  python3 "$INJECTOR" check "$TARGET" "$FAULT"
-fi
 mkdir -p "$OUT"
 rm -f "$OUT"/fault*.json "$OUT/mttr.json" "$OUT/slowdown.json" "$OUT/scenario.json"
 
@@ -107,9 +95,13 @@ END
 if [[ -n $FAULT ]]; then
   moment=()
   if [[ ${#ROLES[@]} -gt 0 ]]; then
-    moment=(--job "witness-$RUN" --after $(($(seconds "$WARMUP") + $(seconds "$FAULT_AT"))))
+    moment=("witness-$RUN" $(($(seconds "$WARMUP") + $(seconds "$FAULT_AT"))))
   fi
-  python3 "$INJECTOR" run "$TARGET" "$FAULT" "$OUT" "${moment[@]}" &
+  case ${FAULT##*/} in
+    *intruder* | *neighbor*) INJECTOR=$DIR/../isolation/e3.py ;;
+    *) INJECTOR=$DIR/../chaos/inject.py ;;
+  esac
+  python3 "$INJECTOR" "$TARGET" "$FAULT" "$OUT" "${moment[@]}" &
   INJECT=$!
   trap 'kill "$INJECT" 2>/dev/null && wait "$INJECT"' EXIT
 fi

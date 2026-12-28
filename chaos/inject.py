@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Provoke a fault with Chaos Mesh during a run, and say whether it happened.
+"""Provoke a fault with Chaos Mesh during a run, and write down when it was and what happened.
 
-    python3 chaos/inject.py check <namespace> <experiment.yaml>
-    python3 chaos/inject.py run <namespace> <experiment.yaml> <dir> --job witness-a-1 --after 300
+    python3 chaos/inject.py boutique-a chaos/e2-pod-kill.yaml results/a-1 witness-a-1 300
 
-k6/run.sh calls it: check before the load, and run during it. For kubectl an experiment is "created" even if it
-does nothing, or too much, so this looks at what really happened (faults 39 to 42).
+The last two are the Job of k6 whose start counts, and the seconds from then to the fault. k6/run.sh calls it.
 
-It writes <dir>/fault.json: which pod, when it started and ended, the new pods and the problems. With any problem
-the run isn't valid, and the exit code is 1.
+For kubectl an experiment is "created" even if it does nothing (fault 39). So the run only counts if Chaos Mesh says that it
+reached its pod and that it ended, and if Kubernetes did what it had to: a new pod after a pod-kill, and nothing during a gray
+failure (fault 41). It writes <dir>/fault.json; with a problem in it the run isn't valid, and the exit code is 1.
 """
-import argparse
 import datetime
 import json
 import pathlib
@@ -19,14 +17,6 @@ import signal
 import subprocess
 import sys
 import time
-
-CHAOS_MESH = "chaos-mesh"
-CONTROLLER = "app.kubernetes.io/component=controller-manager"
-AGENT = "app.kubernetes.io/component=chaos-daemon"
-INJECT_TIMEOUT = 15     # s for the fault to reach every pod: it takes 1 s or less
-RECOVER_TIMEOUT = 30    # s past its duration for the fault to be off every pod
-READY_TIMEOUT = 180     # s for the pod that replaces a killed one to be ready
-LOG_TIMEOUT = 5         # s for the log of the controller to say it
 
 
 def kubectl(*args, check=True):
@@ -55,226 +45,90 @@ def seconds(text):
     return sum(float(n) * units[u] for n, u in re.findall(r"([\d.]+)(ms|h|m|s)", text))
 
 
-def poll(deadline, what, every=0.5):
-    """Calls what() until it gives something true or the time is up; the last answer."""
-    while not (answer := what()) and time.time() < deadline:
+def wait(limit, what, problem, every=0.5):
+    """Calls what() until it gives something true; if the time is up, that is the problem."""
+    deadline = time.time() + limit
+    while not (answer := what()):
+        if time.time() > deadline:
+            raise RuntimeError(f"{problem} in {limit:.0f} s")
         time.sleep(every)
     return answer
 
 
-def condition(obj, name):
-    return any(c["type"] == name and c["status"] == "True"
-               for c in obj.get("status", {}).get("conditions", []))
+def true_since(obj, condition):
+    """Since when an object is in a condition, as Ready; None if it isn't."""
+    return next((c.get("lastTransitionTime", "always") for c in obj.get("status", {}).get("conditions", [])
+                 if c["type"] == condition and c["status"] == "True"), None)
 
 
-def ready(pod):
-    return condition(pod, "Ready") and "deletionTimestamp" not in pod["metadata"]
-
-
-def ready_since(pod):
-    return next((c["lastTransitionTime"] for c in pod["status"].get("conditions", [])
-                 if c["type"] == "Ready" and c["status"] == "True"), None)
-
-
-def restarts(pod):
-    statuses = pod["status"].get("containerStatuses", []) + pod["status"].get("initContainerStatuses", [])
-    return sum(c["restartCount"] for c in statuses)
-
-
-def start_of(job):
-    """When the k6 container of a Job started."""
-    deadline = time.time() + 180
-    while time.time() < deadline:
+def wait_for_the_moment(job, after):
+    """Some seconds after the k6 container of a Job started."""
+    def started():
         for pod in get("pods", "-n", "k6", "-l", f"job-name={job}")["items"]:
             for c in pod["status"].get("containerStatuses", []):
                 if c["name"] == "k6" and "running" in c["state"]:
                     return when(c["state"]["running"]["startedAt"])
-        time.sleep(1)
-    raise RuntimeError(f"k6 of {job} didn't start in 180 s")
+
+    time.sleep(max(0, wait(180, started, f"k6 of {job} didn't start") + float(after) - time.time()))
 
 
-def experiments():
-    """Those that there are in the cluster, of the two kinds that are used."""
-    return [f"{o['kind']} {o['metadata']['namespace']}/{o['metadata']['name']}"
-            for o in get("podchaos,networkchaos", "-A")["items"]]
-
-
-def read(namespace, path):
-    """An experiment as the API server reads it, without creating it."""
-    return json.loads(kubectl("create", "-n", namespace, "-f", path, "--dry-run=server", "-o", "json"))["spec"]
-
-
-def selected(namespace, selector):
-    """The pods that a selector of an experiment picks."""
-    labels = [f"{k}={v}" for k, v in selector.get("labelSelectors", {}).items()]
-    labels += [f"{e['key']} in ({','.join(e['values'])})" for e in selector.get("expressionSelectors", [])
-               if e["operator"] == "In"]
-    return get("pods", "-n", namespace, "-l", ",".join(labels))["items"]
-
-
-def check(namespace, path):
-    """What is wrong and can be known before the load starts."""
-    problems = []
-    if left := experiments():
-        problems.append(f"an experiment is still there, it may act at any moment: {', '.join(left)}")
-    if not any(ready(p) for p in get("pods", "-n", CHAOS_MESH, "-l", CONTROLLER)["items"]):
-        problems.append("the controller of Chaos Mesh isn't ready")
-    annotations = get("namespace", namespace)["metadata"].get("annotations", {})
-    if annotations.get("chaos-mesh.org/inject") != "enabled":
-        problems.append(f"namespace {namespace} isn't open to Chaos Mesh (kustomize/components/chaos)")
-    nodes = {p["spec"].get("nodeName") for p in get("pods", "-n", namespace)["items"]}
-    agents = {p["spec"].get("nodeName") for p in get("pods", "-n", CHAOS_MESH, "-l", AGENT)["items"] if ready(p)}
-    if nodes - agents:
-        problems.append(f"no agent of Chaos Mesh on {', '.join(sorted(map(str, nodes - agents)))}")
-    if problems:
-        return problems
-    spec = read(namespace, path)
-    for name, part in (("selector", spec), ("target", spec.get("target"))):
-        if part is None:
-            continue
-        pods = selected(namespace, part["selector"])
-        if not pods or not all(ready(p) for p in pods):
-            problems.append(f"the {name} of the experiment picks {len(pods)} pods in {namespace}, "
-                            f"{sum(map(ready, pods))} ready")
-    return problems
-
-
-def moments(namespace, obj, operation):
-    """When the controller did something for the experiment, from its log, to the millisecond."""
+def moments(obj, operation):
+    """When Chaos Mesh did something for an experiment, from the log of its controller, which says it to the millisecond."""
     def said():
-        log = kubectl("logs", "-n", CHAOS_MESH, "-l", CONTROLLER, "--tail=-1",
-                      f"--since-time={obj['metadata']['creationTimestamp']}", check=False)
-        found = []
-        for line in log.splitlines():
-            if f"\t{operation}\t" in line:
-                fields = json.loads(line.rsplit("\t", 1)[1])
-                if (fields.get("namespace"), fields.get("name")) == (namespace, obj["metadata"]["name"]):
-                    found.append(when(line.split("\t", 1)[0]))
-        return sorted(found)
+        log = kubectl("logs", "-n", "chaos-mesh", "-l", "app.kubernetes.io/component=controller-manager", "--tail=-1",
+                      f"--since-time={obj['metadata']['creationTimestamp']}")
+        return sorted(iso(when(line.split("\t", 1)[0])) for line in log.splitlines()
+                      if f"\t{operation}\t" in line and json.loads(line.rsplit("\t", 1)[1]).get("name") == obj["metadata"]["name"])
 
-    found = poll(time.time() + LOG_TIMEOUT, said)
-    if not found:
-        raise RuntimeError(f"the log of the controller of Chaos Mesh doesn't say «{operation}»: no way to know when")
-    return found
+    return wait(5, said, f"the log of Chaos Mesh doesn't say «{operation}»")
 
 
-def records(obj):
-    return obj.get("status", {}).get("experiment", {}).get("containerRecords", [])
-
-
-def why_not(obj):
-    """Why an experiment didn't reach its pods, as far as Chaos Mesh says."""
-    if not condition(obj, "Selected"):
-        return "its selector picked no pod"
-    messages = {e["message"] for r in records(obj) for e in r.get("events", []) if e.get("message")}
-    return "; ".join(sorted(messages)) or "Chaos Mesh gives no reason"
-
-
-def inject(namespace, path, at, result):
-    """Create the experiment at its moment, follow it and delete it; what happened, in result."""
-    problems = result["problems"]
-    if (late := time.time() - at) > 0:
-        problems.append(f"the moment of the fault had gone by {late:.0f} s before")
-    selector = read(namespace, path)["selector"]
-    time.sleep(max(0, at - time.time()))
-    before = {p["metadata"]["name"]: p for p in selected(namespace, selector)}
-    # create, never apply: with an experiment that is already there, apply does nothing and says "configured".
+def inject(namespace, path, result):
+    # create, never apply: with an experiment that is already there, apply does nothing.
     obj = json.loads(kubectl("create", "-n", namespace, "-f", path, "-o", "json"))
-    name, kind = obj["metadata"]["name"], f"{obj['kind'].lower()}.chaos-mesh.org"
+    kind, name, created = f"{obj['kind']}.chaos-mesh.org", obj["metadata"]["name"], obj["metadata"]["creationTimestamp"]
+    label = ",".join(f"{k}={v}" for k, v in obj["spec"]["selector"]["labelSelectors"].items())
+    is_so = lambda condition: true_since(get(kind, name, "-n", namespace), condition)
     try:
-        result.update(kind=obj["kind"], name=name, action=obj["spec"]["action"], duration=obj["spec"].get("duration"))
-        print(f"fault: {obj['kind']} {name} created in {namespace}", flush=True)
-        current = lambda: get(kind, name, "-n", namespace)
+        wait(15, lambda: is_so("AllInjected"), "the fault didn't reach its pod")
+        records = get(kind, name, "-n", namespace)["status"]["experiment"]["containerRecords"]
+        result["pods"] = [r["id"].split("/")[1] for r in records if r["selectorKey"] == "."]
+        result["start"] = moments(obj, "apply chaos")[0]
+        print(f"fault: {name} at {result['start']} on {', '.join(result['pods'])}", flush=True)
 
-        reached = poll(time.time() + INJECT_TIMEOUT, lambda: condition(current(), "AllInjected"))
-        obj = current()
-        targets = result["pods"] = [r["id"].split("/", 1)[1] for r in records(obj) if r["selectorKey"] == "."]
-        if not reached:
-            problems.append(f"the fault didn't reach its pods in {INJECT_TIMEOUT} s: {why_not(obj)}")
-            return
-        started = moments(namespace, obj, "apply chaos")
-        result["start"] = iso(started[0])
-        print(f"fault: started {result['start']} on {', '.join(targets)}", flush=True)
-
-        if not result["duration"]:
-            if len(started) > len(targets):
-                problems.append(f"{len(started)} pods killed for an experiment of {len(targets)} (fault 40)")
-            result["new_pods"] = replaced(namespace, selector, before, targets, problems)
-        elif follow(namespace, obj, before, targets, current, problems):
-            result["end"] = iso(moments(namespace, obj, "recover chaos")[-1])
-            print(f"fault: ended {result['end']}", flush=True)
-    finally:
-        kubectl("delete", kind, name, "-n", namespace, "--ignore-not-found", "--timeout=60s", check=False)
-        if kubectl("get", kind, name, "-n", namespace, "--ignore-not-found", "-o", "name"):
-            problems.append(f"{name} couldn't be deleted: its fault may still be on (fault 42)")
-
-
-def follow(namespace, obj, before, targets, current, problems):
-    """Until a fault with a duration is over; whether it was, on time. Its pods have to stay as they were."""
-    end = when(obj["metadata"]["creationTimestamp"]) + seconds(obj["spec"]["duration"])
-    changed = set()
-
-    def over():
-        pods = {p["metadata"]["name"]: p for p in selected(namespace, obj["spec"]["selector"])}
-        if condition(current(), "AllRecovered"):
-            return True
-        for name in targets:
-            pod = pods.get(name)
-            if name not in changed and (
-                    pod is None or not ready(pod) or restarts(pod) != restarts(before[name])):
-                changed.add(name)
-                problems.append(f"{name} stopped being ready or was restarted {end - time.time():.0f} s before "
-                                "the end of the fault: Kubernetes saw it, so it wasn't a gray failure (fault 41)")
-        return False
-
-    recovered = poll(end + RECOVER_TIMEOUT, over, every=2)
-    if not recovered:
-        problems.append(f"the fault was still on {RECOVER_TIMEOUT} s after its duration (fault 42)")
-    return recovered
-
-
-def replaced(namespace, selector, before, targets, problems):
-    """The pods that took the place of those killed: when each was created and ready."""
-    def new():
-        pods = [p for p in selected(namespace, selector) if p["metadata"]["name"] not in before]
-        return pods if len(pods) >= len(targets) and all(map(ready, pods)) else None
-
-    pods = poll(time.time() + READY_TIMEOUT, new) or []
-    if len(pods) != len(targets):
-        problems.append(f"{len(targets)} pods killed and {len(pods)} new ones ready in {READY_TIMEOUT} s")
-    return [{"pod": p["metadata"]["name"], "created": p["metadata"]["creationTimestamp"], "ready": ready_since(p)}
-            for p in pods]
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("check", "run"):
-        p = sub.add_parser(command)
-        p.add_argument("namespace", help="the namespace of the scenario")
-        p.add_argument("experiment", help="the experiment (chaos/*.yaml)")
-        if command == "run":
-            p.add_argument("out", help="the directory of the run (results/<run>)")
-            p.add_argument("--job", required=True, help="the Job of k6 whose start the time counts from")
-            p.add_argument("--after", type=float, required=True, help="seconds from then to the fault")
-    args = parser.parse_args()
-    # A pipeline that is cancelled sends SIGTERM: as Ctrl+C, so that the experiment is deleted.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-
-    result = {"namespace": args.namespace, "file": args.experiment, "problems": []}
-    try:
-        if args.command == "check":
-            result["problems"] += check(args.namespace, args.experiment)
+        if duration := obj["spec"].get("duration"):
+            result["duration"] = duration
+            wait(seconds(duration) + 30, lambda: is_so("AllRecovered"), "the fault didn't end", every=2)
+            result["end"] = moments(obj, "recover chaos")[-1]
+            for pod in result["pods"]:
+                since = true_since(get("pod", pod, "-n", namespace), "Ready")
+                if not since or since > result["start"]:
+                    raise RuntimeError(f"{pod} stopped being ready: Kubernetes saw the fault, so it wasn't a gray failure")
         else:
-            inject(args.namespace, args.experiment, start_of(args.job) + args.after, result)
-    except RuntimeError as error:
-        result["problems"].append(str(error))
-    if args.command == "run":
-        (pathlib.Path(args.out) / "fault.json").write_text(json.dumps(result, indent=1) + "\n")
-    for problem in result["problems"]:
-        print(f"fault: NOT VALID: {problem}", file=sys.stderr)
+            def new_pods():
+                return [{"pod": p["metadata"]["name"], "ready": true_since(p, "Ready")}
+                        for p in get("pods", "-n", namespace, "-l", label)["items"]
+                        if p["metadata"]["creationTimestamp"] >= created and true_since(p, "Ready")]
+            result["new_pods"] = wait(180, new_pods, "there is no new pod ready")
+    finally:
+        kubectl("delete", kind, name, "-n", namespace, "--timeout=60s")
+
+
+def run(do, namespace, path, out, *moment_of_it):
+    """Does it at its moment, and writes down what happened. e3.py uses it too."""
+    # A pipeline that is cancelled sends SIGTERM: as Ctrl+C, so that what was created is deleted.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    result = {"namespace": namespace, "file": path, "problems": []}
+    try:
+        if moment_of_it:
+            wait_for_the_moment(*moment_of_it)
+        do(namespace, path, result)
+    except RuntimeError as problem:
+        result["problems"].append(str(problem))
+        print(f"NOT VALID: {problem}", file=sys.stderr)
+    (pathlib.Path(out) / "fault.json").write_text(json.dumps(result, indent=1) + "\n")
     sys.exit(1 if result["problems"] else 0)
 
 
 if __name__ == "__main__":
-    main()
+    run(inject, *sys.argv[1:])

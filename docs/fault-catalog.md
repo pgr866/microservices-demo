@@ -1078,7 +1078,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the conditions of the experiment (`kubectl get networkchaos <name> -o jsonpath='{.status.conditions}'`): `Selected` and `AllInjected`; its events; the pods of the DaemonSet against the nodes of the shop.
 
-**Fix (decided):** [`chaos/inject.py`](../chaos/inject.py), which every run uses: before the load starts, no experiment left anywhere, the namespace open, the agent on every node of the scenario, and pods for its selectors; after creating it, `AllInjected` within 15 s, or the run is not valid; and it is deleted whatever happens.
+**Fix (decided):** [`chaos/inject.py`](../chaos/inject.py), which every run uses: `AllInjected` within 15 s of creating it, or the run is not valid; and it is deleted whatever happens.
 
 ## 40. One experiment, five pods killed
 
@@ -1092,7 +1092,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the `apply chaos` lines of the controller for one experiment, more than the pods it names; `SuccessfulCreate` events of the ReplicaSet, one per kill.
 
-**Fix (decided):** one replica with the election on, the default of the chart ([`chaos-mesh-values.yaml`](../values/chaos-mesh-values.yaml)). `inject.py` counts the kills in the log of the controller against the pods of the experiment, and no experiment is left waiting for a restart.
+**Fix (decided):** one replica with the election on, the default of the chart ([`chaos-mesh-values.yaml`](../values/chaos-mesh-values.yaml)). And no experiment is left waiting for a restart: `inject.py` deletes it.
 
 ## 41. A gray failure that Kubernetes sees
 
@@ -1106,7 +1106,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** the replica, not the experiment: its `Ready` condition and its restarts during the fault, its `Unhealthy` events (`context deadline exceeded` in the readiness and the liveness).
 
-**Fix (decided):** the target of E2b, the pods that call the catalog, and nothing else. `inject.py` follows the replica while the fault is on, and a run in which it stops being ready or restarts is not valid: it caught this one 25 s in.
+**Fix (decided):** the target of E2b, the pods that call the catalog, and nothing else. At the end `inject.py` asks the replica since when it is ready: if it is after the fault began, the run is not valid.
 
 ## 42. A fault that stays on after its end
 
@@ -1120,7 +1120,7 @@ Without `istiod`, nothing in the mesh learns of a change: a new pod, one that is
 
 **Signals:** an experiment older than its duration (`kubectl get networkchaos -A`); `AllRecovered: False`; the rule itself, in the network of the pod, with `1 references` ([how to see it](https://github.com/pgr866/microservices-demo/blob/e6da8edb/chaos/README.md#by-hand)).
 
-**Fix (decided):** `inject.py` waits for `AllRecovered` up to 30 s past the duration, and the run isn't valid without it; it deletes the experiment and checks that it is gone; and the next run doesn't start while one is left. The duration stays in the object, so that the fault ends without the script. One that Chaos Mesh can't undo is let go of by force between two runs ([`campaign.py`](../campaign/campaign.py)), only because its pods are deleted right after. Before uninstalling Chaos Mesh, no experiment may be left.
+**Fix (decided):** `inject.py` waits for `AllRecovered` up to 30 s past the duration, and the run isn't valid without it; it deletes the experiment, and the campaign, before each run, any that was left. The duration stays in the object, so that the fault ends without the script. One that Chaos Mesh can't undo is let go of by force between two runs ([`campaign.py`](../campaign/campaign.py)), only because its pods are deleted right after. Before uninstalling Chaos Mesh, no experiment may be left.
 
 ## 43. Synced and healthy, with the shop down
 
@@ -1214,7 +1214,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** none in the intruder. Those of the two ends: the packets that Cilium dropped in those seconds, and whether someone who may get in does.
 
-**Fix (decided):** [`isolation/e3.py`](../isolation/e3.py) asks for a secret that it has just put in Redis, and nothing but saying it is getting in. Before and after each attempt, a control, the same pod with the identity of `cartservice`, has to get it. And each "no" needs a layer that says it: packets dropped by a NetworkPolicy on the nodes of the two ends, or a connection refused by identity in the proxy of Redis. Here it said the two things: the control hadn't got in 11 times, and no layer had stopped the others. The run isn't valid.
+**Fix (decided):** [`isolation/e3.py`](../isolation/e3.py) asks for a secret that it has just put in Redis, and nothing but saying it is getting in. Before and after each attempt, a control, the same pod with the identity of `cartservice`, has to get it. And each "no" needs packets dropped by a NetworkPolicy on the nodes of the two ends. Here neither was so: the control didn't get in, and nobody had stopped the others. The run isn't valid.
 
 ## 50. A noisy neighbor that bothers no one
 
@@ -1228,7 +1228,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** the CPU that the neighbor used against that of its node; how long the pods next to it waited for theirs.
 
-**Fix (decided):** part of the validity of a run is what it did, which stress-ng itself says at its end: a thread for each CPU of its node, and the CPU they used, 90 to 110 % of its limit or, without one, at least a quarter of the node. Asking for half of it, as at first, was tried on the wrong neighbor: one that had it all to itself but for the desktop, where a video was on, got 3.66 of 8 and wasn't valid; and in AKS the shop itself will need most of each node. And it has to reserve CPU in its file, or the `LimitRange` of B and D would give it some, and A and C none.
+**Fix (decided):** part of the validity of a run is what it did, which stress-ng itself says at its end: the CPU that it used, at least 90 % of its limit or, without one, a quarter of the node. Asking for half of it, as at first, was tried on the wrong neighbor: one that had it all to itself but for the desktop, where a video was on, got 3.66 of 8 and wasn't valid; and in AKS the shop itself will need most of each node. And its file says what it reserves, or the `LimitRange` of B and D would give it some, and A and C none.
 
 ## 51. A noisy neighbor that isn't let in
 
@@ -1242,7 +1242,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** the answer to the creation of the pod, for whoever looks at it; no pod, no CPU used, no series of it in Prometheus.
 
-**Fix (decided):** the neighbor reserves 200m, the most that B and D let in without a word about limits (ADR 0009). `e3.py` creates it in a server dry run before the load starts; if it isn't let in, the run doesn't start. The limit it got is in `fault.json`.
+**Fix (decided):** the neighbor reserves 200m, the most that B and D let in without a word about limits (ADR 0009). If it isn't let in, the run isn't valid, with the reason of the admission. The limit it got is in `fault.json`.
 
 ## 52. A noisy neighbor outside the cluster
 

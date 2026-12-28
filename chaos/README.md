@@ -6,7 +6,7 @@
 |---|---|
 | [`e2-pod-kill.yaml`](e2-pod-kill.yaml) | **E2:** kills one pod of the catalog |
 | [`e2b-gray.yaml`](e2b-gray.yaml) | **E2b, a gray failure:** for 90 s, one pod of the catalog doesn't answer those that call it, and Kubernetes sees it as healthy as ever |
-| [`inject.py`](inject.py) | Provokes one of them at its moment, looks at whether it really happened, and deletes it |
+| [`inject.py`](inject.py) | Provokes one of them at its moment, writes down when it was and whether it happened, and deletes it |
 
 With the scenario up ([`argocd/README.md`](../argocd/README.md#a-scenario)), from the root of the repo:
 
@@ -20,12 +20,11 @@ It leaves in `results/<run>/` what happened (`fault.json`) and what it cost (`mt
 
 ## What inject.py looks at
 
-`kubectl` says `created` for any experiment that is well written, even if it does nothing. So, in each run:
+`kubectl` says `created` for any experiment that is well written, even if it does nothing. So a run is only valid if:
 
-- **Before the load:** no experiment left from another run, Chaos Mesh ready on every node of the scenario, the namespace open to it ([`kustomize/components/chaos`](../kustomize/components/chaos/kustomization.yaml)) and pods to pick.
-- **Once created:** it reached its pods within 15 s, and killed no more than it says.
-- **While the gray failure is on:** its pod stays ready, without a restart.
-- **At the end:** it ended on time, and nothing of it is left.
+- the fault **reached its pod** within 15 s;
+- after a pod-kill, there is **a new pod ready**;
+- a gray failure **ended on time**, and its pod was ready all the while.
 
 If something isn't as it should be, the run ends with `NOT VALID` and the reason, and is repeated. The moment of the fault, from which every recovery time counts, is the one that Chaos Mesh writes in its log, to the millisecond.
 

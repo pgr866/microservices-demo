@@ -59,7 +59,7 @@ For 90 s, with the proxies giving up on a connection or a call to the catalog af
 
 `FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-1` starts the load and the witness, creates the experiment at minute 2 of the measurement, deletes it and leaves what it cost in `results/<run>/`. The moment is counted from the start of k6 in the pod of the witness: it fell 118.6 to 119.5 s into the measurement in every run.
 
-A script provokes it ([`chaos/inject.py`](../../chaos/inject.py)), not a `Workflow` or a `Schedule` of Chaos Mesh: their clock starts with the object and not with k6, and no one would check what follows. It also checks what can be checked before the load spends minutes on it, and a run whose fault wasn't the one asked for ends with an error. The duration of the gray failure is in its object, and not in the script: if the script dies, the fault still ends.
+A script provokes it ([`chaos/inject.py`](../../chaos/inject.py)), not a `Workflow` or a `Schedule` of Chaos Mesh: their clock starts with the object and not with k6, and no one would check what follows. A run whose fault didn't happen as it was asked for ends with an error. The duration of the gray failure is in its object, and not in the script: if the script dies, the fault still ends.
 
 ## How it fails
 

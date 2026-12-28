@@ -30,7 +30,7 @@ for folder in ("argocd", "chaos", "campaign"):
     sys.path.insert(0, str(ROOT / folder))
 import results  # noqa: E402
 import scenario  # noqa: E402
-from inject import experiments, get, iso, kubectl, seconds  # noqa: E402
+from inject import get, iso, kubectl, seconds  # noqa: E402
 
 SCENARIOS = {"a0", "a", "b", "c", "d", "c-prime"}
 IN_A_ROW = 4            # attempts in a row that fail before giving up: it is the cluster, not the run
@@ -174,12 +174,11 @@ def images(plan):
 def clean():
     """Nothing left of a run that was cut: its load would be measured with the next one (fault 53)."""
     kubectl("delete", "jobs", "--all", "-n", "k6", "--timeout=120s")
-    for left in experiments():
-        kind, name = left.split()
-        where, name = name.split("/")
-        kubectl("delete", f"{kind}.chaos-mesh.org", name, "-n", where, "--timeout=60s", check=False)
+    for left in get("podchaos,networkchaos", "-A")["items"]:
+        kind, name, where = f"{left['kind']}.chaos-mesh.org", left["metadata"]["name"], left["metadata"]["namespace"]
+        kubectl("delete", kind, name, "-n", where, "--timeout=60s", check=False)
         # Chaos Mesh keeps it until it has undone it in every pod. If it can't, by force: its pods go now, with their scenario.
-        kubectl("patch", f"{kind}.chaos-mesh.org", name, "-n", where, "--type", "merge", "-p", '{"metadata":{"finalizers":null}}', check=False)
+        kubectl("patch", kind, name, "-n", where, "--type", "merge", "-p", '{"metadata":{"finalizers":null}}', check=False)
     # And the staging of the CD, if its job was cut before it took it down.
     for s in sorted(SCENARIOS | {"staging"}):
         if scenario.get("namespace", f"boutique-{s}"):
