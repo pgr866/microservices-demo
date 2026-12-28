@@ -3,7 +3,7 @@
 # A new image of others, or another version, goes here first.
 
 # The Redis of the carts and the intruder of E3; the proxy that Istio adds to every pod; the Job of e2e/; the noisy neighbor.
-redis:8.10.2-alpine docker.io/library/redis:8.10.2-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
+redis:8.12.2-alpine docker.io/library/redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
 proxyv2:1.32.0 docker.io/istio/proxyv2:1.32.0@sha256:b8d47c6d8d6e4b3fee7ae1e6f44339ec13091c24dc07f113a35efb0141a688d0
 k6:2.3.0 docker.io/grafana/k6:2.3.0@sha256:9c2dee7f8ed74d317e4027c06a10f169b625638189de8d4555d0b3486a5aeb34
 stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d ghcr.io/colinianking/stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d@sha256:60f60a04a44b16b5325d53a12ddfc5de7ad16f24418f3de4b852277a780b5ced
