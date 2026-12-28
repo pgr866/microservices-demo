@@ -92,18 +92,18 @@ Los números son del piloto en `kind` ([nota](docs/notas/pilot.md)): dicen que s
 | 13. Argo CD | ✅ | `argocd` |
 | 14. Observabilidad | 🔄 Falta la memoria en AKS | `observability` |
 
-**Ahora: la revisión a fondo.** El usuario repasa el proyecto carpeta a carpeta hasta poder explicarlo sin mirar, y se simplifica. Va en la rama `simplify` ([PR 75](https://github.com/pgr866/microservices-demo/pull/75)); quedan los servicios (`src/`). Se cambia algo solo con un motivo. **Lo que pueda cambiar una medida se hace aquí o ya no se hace:** después se repite en `kind` el plan corto (`campaign/lab/short.toml`, ~23 min), y el piloto entero si cambia algo que se mide.
+**Ahora: la sesión 2 de Azure.** La revisión a fondo terminó el 28 de diciembre de 2026 ([PR 75](https://github.com/pgr866/microservices-demo/pull/75)): el proyecto se repasó carpeta a carpeta y se quitó lo que sobraba. Los servicios (`src/`) no entran, estaban revisados de antes. Se cambia algo solo con un motivo, y **si cambia algo que se mide,** se repite antes en `kind` el plan corto (`campaign/lab/short.toml`, ~23 min) o el piloto entero.
 
 ### Orden (decidido): en Azure no se desarrolla, se comprueba
 
 1. ✅ Todo lo que se puede en local.
 2. ✅ **Sesión de Azure 1** (5 de diciembre de 2026, 56 min de máquinas, ~0,52 €): la red, el mesh, las políticas, Chaos Mesh y las métricas funcionan sobre el Cilium gestionado. No hace falta el plan B (el Istio de AKS).
-3. **La revisión a fondo** (arriba).
+3. ✅ **La revisión a fondo** (arriba).
 4. **Sesión de Azure 2,** medio día (2-3 €), con los pasos de [`terraform/README.md`](terraform/README.md#a-session). Abajo, su lista. Al acabar, el `git tag`.
 5. **La campaña,** dos sesiones en días distintos, sin tocar nada.
 6. **La memoria.** El borrador, casi completo antes de la campaña.
 
-**Al fusionar `simplify`:** es la primera vez que corre el CD nuevo. Mirar la firma, la PR de los digests y si su CI espera aprobación. Luego `kind/up.sh`, y se puede pedir gratis el `plan` de `infra.yaml`.
+**Antes de la sesión 2** se puede pedir gratis el `plan` de `infra.yaml`, que no crea nada: su versión corta aún no ha corrido en GitHub. El CD corto sí, el 28 de diciembre: 14 imágenes firmadas en 6 min 40 s, y su PR fusionada.
 
 ### Para la sesión 2
 
@@ -214,7 +214,7 @@ Una sola batería, en k6, que entra por HTTP en `frontend`: en cada PR con las i
 
 ## Tarea 6 — CI ✅
 
-- **Todo en `ci.yaml`,** con actions fijadas por SHA o una sola orden de Docker (ADR 0035). Cuatro jobs (los 10 servicios, `shop`, `platform` y `analysis`) y un check final, `ci`: un job nuevo va en su `needs`, o no bloquea nada.
+- **Todo en `ci.yaml`,** con actions fijadas por SHA o una sola orden de Docker, y sin caché de lo que se compila (ADR 0035 y 0042). Cuatro jobs (los 10 servicios, `shop`, `platform` y `analysis`) y un check final, `ci`: un job nuevo va en su `needs`, o no bloquea nada.
 - **Bloquean:** los tests, la cobertura, las carreras de datos, la tienda entera y todo lo de `platform`. **Informan:** linter, formato, Trivy y `govulncheck`.
 - **`ci/check.sh`** llama a cada herramienta y se para en la primera que dice que no. Un escenario nuevo va en sus listas `holds`.
 - **Nadie actualiza las versiones fijadas:** se hace a mano. Redis 8.10.2 tiene 16 vulnerabilidades altas y hay una 8.12.2: se cambia en dos PR, primero la copia (`ci/mirrors.txt`), que firma el CD, y luego quien la usa.

@@ -1,6 +1,6 @@
 # The CI of the ten services
 
-The first half of Task 6: every pull request says by itself whether the ten services are still fine. Here, how it is organized so that five languages don't need five pipelines, what blocks a pull request and what only informs, what a cache saves once measured, and where a CI is green without having checked anything. The workflow is [`ci.yaml`](../../.github/workflows/ci.yaml); the decisions and the actions that were left out, in [ADR 0014](../adr/0014-the-ci-of-the-services.md) and [ADR 0035](../adr/0035-a-ci-of-actions.md). The images, the whole shop and the manifests are the second half, in [ci-platform.md](ci-platform.md).
+The first half of Task 6: every pull request says by itself whether the ten services are still fine. Here, how it is organized so that five languages don't need five pipelines, what blocks a pull request and what only informs, why nothing that is compiled is kept, and where a CI is green without having checked anything. The workflow is [`ci.yaml`](../../.github/workflows/ci.yaml); the decisions and the actions that were left out, in ADR [0014](../adr/0014-the-ci-of-the-services.md), [0035](../adr/0035-a-ci-of-actions.md) and [0042](../adr/0042-a-ci-without-a-cache-of-what-is-compiled.md). The images, the whole shop and the manifests are the second half, in [ci-platform.md](ci-platform.md).
 
 ## What it is
 
@@ -22,13 +22,13 @@ The first half of Task 6: every pull request says by itself whether the ten serv
 
 The stage `test` has the least coverage of the service too. A service of a sixth language would be those files, an entry in the matrix and, in `.github/reviewdog.yaml`, how to read its linter.
 
-**A check that fails doesn't fail there.** A `docker build` gives either its files or an error, never both. With the tests run the usual way, there would be a report every time except when a test fails. So each command leaves its exit code in a file and the stage always ends well. The stages with a name (`test`, `lint`, `race`, `format-check`, `vulncheck`) read that file and do fail. They are the ones that people use, and the next steps of the job: each one is an action that builds its stage, which finds the work done and only gives the verdict. There are no scripts in the workflow ([ADR 0035](../adr/0035-a-ci-of-actions.md)).
+**A check that fails doesn't fail there.** A `docker build` gives either its files or an error, never both. With the tests run the usual way, there would be a report every time except when a test fails. So each command leaves its exit code in a file and the stage always ends well. The stages with a name (`test`, `lint`, `race`, `format-check`, `vulncheck`) read that file and do fail. They are the ones that people use, and the next steps of the job: each one is the `docker build` of its stage, which finds the work done and only gives the verdict. There are no scripts in the workflow.
 
 **One run of the tests** gives the report and the coverage. They were two stages that ran them twice.
 
-**Always the ten,** not only those that a pull request touches. It takes as long as the slowest one, about a minute, and the machines are free for a public repository. A filter of paths saves that minute and brings two ways of failing without a word: a path that nobody thought of, and a required check that never runs and leaves the pull request waiting for good.
+**Always the ten,** not only those that a pull request touches. It takes as long as the slowest one, less than the whole shop, and the machines are free for a public repository. A filter of paths saves that minute and brings two ways of failing without a word: a path that nobody thought of, and a required check that never runs and leaves the pull request waiting for good.
 
-**`main` runs it too,** to see the result of the merge and to leave its cache to the pull requests that come after.
+**`main` runs it too,** to see the result of the merge, and to leave to the pull requests that come after what `platform` keeps ([ci-platform.md](ci-platform.md#what-it-takes)).
 
 ## What blocks and what informs
 
@@ -36,9 +36,8 @@ The stage `test` has the least coverage of the service too. A service of a sixth
 |---|---|
 | A test that fails, or a service that doesn't compile | What the linter finds |
 | Not one test run | A file without format |
-| The coverage under the minimum of the service | |
+| The coverage under the minimum of the service | A known vulnerability that the code in Go reaches |
 | A data race in Go: two goroutines that use the same memory at once | |
-| A service of `src/` that nobody checked | A known vulnerability that the code in Go reaches |
 
 **The race detector** is the tests again with `-race`, in a stage of their own. It needs a C compiler, which the Alpine image doesn't bring. It works on Alpine: it was checked with a race made on purpose, which the normal tests pass.
 
@@ -46,23 +45,13 @@ The stage `test` has the least coverage of the service too. A service of a sixth
 
 **Whoever opens the pull request sees** a check for each service; what the linter says, next to the code; the stage that failed, with the reason in the log of its step; and, in the summary of the run, the tests that failed and the tables of the images and of the platform. The CI writes no comments, so it doesn't need permission to write: it can only read, also when a pull request brings code of somebody else.
 
-## The cache, measured
+## Nothing that is compiled is kept
 
-Each runner starts empty, so what Go compiles and Gradle downloads is lost every time. Those folders are cache mounts of the Dockerfile: Docker keeps them on the machine, outside the image, and nothing saves them between runs by itself. An action takes them out of Docker and GitHub keeps them.
+Each machine starts empty, so what Go compiles and Gradle downloads is done again every time. Until 28 December 2026 two actions kept it: one took those folders out of Docker and put them back, and the other one saved them in GitHub. They went ([ADR 0042](../adr/0042-a-ci-without-a-cache-of-what-is-compiled.md)):
 
-| | Without cache | With cache |
-|---|---|---|
-| The whole CI | 100 to 110 s | 57 to 83 s |
-| A service in Go, the slowest ones | 70 to 107 s | 36 to 52 s |
-| `adservice` (Java) | 59 to 72 s | 52 to 72 s |
-| Node, Python and .NET | 25 to 61 s | The same |
-
-- **In Go it takes away half,** all of it compiling: the tests, the linter and the race detector compile the same libraries.
-- **In Java it saves a failure, and next to no time.** Without it, `adservice` was red in two of the first three runs with nothing wrong: Maven Central refused the download, with too many requests (429).
-- **In Node, Python and .NET it isn't there.** Taking the cache out and in costs the ~10 s that it saves.
-- **Docker's layers aren't kept either.** They take little to make again: what Go downloads, under a second; what npm and pip install, 4 to 9 s.
-- **They are small:** 0.5 GB for the five services, of the 10 GB that GitHub gives to a repository. The key is made of the files that fix the dependencies, so the same thing is never saved twice. What nobody uses for a week is deleted.
-- **A pull request doesn't see the cache of another one,** only its own and that of `main`. With a CI that only ran on pull requests, each one would begin without it. The lab ones did.
+- **What they saved no longer decided anything.** They halved the time of a service in Go, when the services were the whole CI. Since the job `shop` exists, that one decides how long the CI takes, and half a minute less in a service changes nothing. In `shop` they did help: without them the CI takes about 4 min, and not 2 and a half. It is the price.
+- **In `adservice` they avoided a failure.** Maven Central refused the download (429, too many requests) in two of the first three runs, on 4 December. The CD builds with no cache, and it has never happened in its 12 runs. If it comes back, the job is run again.
+- **They were the hardest part of the workflow to explain,** and more than half of what was cut from it that day.
 
 ## Where a CI is green without having checked anything
 
@@ -90,11 +79,10 @@ Four lessons come out of it:
 1. **A check is worth what it does when something is wrong.** All of these were green with the code as it is. Only breaking it says which of them check anything.
 2. **Who shows isn't who decides.** A report can have a format that it doesn't understand or a case that it doesn't know. An exit code is 0 or it isn't.
 3. **Nothing found and nothing looked at look the same.** Something that has to be found every time tells them apart.
-4. **A cache is measured.** Put in the ten by habit, it would have done nothing in five of them.
+4. **A cache is measured, and measured again.** Put in the ten by habit, it would have done nothing in five of them. And where it did, it stopped being worth it when something else became the slowest.
 
 ## What it doesn't see
 
-- **The workflow that is still apart** (Helm, inherited from Google) only runs when its files change, so `ci` can't wait for it. It goes with what it checks, as that of Terraform did.
 - **Whether the ten work together.** Each one is tried alone, with copies of the contracts of the others: that is the second half.
 - **A minimum of coverage that is lowered** in the same pull request that needs it, or a test that is deleted. That is for whoever reviews it.
 

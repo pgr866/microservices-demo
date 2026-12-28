@@ -1,6 +1,6 @@
 # 0035. A CI of actions, with no scripts inside
 
-- Status: Accepted; nobody checks that every job is waited for, nor that every service is in the matrix, since [0038](0038-the-tools-check-and-sign.md)
+- Status: Accepted; nobody checks that every job is waited for, nor that every service is in the matrix, since [0038](0038-the-tools-check-and-sign.md); the stages and the images are built with a command, and not with an action, since [0042](0042-a-ci-without-a-cache-of-what-is-compiled.md)
 - Date: 2026-12-22
 
 ## Context
