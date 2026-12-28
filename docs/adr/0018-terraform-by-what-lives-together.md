@@ -1,6 +1,6 @@
 # 0018. Terraform: a folder for what lives and dies together, and no plan in the pull requests
 
-- Status: Accepted
+- Status: Accepted; the tests went on 2026-12-28: they said that the files say what they say, and the author reads the plan
 - Date: 2026-12-04
 
 ## Context

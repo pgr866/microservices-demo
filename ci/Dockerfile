@@ -26,7 +26,7 @@ COPY --from=helm /usr/local/bin/helm /usr/local/bin/
 COPY --from=ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e /kubeconform /usr/local/bin/
 # Bad practices in the manifests.
 COPY --from=stackrox/kube-linter:v0.8.3@sha256:f2bfce7879206d32f69ab6572c376f916643f54ca291ac38cf7d01ef591ff3f9 /kube-linter /usr/local/bin/
-# The policies of Kyverno, without Kyverno. The version of argocd/scenarios/templates/kyverno.yaml.
+# The policies of Kyverno, without Kyverno. The version of argocd/tools/templates/kyverno.yaml.
 COPY --from=ghcr.io/kyverno/kyverno-cli:v1.20.0@sha256:bd2b8b7c9d550ecf04e0bacaf351adce2f82ce67fd3f291075edcee7f8ab4ab4 /ko-app/kubectl-kyverno /usr/local/bin/kyverno
 # The rules of Prometheus.
 COPY --from=prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 /bin/promtool /usr/local/bin/

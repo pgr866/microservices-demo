@@ -52,9 +52,4 @@ If something comes out empty, ask Prometheus whom it can't read: port 9090 of `s
 
 ## Take the results out
 
-Prometheus loses everything with its pod. The campaign takes out each run by itself; by hand:
-
-```sh
-kubectl port-forward -n monitoring svc/kube-prometheus-stack-prometheus 9090 &
-python3 observability/export.py --since 2h --out results/<session>
-```
+Prometheus loses everything with its pod. The campaign takes out each run by itself, with [`export.py`](export.py).

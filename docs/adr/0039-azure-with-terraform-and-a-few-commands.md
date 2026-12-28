@@ -25,7 +25,7 @@ Around some 300 lines of Terraform there were 3,500 of scripts: the questions of
 
 **The net is one command,** `systemd-run`, that runs `terraform destroy` at a time ([the steps](../../terraform/README.md#a-session)). There won't be another one in GitHub.
 
-**The questions go, and their answers stay** ([`azure-session-1.json`](../notas/azure-session-1.json)). The short round of the second session tries almost all that they asked: the four scenarios, the faults, the neighbor and the intruder. Its scripts refuse a run that isn't what was asked for.
+**The questions go, and their answers stay** in [the note of the session](../notas/azure-session.md#what-aks-answered) and, one by one, [in git](https://github.com/pgr866/microservices-demo/blob/e6da8edb/azure/answers/aks-2026-12-05.json). The short round of the second session tries almost all that they asked: the four scenarios, the faults, the neighbor and the intruder. Its scripts refuse a run that isn't what was asked for.
 
 **The bootstrap stays, with half of its lines:** `az` leaves as it is what is already there, so it isn't asked first.
 

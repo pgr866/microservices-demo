@@ -110,6 +110,6 @@ Each one was provoked, over a copy of the repository or in pull requests that we
 
 ## Pending
 
-- **What each version of a tool needs by hand.** Nothing updates `ci/Dockerfile`, as nothing updates the actions (Renovate isn't installed, [ci.md](ci.md)). The version of `kubectl` follows the cluster, that of Helm follows Argo CD and that of the policies follows Kyverno.
+- **What each version of a tool needs by hand.** Nothing updates `ci/Dockerfile`, as nothing updates the actions ([ci.md](ci.md)). The version of `kubectl` follows the cluster, that of Helm follows Argo CD and that of the policies follows Kyverno.
 - **The render of AKS,** with the component of its images, when it exists (Task 10).
 - **Terraform** is in `platform` too (done): what it checks, and what that is worth, in [terraform.md](terraform.md#what-can-be-known-without-creating-anything).

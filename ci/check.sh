@@ -91,7 +91,7 @@ echo "Azure $azure, agents $agents, the shop and the neighbor $shop: $((azure + 
 step "The rules of Prometheus"
 kubectl label --local -f observability/rules.yaml ci- -o json | jq .spec | promtool check rules --lint=none
 
-step "Terraform: its format, what the provider says, and its tests"
+step "Terraform: its format, and what the provider says"
 terraform fmt -check -recursive terraform
 export TF_PLUGIN_CACHE_DIR=$CACHE/terraform CHECKPOINT_DISABLE=1
 mkdir -p "$TF_PLUGIN_CACHE_DIR"
@@ -99,7 +99,6 @@ for folder in terraform/{budget,cluster,argocd}; do
   export TF_DATA_DIR=$OUT/$folder
   terraform -chdir="$folder" init -backend=false -input=false -lockfile=readonly > /dev/null
   terraform -chdir="$folder" validate -no-color
-  [[ ! -d $folder/tests ]] || terraform -chdir="$folder" test -no-color
 done
 
 step "The scripts of k6, and the plans of the campaign"

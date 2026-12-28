@@ -116,7 +116,7 @@ One thing at a time in kind, each question asked alone, and then put back:
 
 ## The first session
 
-On 5 December 2026, in the afternoon, from this computer: two hours were kept free, and the machines were on for 56 minutes. The answers are in [`azure-session-1.json`](azure-session-1.json).
+On 5 December 2026, in the afternoon, from this computer: two hours were kept free, and the machines were on for 56 minutes. [The answers, one by one](https://github.com/pgr866/microservices-demo/blob/e6da8edb/azure/answers/aks-2026-12-05.json).
 
 ### How it went
 

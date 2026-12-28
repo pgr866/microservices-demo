@@ -119,17 +119,16 @@ The log of a job of a public repository is read by anybody. GitHub hides in it t
 | What | With what | What it is worth |
 |---|---|---|
 | Each argument exists, and has a value that it takes | `terraform validate`, with the exact provider | It is the provider itself that says it. The first time it found a missing one |
-| It says what was decided | `terraform test`, with an Azure that isn't there | That nobody undoes it without noticing: the taint, the zone, that nothing updates itself |
-| What can't be had is refused | The same, asking for it | That the message comes before the plan, and not after ten minutes of creating |
+| What can't be had is refused | The plan itself: [`limits.tf`](../../terraform/cluster/limits.tf) and the checks of each variable | That the message comes before anything is created, and not after ten minutes |
 | The bootstrap can run twice | The script itself, with an `az` that only remembered (until 27 December 2026, [ADR 0038](../adr/0038-the-tools-check-and-sign.md)) | That the second time it creates nothing, and that it gives those permissions and no others |
 | It fits | What is reserved in the fullest machine of the shop, added up ([`ci/check.sh`](../../ci/check.sh)) | That no pod stays waiting. Checked against a real scheduler |
 | Argo CD goes up and down | `kind` | All of it: it is the same module |
 
-**An Azure that isn't there says yes to everything.** Those tests compare what is written with what we decided, and both were written by the same people. They say nothing of whether Azure would take it. What they are for is the day that somebody changes a line.
+**An Azure that isn't there says yes to everything.** Until 28 December 2026 there were also [tests](https://github.com/pgr866/microservices-demo/blob/e6da8edb/terraform/cluster/tests/cluster.tftest.hcl) (`terraform test`) with one: they compared what is written with what we decided, and both were written by the same people. They said nothing of whether Azure would take it, and the author reads the plan before approving it.
 
-**Trivy or checkov.** Both look for known mistakes in Terraform, and neither was very useful. Trivy found five things and checkov twenty, all of them decided: without paid extras, with the door of the cluster on the internet because GitHub has to reach it. Then eight real mistakes were put in, one by one. Trivy noticed two, checkov four, and neither of them the cluster as the owner of everything, a public address on each machine, or the back door that runs commands. Those are in the tests now. Trivy stayed until 27 December 2026 ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)): it had never found anything else. `tflint` stays out: what it adds is style, and it stopped with an error in one of our lines.
+**Trivy or checkov.** Both look for known mistakes in Terraform, and neither was very useful. Trivy found five things and checkov twenty, all of them decided: without paid extras, with the door of the cluster on the internet because GitHub has to reach it. Then eight real mistakes were put in, one by one. Trivy noticed two, checkov four, and neither of them the cluster as the owner of everything, a public address on each machine, or the back door that runs commands. Trivy stayed until 27 December 2026 ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)): it had never found anything else. `tflint` stays out: what it adds is style, and it stopped with an error in one of our lines.
 
-**Given an empty folder, `validate`, the tests and Trivy say that everything is fine.**
+**Given an empty folder, `validate` and Trivy say that everything is fine.**
 
 ## Tried on kind
 
@@ -177,7 +176,7 @@ On 4 December 2026, with the author signed in and the second factor. The bootstr
 | `destroy` ends well | It speaks of the state. What was made apart stays | The groups are asked what they have |
 | What has to last is in the folder of the cluster | It goes with the first `destroy` | Whoever reads the plan |
 | Two folders with the same state | Each one takes the other's things for leftovers | Each state has the name of its folder |
-| Nothing is said of the updates of the system | Azure renews each machine every week, with the shop on it | It is off, and a test says so |
+| Nothing is said of the updates of the system | Azure renews each machine every week, with the shop on it | It is off |
 | Nothing is said of how many pods fit in a machine | 250, and a quarter of its memory kept for them | It is written |
 | Nothing is said of the disk of the system | One apart, slower and paid for | The cache of the machine |
 | A range of versions for the provider | The one that is in the file of fingerprints goes on being used, until somebody updates it | The version has to be a single one |
@@ -196,7 +195,7 @@ On 4 December 2026, with the author signed in and the second factor. The bootstr
 
 Over a copy, and five of them in a pull request that was closed. The eight that were asked for, each with its reason in the message: the pool without its taint, a machine of the B series, more than 6 CPUs, more than 4 of a family, a region that isn't offered, the updates on, the registry with the cluster, a provider that isn't fixed and a permission too many.
 
-**Nine passed the first time,** and had a check of their own until 27 December 2026 ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)); those in the tests of Terraform, and the number of an account, still do: the provider that isn't fixed (it looked at the file of fingerprints, which still had the good version), the state of a folder in that of another, another patch of Kubernetes than in kind, other addresses for the pods, the 250 pods by default, the drivers of disks on, the cluster that is paid for, GitHub trusted from a job without the environment, and the number of an account in a file.
+**Nine passed the first time,** and had a check of their own until 27 December 2026 ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)); the number of an account still does: the provider that isn't fixed (it looked at the file of fingerprints, which still had the good version), the state of a folder in that of another, another patch of Kubernetes than in kind, other addresses for the pods, the 250 pods by default, the drivers of disks on, the cluster that is paid for, GitHub trusted from a job without the environment, and the number of an account in a file.
 
 **And what nobody notices:**
 

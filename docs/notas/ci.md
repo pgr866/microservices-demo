@@ -102,8 +102,8 @@ Four lessons come out of it:
 
 An action is code of somebody else that runs in the CI. A tag like `v3` can be moved to another code at any moment, and the SHA of a commit can't. It isn't theory: in March 2025 the tag of `reviewdog/action-setup`, which this CI uses, was moved for some hours to [a version that printed the secrets](https://github.com/advisories/GHSA-qmg3-hpqr-gqvc) of whoever used it.
 
-A fixed SHA gets old by itself, so somebody has to update it. Renovate, a bot that opens pull requests with the new versions, understands this form: run here only to read, it found the SHA and the version of each action. **But it isn't installed in this repository:** it has its configuration, inherited from Google, and it has never opened a pull request.
+A fixed SHA gets old by itself, so somebody has to update it. **Here, by hand.** There is a bot for it, Renovate, which opens pull requests with the new versions and understands this form. The repository had its configuration, inherited from Google, but not the bot: it went on 28 December 2026.
 
 ## Pending
 
-- **Renovate.** Before installing it: the configuration that it inherits merges by itself the minor updates whose checks pass, and here what is in `main` is deployed. It can't read the header of the `requirements.txt` of the two Python services either (the option `-o`).
+- **A bot for the versions** (Renovate). Before installing it: it shouldn't merge anything by itself, since what is in `main` is deployed, and it can't read the header of the `requirements.txt` of the two Python services (the option `-o`).

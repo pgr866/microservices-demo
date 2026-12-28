@@ -1404,7 +1404,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 - **And it refused one of its writes:** «DENIED: permission_denied: write_package». The run stopped there, as it has to: nothing was signed, and the ten images of the shop stayed in the registry, unsigned.
 - **Not a missing login:** with none, and with a false one, GitHub refuses before, when the tool asks for its pass (tried from this computer).
 
-**What it would cost:** a CD that stops at each image of others that appears for the first time, when Renovate updates one or a new one is added to B and D.
+**What it would cost:** a CD that stops at each image of others that appears for the first time, when one is updated or a new one is added to B and D.
 
 **Signals:** the error on a write, not on the pass; the package listed on the page of the owner, with no version in it.
 

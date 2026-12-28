@@ -263,9 +263,8 @@ def export(where):
     time.sleep(max(0, scenario.when(end["end"]) + LATE - time.time()))
     for _ in range(3):
         with contextlib.suppress(RuntimeError), prometheus() as url:
-            done = subprocess.run([sys.executable, str(ROOT / "observability/export.py"), "--prometheus", url, "--start", begin["deploy"],
-                                   "--end", end["end"], "--namespace", f"boutique-{begin['scenario']}", "--out", str(where / "prometheus")],
-                                  capture_output=True, text=True)
+            done = subprocess.run([sys.executable, str(ROOT / "observability/export.py"), url, f"boutique-{begin['scenario']}",
+                                   begin["deploy"], end["end"], str(where / "prometheus")], capture_output=True, text=True)
             if done.returncode == 0:
                 return
             say(f"{where.name}: not exported: {done.stderr.strip()[-300:]}")
