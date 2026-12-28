@@ -23,7 +23,7 @@
 
 **The stages are built with `docker build`, almost as in the README of each service, and the ten images with `docker compose build`,** the same command as in the CD.
 
-**The linter is one more stage,** `lint`, as the format and `govulncheck` are: it only informs. The three have the same shape.
+**What the linter says is printed in its step,** with a `cat` of what the stage `reports` left. Its stage, `lint`, isn't built as those of the format and `govulncheck` are: as each service has a finding left on purpose, it always fails, and it left ten errors in every run that only said «exit code 1». It was tried.
 
 **When the shop fails, the log of each service is printed on the page of the run,** and not kept in a file to download.
 
@@ -33,7 +33,7 @@
 
 - **Between one and two minutes** in each pull request, all of them in `shop`.
 - **What avoided a refused download in `adservice`.** Maven Central said no (429) in two of the first three runs of the CI, on 4 December. The CD, which has never had a cache, has built the images 12 times without it. If it happens, the job is run again; if it happens often, the cache comes back, only for `adservice`.
-- **What the linter says, next to the code.** It is in the log of its step. As each service has a finding left on purpose, that step is marked as failed in the ten, with the job in green.
+- **What the linter says, next to the code.** It has to be looked for in the log of its step.
 
 ## Consequences
 

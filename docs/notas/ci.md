@@ -6,7 +6,7 @@ The first half of Task 6: every pull request says by itself whether the ten serv
 
 - **A workflow** is a file with jobs; **a job** runs on a machine of its own, new each time (a *runner*), and is **a check** of the pull request, green or red.
 - **A matrix** is one job written once and run with different values: here, ten services at the same time.
-- **A step** is each thing that a job does. The job is red if one of them ends with an exit code other than 0, unless that step says `continue-on-error`: then the step is marked as failed, and the job stays green. That is what only informs.
+- **A step** is each thing that a job does. The job is red if one of them ends with an exit code other than 0, unless that step says `continue-on-error`: then the page of the run shows an error, and the job stays green.
 - **A required check** is one without which GitHub doesn't let anyone merge. That is the only thing that blocks. A red check that isn't required is a notice.
 
 ## How it is organized
@@ -32,7 +32,7 @@ The stage `test` has the least coverage of the service too. A service of a sixth
 
 ## What blocks and what informs
 
-| Blocks: the job red | Only informs: the step marked, and the job green |
+| Blocks: the job red | Only informs: the job green |
 |---|---|
 | A test that fails, or a service that doesn't compile | What the linter finds |
 | Not one test run | A file without format |
@@ -64,7 +64,7 @@ Each of these was provoked, with pull requests that were closed without merging.
 | A service without tests, in Go, Java or .NET | Exit code 0: there was nothing to fail. Node and Python do complain | The coverage: without tests it is 0, or there is none |
 | Nothing in the file of the coverage, or a word | Compared as text, a word is more than 70 | It has to be a number |
 | A test that fails | No report, if it fails inside `docker build` | The exit code goes in a file |
-| A linter that doesn't run | No findings | Its step, which is marked as failed. But in the ten it already is, for the finding left on purpose: the log tells one from the other |
+| A linter that doesn't run | No findings | Nobody, by the author's decision: its step only prints what it said. The finding left on purpose in each service would be missing |
 | A new directory in `src/` that nobody put in the matrix, or a service that went out of it | The others, all green | Nobody since 27 December 2026 ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)): the ten are there, and there won't be more |
 | The last job without `if: always()`, with eight services in red | It is skipped, and [GitHub takes a skipped check as passed](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions) | It always runs, and only accepts jobs that ended well |
 | Tests that Go remembers from an earlier run, with its cache kept | `ok (cached)`, without running them | `-count=1` |
