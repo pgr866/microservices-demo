@@ -1,7 +1,4 @@
-# One k6 process of one run, as a Job in the namespace k6: run.sh fills the ${...} with envsubst and
-# creates it, once per role (load, witness...). A Job and not a bare pod: its pod is created again
-# if its node goes before it starts, and the Job keeps the outcome after the pod is gone. Not
-# retried: a run that failed is a result.
+# One k6 of one run: run.sh fills in the ${...} and creates it, once for the load and once for the witness.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -10,20 +7,19 @@ metadata:
     app.kubernetes.io/part-of: k6
     k6-run: ${RUN}
 spec:
+  # Never tried again: a run that failed is a result.
   backoffLimit: 0
+  # If run.sh dies and doesn't delete it.
   ttlSecondsAfterFinished: 3600
   template:
     metadata:
       labels:
-        # The canonical service of the pod in Istio's metrics (source_canonical_service): the
-        # recording rules of the witness select it by this name (observability/rules.yaml).
         app: ${ROLE}
         k6-run: ${RUN}
     spec:
       restartPolicy: Never
-      # The carga pool (kind/cluster.yaml; Task 7 in AKS), apart from the shop it measures and from
-      # the tools that read the metrics. The toleration lets it onto the node, whose taint keeps
-      # every other pod off, and the nodeSelector sends it there: it takes both (fault 32).
+      # On the machine of the load, apart from the shop. It takes both: the toleration lets it in, and the
+      # nodeSelector sends it there (fault 32).
       nodeSelector:
         pool: carga
       tolerations:
@@ -41,9 +37,7 @@ spec:
       containers:
         - name: k6
           image: grafana/k6:2.3.0@sha256:9c2dee7f8ed74d317e4027c06a10f169b625638189de8d4555d0b3486a5aeb34
-          # No progress bar. The lines of the witness (console.log) as they are, on stdout, and the
-          # summary after them; k6's own messages on stderr, in the same log of the pod. Its metrics,
-          # also to Prometheus, as they happen (remote write, below).
+          # The lines of the witness go to the log as they are, which collect.py reads, and the metrics to Prometheus.
           args:
             - run
             - --quiet
@@ -54,8 +48,7 @@ spec:
             - ${SCRIPT}
           workingDir: /scripts/k6
           env:
-            # The Service of frontend of the scenario under test, by its full name, from the
-            # namespace of k6; never the public entry, which would add the Gateway, DNS and TLS.
+            # Straight to the frontend of the scenario, never through the public entrance, which would add its own time.
             - name: BASE_URL
               value: http://frontend.${TARGET}.svc.cluster.local
             - name: NAMESPACE
@@ -68,28 +61,20 @@ spec:
               value: ${WARMUP}
             - name: DURATION
               value: ${DURATION}
-            # Empty unless set: the ceiling of virtual users of lib/run.js, and the steps of the
-            # calibration (calibrate.js).
-            - name: MAX_VUS
-              value: "${MAX_VUS}"
+            # Only for calibrate.js; empty, its own values.
             - name: RATES
               value: "${RATES}"
             - name: STEP
               value: "${STEP}"
             - name: STOP
               value: "${STOP}"
-            # k6 pushes its metrics to Prometheus every 5 s, each sample with the time it was taken,
-            # and the labels of lib/run.js: the namespace of the scenario, the run and the role.
             - name: K6_PROMETHEUS_RW_SERVER_URL
               value: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/write
-            - name: K6_PROMETHEUS_RW_PUSH_INTERVAL
-              value: 5s
-            # The latency as a native histogram, with buckets ~9 % apart from each other, which
-            # Prometheus can add across pods and runs and compute a percentile over any window: not
-            # the percentiles k6 computes itself, since the run started (fault 37).
+            # The latency as a histogram, from which Prometheus gets the p95 of any minute. By default k6 sends
+            # percentiles already computed, which can't be added up (fault 37).
             - name: K6_FEATURES
               value: native-histograms
-            # When the run ends, its series end too, instead of keeping their last value for 5 min.
+            # Its series end with the run, instead of keeping their last value for 5 min.
             - name: K6_PROMETHEUS_RW_STALE_MARKERS
               value: "true"
           securityContext:
@@ -98,9 +83,7 @@ spec:
             capabilities:
               drop:
                 - ALL
-          # Fixed, and the same whatever the scenario (run.sh sets them per role). It may use the same CPU as
-          # always, and reserves more than it has ever used, not all that it may: in AKS its machine has
-          # 2 CPUs and the tools are on it too (ADR 0017). What is reserved is what it gets if the CPU runs out.
+          # The same for every scenario (run.sh).
           resources:
             requests:
               cpu: ${RESERVED}
@@ -113,8 +96,7 @@ spec:
               mountPath: /scripts
               readOnly: true
       volumes:
-        # The scripts in the layout of the repo, so that their imports work as they do there:
-        # k6/lib/mix.js imports ../../e2e/lib/shop.js. ConfigMap keys have no folders.
+        # A ConfigMap has no folders: here each script goes back to its own, so that their imports work.
         - name: scripts
           projected:
             sources:
@@ -131,8 +113,6 @@ spec:
                       path: k6/lib/run.js
                     - key: mix.js
                       path: k6/lib/mix.js
-                    - key: fixed-vus.js
-                      path: k6/lab/fixed-vus.js
               - configMap:
                   name: shop-lib
                   items:

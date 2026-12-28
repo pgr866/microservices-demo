@@ -1,7 +1,4 @@
-{{- if .Values.production }}
-# By HTTPS, to the frontend of the scenario that plays production, which lets the entrance reach it from another namespace
-# (a ReferenceGrant, ../kustomize/components/entrance). With none, as in the campaign, the entrance sends nowhere: what comes
-# from the internet doesn't reach what is measured.
+# By HTTPS, to the frontend of production, which lets it in (kustomize/overlays/production/reference-grant.yaml).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -13,13 +10,10 @@ spec:
   rules:
     - backendRefs:
         - name: frontend
-          namespace: {{ .Values.production }}
+          namespace: boutique-production
           port: 80
 ---
-{{- end }}
-{{- if or (not .Values.aks) .Values.production }}
-# By plain HTTP, to the same address by HTTPS. A route that is more precise wins over this one: that of cert-manager, for
-# the file that Let's Encrypt asks for.
+# By HTTP, to the same address by HTTPS.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -34,4 +28,3 @@ spec:
           requestRedirect:
             scheme: https
             statusCode: 301
-{{- end }}

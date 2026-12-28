@@ -1,25 +1,20 @@
-# What goes out when something is merged into main: the ten images of the shop and the four of others that run next to them
-# in B and D, built once, tried with the shop, scanned in the registry of GitHub, and signed with the list of what each one
-# carries, all of them or none (ci/publish.py). What it publishes is only used where a signature is asked for: Kyverno, in B
-# and D, believes this job and nobody else (kustomize/policies/verify-images.yaml). Then another job opens the pull request
-# that takes those images to git, by their digest (ci/propose.py): its CI waits for the author's approval, and merging it is
-# the approval to deploy them. docs/notas/cd.md tells how and why.
+# What goes out when something of an image is merged into main: the images, built once, tried, scanned and signed, all of them or
+# none; and then the pull request with their digests, whose merge is the approval to deploy them (ci/README.md, docs/notas/cd.md).
 #
 #   gh workflow run cd.yaml           # to build again with the same code: what cures most vulnerabilities
 name: CD
 on:
   push:
     branches: [main]
-    # Only when what goes into an image changes, or how it is checked: every build gives other digests, also with the same
-    # code, and each one is a signature more in a public log. Never the component of the images: merging the pull request
-    # that this workflow opens would build again, and open another one, for ever.
+    # Only what goes into an image, or how it is checked. Never the component of the images: merging the pull request that this
+    # opens would build again, for ever.
     paths:
       - src/**
       - e2e/**
-      - ci/mirrors.toml
+      - ci/mirrors.txt
       - ci/Dockerfile
-      - ci/images.py
-      - ci/publish.py
+      - ci/scan.sh
+      - ci/publish.sh
       - .github/workflows/cd.yaml
   workflow_dispatch:
 
@@ -33,26 +28,25 @@ concurrency:
 jobs:
   images:
     name: images
-    # Who signs is this workflow at its branch, and Kyverno believes only main: from another one it would sign in vain, and
-    # it doesn't push either.
+    # Kyverno believes only the signature of main.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
-      # To push to the registry of GitHub, in the packages of this repository.
+      # To push to the registry of GitHub.
       packages: write
-      # To ask GitHub for the paper that says who this job is, which Sigstore turns into a certificate to sign. It doesn't
-      # get into Azure: Azure believes only the environment azure, and this job has none.
+      # To ask GitHub for the paper that says who this job is, which signs the images.
       id-token: write
+    outputs:
+      component: ${{ steps.publish.outputs.component }}
     env:
       IMAGES: ghcr.io/${{ github.repository_owner }}/boutique
     defaults:
       run:
         shell: bash
     steps:
-      # The only code of others next to the paper that signs as us: no action that could sign anything else, and no cache
-      # that another job left.
+      # The only code of others next to the paper that signs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -73,31 +67,43 @@ jobs:
         run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
 
       - name: Push, scan, and sign if every one passes
-        run: python3 ci/publish.py --summary "$GITHUB_STEP_SUMMARY"
+        id: publish
+        run: |
+          ci/publish.sh
+          { echo "component<<END"; cat kustomize/components/images-ghcr/kustomization.yaml; echo END; } >> "$GITHUB_OUTPUT"
 
   digests:
     name: digests
-    # Once the images are signed, and in a job of its own: who may write in the repository doesn't sit next to the paper that
-    # signs, nor this paper next to who may push images.
+    # In a job of its own: who may write in the repository doesn't sit next to the paper that signs.
     needs: images
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      # To push the branch cd/images; main takes nothing but pull requests, from nobody.
+      # To push the branch cd/images.
       contents: write
-      # To open the pull request with the component of the images, or to bring it up to date. Its CI GitHub creates, and
-      # holds until the author approves it.
+      # To open the pull request, or to bring it up to date.
       pull-requests: write
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: The pull request with the images that were signed
+      - name: The digests of what was signed
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 ci/propose.py "${GITHUB_SHA::12}" --summary "$GITHUB_STEP_SUMMARY"
+          COMPONENT: ${{ needs.images.outputs.component }}
+        run: echo "$COMPONENT" > kustomize/components/images-ghcr/kustomization.yaml
+
+      # Merging it is the approval to deploy them (ADR 0024 and 0028). Its CI waits until the author presses «Approve workflows
+      # to run», because a workflow opened it.
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          branch: cd/images
+          commit-message: The images that the CD signed from ${{ github.sha }}
+          title: The images that the CD signed from ${{ github.sha }}
+          body: |
+            The ten images of the shop, by the digest that the CD signed in [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+
+            - **Merging it is the approval to deploy them.** Argo CD takes them to production, if there is one, and to each scenario that is deployed from then on.
+            - Its CI waits for an approval: «Approve workflows to run».
+            - To go back, revert it.

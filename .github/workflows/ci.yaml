@@ -69,7 +69,7 @@ jobs:
           dockerfile: src/${{ matrix.service }}/Dockerfile.dev
           cache-dir: cache-mounts
           skip-extraction: ${{ steps.cache.outputs.cache-hit }}
-          # It only copies files: Renovate does not update it.
+          # It only copies files.
           utility-image: busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
 
       # Every check at once, and what each one said in reports/. It only fails if they couldn't run: a build that
@@ -179,7 +179,7 @@ jobs:
               "cache-mounts/gradle": { "target": "/root/.gradle", "id": "gradle" }
             }
           skip-extraction: ${{ steps.cache.outputs.cache-hit }}
-          # It only copies files: Renovate does not update it.
+          # It only copies files.
           utility-image: busybox:1.38.0@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
 
       - name: Build the ten images
@@ -210,7 +210,8 @@ jobs:
       # Also when the shop fails: the images are there.
       - name: Scan the images (only informs)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: python3 ci/images.py --summary "$GITHUB_STEP_SUMMARY"
+        continue-on-error: true
+        run: docker compose -f e2e/compose.yaml config --images | grep ^boutique/ | xargs ci/scan.sh "$RUNNER_TEMP/reports"
 
   # The manifests, Argo CD, the experiment, Terraform and the workflows themselves. Every tool is in ci/Dockerfile: here
   # nothing is used but Docker.
@@ -223,21 +224,19 @@ jobs:
         with:
           persist-credentials: false
 
-      # The charts of the tools, the schemas of Kubernetes and the providers of Terraform, which come from seven places
-      # that aren't ours. With them kept, only a pull request that changes a version needs them to answer.
+      # The schemas of each kind and the providers of Terraform, which come from places that aren't ours. With them kept, only a
+      # pull request that changes a version needs them to answer.
       - name: Cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ci-cache
-          key: platform-${{ hashFiles('argocd/*/templates/*.yaml', 'kind/README.md', 'kind/cluster.yaml', 'terraform/**/.terraform.lock.hcl', 'ci/checks.py') }}
+          key: platform-${{ hashFiles('kind/cluster.yaml', 'terraform/**/.terraform.lock.hcl', 'ci/check.sh') }}
           restore-keys: platform-
 
       - name: Run the checks
         run: ci/run.sh
 
-  # The analysis of the campaign (analysis/): that its statistics give what R gave, that it finds what was planted in
-  # campaigns made up and not what wasn't, and that it reads the pilot as campaign/tables.py does. In its own image,
-  # with numpy, scipy and matplotlib by their hashes, which isn't one of those that the CD builds.
+  # The analysis of the campaign: two whose answer is known still give the same report.
   analysis:
     name: analysis
     runs-on: ubuntu-24.04
@@ -247,11 +246,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Run the checks
+      - name: The same report
         run: analysis/run.sh check
 
-  # The only check that a pull request requires. Every other job of this workflow goes in needs: ci/checks.py says it if
-  # one doesn't, and if a service of src/ isn't in the matrix.
+  # The only check that a pull request requires. Every other job of this workflow goes in needs, or it blocks nothing.
   ci:
     name: ci
     needs: [services, shop, platform, analysis]

@@ -7,8 +7,7 @@
 # failed and the next came 10 s later (fault 2). The other six, without initial delays, get one
 # too: three of them (emailservice, paymentservice, recommendationservice) took 11 s to be ready
 # after a restart of the cluster, the same first failed check. Under the mesh, the kubelet's probes
-# go to the proxy's agent, which checks the app from inside the pod. kind/lab/startup-<service>.yaml
-# are the same patches for kubectl patch, by hand, for the first four.
+# go to the proxy's agent, which checks the app from inside the pod.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

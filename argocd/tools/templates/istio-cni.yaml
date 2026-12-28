@@ -1,0 +1,34 @@
+# The agent of Istio in each node, which sends the traffic of each pod to its proxy.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: istio-cni
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tools
+  sources:
+    - repoURL: https://blob.istio.io/istio-release/charts
+      chart: cni
+      targetRevision: 1.32.0
+      helm:
+        valueFiles:
+          - $values/values/istio-cni-values.yaml
+    - repoURL: https://github.com/pgr866/microservices-demo.git
+      targetRevision: {{ .Values.revision }}
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: istio-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true
+    syncOptions:
+      - CreateNamespace=true

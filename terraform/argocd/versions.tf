@@ -1,5 +1,5 @@
-# Argo CD in AKS. Apart from the cluster, and after it: Terraform would have to say how to enter a cluster that doesn't
-# exist yet. And so that an Argo CD that doesn't want to go doesn't keep three machines on.
+# Apart from the cluster, and after it: otherwise Terraform would have to enter a cluster that doesn't exist yet. It goes with
+# the cluster, without destroying it: the next time, Terraform sees that it isn't there, and installs it.
 terraform {
   required_version = "~> 1.17.3"
 

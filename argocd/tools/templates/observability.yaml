@@ -1,5 +1,4 @@
-# What the experiment reads, computes and shows (observability/). After the chart, which brings the
-# definitions (CRDs) of its monitors and rules: hence the wave.
+# The rules and dashboards of the experiment (observability/). After Prometheus, which brings their kinds.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

@@ -1,6 +1,6 @@
 # 0033. The pipeline of the experiment: a job for each round, approved, with what was measured kept in the storage of the state
 
-- Status: Accepted
+- Status: Superseded by [0036](0036-the-campaign-in-two-scripts.md)
 - Date: 2026-12-18
 
 ## Context
@@ -22,11 +22,11 @@ The campaign is five rounds in two sessions, of 10 and 7 hours ([ADR 0011](0011-
 
 **A job `plan`, with no pass, says which commit the rounds run,** with the code of `main`: in AKS, one of the history of `main` (`compare`, in the API of GitHub), and the plan of that commit, with its session and without `[machine]`, which is for kind on a desktop. The jobs round check out that commit, and only it: they run code that went into `main` by a pull request with the CI green, as Azure believes. The tag is that commit.
 
-**The campaign gets the cluster, and nothing else.** [`campaign/pipeline.py`](../../campaign/pipeline.py) gets into Azure as the other jobs ([ADR 0030](0030-the-staging-and-the-way-into-the-cluster.md)), writes a kubeconfig of its own with the pass for the cluster, and runs `campaign.py` with that kubeconfig, a home and the path: never the variables of Azure nor of GitHub. The storage is asked by hand, by HTTP: list, read, and write only what a campaign keeps, under `campaign/`.
+**The campaign gets the cluster, and nothing else.** [`campaign/pipeline.py`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/campaign/pipeline.py) gets into Azure as the other jobs ([ADR 0030](0030-the-staging-and-the-way-into-the-cluster.md)), writes a kubeconfig of its own with the pass for the cluster, and runs `campaign.py` with that kubeconfig, a home and the path: never the variables of Azure nor of GitHub. The storage is asked by hand, by HTTP: list, read, and write only what a campaign keeps, under `campaign/`.
 
 **The analysis at the end, in a job with no pass** (decided by the author): the last round gives `measures.csv`, small and with nothing of the account, as an output of its job; the job `analysis` runs [`analysis/`](../../analysis/README.md) on it in its own image, writes the report in the page of the run, and keeps it as an artifact with the index and the tables. With the second session, it is the whole campaign.
 
-**Its rules in [`ci/jobs.toml`](../../ci/jobs.toml),** a kind of job of its own, `experiment`: of the environment `azure`, only by hand, to read and to ask for its paper, no code of others, `exec docker run` last, only `campaign/pipeline.py round`, the four secrets of the bootstrap (the state's for the storage), after `plan` and with its commit, one round at a time, and what it may write in the storage, the same as the script's.
+**Its rules in `ci/jobs.toml`,** a kind of job of its own, `experiment`: of the environment `azure`, only by hand, to read and to ask for its paper, no code of others, `exec docker run` last, only `campaign/pipeline.py round`, the four secrets of the bootstrap (the state's for the storage), after `plan` and with its commit, one round at a time, and what it may write in the storage, the same as the script's.
 
 **Its rehearsal, with kind inside a machine of GitHub:** the same workflow with `cluster=kind`, no pass and no secret. 4 CPUs, 16 GB and 85 GB of disk (not the 14 that its documentation says): kind, the tools and a session at that commit, and then the runs of the short plan in two rounds, at half the rate, each round from an empty folder with what was kept restored, and one of them cut by its time. Its numbers aren't worth anything.
 

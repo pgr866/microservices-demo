@@ -1,0 +1,36 @@
+# Cilium, the network of the cluster, set up like the one of AKS. Its version is in kind/up.sh.
+
+# In place of kube-proxy. It needs the address of the API server written here: the Service that gives
+# it doesn't work until Cilium is up.
+kubeProxyReplacement: true
+k8sServiceHost: boutique-control-plane
+k8sServicePort: 6443
+
+# Each node gives its pods IPs from its part of podSubnet (kind/cluster.yaml).
+ipam:
+  mode: kubernetes
+
+# Pods of different nodes talk without a tunnel, as in AKS.
+routingMode: native
+autoDirectNodeRoutes: true
+ipv4NativeRoutingCIDR: 10.244.0.0/16
+
+# What Istio needs: the call of a pod reaches its proxy with the IP of the Service, not changed yet for
+# that of a pod, and istio-cni can add its part to the network of the pods.
+socketLB:
+  hostNamespaceOnly: true
+cni:
+  exclusive: false
+
+# Off, because in AKS they are paid.
+hubble:
+  enabled: false
+l7Proxy: false
+
+# The packets that each node drops, for Prometheus (observability/monitors.yaml).
+prometheus:
+  enabled: true
+
+# By default 2, too many for a local cluster.
+operator:
+  replicas: 1

@@ -1,6 +1,6 @@
-# 0022. The time of the admission of a pod comes from Kyverno and istiod; what the API server does inside, only from kind
+# 0022. The time of the admission of a pod comes from Kyverno and istiod
 
-- Status: Accepted; what Kyverno's time is divided by, replaced by [0025](0025-the-scenarios-run-the-images-of-the-registry.md)
+- Status: Accepted; what Kyverno's time is divided by, replaced by [0025](0025-the-scenarios-run-the-images-of-the-registry.md); the API server isn't read any more since 23 December 2026 (below)
 - Date: 2026-12-05
 
 ## Context
@@ -25,6 +25,8 @@ Three ways out were weighed:
 
 **The question `counters` of a session keeps asking whether the API server is one,** by the same sign as the rules. In AKS its «no» is only written down, if its rules say nothing; if they still give numbers, it is put right from here. Whether Kyverno and istiod gave a time for the pod of the kill is asked by `kill`.
 
+**Since 23 December 2026, nobody reads the API server,** nor asks `counters`: in AKS, where the campaign runs, its two rules would always be empty, and what they had to say in kind is in the table below and in the [security note](../notas/security.md).
+
 **Tried in kind on 5 December 2026,** a pod-kill of the catalog in each scenario:
 
 | | A | B | C | D |
@@ -43,4 +45,4 @@ Kyverno tells B and D from A and C; istiod is there in the four.
 - `verifyImages` (Task 10) is inside Kyverno's time, but through a webhook of its own: two questions for each pod, and so Kyverno's time is now divided by the pods ([ADR 0025](0025-the-scenarios-run-the-images-of-the-registry.md)).
 - Three replicas of Kyverno in AKS are three targets, each with its counters: a rate for each and then a sum, so their number doesn't matter.
 - The series of istiod are born with the first pod it injects: before that, empty is right.
-- Section 1 of AGENTS.md (H4) and the table of H4b in [`campaign/tables.py`](../../campaign/tables.py) say it so.
+- Section 1 of AGENTS.md (H4) and the numbers of H4b in [`analysis/analysis.py`](../../analysis/analysis.py) say it so.

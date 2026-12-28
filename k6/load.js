@@ -1,6 +1,5 @@
-// The load of the campaign: RATE page loads a second, whatever the shop's latency (a constant
-// arrival rate), with the mix of lib/mix.js, against the frontend of one scenario. WARMUP first,
-// then DURATION of measurement. See README.md.
+// The load of the campaign: RATE page loads a second, however long the shop takes to answer; WARMUP first
+// and then DURATION, which is what counts. See README.md.
 import { PAGES, page } from './lib/mix.js';
 import { baseOptions, constantRate, submetrics, summary } from './lib/run.js';
 
@@ -10,8 +9,7 @@ export const options = {
   ...baseOptions('load'),
   // 1.2 requests a page load: adding to the cart and changing the currency (20 %) redirect.
   scenarios: constantRate('load', 20, 1.2),
-  // A returning user keeps the cookies of their session (and so their cart and currency) from one
-  // page to the next.
+  // Each virtual user keeps its cookies: a returning user, with a session, a currency and a cart.
   noCookiesReset: true,
   thresholds: submetrics([
     'http_req_duration{scenario:load}',

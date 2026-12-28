@@ -1,10 +1,10 @@
 # The Kyverno policies of the security factor (scenarios B and D). They are cluster-wide, and act on
 # the namespaces labeled security=on, so they are installed once, with Kyverno, and not with each
-# scenario: by Argo CD (argocd/scenarios), or by hand with kubectl apply -k. Only what Pod Security
+# scenario: by Argo CD (argocd/tools), or by hand with kubectl apply -k. Only what Pod Security
 # Admission doesn't check, and only validations: what runs in B and D is what the manifests say,
 # not something a webhook adds. Each one also covers the pod template of Deployments and Jobs, so
 # that a Deployment that breaks it is refused when it is applied, not when its ReplicaSet creates
-# pods. See ../../kind/README.md#kyverno.
+# pods. See docs/notas/security.md.
 #
 # failurePolicy: Fail. When Kyverno doesn't answer, the API server refuses the pods of B and D
 # instead of letting them in unchecked: a pod-kill then waits for Kyverno (fault 18).
@@ -41,8 +41,8 @@ spec:
             r in c.?resources.?requests.orValue({}) && r in c.?resources.?limits.orValue({})))
       message: every container must set CPU and memory requests and limits
 ---
-# Every image is pinned by digest, so that what runs can't change under the same tag. In kind too:
-# the scenarios run the images of the registry (../components/images-ghcr), not those built here.
+# Every image is pinned by digest, so that what runs can't change under the same tag
+# (../components/images-ghcr).
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:

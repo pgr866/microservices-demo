@@ -1,0 +1,46 @@
+# Chaos Mesh, which provokes the faults of the experiment (chaos/). Its version is in argocd/tools.
+
+# The controller, which reads each fault and has it done. Only in the namespaces with the annotation
+# chaos-mesh.org/inject: enabled (kustomize/components/chaos).
+controllerManager:
+  enableFilterNamespace: true
+
+  # One is enough, but the leader election of the chart stays on: without it, a controller that had just
+  # started killed five pods instead of one (fault 40).
+  replicaCount: 1
+
+  resources:
+    requests:
+      cpu: 25m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+# The agent, which does what can only be done from the node, such as cutting the network of a pod.
+# Only in the nodes of the shop, because it runs as root.
+chaosDaemon:
+  nodeSelector:
+    pool: app
+  tolerations:
+    - key: pool
+      operator: Equal
+      value: app
+      effect: NoSchedule
+
+  # The chart expects Docker.
+  runtime: containerd
+  socketPath: /run/containerd/containerd.sock
+
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+# Nothing uses them: the web page to launch faults by hand, the faults of DNS and the profiling.
+dashboard:
+  create: false
+dnsServer:
+  create: false
+enableProfiling: false

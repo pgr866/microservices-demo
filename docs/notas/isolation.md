@@ -20,11 +20,11 @@ In A and C the services reserve nothing. Their pods weigh what the 20m of their 
 An intruder that doesn't get in proves nothing by itself (fault 49). In A, with the Service of Redis pointing nowhere and no security at all, it got `Connection reset by peer`: the words of B. So each "no" is asked two questions more, by [`isolation/e3.py`](../../isolation/e3.py):
 
 - **Could anyone get in?** A control, the same image with the same command on the same node, with the identity of `cartservice`, tries before and after each attempt. If it doesn't get in, Redis or the way to it was broken.
-- **Who said no?** The agent of Cilium counts the packets that a NetworkPolicy dropped, per node, and the proxy of Redis the connections it refused by identity. Each "no" has to move one of the two.
+- **Who said no?** The agent of Cilium counts the packets that a NetworkPolicy dropped, per node, and each "no" has to move it. (The validation below also asked the proxy of Redis how many connections it had refused by identity. In B and D the NetworkPolicy always gets there first, so since 28 December 2026 only Cilium is asked, [ADR 0041](../adr/0041-the-faults-in-two-short-scripts.md).)
 
 And what counts as a yes isn't a port that answers, but saying a secret that the script has just put in Redis as one more cart: with a proxy, the port always answers, since it is its own proxy that does.
 
-**Is it needed in Prometheus?** No. The counters of the proxies that say who connected to whom aren't kept there. In B and D they would show nothing, as the packets don't get to a proxy, and in A and C the script asks the proxy of Redis directly. The packets dropped were there already.
+**Is it needed in Prometheus?** No. The counters of the proxies that say who connected to whom aren't kept there. In B and D they would show nothing, as the packets don't get to a proxy, and in A and C everybody gets in. The packets dropped were there already.
 
 ## The neighbor, designed by measuring
 

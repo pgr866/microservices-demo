@@ -1,7 +1,7 @@
 {
   "uid": "boutique-mttr",
   "title": "Recovery (MTTR)",
-  "description": "The two recovery times of a pod-kill (H4): until the new pod is ready (Kubernetes) and until the user who watches (k6/witness.js) is served again. One or more scenarios at once. Queries: observability/rules.yaml.",
+  "description": "The two recovery times after a pod-kill (H4): until the new pod is ready, and until the witness is served again.",
   "tags": [
     "boutique"
   ],
@@ -9,7 +9,6 @@
   "timezone": "utc",
   "refresh": "15s",
   "schemaVersion": 41,
-  "version": 1,
   "time": {
     "from": "now-30m",
     "to": "now"
@@ -20,55 +19,32 @@
         "name": "namespace",
         "label": "Scenario",
         "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "prometheus"
-        },
         "query": {
           "query": "label_values(kube_namespace_status_phase{namespace=~\"boutique.*\"}, namespace)",
           "refId": "ns"
         },
-        "definition": "label_values(kube_namespace_status_phase{namespace=~\"boutique.*\"}, namespace)",
         "refresh": 2,
         "multi": true,
         "includeAll": true,
-        "sort": 1,
-        "current": {
-          "selected": true,
-          "text": [
-            "All"
-          ],
-          "value": [
-            "$__all"
-          ]
-        }
+        "sort": 1
       }
     ]
-  },
-  "annotations": {
-    "list": []
   },
   "panels": [
     {
       "type": "row",
       "title": "Kubernetes: until the new pod is ready",
-      "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
         "h": 1
-      },
-      "panels": []
+      }
     },
     {
       "type": "timeseries",
       "title": "Seconds from creation to ready, per new pod",
-      "description": "Custom metric (ADR 0002): kube_pod_status_ready_time minus kube_pod_created, to the second. After a pod-kill the new pod is created within milliseconds, so this is the first MTTR. Only the pods created within the time range shown: one point per pod, every 15 s, for as long as it exists.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
+      "description": "The first recovery time (ADR 0002). One line of points for each pod created in the time shown.",
       "gridPos": {
         "x": 0,
         "y": 1,
@@ -77,34 +53,24 @@
       },
       "targets": [
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "namespace_deployment_pod:time_to_ready:seconds{namespace=~\"$namespace\"} and on (namespace, pod) (kube_pod_created > ${__from:date:seconds})",
-          "legendFormat": "{{namespace}} {{pod}}",
           "refId": "A",
-          "range": true
+          "expr": "namespace_deployment_pod:time_to_ready:seconds{namespace=~\"$namespace\"} and on (namespace, pod) (kube_pod_created > ${__from:date:seconds})",
+          "legendFormat": "{{namespace}} {{pod}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "s",
+          "min": 0,
           "custom": {
             "drawStyle": "points",
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "auto",
-            "spanNulls": false
-          },
-          "min": 0
-        },
-        "overrides": []
+            "fillOpacity": 10
+          }
+        }
       },
       "options": {
         "legend": {
           "displayMode": "table",
-          "placement": "bottom",
           "calcs": [
             "max",
             "lastNotNull"
@@ -119,11 +85,7 @@
     {
       "type": "timeseries",
       "title": "Ready replicas per Deployment",
-      "description": "kube-state-metrics, sampled every 15 s: a dip shorter than that may not show; the time to ready on the left does.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
+      "description": "Read every 15 s: a shorter dip may not show.",
       "gridPos": {
         "x": 12,
         "y": 1,
@@ -132,35 +94,24 @@
       },
       "targets": [
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "kube_deployment_status_replicas_available{namespace=~\"$namespace\"}",
-          "legendFormat": "{{namespace}} {{deployment}}",
           "refId": "A",
-          "range": true
+          "expr": "kube_deployment_status_replicas_available{namespace=~\"$namespace\"}",
+          "legendFormat": "{{namespace}} {{deployment}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "auto",
-            "spanNulls": false
-          },
           "decimals": 0,
-          "min": 0
-        },
-        "overrides": []
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          }
+        }
       },
       "options": {
         "legend": {
           "displayMode": "table",
-          "placement": "bottom",
           "calcs": [
             "max",
             "lastNotNull"
@@ -175,23 +126,17 @@
     {
       "type": "row",
       "title": "The user: until the witness is served again",
-      "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 10,
         "w": 24,
         "h": 1
-      },
-      "panels": []
+      }
     },
     {
       "type": "timeseries",
       "title": "Failed page loads of the witness, last minute",
-      "description": "Every answer of frontend to the witness other than 2xx or 3xx (503: no replica could answer; 504: the deadline ran out), as k6 counted it and as its Istio proxy did, from the value a minute ago, a series born during the failure included (fault 34). The seconds until the witness is served again, exactly, from its own record: k6/mttr.py.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
+      "description": "The second recovery time ends when this goes back to 0. The exact seconds are in the mttr.json of the run.",
       "gridPos": {
         "x": 0,
         "y": 11,
@@ -200,45 +145,24 @@
       },
       "targets": [
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "namespace_role:k6_requests_failed:increase1m{role=\"witness\", namespace=~\"$namespace\"}",
-          "legendFormat": "{{namespace}} k6",
           "refId": "A",
-          "range": true
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "namespace:witness_requests_failed:increase1m{namespace=~\"$namespace\"}",
-          "legendFormat": "{{namespace}} proxy",
-          "refId": "B",
-          "range": true
+          "expr": "namespace_role:k6_requests_failed:increase1m{role=\"witness\", namespace=~\"$namespace\"}",
+          "legendFormat": "{{namespace}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "auto",
-            "spanNulls": false
-          },
           "decimals": 0,
-          "min": 0
-        },
-        "overrides": []
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          }
+        }
       },
       "options": {
         "legend": {
           "displayMode": "table",
-          "placement": "bottom",
           "calcs": [
             "max",
             "lastNotNull"
@@ -253,11 +177,7 @@
     {
       "type": "timeseries",
       "title": "Failed calls per service, last minute",
-      "description": "What each caller's proxy saw: 5xx, no answer, or a gRPC status other than OK, per scenario and service called; only those above 0.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
+      "description": "As the proxy of whoever calls saw them.",
       "gridPos": {
         "x": 12,
         "y": 11,
@@ -266,35 +186,24 @@
       },
       "targets": [
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "namespace_service:istio_requests_failed:increase1m{namespace=~\"$namespace\"} > 0",
-          "legendFormat": "{{namespace}} {{service}}",
           "refId": "A",
-          "range": true
+          "expr": "namespace_service:istio_requests_failed:increase1m{namespace=~\"$namespace\"} > 0",
+          "legendFormat": "{{namespace}} {{service}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "auto",
-            "spanNulls": false
-          },
           "decimals": 0,
-          "min": 0
-        },
-        "overrides": []
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10
+          }
+        }
       },
       "options": {
         "legend": {
           "displayMode": "table",
-          "placement": "bottom",
           "calcs": [
             "max",
             "lastNotNull"
@@ -309,134 +218,48 @@
     {
       "type": "row",
       "title": "Admission of the new pod (H4b)",
-      "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 19,
         "w": 24,
         "h": 1
-      },
-      "panels": []
-    },
-    {
-      "type": "timeseries",
-      "title": "Time of the admission of a new pod: Kyverno and istiod",
-      "description": "The number of H4b (ADR 0022), from what is ours, the same in kind and in AKS. Kyverno: the time it took to look at each new pod, with the policies of B and D; it isn't asked for the pods of A and C. istiod: the time it took to add the proxy, the same in the four. Means over the last minute, with no namespace: one scenario at a time. Empty when no pod was created.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 20,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "kyverno:pod_admission_duration_seconds:mean_rate1m",
-          "legendFormat": "Kyverno, its policies",
-          "refId": "A",
-          "range": true
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "istiod:sidecar_injection_duration_seconds:mean_rate1m",
-          "legendFormat": "istiod, the proxy",
-          "refId": "B",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
-            "drawStyle": "points",
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "auto",
-            "spanNulls": false
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "max",
-            "lastNotNull"
-          ]
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
       }
     },
     {
       "type": "timeseries",
-      "title": "The same, as the API server saw it: where it is one",
-      "description": "The whole creation of a pod (POST to pods), what the API server does inside included (the quota, Pod Security, the LimitRange), and how long it waited for each webhook, the way there and back included. Empty where the API server is several copies, as in AKS: each has its own counters, and a mean across them would mean nothing.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
+      "title": "Time of the admission of a new pod: Kyverno and istiod",
+      "description": "The number of H4b (ADR 0022). Kyverno only looks at the pods of B and D; istiod adds the proxy in the four. Empty when no pod is created.",
       "gridPos": {
-        "x": 12,
+        "x": 0,
         "y": 20,
-        "w": 12,
+        "w": 24,
         "h": 8
       },
       "targets": [
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "apiserver:pod_create_duration_seconds:mean_rate1m",
-          "legendFormat": "create a pod",
           "refId": "A",
-          "range": true
+          "expr": "kyverno:pod_admission_duration_seconds:mean_rate1m",
+          "legendFormat": "Kyverno, its policies"
         },
         {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "name:apiserver_admission_webhook_duration_seconds:mean_rate1m{name=~\"namespace.sidecar-injector.istio.io|vpol.validate.kyverno.svc-fail\"}",
-          "legendFormat": "{{name}}",
           "refId": "B",
-          "range": true
+          "expr": "istiod:sidecar_injection_duration_seconds:mean_rate1m",
+          "legendFormat": "istiod, the proxy"
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "s",
+          "min": 0,
           "custom": {
             "drawStyle": "points",
-            "lineWidth": 1,
-            "fillOpacity": 10,
-            "showPoints": "auto",
-            "spanNulls": false
-          },
-          "min": 0
-        },
-        "overrides": []
+            "fillOpacity": 10
+          }
+        }
       },
       "options": {
         "legend": {
           "displayMode": "table",
-          "placement": "bottom",
           "calcs": [
             "max",
             "lastNotNull"

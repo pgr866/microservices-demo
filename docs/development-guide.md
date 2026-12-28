@@ -36,15 +36,11 @@ See [`e2e/README.md`](/e2e/README.md): the shop with the production images, chec
 
 ## Deploy to Kubernetes
 
-On the kind cluster of [`kind/`](/kind/README.md), with the images built and loaded by `kind/load-images.sh`:
+On the kind cluster of [`kind/`](/kind/README.md), with the images that the CD published from `main`:
 
 ```sh
 kubectl create namespace boutique
-kubectl apply -f kubernetes-manifests/ -n boutique
+kubectl apply -k kustomize/base -n boutique
 ```
 
 To clean up, run `kubectl delete namespace boutique`. The four scenarios of the experiment, each in a namespace of its own, come from [`kustomize/`](/kustomize/README.md): see there what the base and the components hold, how to see what an overlay generates before applying it, and how a new scenario goes in.
-
-## Adding a new microservice
-
-See the [Adding a new microservice](adding-new-microservice.md) guide.

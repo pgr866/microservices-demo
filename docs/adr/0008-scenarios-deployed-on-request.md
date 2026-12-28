@@ -15,7 +15,7 @@ What the block measured in kind ([`docs/notas/argocd.md`](../notas/argocd.md)):
 
 ## Decision
 
-**The tools** (Prometheus and Grafana, Chaos Mesh, k6's namespace, Istio, Kyverno and its policies) follow their revision of git by themselves, with `prune` and `selfHeal`: they are the platform, and the only way to change them is a commit.
+**The tools** (Prometheus and Grafana, Chaos Mesh, k6's namespace, Istio, Kyverno and its policies) follow their revision of git by themselves, with `prune` and `selfHeal`: they are the platform, and the only way to change them is a commit. Until 23 December 2026, Istio and Kyverno were only installed during a session, to save memory; now they are always there, with the rest.
 
 **The scenarios don't.** An ApplicationSet writes one application per scenario, the six from one definition, without automated sync: Argo CD compares it with git and says how it is, and deploys nothing until it is asked to. `argocd/scenario.py up` asks for it: at the latest commit of its revision, from scratch, and only with the tools synced and healthy. `down` deletes its application, and with it its namespace; the ApplicationSet writes it again, empty. What is up is what was asked for, not a list in git: a commit per run would be dozens of commits, and `main` takes none directly.
 

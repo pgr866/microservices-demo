@@ -28,24 +28,9 @@ spec:
         app: checkoutservice
     spec:
       serviceAccountName: checkoutservice
-      securityContext:
-        fsGroup: 1000
-        runAsGroup: 1000
-        runAsNonRoot: true
-        runAsUser: 1000
       containers:
         - name: server
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
-            privileged: false
-            readOnlyRootFilesystem: true
-          # Tag or digest set for the four scenarios in kustomization.yaml (images). In kind, loaded
-          # into the nodes by kind/load-images.sh, never pulled.
           image: boutique/checkoutservice
-          imagePullPolicy: Never
           ports:
           - containerPort: 5050
           readinessProbe:

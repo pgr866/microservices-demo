@@ -1,0 +1,35 @@
+# cert-manager, which gets the certificate of the public entrance (entrance/). Its version is in
+# argocd/tools.
+
+# Where its copies agree on which one leads: by default kube-system, where Argo CD doesn't let it write.
+global:
+  leaderElection:
+    namespace: cert-manager
+
+# The new kinds of object that it needs.
+crds:
+  enabled: true
+
+# It reads from the Gateway which certificate to ask for.
+config:
+  gatewayAPI:
+    enabled: true
+
+# Measured in kind: the chart reserves nothing.
+resources:
+  requests:
+    cpu: 10m
+    memory: 48Mi
+webhook:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 24Mi
+cainjector:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 128Mi
+# A pod that only checks the installation: Argo CD already does it.
+startupapicheck:
+  enabled: false

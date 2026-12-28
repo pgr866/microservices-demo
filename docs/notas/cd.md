@@ -1,6 +1,6 @@
 # The CD: what goes out, and who believes it
 
-Task 10, but for what needs the cluster. When something is merged into `main`, the images of the shop go out to a registry, scanned and signed, and Kyverno, in B and D, lets in only what has that signature. Here, what a signature says and what it doesn't, how a job of GitHub signs without a key, what a scanner can stop, why the images of others go out with ours, and what asking for a signature costs a new pod. The registry is the one of GitHub (GHCR), in kind and in AKS. The third block puts a public entrance with TLS in front of the shop, and the fourth takes the images that were signed to git by a pull request of the CD, and prepares what needs the cluster: the staging of that pull request, a production that follows git, and the entrance in AKS. The decisions are in ADR [0023](../adr/0023-what-a-signature-says.md), [0024](../adr/0024-the-images-reach-git-by-a-pull-request.md), [0025](../adr/0025-the-scenarios-run-the-images-of-the-registry.md), [0026](../adr/0026-the-public-entrance.md), [0027](../adr/0027-aks-reads-the-registry-of-github.md), [0028](../adr/0028-the-pull-request-of-the-digests.md), [0029](../adr/0029-the-cd-with-the-cluster.md) and [0030](../adr/0030-the-staging-and-the-way-into-the-cluster.md); how to run it, in [`ci/README.md`](../../ci/README.md#the-cd) and [`kind/README.md`](../../kind/README.md#the-signature-of-the-cd).
+Task 10, but for what needs the cluster. When something is merged into `main`, the images of the shop go out to a registry, scanned and signed, and Kyverno, in B and D, lets in only what has that signature. Here, what a signature says and what it doesn't, how a job of GitHub signs without a key, what a scanner can stop, why the images of others go out with ours, and what asking for a signature costs a new pod. The registry is the one of GitHub (GHCR), in kind and in AKS. The third block puts a public entrance with TLS in front of the shop, and the fourth takes the images that were signed to git by a pull request of the CD, and prepares what needs the cluster: the staging of that pull request, a production that follows git, and the entrance in AKS. The decisions are in ADR [0023](../adr/0023-what-a-signature-says.md), [0024](../adr/0024-the-images-reach-git-by-a-pull-request.md), [0025](../adr/0025-the-scenarios-run-the-images-of-the-registry.md), [0026](../adr/0026-the-public-entrance.md), [0027](../adr/0027-aks-reads-the-registry-of-github.md), [0028](../adr/0028-the-pull-request-of-the-digests.md), [0029](../adr/0029-the-cd-with-the-cluster.md), [0030](../adr/0030-the-staging-and-the-way-into-the-cluster.md), [0038](../adr/0038-the-tools-check-and-sign.md) and [0039](../adr/0039-azure-with-terraform-and-a-few-commands.md), which on 27 December 2026 changed its scripts for one, and that of the staging for three commands; how to run it, in [`ci/README.md`](../../ci/README.md#the-images) and [`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#the-signature-of-the-cd).
 
 ## What goes out, and when
 
@@ -10,10 +10,10 @@ Task 10, but for what needs the cluster. When something is merged into `main`, t
 2. **Tries the shop with them** ([`e2e/run.sh`](../../e2e/run.sh)): the same five tests as in every pull request.
 3. **Pushes them,** and copies to the same registry the four images of others that run in B and D: Redis, the proxy of Istio, k6 (the Job of `e2e/`) and the noisy neighbor of E3. A copy keeps the digest, the fingerprint of the content: it is the same image, in another place. The copy is made with Docker, the same way in as the push, and both are tried up to three times (fault 63).
 4. **Scans the fourteen in the registry,** by the digest that will be signed, with Trivy.
-5. **Stops if one doesn't pass:** a critical vulnerability, a secret of any kind, or an image of which Trivy couldn't read the whole. Then nothing is signed.
-6. **Signs the fourteen and attaches to each the list of what it carries** (the SBOM), and checks both as Kyverno will.
+5. **Stops if one doesn't pass:** a critical vulnerability, a secret of any kind, or an image where Trivy saw no package. Then nothing is signed.
+6. **Signs the fourteen and attaches to each the list of what it carries** (the SBOM), and writes their digests in the component of the images.
 
-[`ci/publish.py`](../../ci/publish.py) does the last four; the first two are the same steps as in the CI.
+[`ci/publish.sh`](../../ci/publish.sh) does the last four, one after the other, and stops at the first that fails; the first two are the same steps as in the CI.
 
 **Only when what goes into an image changes.** Every build gives other digests, also with the same code: the date is inside each image. A merge that only touches a document would publish fourteen new images, fourteen new signatures in a public log, and later a pull request to deploy them ([ADR 0024](../adr/0024-the-images-reach-git-by-a-pull-request.md)). The code of the services is frozen, so this will happen little.
 
@@ -45,7 +45,7 @@ A signature needs a private key, and a key kept as a secret can be stolen, and i
 
 **Pushing isn't the boundary; signing is.** Any workflow of the repository may push to its packages, also from a branch. What it pushes doesn't have the signature of `main`, and the policy refuses it.
 
-**The CI keeps the list** ([`ci/jobs.toml`](../../ci/jobs.toml)): only two jobs may write or ask for their paper, the one that gets into Azure and this one, each with its rules. It is tried by giving those things to others, 21 ways, and each one has to be noticed: a job of the CI that asks to push, the CD in the pull requests or from another branch, with the environment of Azure, with an action of others or a secret, a policy that believes another workflow, any branch or another issuer, or that asks for the signature of only some images.
+**Until 27 December 2026 the CI kept the list** of the jobs that may write or ask for their paper, each with its rules ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)). It was tried by giving those things to others, 21 ways, each one noticed: a job of the CI that asks to push, the CD in the pull requests or from another branch, with the environment of Azure, with an action of others or a secret, a policy that believes another workflow, any branch or another issuer, or that asks for the signature of only some images.
 
 **Azure doesn't let the CD in.** Azure believes only the paper of a job of the environment `azure`, which asks for approval and only admits `main` ([ADR 0020](../adr/0020-the-job-that-gets-into-azure.md)). The CD has none. One identity per door.
 
@@ -53,7 +53,7 @@ A signature needs a private key, and a key kept as a secret can be stolen, and i
 
 **In B and D only what we signed runs.** That is the point of asking for a signature, and four images of others run there: Redis in the shop, the proxy of Istio in every pod, k6 in the Job of `e2e/`, and the noisy neighbor and the intruder of E3. None of them is signed by us at its source; some aren't signed at all.
 
-**So they are copied as they are, scanned, and signed like ours.** Where each one comes from, by its digest, is on a list, [`ci/mirrors.toml`](../../ci/mirrors.toml), which is what the CD copies; the manifests name the copy. The CI renders B and D as Argo CD deploys them and checks that every image that runs there is of the shop or a copy on that list, and that the CD signed it.
+**So they are copied as they are, scanned, and signed like ours.** Where each one comes from, by its digest, is on a list, [`ci/mirrors.txt`](../../ci/mirrors.txt), which is what the CD copies; the manifests name the copy. One that isn't there isn't signed, and Kyverno doesn't let it in.
 
 **A signature of ours on an image of others says that we looked at it:** this digest, scanned on this day. Not that we wrote it.
 
@@ -99,9 +99,9 @@ A signature needs a private key, and a key kept as a secret can be stolen, and i
 
 **Before, here and in the CI:**
 
-- The whole CD against a registry on this computer, with a key of test and nothing in the public log: the ten pushed, the four copied with their same digest, the fourteen scanned, signed and with their list, and both checked as Kyverno will. The list of `cartservice` has its libraries of .NET, which Trivy sees only on the list that the build leaves.
+- The whole CD against a registry on this computer, with a key of test and nothing in the public log: the ten pushed, the four copied with their same digest, the fourteen scanned, signed and with their list, and both checked as Kyverno will. The list of `cartservice` has its libraries of .NET, which Trivy sees only on the list that the image carries.
 - The gate, against the real Trivy: an old image of Node, with 3 critical vulnerabilities; Trivy without its list of vulnerabilities; and an image of which it didn't read the libraries. The three stop it.
-- In the CI, `ci/publish.py` against a Trivy and a registry that aren't there: it signs all or none, and says why, in seven cases. A copy with the check of the gate moved after the signature: four of them noticed it.
+- Again on 27 December 2026, with the one script: the fourteen in 51 s; and with an old image of Node in the place of `adservice`, none signed, and the component as it was.
 - The policy in kind, with podinfo.
 
 **Only once merged:** the job runs only in `main`, and the signature with our name only exists there. The first run said whether GitHub lets the job create the packages and sign, and what the public log keeps of ours; then, the policy in kind with our images. [Below](#the-first-runs).
@@ -138,9 +138,9 @@ The second block. Until then the scenarios of kind ran the images built on this 
 
 **Where each scenario names its images.** The six run those of the registry, by their digest, so that the four keep running the same ones:
 
-- **The shop:** a component with each image by the digest that the CD signed from a commit, which the ApplicationSet adds to each scenario, the same in AKS ([below](#one-registry-for-both-clusters)). It is written by [`ci/component.py`](../../ci/component.py), which checks each signature as Kyverno will, before writing it: a digest that the CD of `main` didn't sign never gets into git.
-- **The images of others,** by the copy that the CD keeps, with the same digest: Redis through the same component, since the base still names it where it comes from; the proxy of Istio, k6 and the neighbor in their own files. Where each one comes from is on a list, [`ci/mirrors.toml`](../../ci/mirrors.toml), which is what the CD copies.
-- **The base, and the shop by hand,** go on with the images built here. Applied by hand, a scenario without its component is refused in B and D: a scenario is deployed with Argo CD.
+- **The shop:** a component with each image by the digest that the CD signed from a commit, which the base takes, the same in AKS ([below](#one-registry-for-both-clusters)). It is written by [`ci/publish.sh`](../../ci/publish.sh), right after signing them: if one isn't signed, it stops before.
+- **The images of others,** by the copy that the CD keeps, with the same digest: Redis through the same component, since the base still names it where it comes from; the proxy of Istio, k6 and the neighbor in their own files. Where each one comes from is on that list, [`ci/mirrors.txt`](../../ci/mirrors.txt).
+- **At first Argo CD added the component to each scenario,** and the base went on with images built here, to try a change of a service in kind. Since 2026-12-22 the base takes the component itself: what an overlay renders is what runs, and nothing runs the images built here.
 
 **The policy, in B and D,** next to the other three. The rule of images by digest lost its exception for the images built here.
 
@@ -168,7 +168,7 @@ The third block: the door of the shop from the internet, with TLS, for the CD to
 
 **A Gateway of Istio** (decided by the author): istiod makes from it one more proxy, of the same image and version as the mesh, with an identity of the mesh. So it reaches the `frontend` of B and D with mTLS `STRICT` and the rules by identity as they are, which was what was left of the security of the mesh (Task 4). Envoy Gateway, which AGENTS.md said, would have been one more controller, outside the mesh.
 
-**It shows the scenario that plays production, C** (decided by the author), a value of the session; **none in the campaign,** so that what comes from the internet doesn't reach what is measured. Each scenario lets it reach its `frontend` from another namespace, with an object that has no pod and no traffic.
+**It shows production,** and is only there with it: a scenario of its own since 28 December 2026 ([ADR 0040](../adr/0040-production-is-a-scenario-of-its-own.md)), and until then one of those that are measured, the one that a session named. **None in the campaign,** so that what comes from the internet doesn't reach what is measured. Its namespace lets the entrance reach `frontend` from another one, with an object that has no pod and no traffic.
 
 **The certificate, from cert-manager,** made from the Gateway itself: a test authority of its own in kind, Let's Encrypt in AKS. By plain HTTP, only a redirection to HTTPS.
 
@@ -191,7 +191,7 @@ The third block: the door of the shop from the internet, with TLS, for the CD to
 **Two things that only showed when the session was put up:**
 
 - **cert-manager wanted to write in `kube-system`,** where its chart keeps who leads among its copies, and its project in Argo CD refused it. It keeps it in its own namespace now. A limit that did its job.
-- **The entrance was ill until the scenario of production was up,** and the session, which waits for everything to be healthy, never ended (fault 64): the check that Argo CD brings for a route also asks that what it sends to exists, and the scenarios are deployed when a run asks for them. Ours says that a route is healthy once its Gateway accepts it, with where it sends in its message.
+- **The entrance was ill until the scenario of production was up,** and the session, which waits for everything to be healthy, never ended (fault 64): the check that Argo CD brings for a route also asks that what it sends to exists, and the scenarios are deployed when a run asks for them. Ours said that a route is healthy once its Gateway accepts it; since production and the entrance come together, it isn't needed, and is gone.
 
 **The short plan, again** (a service changed): the six runs valid at the first try. A, served again 3.3 s after the kill; B, 4.5; C and D, nothing; the witness, which goes in by plain HTTP, buying as always; the intruder in A and not in B.
 
@@ -213,17 +213,17 @@ So one component of images, the same in both, and the registry of Azure leaves T
 
 ### What the job does
 
-**A second job of the CD, `digests`, after the one that signs** ([`ci/propose.py`](../../ci/propose.py)):
+**A second job of the CD, `digests`, after the one that signs.** Since 27 December 2026 an action does it, [create-pull-request](https://github.com/peter-evans/create-pull-request), and not a script of ours:
 
-1. **Writes the component** with `ci/component.py`, which checks each signature as Kyverno will. If one is missing, it stops.
+1. **Takes the component** that the first job wrote.
 2. **If nothing changed, nothing more.** With the same images, there is nothing to propose.
 3. **Commits it alone, on its own branch,** `cd/images`, from the commit that the CD built, and pushes it, written again each time.
 4. **Opens the pull request, or brings up to date the one that is open:** one at most.
-5. **Says that its CI waits for an approval** ([below](#who-runs-its-ci)).
+5. **Says in it that its CI waits for an approval** ([below](#who-runs-its-ci)).
 
 **Every run that signs proposes** (decided by the author, [ADR 0028](../adr/0028-the-pull-request-of-the-digests.md)). Each build gives other digests, also with the same code, so each run of the CD has something to propose; the code of the services is frozen, so there will be few.
 
-**Merging it deploys nothing by itself.** A scenario takes the new images when it is deployed again ([ADR 0008](../adr/0008-scenarios-deployed-on-request.md)); the one that plays production, when a session asks for one, within 3 min ([ADR 0029](../adr/0029-the-cd-with-the-cluster.md)). Going back is reverting it.
+**Merging it deploys nothing by itself.** A scenario takes the new images when it is deployed again ([ADR 0008](../adr/0008-scenarios-deployed-on-request.md)); production, if there is one, within 3 min ([ADR 0029](../adr/0029-the-cd-with-the-cluster.md)). Going back is reverting it.
 
 ### Who runs its CI
 
@@ -233,13 +233,11 @@ So one component of images, the same in both, and the registry of Azure leaves T
 
 **So the author lets it run:** «Approve workflows to run», in the pull request, and then it runs as in any other, and its check is the one that counts. The CI asked for by hand, and the permission to ask for it, went in the next pull request. The other ways were a key of a person or of an application of GitHub, kept as a secret that writes in the repository; one click is cheaper, and it is a look at what the CD proposes before the merge approves it.
 
-**Its merge doesn't build again.** The CD runs only when what goes into an image changes, and the component isn't among it. If it were, each merge would build, sign and open another pull request, for ever: the CI checks that it isn't.
+**Its merge doesn't build again.** The CD runs only when what goes into an image changes, and the component isn't among it. If it were, each merge would build, sign and open another pull request, for ever.
 
 ### Who may do what
 
 **The job that writes isn't the one that signs:** whoever may write in the repository doesn't sit next to the paper that signs, nor next to who may push images. `digests` may push its branch and open the pull request (two permissions, to write), and nothing else. `main` stops it anyway: it takes nothing but pull requests, also from GitHub Actions.
-
-**The CI keeps it so** ([`ci/jobs.toml`](../../ci/jobs.toml)): eleven more ways of giving it too much, each one noticed, and 32 in all. With the paper that signs, with the packages, starting other workflows, before the images are signed, from any branch, with code of others, a secret or the environment of Azure, not through `propose.py`, and a CD that runs for its own component. And one more for every other job: the permission to ask for workflows.
 
 **The repository has to let GitHub Actions open pull requests,** a setting that only the author can turn on. Without it, the CD says which one, and fails.
 
@@ -271,11 +269,13 @@ The fourth block, its second half: what can only run while there is a cluster, p
 
 ### The staging is B, not D
 
+This was with C as production. Since 28 December 2026 production has the security too, and the staging, still B, reserves 10m for each app to fit next to it ([ADR 0040](../adr/0040-production-is-a-scenario-of-its-own.md)).
+
 ADR 0029 said D, the most closed scenario, so that the staging sees first what the policies would stop. **D doesn't fit next to C,** which plays production in the second session. Added up as the CI adds them: D takes 3,430 of the 3,800m that the two machines of the shop give out, with the proxies and what Azure puts in each one; C, 21 proxies of 20m, 420m more. 50m are missing, and the requests of Task 8 can only grow. ADR 0026 said that C fitted next to a staging in D: it hadn't been added up.
 
 **B, decided by the author.** It has all the security of D, and that is what a change of images can break: the signature, the admission, the policies of the network and of the mesh, the quota. It lacks the resilience, which C has anyway, and a change of images doesn't touch it. Next to C, 1,260m in the fuller machine, of 1,900. The other ways were D next to A, which fits by 70 to 80m and leaves a production with one replica, or D with no production while it lasts.
 
-**Its own overlay,** [`kustomize/overlays/staging`](../../kustomize/overlays/staging/kustomization.yaml), in `boutique-staging`: B without the annotation of Chaos Mesh nor the door of the public entrance, and with the test of the shop. The CI checks that it is B and nothing else, as it checks that each factor adds the same in both pairs of scenarios.
+**Its own overlay,** [`kustomize/overlays/staging`](../../kustomize/overlays/staging/kustomization.yaml), in `boutique-staging`: B without the annotation of Chaos Mesh, and with the test of the shop. The CI checks that it has the mesh and the security, and neither the resilience nor the annotation of Chaos Mesh ([`ci/check.sh`](../../ci/check.sh)).
 
 ### Argo CD deploys it
 
@@ -283,55 +283,54 @@ ADR 0029 said D, the most closed scenario, so that the staging sees first what t
 
 **The test of the shop is a hook of Argo CD:** a Job that it runs once everything is synced and healthy, `PostSync`, and whose end is the end of the sync. If the test fails, the sync fails. The Job stays until the application is deleted, so that its log can be read. The same Job as in every pull request ([`e2e/`](../../e2e/README.md)); the overlay only adds the annotation, without touching `e2e/`, which the CD builds from.
 
-**What is staged is what merging gives.** The pull request has to be open, from `cd/images` of this repository into `main`, change nothing but the component of the images, have all of `main` (otherwise what is deployed isn't what the merge gives) and its CI green, as GitHub says when it would let it be merged. And there has to be room: no scenario up but the production, if it is A or C, and no run going on.
+**What is staged is the last commit of the pull request of the digests.** That it changes only the component of the images, and that it has all of `main`, the author looks at in the pull request. And there has to be room: no scenario up but production. A round of the campaign and a staging are in the same group of GitHub, so one waits for the other.
 
 ### How a job of GitHub gets into the cluster
 
-**With the identity that there is,** decided by the author: its paper changed for a pass of Azure, as the job of the infrastructure does ([ADR 0020](../adr/0020-the-job-that-gets-into-azure.md)). From there, two more requests:
+**With the identity that there is,** decided by the author: `azure/login` changes its paper for a pass of Azure, as in [`experiment.yaml`](../../.github/workflows/experiment.yaml). From there, two more things:
 
-1. **A third pass,** for the application that every AKS with Entra ID believes: a number that is the same in every directory of Microsoft. The cluster takes it as who the identity is.
-2. **Where the cluster is, and its certificate:** Azure gives them to whoever may get in, in a kubeconfig, by a POST that reads. Its user is a program, kubelogin, that the job doesn't need: it keeps the address and the certificate, and speaks HTTP with its pass.
+1. **Where the cluster is, and its certificate:** `az aks get-credentials` writes them in a kubeconfig.
+2. **Another pass,** for the application that every AKS with Entra ID believes: a number that is the same in every directory of Microsoft. The cluster takes it as who the identity is. On 17 December 2026 **Azure gave it** ([the run](https://github.com/pgr866/microservices-demo/actions/runs/50126817464)): that the cluster takes it, only the second session says.
 
-[`azure/infra.py`](../../azure/infra.py) does both, and the pipeline of the infrastructure takes it from there since 17 December 2026: it writes the address, the certificate and the pass in a kubeconfig of its own, to give Terraform the cluster where it installs Argo CD ([ADR 0031](../adr/0031-the-pipeline-that-creates-and-destroys.md)). `infra.yaml` asks for the third pass in its question `door`, and on 17 December 2026 **Azure gave it** ([the run](https://github.com/pgr866/microservices-demo/actions/runs/50126817464)): that the cluster takes it, only the second session says.
+**That identity is an administrator of the cluster,** since it has to install Argo CD. What limits the staging is what its job says, three commands of `kubectl` on one application. A narrower identity would have needed a role of Kubernetes with its number, which can't be in git, a new environment and changes in the bootstrap, and nothing of it could be tried without Azure.
 
-**That identity is an administrator of the cluster,** since it has to install Argo CD. What limits the staging is its script, [`azure/staging.py`](../../azure/staging.py): in the cluster it may write two things, the sync of its application and its deletion, and anything else it refuses before asking. A narrower identity would have needed a role of Kubernetes with its number, which can't be in git, a new environment and changes in the bootstrap, and nothing of it could be tried without Azure.
-
-### Who may do what
-
-**A kind of job of its own in [`ci/jobs.toml`](../../ci/jobs.toml),** `staging`:
-
-- Of the environment `azure`: the author approves each run, and only from `main`.
-- Only by hand, with the number of the pull request, which goes by the environment and never inside the command: what is typed in a form isn't code.
-- To read the repository and the pull request, and to ask for its paper. Nothing that writes in GitHub.
-- No code of others but the action that downloads the repository, and no cache.
-- `exec docker run` last: cancelling it reaches the script, which takes the staging down.
-- Only `azure/staging.py`, without the secret of the state, which it doesn't touch.
-- And what it may write in the cluster, the same list as the script's.
-
-**The CI gives those things to it, ten ways,** and each one has to be noticed; 42 in all, with those of the other jobs. And the script, against a GitHub, an Azure and a cluster that aren't there, in 18 cases: each one says no where it has to, and whatever went up is taken down.
+**What the job may do is in [`staging.yaml`](../../.github/workflows/staging.yaml):** of the environment `azure`, so the author approves each run, and only from `main`; to read the repository, and to ask for its paper. Until 27 December 2026 a script did it, with more questions before and after ([ADR 0039](../adr/0039-azure-with-terraform-and-a-few-commands.md)).
 
 ### The production
 
-**One value of the session** ([ADR 0029](../adr/0029-the-cd-with-the-cluster.md)): which scenario follows git by itself, and where the entrance goes. For that one, and only for it, a patch of the template of the ApplicationSet (`templatePatch`) adds the automated sync, with `selfHeal`, `prune` and retries that ask git again (fault 44). **None by default,** in kind and in the campaign. `argocd/session.sh production c` puts it with the session open, also in AKS, where Terraform installed the session with values that `start` doesn't know; taking it away takes the scenario down. The campaign, `argocd/scenario.py` and the questions of a session refuse to work with one: it would deploy a commit next to what is measured, and nothing would be the scenario of the run but that one.
+**A scenario of its own, with every measure of the project in use at once,** since 28 December 2026 ([ADR 0040](../adr/0040-production-is-a-scenario-of-its-own.md)): the mesh, the security and the resilience of D, and the entrance, the autoscaler of `frontend` and a circuit breaker for every service. Until then it was one of the scenarios that are measured, C in the second session.
+
+**One value, `production`, says whether there is one** ([how to change it](../../argocd/README.md#production)). With it, Argo CD installs it and the entrance, and both follow git by themselves, with `selfHeal`, `prune` and retries that ask git again (fault 44). **None by default,** in kind and in the campaign, which refuses to measure with it: a commit would be deployed next to what is measured.
+
+**git doesn't say how many pods `frontend` has:** the autoscaler does. With a number in git, Argo CD would put it back each time (fault 72).
+
+**Tried in kind on 28 December 2026,** with the nodes left with the room of AKS:
+
+- **Up in 26 s,** and by HTTPS through the entrance the 30 checks of `smoke.js`.
+- **The staging next to it:** its 81 checks right, in 56 s.
+- **80 page loads a second for 2 min:** the autoscaler took `frontend` from 2 pods to 4 with Argo CD `Synced` all along, and a commit that changed `frontend` arrived in the middle: 0 of 11,193 failed.
+- **The ten services renewed at once,** as when the digests change: ~2 min, waiting for each other's room, and 0 of 969 page loads failed.
+- **Redis killed:** 6 s of pages failed, as long as it took to come back. The circuit breaker put out one of the two pods of `cartservice`, which were well: it answered errors that came from Redis. It cost nothing, because it never puts out more than half.
+- **Taken away:** nothing left in 19 s.
 
 ### The entrance in AKS
 
-**Only with a production** (decided by the author). Without one, as in the campaign, there is no Gateway: no public address, no certificate asked for, and nothing from the internet reaching the machine where k6 and Prometheus are. In kind it is always there, with no address of outside.
+**Only with a production** (decided by the author). Without one, as in the campaign, there is no Gateway: no public address, no certificate asked for, and nothing from the internet reaching the machine where k6 and Prometheus are. Since 28 December 2026 it is the same in kind, with no address of outside.
 
-**The balancer of Azure would have taken it for down.** istiod marks the ports of the Service that it makes for a Gateway as `http` and `https` (seen in kind). Since Kubernetes 1.24, Azure probes such a port with a GET of `/`, and only an answer 200 keeps it in ([the cloud provider of Azure](https://cloud-provider-azure.sigs.k8s.io/topics/loadbalancer/)). The entrance answers 301 by HTTP, and by HTTPS it only speaks to whoever says its name: in the second session it would have had its address and its name, and let nothing in, without an error anywhere. Now each port is probed by TCP, with an annotation that istiod copies from the Gateway (tried in kind), and the CI looks that every port has its own.
+**The balancer of Azure would have taken it for down.** istiod marks the ports of the Service that it makes for a Gateway as `http` and `https` (seen in kind). Since Kubernetes 1.24, Azure probes such a port with a GET of `/`, and only an answer 200 keeps it in ([the cloud provider of Azure](https://cloud-provider-azure.sigs.k8s.io/topics/loadbalancer/)). The entrance answers 301 by HTTP, and by HTTPS it only speaks to whoever says its name: in the second session it would have had its address and its name, and let nothing in, without an error anywhere. Now each port is probed by TCP, with an annotation that istiod copies from the Gateway (tried in kind).
 
 **Let's Encrypt may refuse.** It gives 50 certificates a week to each registered domain, and which domains are registered is what the public suffix list says. The free names of Azure, `*.cloudapp.azure.com`, aren't on it (16 December 2026): unless Let's Encrypt has an exception for them, they all count as `azure.com`, with everybody's. The log of the certificates that would have said how many it signs for them didn't answer that day. Its server is a value: if it refuses, its staging server checks the name in the same way and has room, though no browser believes what it signs.
 
 ### Tried in kind
 
-With a session at the branch, and C as production:
+On 17 December 2026, with C as production:
 
 - **The staging next to C:** B up, the test of the shop passed (81 things right), and nothing left 15 s after; 2 min in all. The job does the same, only getting in with its pass.
 - **An image that the CD didn't sign,** on a lab branch: Kyverno refused it already in the template of the Deployment, «not signed by the CD of main», and the staging was taken down.
 - **Cut halfway,** with 11 pods up: taken down.
-- **The production following git,** with a lab branch in the place of `main` and the user of [`kind/watch`](../../kind/README.md#watch-the-shop) on C: a push with another `frontend`, signed by the CD weeks before, reached C 2 min 52 s later, when Argo CD asked git, and rolled over the two replicas without a single page failed; the slowest, 197 ms.
+- **The production following git,** with a lab branch in the place of `main` and the user of [`kind/watch`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#watch-the-shop) on C: a push with another `frontend`, signed by the CD weeks before, reached C 2 min 52 s later, when Argo CD asked git, and rolled over the two replicas without a single page failed; the slowest, 197 ms.
 - **The production taken away:** C stops following git, is taken down, and the entrance goes nowhere, in 40 s.
-- **The questions of the second session,** in kind (`azure/answers/kind-2026-12-17.json`): `copies`, 0 of 6 new pods paid the signature, between 5 and 108 ms, with the one copy of Kyverno that kind has; `production`, C deployed by Argo CD by itself in 33 s, and the campaign refusing to measure; `entrance`, 200 by HTTPS with HSTS and the cookie `Secure`, through a port-forward and with the test authority, and 301 by HTTP; `staging`, 81 things right next to C, in 76 s. **Each one seen to say no:** `production` and `entrance` believing that C played production when it didn't (deployed by nobody; 404, without HSTS); `staging` through its script, with the image that the CD didn't sign; and `copies` by its own mistake (below).
+- **The questions of the second session,** in kind ([`kind-2026-12-17.json`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/azure/answers/kind-2026-12-17.json)): `copies`, 0 of 6 new pods paid the signature, between 5 and 108 ms, with the one copy of Kyverno that kind has; `production`, C deployed by Argo CD by itself in 33 s, and the campaign refusing to measure; `entrance`, 200 by HTTPS with HSTS and the cookie `Secure`, through a port-forward and with the test authority, and 301 by HTTP; `staging`, 81 things right next to C, in 76 s. **Each one seen to say no:** `production` and `entrance` believing that C played production when it didn't (deployed by nobody; 404, without HSTS); `staging` through its script, with the image that the CD didn't sign; and `copies` by its own mistake (below).
 
 ### What fails without a word
 
@@ -339,10 +338,10 @@ With a session at the branch, and C as production:
 |---|---|---|
 | A session moved to another branch at the same commit | `Synced`, and everything inside reading the branch before (fault 65) | `start` asks Argo CD to render it again, and waits for the new branch |
 | A value of an application that is empty | Kubernetes keeps no value at all, and whoever reads `value` breaks | Read as missing; written with `add`, which also writes where there is none |
-| The balancer of Azure probing the entrance by HTTP | Address and name, and nothing let in | TCP; and the CI |
+| The balancer of Azure probing the entrance by HTTP | Address and name, and nothing let in | TCP |
 | Let's Encrypt and the free names of Azure | A certificate refused for a limit that isn't ours | Its staging server, a value |
 | A staging launched during a run | Two scenarios next to each other, one of them measured | The staging says no with a run going on; a run, with any sync |
-| D as the staging next to C | A pod `Pending`, with everything else green | B; and the CI adds up the staging next to A and C |
+| A staging that doesn't fit next to production | A pod `Pending`, with everything else green | B, and since 28 December 2026 with 10m for each app |
 | A counter read from the moment of what it counts | `copies` said that Kyverno had said nothing of six new pods: the first reading after each kill already had the new pod, and from there the counter went up nothing | The counters read just before each kill and 50 s after, without what Prometheus guesses between readings |
 
 ### Tried before merging, and what only after
@@ -351,7 +350,7 @@ With a session at the branch, and C as production:
 
 **Only once merged:** that GitHub runs `staging.yaml` from `main`, gives the job its paper and lets it read the pull request. Without a cluster it would get into Azure and say that there is none: a test that doesn't need the second session, but enters Azure.
 
-**Only in the second session:** that Azure gives the pass for the cluster and the cluster takes it; the public address, the name, the balancer and Let's Encrypt; that B fits next to C in those machines; and how often the new pod of a pod-kill pays the signature with three copies of Kyverno.
+**Only in the second session:** that Azure gives the pass for the cluster and the cluster takes it; the public address, the name, the balancer and Let's Encrypt; that the staging fits next to production in those machines; and how often the new pod of a pod-kill pays the signature with three copies of Kyverno.
 
 ## Lessons
 

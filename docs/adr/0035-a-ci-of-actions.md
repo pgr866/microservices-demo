@@ -1,6 +1,6 @@
 # 0035. A CI of actions, with no scripts inside
 
-- Status: Accepted
+- Status: Accepted; nobody checks that every job is waited for, nor that every service is in the matrix, since [0038](0038-the-tools-check-and-sign.md)
 - Date: 2026-12-22
 
 ## Context

@@ -1,0 +1,26 @@
+# Production: every measure of the project in use at once, in the namespace boutique-production. It is never measured: the
+# campaign refuses to start with it. It is scenario D, without Chaos Mesh, and with what only makes sense with real users:
+# the public entrance, the autoscaler of frontend, and a circuit breaker for every service. See ../../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: boutique-production
+resources:
+- ../../base
+- namespace.yaml
+- reference-grant.yaml
+- autoscaler.yaml
+- circuit-breakers.yaml
+components:
+- ../../components/mesh
+- ../../components/security
+- ../../components/resilience
+patches:
+# How many pods of frontend there are is what the autoscaler says, not git. With a number here, Argo CD would put it back
+# each time that the autoscaler changes it, for ever (fault 72).
+- patch: |-
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: frontend
+    spec:
+      replicas: null

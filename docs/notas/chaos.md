@@ -1,6 +1,6 @@
 # Provoking the faults: Chaos Mesh
 
-The second block of Task 12: the two faults of the campaign, a pod-kill (E2) and a gray failure (E2b), as objects of [Chaos Mesh](https://chaos-mesh.org), and a run that provokes one at its moment and measures from it. Everything was done on the kind cluster on 2026-12-02, with Istio installed as in [`kind/README.md`](../../kind/README.md#istio), and Kyverno for B and D, at 20 page loads a second. The faults provoked are in the [fault catalog](../fault-catalog.md) (39 to 42); the decision on what counts in a gray failure, in [ADR 0007](../adr/0007-cost-of-a-gray-failure.md); the commands, in [`chaos/README.md`](../../chaos/README.md). This note keeps the model, the measurements and what they mean for the experiment.
+The second block of Task 12: the two faults of the campaign, a pod-kill (E2) and a gray failure (E2b), as objects of [Chaos Mesh](https://chaos-mesh.org), and a run that provokes one at its moment and measures from it. Everything was done on the kind cluster on 2026-12-02, with Istio ([`kind/`](../../kind/README.md#versions)), and Kyverno for B and D, at 20 page loads a second. The faults provoked are in the [fault catalog](../fault-catalog.md) (39 to 42); the decision on what counts in a gray failure, in [ADR 0007](../adr/0007-cost-of-a-gray-failure.md); the commands, in [`chaos/README.md`](../../chaos/README.md). This note keeps the model, the measurements and what they mean for the experiment.
 
 ## What it is
 
@@ -59,7 +59,7 @@ For 90 s, with the proxies giving up on a connection or a call to the catalog af
 
 `FAULT=chaos/e2-pod-kill.yaml k6/run.sh boutique-a a-1` starts the load and the witness, creates the experiment at minute 2 of the measurement, deletes it and leaves what it cost in `results/<run>/`. The moment is counted from the start of k6 in the pod of the witness: it fell 118.6 to 119.5 s into the measurement in every run.
 
-A script provokes it ([`chaos/inject.py`](../../chaos/inject.py)), not a `Workflow` or a `Schedule` of Chaos Mesh: their clock starts with the object and not with k6, and no one would check what follows. It also checks what can be checked before the load spends minutes on it, and a run whose fault wasn't the one asked for ends with an error. The duration of the gray failure is in its object, and not in the script: if the script dies, the fault still ends.
+A script provokes it ([`chaos/inject.py`](../../chaos/inject.py)), not a `Workflow` or a `Schedule` of Chaos Mesh: their clock starts with the object and not with k6, and no one would check what follows. A run whose fault didn't happen as it was asked for ends with an error. The duration of the gray failure is in its object, and not in the script: if the script dies, the fault still ends.
 
 ## How it fails
 

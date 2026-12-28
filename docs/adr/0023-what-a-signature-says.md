@@ -1,6 +1,6 @@
 # 0023. A signature says that the CD of main built, tried and scanned that digest; and in B and D only that runs
 
-- Status: Accepted; the registry of AKS is the one of GitHub too since [0027](0027-aks-reads-the-registry-of-github.md)
+- Status: Accepted; the registry of AKS is the one of GitHub too since [0027](0027-aks-reads-the-registry-of-github.md), and the CI doesn't keep the list of who may sign since [0038](0038-the-tools-check-and-sign.md)
 - Date: 2026-12-05
 
 ## Context
@@ -25,7 +25,7 @@ Four things had to be decided: what a signature means and when it is made, who m
 
 **First as a lab, then in B and D.** In this branch it is tried in a namespace of its own. The next one puts the images of the registry in the six scenarios of kind (the four have to run the same digest) and the policy in B and D, and repeats the short plan, or the pilot if the numbers move.
 
-**The CI keeps it so** ([`ci/jobs.toml`](../../ci/jobs.toml)): only the job that gets into Azure and this one may write or ask for their paper, each with its rules, and the policy has to believe only this job, of every image, with `Deny` and `Fail`. Tried by giving those things to others: 21 ways, each one noticed.
+**The CI keeps it so** (`ci/jobs.toml`, until 0038): only the job that gets into Azure and this one may write or ask for their paper, each with its rules, and the policy has to believe only this job, of every image, with `Deny` and `Fail`. Tried by giving those things to others: 21 ways, each one noticed.
 
 ## Consequences
 
@@ -33,6 +33,6 @@ Four things had to be decided: what a signature means and when it is made, who m
 - **The number of H4b** ([ADR 0022](0022-the-time-of-the-admission.md)) divides what Kyverno took by the questions it was asked; with this policy there are two per pod. With the policy in B and D it has to divide by the pods.
 - **The packages were born public and linked to the repository,** as the repository is, though GitHub's documentation says that a new one is born private (seen on the first run). A public package can't be made private again.
 - **The public log keeps for good** the repository, its owner and their numbers, the workflow, the branch, the commit and the link to each run. All of it is already public on GitHub.
-- **A new image of others in B or D** has to be on the list that the CD reads (`ci/mirrors.toml`, since [ADR 0025](0025-the-scenarios-run-the-images-of-the-registry.md)), or the CI fails; until the CD has copied and signed it, B and D won't run it.
+- **A new image of others in B or D** has to be on the list that the CD reads (`ci/mirrors.txt`, since [ADR 0025](0025-the-scenarios-run-the-images-of-the-registry.md)), or the CI fails; until the CD has copied and signed it, B and D won't run it.
 - **A critical vulnerability with no fix stops the CD** until there is one, or until it is accepted with its reason in a file.
 - **What only works in `main`** (the packages created by the token of the job, the signature with our name, what the public log keeps) was seen on the first runs after merging: the first one failed copying Redis, in a package that the copy itself had just created (fault 63), and the second one signed the fourteen. The public log keeps what was said above, and nothing else.

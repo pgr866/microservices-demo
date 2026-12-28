@@ -1,0 +1,12 @@
+# metrics-server, which tells the autoscaler how much CPU and memory each container uses. Only in kind:
+# AKS brings its own. Its version is in argocd/tools.
+
+args:
+  # The nodes of kind sign their own certificates: without this, it doesn't read them.
+  - --kubelet-insecure-tls
+
+# What it uses in kind, less than the chart reserves.
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi

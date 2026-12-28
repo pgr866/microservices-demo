@@ -26,7 +26,7 @@ Alone, with the calls of the load, the stop depends on the CPU that the containe
 
 ## Consequences
 
-- Checked with six runs more ([`campaign/lab/warmup.toml`](../../campaign/lab/warmup.toml)): the stop was over before the measurement in all of them, and the times slower with the neighbor were 0.97 in B and 1.04 in D, where B had given 0.85 twice.
+- Checked with six runs more ([`campaign/lab/warmup.toml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/campaign/lab/warmup.toml)): the stop was over before the measurement in all of them, and the times slower with the neighbor were 0.97 in B and 1.04 in D, where B had given 0.85 twice.
 - There isn't much to spare: with the load and the witness, in D it ended 6 to 10 s before the measurement began. At a higher rate, which is what AKS will probably have, it comes sooner.
 - A run is 2 min longer. The campaign is 117 runs: 4 h more, 17 in all, under 8 €.
 - The numbers of the pilot in B and D have that moment in them, and those of the earlier blocks too. Their E1 and their neighbor aren't comparable with those of the campaign. The recovery times and what fails are counted from failures, not from slow pages, so they don't change.

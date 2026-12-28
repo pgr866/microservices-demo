@@ -4,11 +4,7 @@
 # (C', and A and B), half the requests keep going to a replica that is ready but doesn't serve.
 # The host is the short name of the Service, read in the namespace of the rule, as in
 # ../mesh/timeout-catalog.yaml (fault 28); and no tls: with it, mTLS STRICT refuses every call, or
-# without STRICT the calls go in plain text (fault 23). See kind/README.md#the-circuit-breaker.
-#
-# By hand, in the namespace of the shop with two replicas of the catalog:
-#
-#   kubectl apply -n boutique -f kustomize/components/resilience/circuit-breaker.yaml
+# without STRICT the calls go in plain text (fault 23). See docs/notas/mesh.md.
 apiVersion: networking.istio.io/v1
 kind: DestinationRule
 metadata:

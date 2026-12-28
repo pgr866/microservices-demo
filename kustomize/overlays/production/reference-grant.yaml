@@ -1,0 +1,14 @@
+# Lets the public entrance (../../../entrance), which is in a namespace of its own, send its requests to frontend.
+apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata:
+  name: entrance
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: entrance
+  to:
+    - group: ""
+      kind: Service
+      name: frontend

@@ -1,0 +1,17 @@
+# A circuit breaker for every service of production, with the numbers of the one of the catalog, which has its own rule
+# (../../components/resilience/circuit-breaker.yaml). Never more than half of the pods are out, so redis-cart, which has only
+# one, is never ejected.
+#
+# It is the only object that writes the name of its namespace inside: a rule for all of them needs the whole name.
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: every-service
+spec:
+  host: "*.boutique-production.svc.cluster.local"
+  trafficPolicy:
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 1s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50

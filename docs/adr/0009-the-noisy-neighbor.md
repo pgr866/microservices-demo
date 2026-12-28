@@ -46,6 +46,6 @@ Rejected: a higher default limit, so that the neighbor could reserve more. It wo
 - **A neighbor that reserves nothing isn't harmless** in A and C, as it was when the shop had its requests and no mesh (fault 8): a page goes through more processes, each of which waits its turn on a busy CPU, and no pod of A has a weight to speak of.
 - **In kind the node isn't a border for the CPU.** The nodes are containers of one machine, with the same weight each: the same neighbor on the other node of the shop, away from `frontend`, took the p95 from 36 to 130 ms. In AKS it wouldn't. So what is measured in kind is the mechanism, and by how much is for AKS, where there are also 2 CPUs a node to compete for, and not 8.
 - **It doesn't slow down what measures it.** While it was on, k6 had to wait for a CPU between 1.2 and 1.8 % of the time (0.1 to 0.3 % without it) and Prometheus 1.2 %: about 2 ms of each request of the witness, of the ~290 that the neighbor added.
-- The requests of B and D are sized again with the rate of the campaign (Task 8): if the default limit of the `LimitRange` changes, so may what the neighbor reserves. `e3.py` checks before each run that it is admitted as its file says.
+- The requests of B and D are sized again with the rate of the campaign (Task 8): if the default limit of the `LimitRange` changes, so may what the neighbor reserves. If it isn't admitted, the run isn't valid.
 
 How much slower the user was is the number of [0010](0010-cost-of-a-noisy-neighbor.md).

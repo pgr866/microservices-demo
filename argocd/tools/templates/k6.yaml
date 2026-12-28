@@ -1,12 +1,9 @@
-# The namespace of k6, its NetworkPolicy and the scripts of the load (k6/). The Jobs of each run are not
-# in git: k6/run.sh creates and deletes them, and Argo CD leaves alone what it didn't create.
+# The namespace of k6 and the scripts of the load (k6/). k6/run.sh creates and deletes its Jobs.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: k6
   namespace: argocd
-  annotations:
-    argocd.argoproj.io/sync-wave: "0"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:

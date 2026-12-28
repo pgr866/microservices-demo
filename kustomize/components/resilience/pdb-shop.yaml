@@ -2,7 +2,7 @@
 # shop: an eviction, as in a drain, may not leave it with fewer than one ready pod. Only with the two
 # replicas of stateless.yaml: over a single replica, a budget stops the drain of its node for good
 # (fault 9). Never on redis-cart, which stays at one. A kill is not an eviction: E2's pod-kill
-# doesn't ask them. See kind/README.md#the-resilience-factor-by-hand.
+# doesn't ask them. See docs/notas/resilience.md.
 #
 # AlwaysAllow: a pod that isn't ready can always be evicted. By default, with both replicas broken there is
 # no ready pod to spare, the budget refuses to evict either of them, and the drain of their nodes waits for a

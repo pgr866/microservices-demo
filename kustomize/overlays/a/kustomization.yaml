@@ -7,6 +7,5 @@ resources:
 - ../../base
 - namespace.yaml
 components:
-- ../../components/entrance
 - ../../components/mesh
 - ../../components/chaos

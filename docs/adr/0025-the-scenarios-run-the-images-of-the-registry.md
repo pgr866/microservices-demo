@@ -1,6 +1,6 @@
 # 0025. The scenarios of kind run the images of the registry, B and D ask for their signature, and Kyverno's time is counted per pod
 
-- Status: Accepted
+- Status: Accepted; since 2026-12-22 the base takes the component of the images itself, and nothing runs images built on this computer; and since [0038](0038-the-tools-check-and-sign.md) the component is written by the job that signs, right after signing (`ci/publish.sh`), and the list of the images of others is `ci/mirrors.txt`
 - Date: 2026-12-06
 
 ## Context

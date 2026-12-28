@@ -19,7 +19,7 @@ Both clusters run Kubernetes 1.36, and kind runs the Cilium minor that AKS runs 
 - kind: the `kindest/node` 1.36.4 image, pinned by digest and built for kind 0.33.0, and the Cilium 1.19.11 Helm chart ([`kind/cluster.yaml`](../../kind/cluster.yaml), [`kind/up.sh`](../../kind/up.sh)).
 - AKS: Kubernetes 1.36 (Task 7).
 
-They change by hand, together, and only when the AKS cluster does. Renovate leaves the node image alone.
+They change by hand, together, and only when the AKS cluster does.
 
 ## Consequences
 

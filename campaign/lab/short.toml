@@ -1,8 +1,5 @@
-# Lab: six short runs, ~21 min in all, to try campaign.py itself and to see it fail (faults 53 to 56 of
-# docs/fault-catalog.md), and what is repeated after a change that could move a measure (AGENTS.md, section
-# 2). Their numbers are worth little: the shop has had 30 s to warm up. The pod-kill also in B and D, where the
-# admission of the new pod asks Kyverno for the signature of its images (Task 10).
-name = "short"
+# Six short runs, ~23 min: what is repeated in kind after a change that could move a measure. The numbers are worth little,
+# since the shop has had 30 s to warm up.
 sessions = [1]
 seed = "lab"
 attempts = 3
@@ -21,9 +18,3 @@ fault = "chaos/e2-pod-kill.yaml"
 [experiments.e3i]
 scenarios = ["a", "b"]
 fault = "isolation/e3-intruder.yaml"
-
-[machine]
-desktop_cpu = 2.0
-free_mib = 1000
-before_mib = 3500
-control_plane = "boutique-control-plane"

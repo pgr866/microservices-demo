@@ -1,0 +1,56 @@
+{{- if .Values.production }}
+# Production, and the public entrance to it, only while the value production is true. Unlike the scenarios, both follow git by
+# themselves: a commit arrives within 3 min, and what is changed by hand is put back.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: boutique-production
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: scenarios
+  source:
+    repoURL: https://github.com/pgr866/microservices-demo.git
+    targetRevision: {{ .Values.revision }}
+    path: kustomize/overlays/production
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: boutique-production
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: entrance
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: tools
+  source:
+    repoURL: https://github.com/pgr866/microservices-demo.git
+    targetRevision: {{ .Values.revision }}
+    path: entrance
+    helm:
+      valuesObject:
+        aks: {{ .Values.aks }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: entrance
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      refresh: true
+    syncOptions:
+      - CreateNamespace=true
+{{- end }}

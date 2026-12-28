@@ -1,6 +1,6 @@
 # Loading the shop: k6, the user who watches, and the calibration
 
-The first block of Task 12: the load of the experiment and the user who watches (usuario testigo) in [k6](https://k6.io), k6 inside the cluster as Jobs of its own, its metrics in Prometheus, the second recovery time, and the calibration of the rate of the campaign tried out in kind. Everything was done on the kind cluster on 2026-12-01, with Istio installed as in [`kind/README.md`](../../kind/README.md#istio), against scenario A (steps 1 to 4) and B and D with Kyverno (the validation). The faults provoked are in the [fault catalog](../fault-catalog.md) (35 to 38); the decisions on the second recovery time and the calibration, in [ADR 0005](../adr/0005-metric-time-to-served-again.md) and [ADR 0006](../adr/0006-calibration-of-the-rate.md); the commands, in [`k6/README.md`](../../k6/README.md). This note keeps the model, the measurements and what they mean for the experiment.
+The first block of Task 12: the load of the experiment and the user who watches (usuario testigo) in [k6](https://k6.io), k6 inside the cluster as Jobs of its own, its metrics in Prometheus, the second recovery time, and the calibration of the rate of the campaign tried out in kind. Everything was done on the kind cluster on 2026-12-01, with Istio ([`kind/`](../../kind/README.md#versions)), against scenario A (steps 1 to 4) and B and D with Kyverno (the validation). The faults provoked are in the [fault catalog](../fault-catalog.md) (35 to 38); the decisions on the second recovery time and the calibration, in [ADR 0005](../adr/0005-metric-time-to-served-again.md) and [ADR 0006](../adr/0006-calibration-of-the-rate.md); the commands, in [`k6/README.md`](../../k6/README.md). This note keeps the model, the measurements and what they mean for the experiment.
 
 ## What it is
 
@@ -24,7 +24,7 @@ The first block of Task 12: the load of the experiment and the user who watches 
 - **The witness** ([`k6/witness.js`](../../k6/witness.js)) is a new user every 0.5 s who goes through the home page, a product, adding it to the cart and placing the order, and stops at the first page that fails, as a person would. An open model too, so that it doesn't wait for the shop either. In a pod of its own: if the load generator ran short, the witness still measures what a user lives through. It writes one line per page load: when, how long, the answer.
 - **Warm-up, then measurement:** two k6 scenarios one after the other, so that the summary of the measurement leaves the warm-up out.
 - **Every request waits up to 10 s**, twice frontend's deadline: the cut is always the shop's (504), never k6's. **No retries:** k6 never retries a request, nor an arrival-rate executor an iteration; Istio's retries are off in the whole mesh.
-- **kind/watch and kind/load stay as lab tools** (decided): pods in the namespace of the shop that run until deleted, with which faults 1 to 34 were measured. The campaign uses `k6/`.
+- **kind/watch and kind/load,** the pods with which faults 1 to 34 were measured, stayed as lab tools until 2026-12-22, when they were deleted. The campaign uses `k6/`.
 
 ## k6 in the cluster (decided)
 
@@ -37,16 +37,16 @@ The first block of Task 12: the load of the experiment and the user who watches 
 
 ## k6 in Prometheus (decided)
 
-- **Remote write:** Prometheus accepts series pushed to it ([`kind/prometheus-values.yaml`](../../kind/prometheus-values.yaml)), and k6 pushes every 5 s, labeled with the scenario under test (`namespace`), the run and the role. Two k6 processes without a label of their own would push the same series and overwrite each other.
+- **Remote write:** Prometheus accepts series pushed to it ([`values/prometheus-values.yaml`](../../values/prometheus-values.yaml)), and k6 pushes every 5 s, labeled with the scenario under test (`namespace`), the run and the role. Two k6 processes without a label of their own would push the same series and overwrite each other.
 - **The latency as a native histogram** (`K6_FEATURES=native-histograms`): buckets ~9 % apart, which Prometheus adds per scenario and run before computing a percentile, over any window. A p95 of 31 ms where k6's summary says 30.9; the proxy's buckets only say "between 25 and 50". Not the percentiles k6 computes itself, which can't be added (fault 37).
 - **Failures from the counter of requests,** by `expected_response`, counted as the value now minus a minute ago, a missing series counting as 0 (fault 34); not from k6's own rate of failed requests, kept per answer code.
-- **Recording rules** for what k6 measured (requests, failures, p50 and p95, iterations started and dropped, failed purchases), and the rules of the witness now read its own proxy (canonical service `witness`), so that the dashboard of the witness shows both sides of the same requests, and whether the load generator sent what it was asked.
+- **Recording rules** for what k6 measured (requests, failures, p50 and p95, iterations started and dropped, failed purchases), and the rules of the witness now read its own proxy (canonical service `witness`), so that the dashboard of the witness shows both sides of the same requests, and whether the load generator sent what it was asked. Since 23 December 2026, only the side of k6 stays, and neither the iterations started nor the failed purchases: they said the same as the failed pages.
 - **Nothing lost on the way:** in a run of the load and the witness, the counters in Prometheus held the same 997 and 405 requests as the summaries of k6. When a run ends, k6 marks its series as ended, and they stop showing their last value.
 - **Where each number comes from:** the exact numbers of a run, from its summary; the series over time, from Prometheus; the second recovery time, from the witness's own record.
 
 ## The two recovery times (decided, ADR 0005)
 
-The second recovery time ends at the first moment after the fault from which every window of 10 s within the next 30 s is at least as good as the worst window of 10 s of the minute before the fault, as the share of the witness's page loads that worked. [`k6/mttr.py`](../../k6/mttr.py) computes it from the witness's record, to the millisecond, and the first from kube-state-metrics, with the same origin, the fault.
+The second recovery time ends at the first moment after the fault from which every window of 10 s within the next 30 s is at least as good as the worst window of 10 s of the minute before the fault, as the share of the witness's page loads that worked. [`k6/mttr.py`](../../k6/mttr.py) computes it from the witness's record, to the millisecond, and the first from the new pod's own timestamps, with the same origin, the fault.
 
 - **A, one replica, at 72 page loads a second:** the new pod ready 2 s after the pod-kill; the witness failed from 0.2 to 2.6 s and was served again at 3.1 s (6 failed purchases).
 - **B, one replica, at 20:** the new pod ready at 4 s; the witness served again at 4.5 and 4.9 s, in two runs (9 failed purchases each).

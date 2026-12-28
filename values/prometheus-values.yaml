@@ -1,0 +1,162 @@
+# Prometheus, Grafana and what gives them data (kube-prometheus-stack). Its version is in argocd/tools.
+# Our rules and dashboards, and what else Prometheus reads, are in observability/.
+
+# Nothing in the experiment uses them.
+alertmanager:
+  enabled: false
+nodeExporter:
+  enabled: false
+kubeApiServer:
+  enabled: false
+defaultRules:
+  create: false
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+coreDns:
+  enabled: false
+
+# From here on, each list says which metrics to keep, only those that something reads: the rest would
+# fill the memory. A new query needs its metric in its list, or it comes back empty, without an error
+# (fault 33).
+
+# The kubelet: the CPU and memory of each container, how much its limit slows it and how long it waits
+# for a CPU.
+kubelet:
+  serviceMonitor:
+    kubelet: false
+    probes: false
+    cAdvisorMetricRelabelings:
+      - sourceLabels: [__name__, container]
+        regex: "container_(cpu_usage_seconds_total|cpu_cfs_periods_total|cpu_cfs_throttled_periods_total|pressure_cpu_waiting_seconds_total|memory_working_set_bytes);.+"
+        action: keep
+
+prometheus:
+  # Of Prometheus itself: how many series it keeps, and the rules that fail.
+  serviceMonitor:
+    metricRelabelings:
+      - sourceLabels: [__name__]
+        regex: prometheus_tsdb_head_series|prometheus_rule_evaluation_failures_total
+        action: keep
+
+  prometheusSpec:
+    # The kubelet has new data every 10-15 s: asking more often adds nothing.
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+
+    # k6 sends its own metrics: when it ends, there is nothing left to read.
+    enableRemoteWriteReceiver: true
+
+    # Enough for a session, whose results are exported at the end, without filling the disk.
+    retention: 7d
+    retentionSize: 2GB
+
+    # Also what is in observability/, which isn't part of this chart.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1536Mi
+
+prometheusOperator:
+  serviceMonitor:
+    selfMonitor: false
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+kube-state-metrics:
+  # When each pod was created and when it was ready (the MTTR), the ready replicas of each Deployment,
+  # and the namespaces.
+  metricAllowlist:
+    - kube_pod_created
+    - kube_pod_status_ready_time
+    - kube_deployment_status_replicas_available
+    - kube_namespace_status_phase
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+grafana:
+  # No admin: the chart makes up a new password each time, and Grafana would restart with every commit
+  # (fault 45).
+  env:
+    GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+
+  serviceMonitor:
+    enabled: false
+
+  # Only our dashboards, as files that come from git: they can't be changed from the browser. Without
+  # the sidecars of the chart, which look for dashboards and take ~80 MiB each.
+  defaultDashboardsEnabled: false
+  sidecar:
+    dashboards:
+      enabled: false
+    datasources:
+      enabled: false
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: boutique
+          type: file
+          allowUiUpdates: false
+          updateIntervalSeconds: 30
+          options:
+            path: /var/lib/grafana/dashboards/boutique
+  extraConfigmapMounts:
+    - name: boutique-dashboards
+      configMap: boutique-dashboards
+      mountPath: /var/lib/grafana/dashboards/boutique
+      readOnly: true
+      # Grafana starts even if observability/ isn't there yet.
+      optional: true
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          uid: prometheus
+          type: prometheus
+          url: http://kube-prometheus-stack-prometheus.monitoring:9090
+          isDefault: true
+          jsonData:
+            # The same as scrapeInterval: with less, a rate could come back empty (fault 34).
+            timeInterval: 15s
+
+  grafana.ini:
+    # Only to look, without a password, as in Argo CD.
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
+    # Nothing uses them: alerts, plugins and looking for updates.
+    unified_alerting:
+      enabled: false
+    plugins:
+      preinstall_disabled: true
+    analytics:
+      check_for_updates: false
+      check_for_plugin_updates: false
+      reporting_enabled: false
+  resources:
+    requests:
+      cpu: 20m
+      memory: 256Mi
+    limits:
+      memory: 512Mi

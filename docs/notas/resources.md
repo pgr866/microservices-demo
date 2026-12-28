@@ -1,6 +1,6 @@
 # Resources and QoS
 
-The second block of Task 4: requests and limits, QoS classes, CPU throttling, `OOMKilled`, quotas and noisy neighbors. Everything was done by hand with `kubectl` on the kind cluster, with one replica per service and no mesh, using the pods of [`kind/lab/`](../../kind/lab/) and a background load ([`kind/load/`](../../kind/README.md#load-the-shop)). The faults provoked are in the [fault catalog](../fault-catalog.md) (5 to 8), with their commands and signals. This note keeps the model, the measurements side by side, and what they mean for the experiment.
+The second block of Task 4: requests and limits, QoS classes, CPU throttling, `OOMKilled`, quotas and noisy neighbors. Everything was done by hand with `kubectl` on the kind cluster, with one replica per service and no mesh, using the pods of [`kind/lab/`](https://github.com/pgr866/microservices-demo/tree/e6da8edb/kind/lab) and a background load ([`kind/load/`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#load-the-shop)). The faults provoked are in the [fault catalog](../fault-catalog.md) (5 to 8), with their commands and signals. This note keeps the model, the measurements side by side, and what they mean for the experiment.
 
 ## What it is
 
@@ -24,7 +24,7 @@ The second block of Task 4: requests and limits, QoS classes, CPU throttling, `O
 
 **When a node runs low on memory**, the kubelet acts if the memory available falls below its eviction threshold: it marks the node `MemoryPressure`, admits no new BestEffort pods, and evicts pods one at a time. The class isn't the order: first go the pods that use more memory than they requested, the one most over first (by priority before that), and last the ones within their requests, Guaranteed among them. Measured: a Burstable pod using 402 MiB with a request of 100Mi went before a BestEffort using 202 MiB, and the Guaranteed pod that had filled the node stayed. If memory runs out before the kubelet acts, the kernel kills by `oom_score_adj`, and there BestEffort goes first.
 
-**What kind changes.** Each node reports the whole machine as its own (8 CPU and 13.6 GiB here, four times over), and kind sets no memory threshold for the kubelet to evict pods: as the kubelet sees it, a node never runs low. To see an eviction, the threshold of one node was raised for a while ([`kind/README.md`](../../kind/README.md#lab-pods)). The four nodes share the CPU of the machine, so a pod on one node competes with the pods of all of them.
+**What kind changes.** Each node reports the whole machine as its own (8 CPU and 13.6 GiB here, four times over), and kind sets no memory threshold for the kubelet to evict pods: as the kubelet sees it, a node never runs low. To see an eviction, the threshold of one node was raised for a while ([`kind/README.md`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/kind/README.md#lab-pods)). The four nodes share the CPU of the machine, so a pod on one node competes with the pods of all of them.
 
 ## How it fails
 

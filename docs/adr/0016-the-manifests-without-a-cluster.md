@@ -1,6 +1,6 @@
 # 0016. The manifests, checked without a cluster
 
-- Status: Accepted
+- Status: Accepted; since [0038](0038-the-tools-check-and-sign.md) it is a short script that calls each tool (`ci/check.sh`): the schemas come from a public catalog, and `kube-linter` leaves out by name what is done on purpose
 - Date: 2026-12-04
 
 ## Context
@@ -35,6 +35,6 @@ Looked at:
 ## Consequences
 
 - A new bad practice in a scenario blocks until it is fixed or written down with its reason.
-- What Kubevious did on paper, ports and references, is now in `check_render.py` and in `kube-linter`, for the six scenarios.
+- What Kubevious did on paper, ports and references, went to `check_render.py` and to `kube-linter`, for the six scenarios. Since 2026-12-22 the first is a list of seven lines, now in `ci/check.sh`: `kube-linter` and Kyverno already noticed most of the rest, and a wrong port only shows in the test of the shop.
 - The version of each tool is changed by hand, with what it follows: `kubectl` the cluster, Helm Argo CD, and the command line of Kyverno, Kyverno.
 - The rules that a schema can't write, Pod Security, the quota and everything that happens at run time are still for `kind`.

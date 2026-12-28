@@ -76,7 +76,7 @@ Each of these was provoked, with pull requests that were closed without merging.
 | Nothing in the file of the coverage, or a word | Compared as text, a word is more than 70 | It has to be a number |
 | A test that fails | No report, if it fails inside `docker build` | The exit code goes in a file |
 | A linter that doesn't run | No findings | Nobody, by the author's decision: finding nothing gives no warning. Its log is in its step |
-| A new directory in `src/` that nobody put in the matrix, or a service that went out of it | The others, all green | The check `ci` of [`ci/checks.py`](../../ci/README.md) compares `src/` with the matrix |
+| A new directory in `src/` that nobody put in the matrix, or a service that went out of it | The others, all green | Nobody since 27 December 2026 ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)): the ten are there, and there won't be more |
 | The last job without `if: always()`, with eight services in red | It is skipped, and [GitHub takes a skipped check as passed](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions) | It always runs, and only accepts jobs that ended well |
 | Tests that Go remembers from an earlier run, with its cache kept | `ok (cached)`, without running them | `-count=1` |
 | More than ten findings in a service | GitHub shows ten for each step | The log has them all |
@@ -102,8 +102,8 @@ Four lessons come out of it:
 
 An action is code of somebody else that runs in the CI. A tag like `v3` can be moved to another code at any moment, and the SHA of a commit can't. It isn't theory: in March 2025 the tag of `reviewdog/action-setup`, which this CI uses, was moved for some hours to [a version that printed the secrets](https://github.com/advisories/GHSA-qmg3-hpqr-gqvc) of whoever used it.
 
-A fixed SHA gets old by itself, so somebody has to update it. Renovate, a bot that opens pull requests with the new versions, understands this form: run here only to read, it found the SHA and the version of each action. **But it isn't installed in this repository:** it has its configuration, inherited from Google, and it has never opened a pull request.
+A fixed SHA gets old by itself, so somebody has to update it. **Here, by hand.** There is a bot for it, Renovate, which opens pull requests with the new versions and understands this form. The repository had its configuration, inherited from Google, but not the bot: it went on 28 December 2026.
 
 ## Pending
 
-- **Renovate.** Before installing it: the configuration that it inherits merges by itself the minor updates whose checks pass, and here what is in `main` is deployed. It can't read the header of the `requirements.txt` of the two Python services either (the option `-o`).
+- **A bot for the versions** (Renovate). Before installing it: it shouldn't merge anything by itself, since what is in `main` is deployed, and it can't read the header of the `requirements.txt` of the two Python services (the option `-o`).

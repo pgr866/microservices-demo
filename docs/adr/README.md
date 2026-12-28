@@ -25,7 +25,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0019](0019-the-questions-of-a-session.md) | The questions of a session in Azure, and what a «no» decides, are written before asking |
 | [0020](0020-the-job-that-gets-into-azure.md) | One job of GitHub gets into Azure, by hand, with no code of others, and shows a summary instead of the plan |
 | [0021](0021-a-session-with-the-clock-on.md) | A session with the clock on applies only the plan that was checked, and a net destroys it at its limit |
-| [0022](0022-the-time-of-the-admission.md) | The time of the admission of a pod comes from Kyverno and istiod; what the API server does inside, only from kind (H4b) |
+| [0022](0022-the-time-of-the-admission.md) | The time of the admission of a pod comes from Kyverno and istiod (H4b) |
 | [0023](0023-what-a-signature-says.md) | A signature says that the CD of main built, tried and scanned that digest; and in B and D only that runs |
 | [0024](0024-the-images-reach-git-by-a-pull-request.md) | The digests that the CD publishes reach git by a pull request of the CD |
 | [0025](0025-the-scenarios-run-the-images-of-the-registry.md) | The scenarios of kind run the images of the registry, B and D ask for their signature, and Kyverno's time is counted per pod (H4b) |
@@ -36,9 +36,15 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0030](0030-the-staging-and-the-way-into-the-cluster.md) | The staging is B, asked of Argo CD by a job that gets into the cluster with the pass of Azure; and the entrance of AKS only with a production |
 | [0031](0031-the-pipeline-that-creates-and-destroys.md) | The pipeline of the infrastructure creates and destroys: the author approves the summary, and only that plan is applied |
 | [0032](0032-the-analysis-of-the-campaign.md) | The analysis of the campaign: TOST by round for H1, exact Mann-Whitney not paired with Holm for the others, H4b with no p, the round as a block, and infinity for a number worse than any |
-| [0033](0033-the-pipeline-of-the-experiment.md) | The pipeline of the experiment: a job for each round, approved, with what was measured kept in the storage of the state |
+| [0033](0033-the-pipeline-of-the-experiment.md) | The pipeline of the experiment: a job for each round, approved, with what was measured kept in the storage of the state (superseded by 0036) |
 | [0034](0034-the-demo-of-the-autoscaler.md) | The demo of the autoscaler: on frontend of D, by the CPU of its app, with metrics-server at rest in kind only, and out of the campaign |
 | [0035](0035-a-ci-of-actions.md) | A CI of actions, with no scripts inside: the stages decide, and the workflow only calls them |
+| [0036](0036-the-campaign-in-two-scripts.md) | The campaign in two scripts, and its pipeline with what Microsoft and GitHub already have |
+| [0037](0037-the-analysis-with-scipy.md) | The analysis in one script, with the tests of scipy: how much, by the median and the range, and the two factors by the quotients of each round |
+| [0038](0038-the-tools-check-and-sign.md) | The CI and the CD call each tool, without scripts of our own in between; what nobody checks now |
+| [0039](0039-azure-with-terraform-and-a-few-commands.md) | Azure with Terraform, two short workflows and one script; what is lost |
+| [0040](0040-production-is-a-scenario-of-its-own.md) | Production is a scenario of its own, with every measure in use |
+| [0041](0041-the-faults-in-two-short-scripts.md) | The faults in two short scripts, that only check what gives a run its value |
 
 ## Template
 
