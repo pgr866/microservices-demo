@@ -1,37 +1,37 @@
-# The images of the scenarios, by the digest that the CD of main signed from the commit 083eb947df34, and Redis by our copy of it.
+# The images of the scenarios, by the digest that the CD of main signed from the commit 8e5efd62fec3, and Redis by our copy of it.
 # Written by ci/publish.sh. The base takes it, so it is the same for every scenario, in kind and in AKS.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 images:
 - name: boutique/adservice
   newName: ghcr.io/pgr866/boutique/adservice
-  digest: sha256:d1f7173df8a0368b2716a4e3c7ca6ff048349f9fcf411840c7a57ed67ae7c12c
+  digest: sha256:c93054271806068d5fb015feea5bdbdf04ba258a77f2c982097a4e59d5e43085
 - name: boutique/cartservice
   newName: ghcr.io/pgr866/boutique/cartservice
-  digest: sha256:4cb907b91b400b31995e474b0ff18c22fdbfb4073e393607a5447e85669188ea
+  digest: sha256:51bb513f6bdd9070c591350e6df53772cf5327682091b41c5ff22c586d7db68a
 - name: boutique/checkoutservice
   newName: ghcr.io/pgr866/boutique/checkoutservice
-  digest: sha256:b2da04cbc73c70719196eb6e70ffa4931bf485f08e9b5889c53f4ee7df89b749
+  digest: sha256:7f0c19c4dd4fe6c961fc7b3c2b9ba6c4f1ade672ae1f3673ab5491c7161d1c5c
 - name: boutique/currencyservice
   newName: ghcr.io/pgr866/boutique/currencyservice
-  digest: sha256:d11b7315bb2fd1b899812f9e713a2a776c1ff8aec5a929fbda3cf7d029bee6ce
+  digest: sha256:a60907ddd63181487732b8894e45ad72e179768e79ee4dd8bf2c0d05d1284f76
 - name: boutique/emailservice
   newName: ghcr.io/pgr866/boutique/emailservice
-  digest: sha256:f3d01a3c38fc64f99bd91564d2fa8234115b109ee294a704758fe96a0a6feb42
+  digest: sha256:4ff90b3515985296d80dd079eddab2ed2dbeb7a82d10c0671b168bb963ce9302
 - name: boutique/frontend
   newName: ghcr.io/pgr866/boutique/frontend
-  digest: sha256:825b6d49c7f4440b9e7b39770fcda47c5c303e5c55dfdae7a668b5d8cd76c6e8
+  digest: sha256:bee668a5ddf8db68fbf34cb66b39d79a866d90daf52f033021446aed8b1f1249
 - name: boutique/paymentservice
   newName: ghcr.io/pgr866/boutique/paymentservice
-  digest: sha256:51ab48d7605194ae2d640a7e3bdef9c8e84fa2fcf7ce8f1b675dba0ad9c3e3de
+  digest: sha256:3cd28362ca544695d819f539f419dd3f7b24be1277f3eb37e9cb85cc2bb223e0
 - name: boutique/productcatalogservice
   newName: ghcr.io/pgr866/boutique/productcatalogservice
-  digest: sha256:6beb8e110fae5a5665d8afe97b038ed2abfe720d27e75ddaaf609b748cd56fb5
+  digest: sha256:3017f81f68e958cecb595d8cd3169bc7f49b9212c7d36ce20b2e7f59206ab552
 - name: boutique/recommendationservice
   newName: ghcr.io/pgr866/boutique/recommendationservice
-  digest: sha256:4af475309058bbf7d1fca051c7647e05808cce9037cc194cbf901563e048448b
+  digest: sha256:b0c6c892bc31c317c7397a5c1bfd2d82ea642ec80c05a80a2ba722ed9f60af46
 - name: boutique/shippingservice
   newName: ghcr.io/pgr866/boutique/shippingservice
-  digest: sha256:4769412f60fbe64c7500e27759c3fedf224bbc13b87db679c4d2800843a30ec7
+  digest: sha256:c7e6df2bf1f8e619895c97ca4207408506cc39bf3ec44f85a2f29e3bc5d0a187
 - name: redis
   newName: ghcr.io/pgr866/boutique/redis
