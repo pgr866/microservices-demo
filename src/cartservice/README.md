@@ -53,7 +53,7 @@ docker build -f Dockerfile.dev --target test --output type=local,dest=. .
 
 ## Linting
 
-Runs `dotnet format --verify-no-changes`. **Non-blocking**: the CI shows what it finds as warnings next to the code, and never fails for it.
+Runs `dotnet format --verify-no-changes`. **Non-blocking**: the CI shows what it finds in the log of its step, and never fails for it.
 
 It reports **one intentional finding**, left on purpose to show that the linter works in CI: `WHITESPACE` (extra spaces before `;`) in the `RequireUserId(...)` call of `EmptyCart` (`src/services/CartService.cs`). Do not fix it.
 

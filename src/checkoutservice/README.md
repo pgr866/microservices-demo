@@ -67,7 +67,7 @@ docker build -f Dockerfile.dev --target race .
 
 ## Linting
 
-Runs `golangci-lint`. **Non-blocking**: the CI shows what it finds as warnings next to the code, and never fails for it.
+Runs `golangci-lint`. **Non-blocking**: the CI shows what it finds in the log of its step, and never fails for it.
 
 It reports **one intentional finding**, left on purpose to show that the linter works in CI: `S1002` (redundant comparison with a boolean) in the `PORT` check of `main()` (`main.go`). Do not fix it.
 

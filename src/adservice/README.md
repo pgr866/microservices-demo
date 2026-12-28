@@ -46,7 +46,7 @@ docker build -f Dockerfile.dev --target test --output type=local,dest=. .
 
 ## Linting
 
-Runs Checkstyle. **Non-blocking**: the CI shows what it finds as warnings next to the code, and never fails for it.
+Runs Checkstyle. **Non-blocking**: the CI shows what it finds in the log of its step, and never fails for it.
 
 It reports **one intentional finding**, left on purpose to show that the linter works in CI: `SimplifyBooleanExpression` (redundant comparison with `true`) in `blockUntilShutdown()` (`AdService.java`). Do not fix it.
 
