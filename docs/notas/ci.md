@@ -6,7 +6,7 @@ The first half of Task 6: every pull request says by itself whether the ten serv
 
 - **A workflow** is a file with jobs; **a job** runs on a machine of its own, new each time (a *runner*), and is **a check** of the pull request, green or red.
 - **A matrix** is one job written once and run with different values: here, ten services at the same time.
-- **An annotation** is a message that a job leaves on a line of the code, and that the pull request shows next to it. An error is red and a warning is yellow, but the color blocks nothing: a job is red only if one of its steps ends with an exit code other than 0.
+- **A step** is each thing that a job does. The job is red if one of them ends with an exit code other than 0, unless that step says `continue-on-error`: then the step is marked as failed, and the job stays green. That is what only informs.
 - **A required check** is one without which GitHub doesn't let anyone merge. That is the only thing that blocks. A red check that isn't required is a notice.
 
 ## How it is organized
@@ -20,7 +20,7 @@ The first half of Task 6: every pull request says by itself whether the ten serv
 | `test.log`, `lint.log`, `format-check.log`, `race.log`, `vulncheck.log` | What each command printed |
 | `test.exit`, `lint.exit`, `format-check.exit`, `race.exit`, `vulncheck.exit` | Its exit code |
 
-The stage `test` has the least coverage of the service too. A service of a sixth language would be those files, an entry in the matrix and, in `.github/reviewdog.yaml`, how to read its linter.
+The stage `test` has the least coverage of the service too. A service of a sixth language would be those files and an entry in the matrix.
 
 **A check that fails doesn't fail there.** A `docker build` gives either its files or an error, never both. With the tests run the usual way, there would be a report every time except when a test fails. So each command leaves its exit code in a file and the stage always ends well. The stages with a name (`test`, `lint`, `race`, `format-check`, `vulncheck`) read that file and do fail. They are the ones that people use, and the next steps of the job: each one is the `docker build` of its stage, which finds the work done and only gives the verdict. There are no scripts in the workflow.
 
@@ -32,7 +32,7 @@ The stage `test` has the least coverage of the service too. A service of a sixth
 
 ## What blocks and what informs
 
-| Blocks: red | Only informs: yellow, and the job green |
+| Blocks: the job red | Only informs: the step marked, and the job green |
 |---|---|
 | A test that fails, or a service that doesn't compile | What the linter finds |
 | Not one test run | A file without format |
@@ -43,7 +43,7 @@ The stage `test` has the least coverage of the service too. A service of a sixth
 
 **Each coverage is the total that its own tool gives:** statements in Go and Node, instructions in Java, lines in .NET, lines and branches in Python. They can't be compared between languages, only with the minimum of the service. The ten were the same in the CI, in the local stage and in the stage that there was before.
 
-**Whoever opens the pull request sees** a check for each service; what the linter says, next to the code; the stage that failed, with the reason in the log of its step; and, in the summary of the run, the tests that failed and the tables of the images and of the platform. The CI writes no comments, so it doesn't need permission to write: it can only read, also when a pull request brings code of somebody else.
+**Whoever opens the pull request sees** a check for each service; the stage that failed, with the reason in the log of its step; and, in the summary of the run, the tests that failed and the tables of the images and of the platform. The CI writes no comments, so it doesn't need permission to write: it can only read, also when a pull request brings code of somebody else.
 
 ## Nothing that is compiled is kept
 
@@ -64,11 +64,10 @@ Each of these was provoked, with pull requests that were closed without merging.
 | A service without tests, in Go, Java or .NET | Exit code 0: there was nothing to fail. Node and Python do complain | The coverage: without tests it is 0, or there is none |
 | Nothing in the file of the coverage, or a word | Compared as text, a word is more than 70 | It has to be a number |
 | A test that fails | No report, if it fails inside `docker build` | The exit code goes in a file |
-| A linter that doesn't run | No findings | Nobody, by the author's decision: finding nothing gives no warning. Its log is in its step |
+| A linter that doesn't run | No findings | Its step, which is marked as failed. But in the ten it already is, for the finding left on purpose: the log tells one from the other |
 | A new directory in `src/` that nobody put in the matrix, or a service that went out of it | The others, all green | Nobody since 27 December 2026 ([ADR 0038](../adr/0038-the-tools-check-and-sign.md)): the ten are there, and there won't be more |
 | The last job without `if: always()`, with eight services in red | It is skipped, and [GitHub takes a skipped check as passed](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions) | It always runs, and only accepts jobs that ended well |
 | Tests that Go remembers from an earlier run, with its cache kept | `ok (cached)`, without running them | `-count=1` |
-| More than ten findings in a service | GitHub shows ten for each step | The log has them all |
 
 What turned out as expected: a pull request that only touches a document ends in green like any other, and one with new findings and a file without format, too, with each thing in its place. A run cancelled halfway leaves `ci` in red.
 
@@ -88,7 +87,7 @@ Four lessons come out of it:
 
 ## The actions, by their SHA
 
-An action is code of somebody else that runs in the CI. A tag like `v3` can be moved to another code at any moment, and the SHA of a commit can't. It isn't theory: in March 2025 the tag of `reviewdog/action-setup`, which this CI uses, was moved for some hours to [a version that printed the secrets](https://github.com/advisories/GHSA-qmg3-hpqr-gqvc) of whoever used it.
+An action is code of somebody else that runs in the CI. A tag like `v3` can be moved to another code at any moment, and the SHA of a commit can't. It isn't theory: in March 2025 the tag of `reviewdog/action-setup`, which this CI used until 28 December 2026, was moved for some hours to [a version that printed the secrets](https://github.com/advisories/GHSA-qmg3-hpqr-gqvc) of whoever used it.
 
 A fixed SHA gets old by itself, so somebody has to update it. **Here, by hand.** There is a bot for it, Renovate, which opens pull requests with the new versions and understands this form. The repository had its configuration, inherited from Google, but not the bot: it went on 28 December 2026.
 

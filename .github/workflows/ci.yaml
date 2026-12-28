@@ -28,18 +28,18 @@ jobs:
       # By default, the first service that fails cancels the other nine.
       fail-fast: false
       matrix:
-        # tests: the format of their report, for test-reporter. linter: its name in .github/reviewdog.yaml.
+        # tests: the format of their report, for test-reporter.
         include:
-          - { service: adservice, language: java, tests: java-junit, linter: checkstyle }
-          - { service: cartservice, language: csharp, tests: dotnet-trx, linter: dotnet-format }
-          - { service: checkoutservice, language: go, tests: golang-json, linter: golangci-lint }
-          - { service: currencyservice, language: node, tests: java-junit, linter: eslint }
-          - { service: emailservice, language: python, tests: java-junit, linter: ruff }
-          - { service: frontend, language: go, tests: golang-json, linter: golangci-lint }
-          - { service: paymentservice, language: node, tests: java-junit, linter: eslint }
-          - { service: productcatalogservice, language: go, tests: golang-json, linter: golangci-lint }
-          - { service: recommendationservice, language: python, tests: java-junit, linter: ruff }
-          - { service: shippingservice, language: go, tests: golang-json, linter: golangci-lint }
+          - { service: adservice, language: java, tests: java-junit }
+          - { service: cartservice, language: csharp, tests: dotnet-trx }
+          - { service: checkoutservice, language: go, tests: golang-json }
+          - { service: currencyservice, language: node, tests: java-junit }
+          - { service: emailservice, language: python, tests: java-junit }
+          - { service: frontend, language: go, tests: golang-json }
+          - { service: paymentservice, language: node, tests: java-junit }
+          - { service: productcatalogservice, language: go, tests: golang-json }
+          - { service: recommendationservice, language: python, tests: java-junit }
+          - { service: shippingservice, language: go, tests: golang-json }
     defaults:
       run:
         working-directory: src/${{ matrix.service }}
@@ -71,13 +71,9 @@ jobs:
           fail-on-empty: false
 
       # These three only inform, and the job stays green.
-      - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
-        with:
-          reviewdog_version: v0.21.3
-
-      # nofilter: by default it only shows what is in the lines that the pull request changes.
       - name: Linter (only informs)
-        run: reviewdog -conf=../../.github/reviewdog.yaml -runners=${{ matrix.linter }} -reporter=github-annotations -filter-mode=nofilter -level=warning
+        continue-on-error: true
+        run: docker build --file Dockerfile.dev --target lint --output type=cacheonly .
 
       - name: Format (only informs)
         # In C#, the linter checks the format too.
