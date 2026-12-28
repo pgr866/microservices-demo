@@ -91,15 +91,15 @@ Each one was provoked, over a copy of the repository or in pull requests that we
 | | |
 |---|---|
 | The whole CI, before | 57 to 83 s |
-| The whole CI, now | 137 to 145 s |
-| The same, when the dependencies change and there is no cache | 3.5 to 4.5 min |
-| `shop` | 125 s: 47 of building, 15 of trying and 37 of scanning |
+| The whole CI, with this half and a cache of what is compiled | 137 to 175 s |
+| The whole CI, without that cache, since 28 December 2026 | About 4 min |
+| `shop` | 231 s: 156 of building, 16 of trying and 56 of scanning |
 | `platform` | 50 to 60 s; `check.sh`, since 27 December 2026, ~15 s on the computer of the author |
 
-- **Building is the slowest,** and the only place where a cache pays for itself. It takes it from 110 to 50 or 60 s, less the 15 that it costs: the four services in Go compile the same libraries, and `adservice` downloads from a place that sometimes refuses it, which here would block the pull request.
+- **Building is the slowest.** A cache of what Go compiles and Gradle downloads took it from 110 to 50 or 60 s, less the 15 that it cost. It went on 28 December 2026 ([ADR 0042](../adr/0042-a-ci-without-a-cache-of-what-is-compiled.md)).
 - **The list of vulnerabilities isn't kept.** It takes 17 s, and what it is worth is being of today.
 - **Docker's layers aren't either.** In `cartservice`, the step that downloads its libraries leaves them outside of its layer: with the layer kept and that folder gone, the build fails, as it did in the author's machine.
-- **They take 0.7 GB in all,** of the 10 that GitHub gives.
+- **Only `platform` keeps something:** the schemas and the providers of Terraform, 63 MB.
 
 ## Four lessons
 
