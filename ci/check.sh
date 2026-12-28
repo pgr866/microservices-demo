@@ -42,10 +42,17 @@ helm template entrance entrance --set aks=true > "$OUT/entrance-aks.yaml"
 
 step "Each field of each object exists, and has a value of its type"
 # The kinds of Istio, Kyverno, Argo CD and the others, from a public catalog, by its commit. It doesn't have those of Chaos Mesh.
-kubeconform -strict -summary -cache "$CACHE" -skip PodChaos,NetworkChaos \
+# Who gives the schemas refuses many at once: what it gave is kept, and it is asked again for the rest.
+tries=0
+until kubeconform -strict -summary -cache "$CACHE" -skip PodChaos,NetworkChaos \
   -kubernetes-version "$(sed -nE 's/.*kindest\/node:v([0-9.]+).*/\1/p' kind/cluster.yaml | head -1)" -schema-location default -schema-location \
   'https://raw.githubusercontent.com/datreeio/CRDs-catalog/b2fda0af6c83ddb67f0f3190d0170c5daac622e6/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-  "$OUT"/*.yaml argocd/*.yaml isolation/*.yaml chaos/*.yaml
+  "$OUT"/*.yaml argocd/*.yaml isolation/*.yaml chaos/*.yaml > "$OUT/fields"; do
+  tail -1 "$OUT/fields"
+  grep -q "failed downloading" "$OUT/fields" && ((++tries < 5)) || no "$(grep -v ^Summary "$OUT/fields")"
+  sleep 20
+done
+tail -1 "$OUT/fields"
 
 step "No known bad practice"
 # The replicas are spread in another way, that the linter doesn't count (fault 10). And A and C have no requests nor limits:
