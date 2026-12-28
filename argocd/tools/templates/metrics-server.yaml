@@ -1,5 +1,5 @@
 {{- if not .Values.aks }}
-# metrics-server, for the autoscaler (autoscaling/). Only in kind: AKS brings its own.
+# metrics-server, for the autoscaler of production. Only in kind: AKS brings its own.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

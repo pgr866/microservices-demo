@@ -1,5 +1,4 @@
-{{- if .Values.production }}
-# By HTTPS, to the frontend of the scenario of production, which has to let it in (kustomize/components/entrance).
+# By HTTPS, to the frontend of production, which lets it in (kustomize/overlays/production/reference-grant.yaml).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -11,11 +10,9 @@ spec:
   rules:
     - backendRefs:
         - name: frontend
-          namespace: {{ .Values.production }}
+          namespace: boutique-production
           port: 80
 ---
-{{- end }}
-{{- if or (not .Values.aks) .Values.production }}
 # By HTTP, to the same address by HTTPS.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -31,4 +28,3 @@ spec:
           requestRedirect:
             scheme: https
             statusCode: 301
-{{- end }}

@@ -1,6 +1,6 @@
 # 0034. The demo of the autoscaler: on frontend of D, by the CPU of its app, with metrics-server at rest in kind only, and out of the campaign
 
-- Status: Accepted; the script that ran both loads and compared them went on 2026-12-27, once it had: what is left is the autoscaler, and the commands to see it work
+- Status: Accepted; the script that ran both loads and compared them went on 2026-12-27, once it had: what is left is the autoscaler, in production since [0040](0040-production-is-a-scenario-of-its-own.md), and the commands to see it work
 - Date: 2026-12-18
 
 ## Context

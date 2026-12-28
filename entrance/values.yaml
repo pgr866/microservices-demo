@@ -1,6 +1,3 @@
-# The scenario that the entrance shows, the one that plays production. argocd/scenario.py gives it.
-production: ""
-
 # In AKS Terraform says true: the entrance has a public address, and a certificate of Let's Encrypt.
 aks: false
 

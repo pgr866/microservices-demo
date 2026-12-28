@@ -6,6 +6,5 @@ revision: main
 # In AKS Terraform says true, and the entrance has a public address.
 aks: false
 
-# The scenario that plays production, if any: it follows git by itself, and the public entrance goes to it
-# (ADR 0029). scenario.py gives it.
-production: ""
+# Whether there is a production. The campaign refuses to measure with it. How to change it: ../README.md.
+production: false

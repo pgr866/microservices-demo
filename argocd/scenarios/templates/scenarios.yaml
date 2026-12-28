@@ -18,7 +18,6 @@ spec:
         elements:
           {{- range list "a" "b" "c" "d" "a0" "c-prime" "staging" }}
           - overlay: {{ . }}
-            production: {{ eq (printf "boutique-%s" .) $.Values.production }}
           {{- end }}
   template:
     metadata:
@@ -29,6 +28,8 @@ spec:
       # Deleting the application deletes its shop: that is how scenario.py takes a scenario down.
       finalizers:
         - resources-finalizer.argocd.argoproj.io
+    # Without a syncPolicy: a scenario doesn't follow git by itself, or a commit would change the shop in the middle of a
+    # measurement (ADR 0008).
     spec:
       project: scenarios
       source:
@@ -38,21 +39,6 @@ spec:
       destination:
         server: https://kubernetes.default.svc
         namespace: {{ `boutique-{{ .overlay }}` | quote }}
-  # A scenario doesn't follow git by itself, or a commit would change the shop in the middle of a measurement
-  # (ADR 0008). Only the one that plays production does (ADR 0029).
-  templatePatch: |
-    {{`{{- if .production }}`}}
-    spec:
-      syncPolicy:
-        automated:
-          prune: true
-          selfHeal: true
-        retry:
-          limit: 10
-          refresh: true
-          backoff:
-            duration: 10s
-    {{`{{- end }}`}}
   syncPolicy:
     # It never deletes an application: a scenario that left the list would take its shop with it (fault 46).
     applicationsSync: create-update

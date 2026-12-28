@@ -12,11 +12,8 @@
 | [`components/chaos`](components/chaos/kustomization.yaml) | What lets Chaos Mesh provoke a fault in the scenario (E2, E2b): an annotation on its namespace, the same in the four and C′. It changes nothing else. |
 | [`components/security`](components/security/kustomization.yaml) | The security factor (B and D): the labels of Pod Security Admission and Kyverno on the namespace, the requests and limits of each service, seccomp and no token, the NetworkPolicies, a `LimitRange` and a quota, mTLS `STRICT` and who may call each service. |
 | [`components/resilience`](components/resilience/kustomization.yaml) | The resilience factor (C and D): two replicas of the ten services that keep no state, spread over the nodes, with a pause before stopping and a startup probe; a PDB for each; the circuit breaker of the catalog. |
-| [`components/entrance`](components/entrance/kustomization.yaml) | Lets the public entrance ([`entrance/`](../entrance/README.md)), in its own namespace, reach the `frontend` of the scenario: a `ReferenceGrant`, with no pod and no traffic of its own. |
 | [`policies/`](policies/kustomization.yaml) | What the security factor installs once for the whole cluster, with Kyverno: its three policies, which act on the namespaces that `components/security` labels. |
-| [`overlays/`](overlays) | One per scenario, each in a namespace it creates: `a`, `b`, `c` and `d`, and the variants `a0` (A without the mesh, for the performance test) and `c-prime` (C without the circuit breaker, for the gray failure). And `staging`, the staging of the CD, which is never measured. |
-
-Every scenario also has `entrance`:
+| [`overlays/`](overlays) | One per scenario, each in a namespace it creates: `a`, `b`, `c` and `d`, and the variants `a0` (A without the mesh, for the performance test) and `c-prime` (C without the circuit breaker, for the gray failure). And two that are never measured: `production` and `staging`, the staging of the CD. |
 
 | Overlay | Namespace | Components |
 |---|---|---|
@@ -27,7 +24,9 @@ Every scenario also has `entrance`:
 | [`a0`](overlays/a0/kustomization.yaml) | `boutique-a0` | none |
 | [`c-prime`](overlays/c-prime/kustomization.yaml) | `boutique-c-prime` | mesh, chaos, resilience, without the circuit breaker |
 
-**The staging of the CD** ([`staging`](overlays/staging/kustomization.yaml), in `boutique-staging`) is B without `chaos` nor `entrance`, and with the test of the shop ([`e2e/`](../e2e/README.md)) as a hook of Argo CD: a Job that it runs once everything is synced and healthy, and whose end is that of the sync ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). B and not D: next to C, which plays production, D doesn't fit in the two machines of the shop.
+**Production** ([`production`](overlays/production/kustomization.yaml), in `boutique-production`) is every measure of the project in use at once: D without `chaos`, and with the [public entrance](../entrance/README.md), the autoscaler of `frontend` and a circuit breaker for every service ([ADR 0040](../docs/adr/0040-production-is-a-scenario-of-its-own.md)).
+
+**The staging of the CD** ([`staging`](overlays/staging/kustomization.yaml), in `boutique-staging`) is B without `chaos`, and with the test of the shop ([`e2e/`](../e2e/README.md)) as a hook of Argo CD: a Job that it runs once everything is synced and healthy, and whose end is that of the sync ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). It reserves less CPU than B, to fit next to production.
 
 What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`values/istiod-values.yaml`](../values/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`policies/`](policies/kyverno-policies.yaml)).
 
@@ -35,13 +34,13 @@ What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's
 
 A **component** is a reusable set of changes, objects to add and patches to apply, that an overlay takes; it can't be built on its own. An **overlay** takes the base, creates its namespace and lists its components. Kustomize gathers the `resources` first (the base and the namespace), then applies each component in the order listed, each one to everything gathered so far, and last the overlay's own fields: its patches and its namespace. A component only sees what came before it: a patch that deletes the circuit breaker fails in a component listed before `resilience`, and works in the overlay of C′. The two factors touch different fields, so their order doesn't change the render.
 
-`namespace:` sets the namespace of every object, and renames a Namespace object to it, but never changes a name written inside a field: the host of a VirtualService, the caller of an `AuthorizationPolicy`, the namespace a NetworkPolicy selects. So no file of the components writes the name of a namespace: Istio reads short names (`productcatalogservice`, `serviceAccounts: [frontend]`) in the namespace of the rule, and a full name would point every scenario at one namespace (faults 24 and 28 of the [fault catalog](../docs/fault-catalog.md)).
+`namespace:` sets the namespace of every object, and renames a Namespace object to it, but never changes a name written inside a field: the host of a VirtualService, the caller of an `AuthorizationPolicy`, the namespace a NetworkPolicy selects. So no file of the base nor of the components writes the name of a namespace: Istio reads short names (`productcatalogservice`, `serviceAccounts: [frontend]`) in the namespace of the rule, and a full name would point every scenario at one namespace (faults 24 and 28 of the [fault catalog](../docs/fault-catalog.md)).
 
 The rules of the overlays (faults 25 to 31):
 
 - No label in a selector: the namespace already tells the scenarios apart.
 - Each patch names its object inside the patch, which fails the render if it doesn't exist. A patch for every Deployment uses a `target` by kind alone, and only if every Deployment needs it (the pod side of security, the `app` pool of the base); one for all but one says the exception in the target, as `labelSelector: app!=redis-cart` for the two replicas.
-- No name of a namespace inside an object.
+- No name of a namespace inside an object. The only one is in the circuit breakers of production, which are for every service of its namespace.
 - A server dry run before each apply by hand, and only Argo CD, or `kubectl apply -k`, writes a scenario: both only remove the fields they put there themselves, and a field written by `replace`, `edit` or `set` stays when git no longer has it, with no diff to show it and the application `Synced` (faults 31 and 43). To bring a scenario back to git, delete it and apply it again.
 - CI checks what each overlay renders, not only that it builds.
 
@@ -70,7 +69,7 @@ Kustomize says nothing about a change that matches nothing, or more than meant: 
 
 ## Node pools
 
-The shop runs on the `app` node pool, in kind ([`kind/cluster.yaml`](../kind/cluster.yaml)) and in AKS (Task 7): its nodes carry the label `pool=app` and the taint `pool=app:NoSchedule`, which keeps every other pod off. [`base/every-pod.yaml`](base/every-pod.yaml) gives every Deployment of the base the toleration of that taint, with its value, and a `nodeSelector` on the label: the toleration only lets a pod in, and alone left 2 of 11 pods on the node of the tools (fault 32 of the [fault catalog](../docs/fault-catalog.md)). The six overlays inherit them; with two replicas, the spread of the resilience factor counts only the two nodes of `app`, one replica on each.
+The shop runs on the `app` node pool, in kind ([`kind/cluster.yaml`](../kind/cluster.yaml)) and in AKS (Task 7): its nodes carry the label `pool=app` and the taint `pool=app:NoSchedule`, which keeps every other pod off. [`base/every-pod.yaml`](base/every-pod.yaml) gives every Deployment of the base the toleration of that taint, with its value, and a `nodeSelector` on the label: the toleration only lets a pod in, and alone left 2 of 11 pods on the node of the tools (fault 32 of the [fault catalog](../docs/fault-catalog.md)). The overlays inherit them; with two replicas, the spread of the resilience factor counts only the two nodes of `app`, one replica on each.
 
 ## Images
 
@@ -80,5 +79,5 @@ The base names each image (`boutique/<service>`), and one component that it take
 
 The job `platform` of [`ci.yaml`](../.github/workflows/ci.yaml), in every pull request and without a cluster ([`ci/README.md`](../ci/README.md)):
 
-- **The render:** every folder here, and that each scenario has what its factors put there, and no other has it (`holds`, in [`ci/check.sh`](../ci/check.sh)): the mesh, the deadline of the catalog, the security, the two replicas, the circuit breaker.
+- **The render:** every folder here, and that each scenario has what its factors put there, and no other has it (`holds`, in [`ci/check.sh`](../ci/check.sh)): the mesh, the deadline of the catalog, the security, the two replicas, the circuit breaker, the autoscaler.
 - **The objects:** each field against the schema of its kind, also those of Istio and Kyverno; the bad practices that `kube-linter` knows, but for those that are done on purpose; and the policies of [`policies/`](policies) over each scenario.

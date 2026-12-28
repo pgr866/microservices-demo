@@ -55,15 +55,14 @@ kubectl config use-context kind-boutique
 kubectl --context boutique-aks get applications -n argocd      # everything but the scenarios, Synced and Healthy
 ```
 
-**6. What the session is for.** A round of the campaign, from [`campaign/README.md`](../campaign/README.md#from-github). And the CD, with C as production, which has to go before anything is measured:
+**6. What the session is for.** A round of the campaign, from [`campaign/README.md`](../campaign/README.md#from-github). And the CD, with [production](../argocd/README.md#production), which has to go before anything is measured:
 
 ```sh
-CONTEXT=boutique-aks python3 argocd/scenario.py production boutique-c
-gh workflow run staging.yaml                                   # B with the images of the pull request of the digests, its tests, and nothing
-CONTEXT=boutique-aks python3 argocd/scenario.py production none
+kubectl --context boutique-aks patch application scenarios -n argocd --type=merge -p '{"spec":{"source":{"helm":{"valuesObject":{"production":true}}}}}'
+gh workflow run staging.yaml      # B with the images of the pull request of the digests, its tests, and nothing
 ```
 
-Meanwhile the shop is in <https://boutique-tfm.spaincentral.cloudapp.azure.com>. If the staging passed, merging the pull request takes the images to C within 3 min.
+Meanwhile the shop is in <https://boutique-tfm.spaincentral.cloudapp.azure.com>. If the staging passed, merging the pull request takes the images to production within 3 min. At the end, the first command again, with `false`.
 
 **7. Destroy it, and look that nothing is left.** `Destroy complete!` speaks only of what is in the state:
 

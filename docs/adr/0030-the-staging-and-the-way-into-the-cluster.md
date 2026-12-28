@@ -1,6 +1,6 @@
 # 0030. The staging is B, asked of Argo CD by a job that gets into the cluster with the pass of Azure; and the entrance of AKS only with a production
 
-- Status: Accepted; the CI doesn't keep `ci/jobs.toml` since [0038](0038-the-tools-check-and-sign.md); its job is three commands of `kubectl`, since [0039](0039-azure-with-terraform-and-a-few-commands.md)
+- Status: Accepted; production is a scenario of its own, and the staging, next to it, reserves less, since [0040](0040-production-is-a-scenario-of-its-own.md); the CI doesn't keep `ci/jobs.toml` since [0038](0038-the-tools-check-and-sign.md); its job is three commands of `kubectl`, since [0039](0039-azure-with-terraform-and-a-few-commands.md)
 - Date: 2026-12-17
 
 ## Context

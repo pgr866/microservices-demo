@@ -1,7 +1,5 @@
-{{- if or (not .Values.aks) .Values.production }}
 {{- $host := ternary (printf "%s.%s.cloudapp.azure.com" .Values.azure.label .Values.azure.region) .Values.kind.host .Values.aks -}}
-# The door: Istio makes a proxy from it, one more of the mesh, so B and D let it in with all their security. In AKS it is only
-# there with a scenario of production: without one, nothing has a public address (ADR 0030).
+# The door: Istio makes a proxy from it, one more of the mesh, so production lets it in with all its security.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -36,4 +34,3 @@ spec:
       tls:
         certificateRefs:
           - name: shop-tls
-{{- end }}

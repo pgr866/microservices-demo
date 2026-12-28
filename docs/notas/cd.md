@@ -168,7 +168,7 @@ The third block: the door of the shop from the internet, with TLS, for the CD to
 
 **A Gateway of Istio** (decided by the author): istiod makes from it one more proxy, of the same image and version as the mesh, with an identity of the mesh. So it reaches the `frontend` of B and D with mTLS `STRICT` and the rules by identity as they are, which was what was left of the security of the mesh (Task 4). Envoy Gateway, which AGENTS.md said, would have been one more controller, outside the mesh.
 
-**It shows the scenario that plays production, C** (decided by the author), a value of the session; **none in the campaign,** so that what comes from the internet doesn't reach what is measured. Each scenario lets it reach its `frontend` from another namespace, with an object that has no pod and no traffic.
+**It shows production,** and is only there with it: a scenario of its own since 28 December 2026 ([ADR 0040](../adr/0040-production-is-a-scenario-of-its-own.md)), and until then one of those that are measured, the one that a session named. **None in the campaign,** so that what comes from the internet doesn't reach what is measured. Its namespace lets the entrance reach `frontend` from another one, with an object that has no pod and no traffic.
 
 **The certificate, from cert-manager,** made from the Gateway itself: a test authority of its own in kind, Let's Encrypt in AKS. By plain HTTP, only a redirection to HTTPS.
 
@@ -191,7 +191,7 @@ The third block: the door of the shop from the internet, with TLS, for the CD to
 **Two things that only showed when the session was put up:**
 
 - **cert-manager wanted to write in `kube-system`,** where its chart keeps who leads among its copies, and its project in Argo CD refused it. It keeps it in its own namespace now. A limit that did its job.
-- **The entrance was ill until the scenario of production was up,** and the session, which waits for everything to be healthy, never ended (fault 64): the check that Argo CD brings for a route also asks that what it sends to exists, and the scenarios are deployed when a run asks for them. Ours says that a route is healthy once its Gateway accepts it, with where it sends in its message.
+- **The entrance was ill until the scenario of production was up,** and the session, which waits for everything to be healthy, never ended (fault 64): the check that Argo CD brings for a route also asks that what it sends to exists, and the scenarios are deployed when a run asks for them. Ours said that a route is healthy once its Gateway accepts it; since production and the entrance come together, it isn't needed, and is gone.
 
 **The short plan, again** (a service changed): the six runs valid at the first try. A, served again 3.3 s after the kill; B, 4.5; C and D, nothing; the witness, which goes in by plain HTTP, buying as always; the intruder in A and not in B.
 
@@ -223,7 +223,7 @@ So one component of images, the same in both, and the registry of Azure leaves T
 
 **Every run that signs proposes** (decided by the author, [ADR 0028](../adr/0028-the-pull-request-of-the-digests.md)). Each build gives other digests, also with the same code, so each run of the CD has something to propose; the code of the services is frozen, so there will be few.
 
-**Merging it deploys nothing by itself.** A scenario takes the new images when it is deployed again ([ADR 0008](../adr/0008-scenarios-deployed-on-request.md)); the one that plays production, when a session asks for one, within 3 min ([ADR 0029](../adr/0029-the-cd-with-the-cluster.md)). Going back is reverting it.
+**Merging it deploys nothing by itself.** A scenario takes the new images when it is deployed again ([ADR 0008](../adr/0008-scenarios-deployed-on-request.md)); production, if there is one, within 3 min ([ADR 0029](../adr/0029-the-cd-with-the-cluster.md)). Going back is reverting it.
 
 ### Who runs its CI
 
@@ -269,11 +269,13 @@ The fourth block, its second half: what can only run while there is a cluster, p
 
 ### The staging is B, not D
 
+This was with C as production. Since 28 December 2026 production has the security too, and the staging, still B, reserves 10m for each app to fit next to it ([ADR 0040](../adr/0040-production-is-a-scenario-of-its-own.md)).
+
 ADR 0029 said D, the most closed scenario, so that the staging sees first what the policies would stop. **D doesn't fit next to C,** which plays production in the second session. Added up as the CI adds them: D takes 3,430 of the 3,800m that the two machines of the shop give out, with the proxies and what Azure puts in each one; C, 21 proxies of 20m, 420m more. 50m are missing, and the requests of Task 8 can only grow. ADR 0026 said that C fitted next to a staging in D: it hadn't been added up.
 
 **B, decided by the author.** It has all the security of D, and that is what a change of images can break: the signature, the admission, the policies of the network and of the mesh, the quota. It lacks the resilience, which C has anyway, and a change of images doesn't touch it. Next to C, 1,260m in the fuller machine, of 1,900. The other ways were D next to A, which fits by 70 to 80m and leaves a production with one replica, or D with no production while it lasts.
 
-**Its own overlay,** [`kustomize/overlays/staging`](../../kustomize/overlays/staging/kustomization.yaml), in `boutique-staging`: B without the annotation of Chaos Mesh nor the door of the public entrance, and with the test of the shop. The CI checks that it has the mesh and the security, and neither the resilience nor the annotation of Chaos Mesh ([`ci/check.sh`](../../ci/check.sh)).
+**Its own overlay,** [`kustomize/overlays/staging`](../../kustomize/overlays/staging/kustomization.yaml), in `boutique-staging`: B without the annotation of Chaos Mesh, and with the test of the shop. The CI checks that it has the mesh and the security, and neither the resilience nor the annotation of Chaos Mesh ([`ci/check.sh`](../../ci/check.sh)).
 
 ### Argo CD deploys it
 
@@ -281,7 +283,7 @@ ADR 0029 said D, the most closed scenario, so that the staging sees first what t
 
 **The test of the shop is a hook of Argo CD:** a Job that it runs once everything is synced and healthy, `PostSync`, and whose end is the end of the sync. If the test fails, the sync fails. The Job stays until the application is deleted, so that its log can be read. The same Job as in every pull request ([`e2e/`](../../e2e/README.md)); the overlay only adds the annotation, without touching `e2e/`, which the CD builds from.
 
-**What is staged is the last commit of the pull request of the digests.** That it changes only the component of the images, and that it has all of `main`, the author looks at in the pull request. And there has to be room: no scenario up but the production, if it is A or C. A round of the campaign and a staging are in the same group of GitHub, so one waits for the other.
+**What is staged is the last commit of the pull request of the digests.** That it changes only the component of the images, and that it has all of `main`, the author looks at in the pull request. And there has to be room: no scenario up but production. A round of the campaign and a staging are in the same group of GitHub, so one waits for the other.
 
 ### How a job of GitHub gets into the cluster
 
@@ -296,11 +298,24 @@ ADR 0029 said D, the most closed scenario, so that the staging sees first what t
 
 ### The production
 
-**One value of the session** ([ADR 0029](../adr/0029-the-cd-with-the-cluster.md)): which scenario follows git by itself, and where the entrance goes. For that one, and only for it, a patch of the template of the ApplicationSet (`templatePatch`) adds the automated sync, with `selfHeal`, `prune` and retries that ask git again (fault 44). **None by default,** in kind and in the campaign. `argocd/scenario.py production boutique-c` puts it, also in AKS; taking it away takes the scenario down. The campaign, `argocd/scenario.py` and the questions of a session refuse to work with one: it would deploy a commit next to what is measured, and nothing would be the scenario of the run but that one.
+**A scenario of its own, with every measure of the project in use at once,** since 28 December 2026 ([ADR 0040](../adr/0040-production-is-a-scenario-of-its-own.md)): the mesh, the security and the resilience of D, and the entrance, the autoscaler of `frontend` and a circuit breaker for every service. Until then it was one of the scenarios that are measured, C in the second session.
+
+**One value, `production`, says whether there is one** ([how to change it](../../argocd/README.md#production)). With it, Argo CD installs it and the entrance, and both follow git by themselves, with `selfHeal`, `prune` and retries that ask git again (fault 44). **None by default,** in kind and in the campaign, which refuses to measure with it: a commit would be deployed next to what is measured.
+
+**git doesn't say how many pods `frontend` has:** the autoscaler does. With a number in git, Argo CD would put it back each time (fault 72).
+
+**Tried in kind on 28 December 2026,** with the nodes left with the room of AKS:
+
+- **Up in 26 s,** and by HTTPS through the entrance the 30 checks of `smoke.js`.
+- **The staging next to it:** its 81 checks right, in 56 s.
+- **80 page loads a second for 2 min:** the autoscaler took `frontend` from 2 pods to 4 with Argo CD `Synced` all along, and a commit that changed `frontend` arrived in the middle: 0 of 11,193 failed.
+- **The ten services renewed at once,** as when the digests change: ~2 min, waiting for each other's room, and 0 of 969 page loads failed.
+- **Redis killed:** 6 s of pages failed, as long as it took to come back. The circuit breaker put out one of the two pods of `cartservice`, which were well: it answered errors that came from Redis. It cost nothing, because it never puts out more than half.
+- **Taken away:** nothing left in 19 s.
 
 ### The entrance in AKS
 
-**Only with a production** (decided by the author). Without one, as in the campaign, there is no Gateway: no public address, no certificate asked for, and nothing from the internet reaching the machine where k6 and Prometheus are. In kind it is always there, with no address of outside.
+**Only with a production** (decided by the author). Without one, as in the campaign, there is no Gateway: no public address, no certificate asked for, and nothing from the internet reaching the machine where k6 and Prometheus are. Since 28 December 2026 it is the same in kind, with no address of outside.
 
 **The balancer of Azure would have taken it for down.** istiod marks the ports of the Service that it makes for a Gateway as `http` and `https` (seen in kind). Since Kubernetes 1.24, Azure probes such a port with a GET of `/`, and only an answer 200 keeps it in ([the cloud provider of Azure](https://cloud-provider-azure.sigs.k8s.io/topics/loadbalancer/)). The entrance answers 301 by HTTP, and by HTTPS it only speaks to whoever says its name: in the second session it would have had its address and its name, and let nothing in, without an error anywhere. Now each port is probed by TCP, with an annotation that istiod copies from the Gateway (tried in kind).
 
@@ -308,7 +323,7 @@ ADR 0029 said D, the most closed scenario, so that the staging sees first what t
 
 ### Tried in kind
 
-With a session at the branch, and C as production:
+On 17 December 2026, with C as production:
 
 - **The staging next to C:** B up, the test of the shop passed (81 things right), and nothing left 15 s after; 2 min in all. The job does the same, only getting in with its pass.
 - **An image that the CD didn't sign,** on a lab branch: Kyverno refused it already in the template of the Deployment, «not signed by the CD of main», and the staging was taken down.
@@ -326,7 +341,7 @@ With a session at the branch, and C as production:
 | The balancer of Azure probing the entrance by HTTP | Address and name, and nothing let in | TCP |
 | Let's Encrypt and the free names of Azure | A certificate refused for a limit that isn't ours | Its staging server, a value |
 | A staging launched during a run | Two scenarios next to each other, one of them measured | The staging says no with a run going on; a run, with any sync |
-| D as the staging next to C | A pod `Pending`, with everything else green | B |
+| A staging that doesn't fit next to production | A pod `Pending`, with everything else green | B, and since 28 December 2026 with 10m for each app |
 | A counter read from the moment of what it counts | `copies` said that Kyverno had said nothing of six new pods: the first reading after each kill already had the new pod, and from there the counter went up nothing | The counters read just before each kill and 50 s after, without what Prometheus guesses between readings |
 
 ### Tried before merging, and what only after
@@ -335,7 +350,7 @@ With a session at the branch, and C as production:
 
 **Only once merged:** that GitHub runs `staging.yaml` from `main`, gives the job its paper and lets it read the pull request. Without a cluster it would get into Azure and say that there is none: a test that doesn't need the second session, but enters Azure.
 
-**Only in the second session:** that Azure gives the pass for the cluster and the cluster takes it; the public address, the name, the balancer and Let's Encrypt; that B fits next to C in those machines; and how often the new pod of a pod-kill pays the signature with three copies of Kyverno.
+**Only in the second session:** that Azure gives the pass for the cluster and the cluster takes it; the public address, the name, the balancer and Let's Encrypt; that the staging fits next to production in those machines; and how often the new pod of a pod-kill pays the signature with three copies of Kyverno.
 
 ## Lessons
 

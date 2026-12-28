@@ -124,12 +124,12 @@ def one_commit(out, head):
 
 
 def ready():
-    """The tools are ready, and no scenario plays production: Argo CD would deploy each new commit of it in the middle of a
-    run, and the internet would reach it (ADR 0029)."""
+    """The tools are ready, and there is no production: it changes with each new commit, also in the middle of a run, and the
+    internet reaches it (ADR 0040)."""
     if problems := scenario.missing_tools():
         raise Stop("the tools aren't ready: " + "; ".join(problems))
-    if following := scenario.production():
-        raise Stop(f"{following} plays production, and follows git by itself: argocd/scenario.py production none")
+    if scenario.get("namespace", "boutique-production"):
+        raise Stop("there is a production, boutique-production: take it away first (argocd/README.md)")
 
 
 def deployed(name):

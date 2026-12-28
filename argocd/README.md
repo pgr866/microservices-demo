@@ -5,7 +5,7 @@
 | File | What it is |
 |---|---|
 | [`tools.yaml`](tools.yaml), [`tools/`](tools) | The tools: Prometheus and Grafana, Chaos Mesh, k6, Istio, Kyverno, cert-manager and, in kind, metrics-server |
-| [`scenarios.yaml`](scenarios.yaml), [`scenarios/`](scenarios) | The list of scenarios, and the public entrance to one of them |
+| [`scenarios.yaml`](scenarios.yaml), [`scenarios/`](scenarios) | The list of scenarios, and production when there is one |
 | [`projects.yaml`](projects.yaml) | What Argo CD may read, and where it may write |
 | [`scenario.py`](scenario.py) | Deploys a scenario, takes it down, and checks it |
 
@@ -35,13 +35,18 @@ The scenarios don't follow git by themselves, so that no commit changes the shop
 
 `Synced` and `Healthy` don't say that the shop works (faults 43 and 48 of the [catalog](../docs/fault-catalog.md)). `scenario.py check` also looks that nobody has changed anything by hand, that every replica is there with its proxy, and that no pod of a test is left.
 
-**Production.** One scenario may follow git by itself, and the [public entrance](../entrance/README.md) shows it. There is none by default, and the campaign refuses to measure with one ([ADR 0029](../docs/adr/0029-the-cd-with-the-cluster.md)).
+**The staging** of the CD, `boutique-staging`, is one more in the list. Its job deploys it and deletes it ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)).
+
+## Production
+
+[Every measure of the project in use at once](../kustomize/overlays/production/kustomization.yaml), in `boutique-production`, with its [public entrance](../entrance/README.md). There is none by default, and the campaign refuses to measure with it ([ADR 0040](../docs/adr/0040-production-is-a-scenario-of-its-own.md)). To have it, and with `false` to take it away:
 
 ```sh
-python3 argocd/scenario.py production boutique-c     # with none, nobody plays it
+kubectl patch application scenarios -n argocd --type=merge -p '{"spec":{"source":{"helm":{"valuesObject":{"production":true}}}}}'
+kubectl get application boutique-production entrance -n argocd     # up when both are Synced and Healthy, in less than a minute
 ```
 
-**The staging** of the CD, `boutique-staging`, is one more in the list. Its job deploys it and deletes it ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)).
+It follows `main` by itself, as the tools.
 
 ## The web page
 

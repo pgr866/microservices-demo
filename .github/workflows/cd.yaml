@@ -104,6 +104,6 @@ jobs:
           body: |
             The ten images of the shop, by the digest that the CD signed in [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
 
-            - **Merging it is the approval to deploy them.** Argo CD takes them to each scenario that is deployed from then on, and to the one that plays production.
+            - **Merging it is the approval to deploy them.** Argo CD takes them to production, if there is one, and to each scenario that is deployed from then on.
             - Its CI waits for an approval: «Approve workflows to run».
             - To go back, revert it.

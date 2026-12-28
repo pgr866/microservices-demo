@@ -1,4 +1,4 @@
-# The autoscaler (HPA) of frontend, for the demo of README.md: in scenario D of kind, and in no scenario of the campaign.
+# The autoscaler (HPA) of frontend: every 15 s it looks at the CPU that its pods use, and changes how many there are.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -8,10 +8,9 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: frontend
-  # The two that D has.
   minReplicas: 2
-  # The quota of D would let it reach 17, so it never stops it.
-  maxReplicas: 8
+  # What fits in the two machines of AKS.
+  maxReplicas: 4
   metrics:
     # The CPU of the app, and not of the whole pod: the proxy of Istio uses more than the app, and the autoscaler would follow
     # it (fault 71). 80 % of what the app reserves.

@@ -39,7 +39,7 @@ It compares the fields that are in git, as `kubectl diff` does, and a field with
 
 **The scenarios wait to be asked for** (ADR 0008): the ApplicationSet lists the six, and `scenario.py up` deploys one, from scratch and at the latest commit. Nothing follows git in the middle of a run.
 
-**Except the one that plays production, when a session asks for one** (Task 10, [ADR 0029](../adr/0029-the-cd-with-the-cluster.md) and [0030](../adr/0030-the-staging-and-the-way-into-the-cluster.md)): a patch of the template of the ApplicationSet gives it alone the automated sync, and the campaign refuses to measure while there is one. None by default. And the staging of the CD is one more element of the list, deployed only when its job asks for it.
+**Except production** ([ADR 0040](../adr/0040-production-is-a-scenario-of-its-own.md)), which isn't one of the six and is only there when it is asked for: it follows git by itself, and the campaign refuses to measure with it. And the staging of the CD is one more element of the list, deployed only when its job asks for it.
 
 **One line says the revision.** In git, always `main`. In the cluster, the branch that is being tried, or the tag of the campaign. The two applications that hold the rest pass theirs on to them, which is why each is a small Helm chart.
 

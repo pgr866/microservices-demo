@@ -1424,7 +1424,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 **Signals:** the application of the entrance `Degraded` with «Caused by HTTPRoute»; the route with `ResolvedRefs=False` and «RefNotPermitted».
 
-**Fix:** a check of health of our own for the routes (`values/argocd-values.yaml`): healthy once its Gateway accepts it, and ill if it refuses it. Whether production is up is the business of production.
+**Fix:** a check of health of our own for the routes (`values/argocd-values.yaml`): healthy once its Gateway accepts it, and ill if it refuses it. Whether production is up is the business of production. Since 28 December 2026 production and the entrance come together ([ADR 0040](adr/0040-production-is-a-scenario-of-its-own.md)): it is ill for some seconds, nothing waits for it, and that check is gone.
 
 ## 65. A session that goes on reading the branch before
 
@@ -1504,7 +1504,7 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 ## 70. An autoscaler with nothing to read
 
-**Provoked in kind,** in D with the autoscaler of the demo ([`autoscaling/`](../autoscaling/README.md)) reading 1 % of the CPU of `frontend`, with Argo CD told to leave metrics-server alone for a while. Two ways.
+**Provoked in kind,** in D with the autoscaler of the demo ([the note](notas/autoscaling.md)) reading 1 % of the CPU of `frontend`, with Argo CD told to leave metrics-server alone for a while. Two ways.
 
 - **metrics-server at 0 pods.** 15 s later the autoscaler said `<unknown>` instead of its share, and its status «the server is currently unable to handle the request». It stopped acting: whatever the load, `frontend` would stay at its pods. Nothing else in the cluster complained.
 - **metrics-server without `--kubelet-insecure-tls`.** The kubelets of kind serve their port with a certificate that nothing in the cluster signed, and that names no address: «x509: cannot validate certificate … because it doesn't contain any IP SANs». It read no node, and never got ready. On a new cluster that is the same as the first way; here the change was a rollout, and the old pod went on serving until the new one was ready, which it never was.
@@ -1536,16 +1536,16 @@ The opposite happens as well. The scenarios had a Service of type `LoadBalancer`
 
 ## 72. Argo CD and the autoscaler fight over the pods
 
-**Provoked in kind,** with D as the production of the session (now `argocd/scenario.py production boutique-d`), which follows git by itself and puts back what is changed by hand, and an autoscaler with a minimum of 3 pods of `frontend`, where git says 2: what an autoscaler does with load, without load.
+**Provoked in kind,** with D as production (since 28 December 2026 it is a scenario of its own), which follows git by itself and puts back what is changed by hand, and an autoscaler with a minimum of 3 pods of `frontend`, where git says 2: what an autoscaler does with load, without load.
 
 - **Every 15 s,** the autoscaler set 3 pods, and Argo CD, 2 to 5 s later, 2 again: 12 changes of the Deployment and some 16 pods created and killed in the first 2 minutes, each one with its 5 s of pause before stopping.
 - **Then Argo CD waited longer each time:** after the first minute it put them back once more a minute later, then two and a half minutes after that, and not again in the four that followed; the pauses go on growing, up to minutes, but it doesn't give up. The application went from `OutOfSync` to `Synced` and back, never still.
 
 **Why:** both are controllers that write the same field, `replicas`, each to what it is told: git says 2, the autoscaler says 3. Argo CD puts back what differs from git, and its pauses grow after each try so as not to loop.
 
-**What it would cost:** with load, a production that loses pods while it needs them, every few minutes, and an application that is never `Synced`. In the experiment, nothing: no scenario has an autoscaler, and none follows git during the campaign (ADR 0029).
+**What it would cost:** with load, a production that loses pods while it needs them, every few minutes, and an application that is never `Synced`. In the experiment, nothing: no scenario that is measured has an autoscaler nor follows git.
 
 **Signals:** the `generation` of the Deployment going up by itself; `SuccessfulRescale` of the autoscaler and syncs of Argo CD alternating; pods created and deleted with nothing failing.
 
-**Fix:** who writes each field. [`application-autoscaled.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/lab/application-autoscaled.yaml), since deleted, is D with the autoscaler in git, and tells Argo CD not to compare the pods of `frontend` (`ignoreDifferences`) nor to write them when it syncs (`RespectIgnoreDifferences`). With 80 page loads a second for 4 min, the autoscaler took `frontend` from 2 to 5 pods and Argo CD stayed `Synced` all along, without touching one. The template of the production doesn't change: no scenario has an autoscaler.
+**Fix:** who writes each field. [`application-autoscaled.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/lab/application-autoscaled.yaml), since deleted, is D with the autoscaler in git, and tells Argo CD not to compare the pods of `frontend` (`ignoreDifferences`) nor to write them when it syncs (`RespectIgnoreDifferences`). With 80 page loads a second for 4 min, the autoscaler took `frontend` from 2 to 5 pods and Argo CD stayed `Synced` all along, without touching one. Production, which has one since 28 December 2026, does it in a simpler way: git doesn't say how many pods `frontend` has ([`kustomization.yaml`](../kustomize/overlays/production/kustomization.yaml)), and with nothing to compare there is no fight.
 

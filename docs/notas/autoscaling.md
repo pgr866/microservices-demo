@@ -1,6 +1,6 @@
-# The autoscaler: a demo out of the experiment
+# The autoscaler, out of the experiment
 
-Task 9. The autoscaler of a Deployment, shown on `frontend` in scenario D of kind, with the same load in steps without it and with it, and out of the campaign: no scenario of the experiment has one. What was decided is in [ADR 0034](../adr/0034-the-demo-of-the-autoscaler.md); how to run it, in [`autoscaling/README.md`](../../autoscaling/README.md); its faults, in the [catalog](../fault-catalog.md) (70 to 72).
+Task 9. The autoscaler of a Deployment, shown on `frontend` in scenario D of kind, with the same load in steps without it and with it, and out of the campaign: no scenario of the experiment has one. Since 28 December 2026 it is part of [production](../../argocd/README.md#production) ([ADR 0040](../adr/0040-production-is-a-scenario-of-its-own.md)). What was decided is in [ADR 0034](../adr/0034-the-demo-of-the-autoscaler.md); how to see it, [below](#see-it-work); its faults, in the [catalog](../fault-catalog.md) (70 to 72).
 
 ## What it is
 
@@ -12,21 +12,42 @@ Task 9. The autoscaler of a Deployment, shown on `frontend` in scenario D of kin
 
 **What a share needs:** that the container reserves something. In A and C the app reserves nothing, and there a target in % can't be read (fault 71). A target in millicores (`--cpu=200m`, 200m per pod) can: that one doesn't divide by anything.
 
-## How it is done
+## See it work
 
-- **On `frontend` of D,** from 2 pods, those of git, to 8, for 80 % of what its app reserves ([`hpa-frontend.yaml`](../../autoscaling/hpa-frontend.yaml)). D is the only scenario whose app reserves CPU and has two pods to start with.
+In kind, with scenario D, whose app reserves the same as that of production, and which the load can reach. The load goes up in two steps of 2 min, after a warm-up at the first one:
+
+```sh
+python3 argocd/scenario.py up boutique-d
+kubectl create -n boutique-d -f kustomize/overlays/production/autoscaler.yaml
+WARMUP=1m RATES=20,60 k6/run.sh boutique-d hpa calibration      # ~5 min
+```
+
+Meanwhile, in another terminal, the share that it reads and the pods that it asks for:
+
+```sh
+kubectl get hpa frontend -n boutique-d --watch
+```
+
+On 27 December 2026 it asked for 2 pods at 20 page loads a second and 4 at 60, which is its maximum now, and began to take them away 5 minutes after the load. At the end `k6/run.sh` says that the run isn't valid, and is right: with more pods, D isn't what git says. To take it down, `python3 argocd/scenario.py down boutique-d`.
+
+## How it was done
+
+The demo of 18 December 2026:
+
+
+- **On `frontend` of D,** from 2 pods, those of git, to 8, for 80 % of what its app reserves. The same autoscaler, with a maximum of 4, is that of production ([`autoscaler.yaml`](../../kustomize/overlays/production/autoscaler.yaml)). D is the only scenario whose app reserves CPU and has two pods to start with.
 - **The CPU of the app, not of the whole pod** (`ContainerResource`, the container `server`): the proxy of Istio reserves 20m and uses as much as the app or more, and with it the autoscaler followed the proxy (fault 71).
 - **Its maximum fits in the quota of D:** the quota would let it reach 17 pods of `frontend` and still take one more for a rollout; 8 is enough for the load. Chosen so, as Task 9 asks, so that the quota never stops it.
 - **metrics-server 0.8.0, the one AKS brings, at rest in kind,** installed by Argo CD with the tools and only where the cluster isn't AKS: a second one there would fight the one of Azure for the same API. In `kube-system`, as in AKS, with a project of Argo CD of its own that may only write there the kinds its chart has ([`metrics-server-values.yaml`](../../values/kind/metrics-server-values.yaml)). It reserves what it uses, 10m and 64 MiB.
-- **The demo** ([a script](https://github.com/pgr866/microservices-demo/blob/e6da8edb/autoscaling/demo.py) that went on 27 December 2026, once it had said what follows; now, [the commands](../../autoscaling/README.md#see-it-work)): D from scratch, the load of the calibration ([`k6/calibrate.js`](../../k6/calibrate.js): 3 min of warm-up, then steps of 2 min of 20, 40, 60, 80, 100 and 120 page loads a second), and D taken down; first without the autoscaler, the control, then with it, and after the load the wait until it takes the pods away. Every 5 s it writes down what the autoscaler read and asked for and the pods ready; at the end, from Prometheus, how much its CPU limit braked `frontend` in each step, and which other service it braked most. It says yes or no to what has to be true for the comparison to mean anything.
-- **Nothing of the experiment changes.** The autoscaler lives in `autoscaling/`, in no overlay nor in the ApplicationSet; the campaign and its scripts are the same; and `argocd/scenario.py check`, which looks that a scenario is what git says, calls D with an autoscaler not valid, as it has to: its pods aren't those of git.
+- **The demo** ([a script](https://github.com/pgr866/microservices-demo/blob/e6da8edb/autoscaling/demo.py) that went on 27 December 2026, once it had said what follows; now, [the commands](#see-it-work)): D from scratch, the load of the calibration ([`k6/calibrate.js`](../../k6/calibrate.js): 3 min of warm-up, then steps of 2 min of 20, 40, 60, 80, 100 and 120 page loads a second), and D taken down; first without the autoscaler, the control, then with it, and after the load the wait until it takes the pods away. Every 5 s it writes down what the autoscaler read and asked for and the pods ready; at the end, from Prometheus, how much its CPU limit braked `frontend` in each step, and which other service it braked most. It says yes or no to what has to be true for the comparison to mean anything.
+- **Nothing of the experiment changes.** No scenario that is measured has the autoscaler; the campaign and its scripts are the same; and `argocd/scenario.py check`, which looks that a scenario is what git says, calls D with an autoscaler not valid, as it has to: its pods aren't those of git.
 
 ## Why so
 
 - **Out of the experiment** (AGENTS.md, Task 9): pods that come and go in the middle of a run would change what each scenario is, and the comparison of the four would be of four things that change on their own. And in AKS there is little room: with D, the two machines of the shop kept 140m and 230m free in the first session, and a pod more of `frontend` reserves 120m, so two more at most; with no autoscaler of the machines, a third would wait, `Pending`.
 - **metrics-server at rest, and not only during the demo** (decided by the author): AKS has it always, so kind with it is closer to what is measured there; Argo CD keeps it as the other tools, and brings it back if it goes. Its price is that a namespace can't be deleted while it is down (fault 70), which in AKS is the same. Because it changes the cluster where kind measures, the short plan was repeated (below).
 - **With the control, the same load without it** (decided by the author): without it, what the autoscaler gives can't be told from what the run would have done anyway.
-- **The fight with Argo CD, provoked and written down, and the way out in a lab** (decided by the author): no scenario has an autoscaler, so the template of the production doesn't change (fault 72).
+- **The fight with Argo CD, provoked and written down, and the way out in a lab** (decided by the author) (fault 72).
 - **The defaults of the autoscaler, untouched:** 15 s between readings, 5 min before taking pods away, 10 % of tolerance. The demo shows them, not a tuning.
 
 ## What it showed
@@ -53,6 +74,8 @@ A scenario that follows git by itself and has an autoscaler fights it (fault 72)
 
 **The way out is to say who writes each field.** [`application-autoscaled.yaml`](https://github.com/pgr866/microservices-demo/blob/e6da8edb/argocd/lab/application-autoscaled.yaml), since deleted, deploys D with the autoscaler in git, and tells Argo CD neither to compare the pods of `frontend` nor to write them when it syncs. With 80 page loads a second, the autoscaler took `frontend` from 2 to 5 pods, and Argo CD stayed `Synced` without touching one.
 
+**Production does it in a simpler way:** git doesn't say how many pods `frontend` has, so there is nothing to compare. With 80 page loads a second, from 2 to 4 pods, Argo CD `Synced`, and a commit in the middle that changed `frontend` without touching how many there are.
+
 **Deleting the autoscaler doesn't give the pods back:** `frontend` stays with as many as it left, and the scenario is no longer what git says until it is deployed again.
 
 ## How it was tried
@@ -76,4 +99,4 @@ A scenario that follows git by itself and has an autoscaler fights it (fault 72)
 
 ## Pending
 
-Nothing: the demo stays in kind. In AKS there would be room for two pods more of `frontend` at most (above).
+In AKS, seeing it with production in the second session.

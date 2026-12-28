@@ -1,0 +1,7 @@
+# The namespace of production. Deleting it deletes everything inside.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: boutique-production
+  labels:
+    kubernetes.io/metadata.name: boutique-production

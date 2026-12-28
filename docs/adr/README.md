@@ -43,6 +43,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0037](0037-the-analysis-with-scipy.md) | The analysis in one script, with the tests of scipy: how much, by the median and the range, and the two factors by the quotients of each round |
 | [0038](0038-the-tools-check-and-sign.md) | The CI and the CD call each tool, without scripts of our own in between; what nobody checks now |
 | [0039](0039-azure-with-terraform-and-a-few-commands.md) | Azure with Terraform, two short workflows and one script; what is lost |
+| [0040](0040-production-is-a-scenario-of-its-own.md) | Production is a scenario of its own, with every measure in use |
 
 ## Template
 

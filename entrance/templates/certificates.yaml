@@ -1,4 +1,4 @@
-{{- if and .Values.aks .Values.production }}
+{{- if .Values.aks }}
 # In AKS, Let's Encrypt. To see that the name is ours, it asks for a file by HTTP, through the entrance itself.
 apiVersion: cert-manager.io/v1
 kind: Issuer
@@ -15,7 +15,7 @@ spec:
             parentRefs:
               - name: shop
                 sectionName: http
-{{- else if not .Values.aks }}
+{{- else }}
 # In kind, a test authority of our own, which no browser believes: a certificate that signs itself, and then signs that of the
 # entrance.
 apiVersion: cert-manager.io/v1
