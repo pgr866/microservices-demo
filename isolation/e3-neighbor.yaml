@@ -40,7 +40,7 @@ spec:
       type: RuntimeDefault
   containers:
     - name: stress
-      image: ghcr.io/pgr866/boutique/stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d@sha256:60f60a04a44b16b5325d53a12ddfc5de7ad16f24418f3de4b852277a780b5ced
+      image: ghcr.io/pgr866/boutique/others/stress-ng:e1a93515da37db1e1b0d07f6ed932c83b7cefd3d@sha256:60f60a04a44b16b5325d53a12ddfc5de7ad16f24418f3de4b852277a780b5ced
       # A thread for each CPU of the node (0), always busy, for 2 min.
       args: [--temp-path, /tmp, --cpu, "0", --timeout, 120s, --metrics]
       securityContext:

@@ -34,4 +34,4 @@ images:
   newName: ghcr.io/pgr866/boutique/shippingservice
   digest: sha256:792b245c58d308573fa7f40f0bbe5179f47cf981d17d62d569510b57d263ce77
 - name: redis
-  newName: ghcr.io/pgr866/boutique/redis
+  newName: ghcr.io/pgr866/boutique/others/redis
