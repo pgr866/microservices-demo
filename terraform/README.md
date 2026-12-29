@@ -20,11 +20,11 @@ The first one, on 5 December 2026, had the machines on for 56 minutes, ~0.52 €
 **1. Enter,** with the account of the university and its second factor:
 
 ```sh
-az login --use-device-code
+az login
 az account get-access-token --query accessToken -o tsv | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | grep -o '"amr":[^]]*]'
 ```
 
-The second line has to say `mfa`. **Don't go on without it:** a policy of the university lets create without the second factor, and refuses to delete.
+The browser opens by itself. Not with `--use-device-code`: since December 2026 the university lets nobody in with a code («You don't have access to this»). The second line has to say `mfa`. **Don't go on without it:** a policy of the university lets create without the second factor, and refuses to delete.
 
 **2. The bootstrap,** to see that nothing has changed. The group of the old registry goes the first time ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)):
 

@@ -80,8 +80,9 @@ done
 
 step "D and the noisy neighbor fit in the machines of the shop in AKS"
 # What is reserved in the fullest one, in millicores: a pod of each pair with its proxy; Redis or the neighbor, which go to
-# different machines; our two agents; and what Azure puts in each machine, as the first session saw it. One of 2 CPUs gives 1900.
-azure=$((100 + 50 + 50 + 40)) # cilium, azure-ip-masq-agent, cloud-node-manager and azure-cns
+# different machines; our two agents; and what Azure puts in each machine, as the second session saw it: 60 more than the first
+# one. One of 2 CPUs gives 1900.
+azure=$((100 + 50 + 50 + 100)) # cilium, azure-ip-masq-agent, cloud-node-manager and azure-cns
 reserves() { # <file> <the part of it that says how much>
   awk -v part="$2:" '$1 == part {on = 1} on && $1 == "requests:" {here = 1} here && $1 == "cpu:" {print $2 + 0; exit}' "$1"
 }
