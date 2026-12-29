@@ -15,7 +15,7 @@
 | [`components/security`](components/security/kustomization.yaml) | El factor de seguridad (B y D): las etiquetas de Pod Security Admission y de Kyverno en el namespace, los requests y limits de cada servicio, seccomp y sin token, las NetworkPolicies, un `LimitRange` y una quota, mTLS `STRICT` y quién puede llamar a cada servicio. |
 | [`components/resilience`](components/resilience/kustomization.yaml) | El factor de resiliencia (C y D): dos réplicas de los diez servicios que no guardan estado, repartidas por los nodos, con una pausa antes de parar y una startup probe; un PDB para cada uno; el circuit breaker del catálogo. |
 | [`policies/`](policies/kustomization.yaml) | Lo que el factor de seguridad instala una sola vez para todo el clúster, con Kyverno: sus tres políticas, que actúan sobre los namespaces que etiqueta `components/security`. |
-| [`overlays/`](overlays/README.es.md) | Uno por escenario, cada uno en un namespace que crea él: `a`, `b`, `c` y `d`, y las variantes `a0` (A sin el mesh, para la prueba de rendimiento) y `c-prime` (C sin el circuit breaker, para el fallo gris). Y dos que nunca se miden: `production` y `staging`, el staging del CD. |
+| [`overlays/`](overlays) | Uno por escenario, cada uno en un namespace que crea él: `a`, `b`, `c` y `d`, y las variantes `a0` (A sin el mesh, para la prueba de rendimiento) y `c-prime` (C sin el circuit breaker, para el fallo gris). Y dos que nunca se miden: `production` y `staging`, el staging del CD. |
 
 | Overlay | Namespace | Componentes |
 |---|---|---|
@@ -75,7 +75,7 @@ La tienda corre en el pool de nodos `app`, en kind ([`kind/cluster.yaml`](../kin
 
 ## Imágenes
 
-La base nombra cada imagen (`boutique/<servicio>`), y un componente que coge ella, [`components/images-ghcr`](components/images-ghcr/README.es.md), apunta las diez al registro de GitHub, por el digest que firmó el CD: lo mismo en kind y en AKS, escrito por [`ci/publish.sh`](../ci/publish.sh) después de firmarlas, en la pull request del CD. Los overlays nunca ponen imágenes, así que los escenarios no pueden correr versiones distintas. La imagen de `redis-cart` está fijada por digest en [`base/cartservice.yaml`](base/cartservice.yaml) tal como viene de su origen, Docker Hub, igual que en `compose.yaml`; el mismo componente la apunta a la copia que guarda el CD ([`ci/mirrors.txt`](../ci/mirrors.txt)).
+La base nombra cada imagen (`boutique/<servicio>`), y un componente que coge ella, [`components/images-ghcr`](components/images-ghcr), apunta las diez al registro de GitHub, por el digest que firmó el CD: lo mismo en kind y en AKS, escrito por [`ci/publish.sh`](../ci/publish.sh) después de firmarlas, en la pull request del CD. Los overlays nunca ponen imágenes, así que los escenarios no pueden correr versiones distintas. La imagen de `redis-cart` está fijada por digest en [`base/cartservice.yaml`](base/cartservice.yaml) tal como viene de su origen, Docker Hub, igual que en `compose.yaml`; el mismo componente la apunta a la copia que guarda el CD ([`ci/mirrors.txt`](../ci/mirrors.txt)).
 
 ## CI
 

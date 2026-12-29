@@ -10,4 +10,4 @@ What isn't next to the code: why things are like this, and how they fail.
 | [`adr/`](adr/README.md) | The decisions, each with its context and what follows from it |
 | [`fault-catalog.md`](fault-catalog.md) | Every fault provoked on purpose: how, what the user saw, how to notice it and how it was fixed |
 | [`development-guide.md`](development-guide.md) | How to run and develop the shop on this computer |
-| [`img/`](img/README.md) | The screenshots of the main README |
+| [`img/`](img) | The screenshots of the main README |

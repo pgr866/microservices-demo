@@ -99,7 +99,7 @@ Los números son del piloto en `kind` ([nota](docs/notas/pilot.md)): dicen que s
 1. ✅ Todo lo que se puede en local.
 2. ✅ **Sesión de Azure 1** (5 de diciembre de 2026, 56 min de máquinas, ~0,52 €): la red, el mesh, las políticas, Chaos Mesh y las métricas funcionan sobre el Cilium gestionado. No hace falta el plan B (el Istio de AKS).
 3. ✅ **La revisión a fondo** (arriba).
-4. 🔄 **Los README en español.** ✅ La traducción (29 de diciembre de 2026): todas las carpetas tienen `README.md` y `README.es.md`, menos `.github`, cuyo README saldría en la portada de GitHub en lugar del principal. Más adelante: bien explicado cada archivo de la carpeta, con lo importante de los apuntes; y al final, los de inglés al mismo nivel.
+4. 🔄 **Los README en español.** ✅ La traducción (29 de diciembre de 2026): tienen `README.md` y `README.es.md` las carpetas principales y las subcarpetas donde hay algo que explicar, no todas (decidido por el usuario). Más adelante: bien explicado cada archivo de la carpeta, con lo importante de los apuntes; y al final, los de inglés al mismo nivel.
 5. **Sesión de Azure 2,** medio día (2-3 €), con los pasos de [`terraform/README.md`](terraform/README.md#a-session). Abajo, su lista.
 6. **La reunión con el tutor,** con la presentación ampliada. Ahí se decide si se hace la versión HTTP: solo si insiste.
 7. **La campaña,** dos sesiones en días distintos, sin tocar nada. Antes, el `git tag`.

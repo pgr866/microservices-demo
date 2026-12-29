@@ -7,6 +7,6 @@ How the services talk to each other: which calls each one has, what it is sent a
 | File | What it is |
 |---|---|
 | [`demo.proto`](demo.proto) | The calls of the shop |
-| [`grpc/health/v1/`](grpc/health/v1/README.md) | The health check, which is the same in any service of gRPC |
+| [`grpc/health/v1/`](grpc/health/v1) | The health check, which is the same in any service of gRPC |
 
 After changing one, each service that uses it regenerates its code (section *Generated code* of its README).

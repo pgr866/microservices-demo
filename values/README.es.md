@@ -2,7 +2,7 @@
 
 *[English](README.md)*
 
-Cómo se instala cada herramienta, igual en kind y en AKS: una herramienta viene de un chart de sus autores, y aquí está solo lo que le cambiamos. Qué versión, en [`argocd/tools/`](../argocd/tools/templates/README.es.md).
+Cómo se instala cada herramienta, igual en kind y en AKS: una herramienta viene de un chart de sus autores, y aquí está solo lo que le cambiamos. Qué versión, en [`argocd/tools/`](../argocd/tools/templates).
 
 | Archivo | Qué es |
 |---|---|
@@ -13,5 +13,5 @@ Cómo se instala cada herramienta, igual en kind y en AKS: una herramienta viene
 | [`chaos-mesh-values.yaml`](chaos-mesh-values.yaml) | Chaos Mesh: solo en los escenarios que se lo permiten |
 | [`prometheus-values.yaml`](prometheus-values.yaml) | Prometheus y Grafana: solo las métricas que algo lee |
 | [`cert-manager-values.yaml`](cert-manager-values.yaml) | cert-manager: el certificado de la entrada pública |
-| [`aks/`](aks/README.es.md) | Lo que cambia en AKS |
-| [`kind/`](kind/README.es.md) | Lo que solo tiene kind |
+| [`aks/`](aks) | Lo que cambia en AKS, por encima del mismo archivo de aquí: tres copias de Kyverno, y más memoria para Prometheus |
+| [`kind/`](kind) | Lo que solo tiene kind, porque AKS trae lo suyo: Cilium, la red, y metrics-server |
