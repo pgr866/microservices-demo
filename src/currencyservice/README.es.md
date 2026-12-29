@@ -1,0 +1,94 @@
+# currencyservice
+
+*[English](README.md)*
+
+El servicio de monedas convierte cantidades de una moneda a otra con una tabla de cambio fija.
+
+## Construir y ejecutar en producción
+
+```bash
+docker build -t currencyservice:prod .
+docker run --rm -p 7000:7000 -e PORT=7000 currencyservice:prod
+```
+
+## Desarrollo
+
+Lo recomendado es el devcontainer del servicio (`.devcontainer/currencyservice`): en VS Code, ejecuta *Dev Containers: Reopen in Container* y elige `currencyservice`. Arranca el servicio con recarga automática y trae todas las herramientas que se usan en este documento.
+
+Después de cambiar `package.json`, ejecuta antes `docker compose down -v currencyservice`, para que el volumen de `node_modules` se vuelva a llenar.
+
+Las órdenes de Docker de los apartados siguientes son etapas de `Dockerfile.dev`; todas se ejecutan desde la carpeta del servicio, `src/currencyservice`.
+
+Sin el devcontainer, se arranca con recarga automática con Compose **desde la raíz del repositorio**:
+
+```bash
+docker compose up currencyservice
+```
+
+## Petición de prueba a mano
+
+Llama a `Convert` y devuelve en JSON la cantidad convertida:
+
+```bash
+docker exec currencyservice grpcurl -plaintext -import-path /protos -proto demo.proto \
+  -d '{"from": {"currency_code": "USD", "units": 10, "nanos": 0}, "to_code": "EUR"}' \
+  localhost:7000 hipstershop.CurrencyService/Convert
+```
+
+## Configuración
+
+- `LOG_LEVEL`: `debug`, `info` (por defecto), `warn` o `error`; los logs de cada petición son de nivel `debug`, y `compose.yaml` pone `debug` para el desarrollo.
+- `PORT`: puerto en el que escucha (por defecto, `7000`).
+
+## Tests y cobertura
+
+Ejecuta los tests una vez y deja en `reports/` lo que salió: el informe de los tests (`test/`), la cobertura (`coverage.txt`, en % de las sentencias, la primera columna de Jest) y la salida (`test.log`). **Bloquea**: falla, aquí y en el CI, si falla un test, si no hay ninguno o si la cobertura baja del **70 %** (`MINIMUM_COVERAGE` en `Dockerfile.dev`).
+
+```bash
+docker build -f Dockerfile.dev --target test --output type=local,dest=. .
+```
+
+## Linter
+
+Ejecuta ESLint. **No bloquea**: el CI enseña lo que encuentra en el log de su paso, y nunca falla por ello.
+
+Da **un único hallazgo, a propósito**, para demostrar que el linter funciona en el CI: `no-extra-boolean-cast` (un `!!` que sobra) en la comprobación de `require.main` de `server.js`. No hay que corregirlo.
+
+```bash
+docker build -f Dockerfile.dev --target lint .
+```
+
+## Formato
+
+Da formato al código, en los propios archivos, con Prettier (`.prettierrc.json`). **No bloquea**: solo informa, y nunca hace fallar el CI.
+
+```bash
+docker build -f Dockerfile.dev --target format --output type=local,dest=. .
+docker build -f Dockerfile.dev --target format-check .
+```
+
+## Dependencias
+
+Enumera las dependencias atrasadas y las vulnerabilidades conocidas, y renueva `package-lock.json`; para actualizar una, cambia antes su versión en `package.json`.
+
+```bash
+docker build -f Dockerfile.dev --target dependencies --output type=local,dest=. .
+```
+
+## Código generado
+
+`proto/` es una copia de `protos/` que `@grpc/proto-loader` lee en ejecución. Se renueva con `genproto.sh` después de cambiar el `.proto`:
+
+```bash
+docker build -f Dockerfile.dev --target codegen --build-context protos=../../protos --output type=local,dest=. .
+```
+
+## Análisis de vulnerabilidades
+
+Construye la imagen de producción y la analiza con Trivy, en busca de vulnerabilidades, de secretos y de malas configuraciones en sus instrucciones de construcción. El CI lo hace en cada pull request y **solo informa** ([`ci/`](../../ci/README.es.md#las-imágenes)); el CD no firma ninguna imagen si una tiene una vulnerabilidad crítica o un secreto.
+
+```bash
+docker build -t currencyservice:prod .
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 \
+  image --scanners vuln,secret --image-config-scanners misconfig currencyservice:prod
+```
