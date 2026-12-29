@@ -46,7 +46,8 @@ configs:
     # Plain HTTP: the port-forward is already encrypted.
     server.insecure: true
 
-# Measured in kind. The controller needs the most memory: it keeps there every object it compares.
+# Measured in kind. The controller needs the most memory: it keeps there every object it compares. With 1 GiB, it ran out of it
+# in AKS while it brought every tool at once.
 # Without CPU limits, because none of them runs next to the shop.
 controller:
   resources:
@@ -54,7 +55,7 @@ controller:
       cpu: 50m
       memory: 512Mi
     limits:
-      memory: 1Gi
+      memory: 2Gi
 
 repoServer:
   resources:

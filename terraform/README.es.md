@@ -20,11 +20,11 @@ La primera, el 5 de diciembre de 2026, tuvo las máquinas encendidas 56 minutos,
 **1. Entrar,** con la cuenta de la universidad y su segundo factor:
 
 ```sh
-az login --use-device-code
+az login
 az account get-access-token --query accessToken -o tsv | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | grep -o '"amr":[^]]*]'
 ```
 
-La segunda línea tiene que decir `mfa`. **No sigas sin eso:** una política de la universidad deja crear sin el segundo factor, y se niega a borrar.
+El navegador se abre solo. No con `--use-device-code`: desde diciembre de 2026 la universidad no deja entrar con un código («You don't have access to this»). La segunda línea tiene que decir `mfa`. **No sigas sin eso:** una política de la universidad deja crear sin el segundo factor, y se niega a borrar.
 
 **2. El arranque,** para ver que no ha cambiado nada. La primera vez se va el grupo del registro viejo ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)):
 

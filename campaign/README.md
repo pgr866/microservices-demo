@@ -6,10 +6,11 @@ Every experiment, on every scenario, several times, with one command. One run is
 
 | File | What it is |
 |---|---|
-| [`pilot.toml`](pilot.toml) | A plan: which experiments, on which scenarios, how many rounds, at which rate |
+| [`campaign.toml`](campaign.toml) | The plan of the campaign: which experiments, on which scenarios, how many rounds, at which rate |
+| [`pilot.toml`](pilot.toml) | That of the pilot, in kind |
 | [`campaign.py`](campaign.py) | Goes through a plan. For each run: deploys the scenario, runs the experiment, deletes the scenario, and repeats the run if it doesn't count |
 | [`results.py`](results.py) | Says whether each run counts and what its numbers are |
-| [`lab/short.toml`](lab/short.toml) | A short plan (~23 min), for after a change that could move a measure |
+| [`lab/short.toml`](lab/short.toml), [`lab/aks.toml`](lab/aks.toml) | Two short plans, for after a change that could move a measure: in kind (~23 min) and in AKS (~55 min) |
 
 ## Run it
 
@@ -32,9 +33,9 @@ analysis/run.sh results/pilot/measures.csv                  # what it says about
 
 ## The plan
 
-The only place that says what is run. A round is every experiment once on each of its scenarios; `sessions = [2]` is one session of two rounds, and the campaign in AKS will be `[3, 2]`. The order comes from `seed`, and every second round goes backwards ([ADR 0011](../docs/adr/0011-order-and-repetition-of-the-runs.md)). `[reference]` is scenario A without a fault, again and again, to see what the hours do.
+The only place that says what is run. A round is every experiment once on each of its scenarios; `sessions = [3, 2]` is three rounds in the first session and two in the second. The order comes from `seed`, and every second round goes backwards ([ADR 0011](../docs/adr/0011-order-and-repetition-of-the-runs.md)). `[reference]` is scenario A without a fault, again and again, to see what the hours do.
 
-For AKS, another file: the rate of its calibration ([ADR 0006](../docs/adr/0006-calibration-of-the-rate.md)), the steps of E1 at half, once and one and a half that rate ([ADR 0012](../docs/adr/0012-what-e1-compares.md)), and a warm-up of 3 min ([ADR 0013](../docs/adr/0013-the-warm-up.md)).
+That of the campaign has the rate of the calibration in AKS ([ADR 0006](../docs/adr/0006-calibration-of-the-rate.md) and [0043](../docs/adr/0043-the-rate-and-the-limits-of-the-campaign.md)), the steps of E1 at half, once and one and a half that rate ([ADR 0012](../docs/adr/0012-what-e1-compares.md)), and a warm-up of 3 min ([ADR 0013](../docs/adr/0013-the-warm-up.md)).
 
 ## What it leaves
 

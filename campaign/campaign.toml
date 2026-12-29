@@ -1,0 +1,47 @@
+# The campaign, in AKS (README.md#from-github). Its results go to results/campaign.
+
+# The rounds of each session: three in the first and two in the second, on different days. In a round, every experiment goes
+# once on each of its scenarios.
+sessions = [3, 2]
+# The order is drawn from it: the same seed gives the same order.
+seed = "2026-12-29"
+# How many times a run may be tried, the first one included.
+attempts = 3
+
+# Page loads and purchases a second: 60 % of the 80 with which A saturated in AKS on 29 December 2026 (ADR 0006 and 0043).
+[load]
+rate = 48
+witness = 2
+warmup = "3m"
+duration = "5m"
+fault_at = "2m"
+
+# Scenario A without a fault, before the first round and after each one: whether the cluster is still what it was.
+[reference]
+scenario = "a"
+
+# H1: what the mesh and the security cost, without a fault. What is compared is the step in the middle (ADR 0012).
+[experiments.e1]
+scenarios = ["a0", "a", "b", "c", "d"]
+steps = [24, 48, 72]
+step = "2m"
+
+# H4a and H4b: a pod-kill of the catalog.
+[experiments.e2]
+scenarios = ["a", "b", "c", "d"]
+fault = "chaos/e2-pod-kill.yaml"
+
+# H4c: a replica of the catalog that is ready and doesn't answer, for 90 s.
+[experiments.e2b]
+scenarios = ["a", "b", "c", "d", "c-prime"]
+fault = "chaos/e2b-gray.yaml"
+
+# H2: an intruder that tries to read the carts.
+[experiments.e3i]
+scenarios = ["a", "b", "c", "d"]
+fault = "isolation/e3-intruder.yaml"
+
+# H3: a neighbor that takes all the CPU of its node that it can, for 2 min.
+[experiments.e3n]
+scenarios = ["a", "b", "c", "d"]
+fault = "isolation/e3-neighbor.yaml"

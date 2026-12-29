@@ -1,0 +1,33 @@
+# Seven runs of the campaign in AKS, ~55 min: what is repeated there before freezing it, from GitHub (README.md#from-github), at its
+# rate and with its times. It has one of each experiment, and the two scenarios with limits.
+sessions = [1]
+seed = "lab"
+attempts = 2
+
+[load]
+rate = 48
+witness = 2
+warmup = "3m"
+duration = "5m"
+fault_at = "2m"
+
+[experiments.e1]
+scenarios = ["d"]
+steps = [24, 48, 72]
+step = "2m"
+
+[experiments.e2]
+scenarios = ["d"]
+fault = "chaos/e2-pod-kill.yaml"
+
+[experiments.e2b]
+scenarios = ["c", "c-prime"]
+fault = "chaos/e2b-gray.yaml"
+
+[experiments.e3i]
+scenarios = ["a", "b"]
+fault = "isolation/e3-intruder.yaml"
+
+[experiments.e3n]
+scenarios = ["a"]
+fault = "isolation/e3-neighbor.yaml"
