@@ -20,7 +20,7 @@ Lo que hace `up.sh`, por orden:
 4. Le dice a Argo CD que instale las herramientas: Prometheus y Grafana, Chaos Mesh, k6, Istio, Kyverno, cert-manager y metrics-server.
 5. Le da la lista de escenarios. No se despliega ninguno hasta que [se pide](../argocd/README.es.md#un-escenario).
 
-Los ajustes de cada herramienta están en [`values/`](../values/README.es.md), los mismos aquí y en AKS. Lo que cambia en AKS está en [`values/aks/`](../values/aks/README.es.md), y lo que solo tiene este clúster, en [`values/kind/`](../values/kind/README.es.md): Cilium y metrics-server, que AKS trae de serie. Argo CD los lee de GitHub, no de este ordenador: un cambio llega cuando está en `main`.
+Los ajustes de cada herramienta están en [`values/`](../values/README.es.md), los mismos aquí y en AKS. Lo que cambia en AKS está en [`values/aks/`](../values/aks), y lo que solo tiene este clúster, en [`values/kind/`](../values/kind): Cilium y metrics-server, que AKS trae de serie. Argo CD los lee de GitHub, no de este ordenador: un cambio llega cuando está en `main`.
 
 ## Lo que necesita
 
@@ -46,7 +46,7 @@ sudo sysctl --system
 
 ## Versiones
 
-Siguen a AKS, no a la última publicada ([ADR 0001](../docs/adr/0001-kubernetes-and-cilium-versions.md)): Kubernetes es el de AKS, y cada herramienta, una versión que funciona con él. La de cada chart está en [`argocd/tools`](../argocd/tools/templates/README.es.md) y [`argocd/scenarios`](../argocd/scenarios/templates/README.es.md).
+Siguen a AKS, no a la última publicada ([ADR 0001](../docs/adr/0001-kubernetes-and-cilium-versions.md)): Kubernetes es el de AKS, y cada herramienta, una versión que funciona con él. La de cada chart está en [`argocd/tools`](../argocd/tools/templates) y [`argocd/scenarios`](../argocd/scenarios/templates).
 
 | | Versión | Kubernetes para el que está hecha |
 |---|---|---|

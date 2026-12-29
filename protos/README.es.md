@@ -7,6 +7,6 @@ Cómo hablan los servicios entre sí: qué llamadas tiene cada uno, qué se le m
 | Archivo | Qué es |
 |---|---|
 | [`demo.proto`](demo.proto) | Las llamadas de la tienda |
-| [`grpc/health/v1/`](grpc/health/v1/README.es.md) | La comprobación de salud, que es la misma en cualquier servicio de gRPC |
+| [`grpc/health/v1/`](grpc/health/v1) | La comprobación de salud, que es la misma en cualquier servicio de gRPC |
 
 Después de cambiar uno, cada servicio que lo usa vuelve a generar su código (apartado *Código generado* de su README).

@@ -6,13 +6,13 @@ Un entorno para trabajar en cada servicio, listo para usar: VS Code se abre dent
 
 | Carpeta | Lenguaje |
 |---|---|
-| [`adservice/`](adservice/README.es.md) | Java |
-| [`cartservice/`](cartservice/README.es.md) | C# |
-| [`checkoutservice/`](checkoutservice/README.es.md) | Go |
-| [`currencyservice/`](currencyservice/README.es.md) | Node.js |
-| [`emailservice/`](emailservice/README.es.md) | Python |
-| [`frontend/`](frontend/README.es.md) | Go |
-| [`paymentservice/`](paymentservice/README.es.md) | Node.js |
-| [`productcatalogservice/`](productcatalogservice/README.es.md) | Go |
-| [`recommendationservice/`](recommendationservice/README.es.md) | Python |
-| [`shippingservice/`](shippingservice/README.es.md) | Go |
+| [`adservice/`](adservice) | Java |
+| [`cartservice/`](cartservice) | C# |
+| [`checkoutservice/`](checkoutservice) | Go |
+| [`currencyservice/`](currencyservice) | Node.js |
+| [`emailservice/`](emailservice) | Python |
+| [`frontend/`](frontend) | Go |
+| [`paymentservice/`](paymentservice) | Node.js |
+| [`productcatalogservice/`](productcatalogservice) | Go |
+| [`recommendationservice/`](recommendationservice) | Python |
+| [`shippingservice/`](shippingservice) | Go |

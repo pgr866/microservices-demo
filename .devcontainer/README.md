@@ -6,13 +6,13 @@ An environment to work on each service, ready to use: VS Code opens inside a con
 
 | Folder | Language |
 |---|---|
-| [`adservice/`](adservice/README.md) | Java |
-| [`cartservice/`](cartservice/README.md) | C# |
-| [`checkoutservice/`](checkoutservice/README.md) | Go |
-| [`currencyservice/`](currencyservice/README.md) | Node.js |
-| [`emailservice/`](emailservice/README.md) | Python |
-| [`frontend/`](frontend/README.md) | Go |
-| [`paymentservice/`](paymentservice/README.md) | Node.js |
-| [`productcatalogservice/`](productcatalogservice/README.md) | Go |
-| [`recommendationservice/`](recommendationservice/README.md) | Python |
-| [`shippingservice/`](shippingservice/README.md) | Go |
+| [`adservice/`](adservice) | Java |
+| [`cartservice/`](cartservice) | C# |
+| [`checkoutservice/`](checkoutservice) | Go |
+| [`currencyservice/`](currencyservice) | Node.js |
+| [`emailservice/`](emailservice) | Python |
+| [`frontend/`](frontend) | Go |
+| [`paymentservice/`](paymentservice) | Node.js |
+| [`productcatalogservice/`](productcatalogservice) | Go |
+| [`recommendationservice/`](recommendationservice) | Python |
+| [`shippingservice/`](shippingservice) | Go |

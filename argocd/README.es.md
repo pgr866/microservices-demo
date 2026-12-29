@@ -7,7 +7,7 @@
 | Archivo | Qué es |
 |---|---|
 | [`tools.yaml`](tools.yaml), [`tools/`](tools/README.es.md) | Las herramientas: Prometheus y Grafana, Chaos Mesh, k6, Istio, Kyverno, cert-manager y, en kind, metrics-server |
-| [`scenarios.yaml`](scenarios.yaml), [`scenarios/`](scenarios/README.es.md) | La lista de escenarios, y producción cuando la hay |
+| [`scenarios.yaml`](scenarios.yaml), [`scenarios/`](scenarios) | La lista de escenarios, y producción cuando la hay |
 | [`projects.yaml`](projects.yaml) | Lo que Argo CD puede leer, y dónde puede escribir |
 | [`scenario.py`](scenario.py) | Despliega un escenario, lo quita y lo comprueba |
 
@@ -73,4 +73,4 @@ Cada aplicación pertenece a un proyecto, y se rechaza si pide algo fuera de él
 
 ## En AKS
 
-Terraform instala Argo CD y aplica los mismos archivos ([`terraform/argocd`](../terraform/argocd/main.tf)), y les dice que es AKS. Con eso cuenta también [`values/aks/`](../values/aks/README.es.md), y la entrada pública tiene una dirección de internet.
+Terraform instala Argo CD y aplica los mismos archivos ([`terraform/argocd`](../terraform/argocd/main.tf)), y les dice que es AKS. Con eso cuenta también [`values/aks/`](../values/aks), y la entrada pública tiene una dirección de internet.

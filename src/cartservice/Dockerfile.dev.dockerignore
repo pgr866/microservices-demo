@@ -4,4 +4,4 @@
 reports/
 Dockerfile*
 .dockerignore
-**/README*.md
+README*.md

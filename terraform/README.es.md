@@ -7,9 +7,9 @@ Todo lo que se crea en Azure, como código. Por qué es así, y dónde falla sin
 | | Qué es | Vive | Cuesta |
 |---|---|---|---|
 | [`bootstrap.sh`](bootstrap.sh) | Lo que Terraform necesita para empezar: el almacén de su estado, la identidad de GitHub, y quién puede hacer qué | Siempre | Céntimos al mes |
-| [`budget/`](budget/README.es.md) | Un correo al 50 y al 80 % del crédito | Siempre | Nada |
-| [`cluster/`](cluster/README.es.md) | La red, el clúster y sus tres máquinas. Lo que esta cuenta no puede tener está en [`limits.tf`](cluster/limits.tf) | Una sesión | **0,40 € la hora** |
-| [`argocd/`](argocd/README.es.md) | Argo CD, con los tres archivos de [`argocd/`](../argocd/README.es.md). Lo demás lo trae él de git | Lo que el clúster | Nada |
+| [`budget/`](budget) | Un correo al 50 y al 80 % del crédito | Siempre | Nada |
+| [`cluster/`](cluster) | La red, el clúster y sus tres máquinas. Lo que esta cuenta no puede tener está en [`limits.tf`](cluster/limits.tf) | Una sesión | **0,40 € la hora** |
+| [`argocd/`](argocd) | Argo CD, con los tres archivos de [`argocd/`](../argocd/README.es.md). Lo demás lo trae él de git | Lo que el clúster | Nada |
 
 [`infra.yaml`](../.github/workflows/infra.yaml) crea y destruye el clúster y Argo CD, desde GitHub y sin ninguna contraseña ([cómo entra](../docs/notas/terraform.md#how-github-gets-in-without-a-password)). `ci/run.sh` lo comprueba todo sin una cuenta.
 

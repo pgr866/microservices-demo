@@ -8,7 +8,7 @@ Cómo se mide el experimento. Prometheus lee unos pocos números cada 15 s, las 
 |---|---|
 | [`monitors.yaml`](monitors.yaml) | A quién más lee Prometheus, además de lo que ya hace el chart |
 | [`rules.yaml`](rules.yaml) | Las consultas del experimento |
-| [`dashboards/`](dashboards/README.es.md) | Los cuatro paneles de Grafana |
+| [`dashboards/`](dashboards) | Los cuatro paneles de Grafana |
 | [`export.py`](export.py) | Los resultados, a CSV |
 | [`kustomization.yaml`](kustomization.yaml) | Junta los tres primeros. Lo aplica Argo CD |
 
