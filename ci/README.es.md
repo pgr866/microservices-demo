@@ -34,8 +34,8 @@ ci/scan.sh /tmp/reports boutique/frontend:e2e                       # las vulner
 
 Cuando se fusiona en `main` algo que entra en una imagen, [`cd.yaml`](../.github/workflows/cd.yaml):
 
-1. construye las diez imágenes, prueba la tienda con ellas y las sube a `ghcr.io/pgr866/boutique`, con una copia de las de terceros que corren en B y D;
-2. las analiza y **las firma todas o ninguna:** una vulnerabilidad crítica, un secreto o una imagen en la que Trivy no vio ningún paquete lo para;
+1. construye las diez imágenes, prueba la tienda con ellas y las sube a `ghcr.io/pgr866/boutique`, con una copia de las de terceros que corren en B y D, en `others/`;
+2. las analiza y **las firma todas o ninguna,** cada una una sola vez: una vulnerabilidad crítica, un secreto o una imagen en la que Trivy no vio ningún paquete lo para;
 3. abre una pull request con sus digests ([ADR 0028](../docs/adr/0028-the-pull-request-of-the-digests.md)). Su CI espera a que el autor pulse «Approve workflows to run», y fusionarla es aprobar que se desplieguen.
 
 Para probar el CD contra un registro de este ordenador, con una clave de prueba. Escribe el componente de las imágenes: al final hay que dejarlo como estaba.
