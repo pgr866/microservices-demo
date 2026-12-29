@@ -220,6 +220,6 @@ Over a copy, and five of them in a pull request that was closed. The eight that 
 
 ## Pending
 
-- **The first session:** done on 5 December 2026, from this computer: there were machines in zone 1, the permissions of the author were enough, the system of the machines was Ubuntu 24.04 with Linux 6.8, and the second plan of the warning was empty. What it answered, in [its note](azure-session.md#the-first-session). Still not known: whether the identity of GitHub can create and destroy.
+- **The first session:** done on 5 December 2026, from this computer: there were machines in zone 1, the permissions of the author were enough, the system of the machines was Ubuntu 24.04 with Linux 6.8, and the second plan of the warning was empty. What it answered, in [its note](azure-session.md#the-first-session).
 - **The identity of GitHub, tried for the first time:** done, [above](#how-github-gets-in-without-a-password).
-- **The pipeline that creates and destroys it** (Task 11): for real, in the second session, with a net of this computer behind ([the steps](../../terraform/README.md#a-session)).
+- **The pipeline that creates and destroys it** (Task 11): done on 29 December 2026, with a net of this computer behind ([how it went](azure-session.md#the-second-session)).

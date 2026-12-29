@@ -82,17 +82,17 @@ Los números son del piloto en `kind` ([nota](docs/notas/pilot.md)): dicen que s
 |---|---|---|
 | 1-3. Los servicios y sus pruebas | ✅ Código congelado | Sección 3 |
 | 4. Kubernetes en `kind`, tema a tema | ✅ | Notas `workloads` a `mesh-security`, fallos 1-24 |
-| 5 y 7. Terraform | 🔄 Falta la sesión 2 | `terraform`, `azure-session` |
+| 5 y 7. Terraform | ✅ | `terraform`, `azure-session` |
 | 6. CI | ✅ | `ci`, `ci-platform` |
-| 8. Escenarios (Kustomize) | 🔄 Faltan los límites de la campaña | `kustomize`, `scenarios` |
+| 8. Escenarios (Kustomize) | ✅ | `kustomize`, `scenarios` |
 | 9. Probes y autoescalado | ✅ | `autoscaling` |
-| 10. CD | 🔄 Falta la sesión 2 | `cd` |
-| 11. Pipeline de Infra | 🔄 Falta usarlo de verdad | `terraform` |
-| 12. Experimento y análisis | 🔄 Falta AKS | `load`, `chaos`, `isolation`, `pilot`, `analysis`, `experiment` |
+| 10. CD | ✅ | `cd` |
+| 11. Pipeline de Infra | ✅ | `terraform` |
+| 12. Experimento y análisis | 🔄 Falta la campaña | `load`, `chaos`, `isolation`, `pilot`, `analysis`, `experiment` |
 | 13. Argo CD | ✅ | `argocd` |
-| 14. Observabilidad | 🔄 Falta la memoria en AKS | `observability` |
+| 14. Observabilidad | ✅ | `observability` |
 
-**Ahora: la sesión de Azure 2** (paso 5 de abajo). La revisión a fondo terminó el 28 de diciembre de 2026 ([PR 75](https://github.com/pgr866/microservices-demo/pull/75)): el proyecto se repasó carpeta a carpeta y se quitó lo que sobraba. Los servicios (`src/`) no entran, estaban revisados de antes. Se cambia algo solo con un motivo, y **si cambia algo que se mide,** se repite antes en `kind` el plan corto (`campaign/lab/short.toml`, ~23 min) o el piloto entero.
+**Ahora: la reunión con el tutor** (paso 6 de abajo), y después la campaña. La revisión a fondo terminó el 28 de diciembre de 2026 ([PR 75](https://github.com/pgr866/microservices-demo/pull/75)): el proyecto se repasó carpeta a carpeta y se quitó lo que sobraba. Los servicios (`src/`) no entran, estaban revisados de antes. Se cambia algo solo con un motivo, y **si cambia algo que se mide,** se repite antes en `kind` el plan corto (`campaign/lab/short.toml`, ~23 min) o el piloto entero.
 
 ### Orden (decidido): en Azure no se desarrolla, se comprueba
 
@@ -100,29 +100,25 @@ Los números son del piloto en `kind` ([nota](docs/notas/pilot.md)): dicen que s
 2. ✅ **Sesión de Azure 1** (5 de diciembre de 2026, 56 min de máquinas, ~0,52 €): la red, el mesh, las políticas, Chaos Mesh y las métricas funcionan sobre el Cilium gestionado. No hace falta el plan B (el Istio de AKS).
 3. ✅ **La revisión a fondo** (arriba).
 4. 🔄 **Los README en español.** ✅ La traducción (29 de diciembre de 2026): tienen `README.md` y `README.es.md` las carpetas principales y las subcarpetas donde hay algo que explicar, no todas (decidido por el usuario). Más adelante: bien explicado cada archivo de la carpeta, con lo importante de los apuntes; y al final, los de inglés al mismo nivel.
-5. **Sesión de Azure 2,** medio día (2-3 €), con los pasos de [`terraform/README.md`](terraform/README.md#a-session). Abajo, su lista.
+5. ✅ **Sesión de Azure 2** (29 de diciembre de 2026, 4 h 11 min de máquinas, ~1,70 €): GitHub crea y destruye, la tasa y los límites, producción, el staging y una ronda corta ([cómo fue](docs/notas/azure-session.md#the-second-session)).
 6. **La reunión con el tutor,** con la presentación ampliada. Ahí se decide si se hace la versión HTTP: solo si insiste.
 7. **La campaña,** dos sesiones en días distintos, sin tocar nada. Antes, el `git tag`.
 
 La memoria y la defensa las lleva el usuario por su cuenta: no son tareas de aquí.
 
-**Antes de la sesión 2** se puede pedir gratis el `plan` de `infra.yaml`, que no crea nada: su versión corta aún no ha corrido en GitHub. El CD corto sí, el 28 de diciembre: 14 imágenes firmadas en 6 min 40 s, y su PR fusionada.
+### Lo que fijó la sesión 2
 
-### Para la sesión 2
+- **La tasa: 48 páginas/s,** el 60 % de las 80 que aguanta A, y los escalones de E1, 24, 48 y 72 (ADR 0043). Se satura la máquina de `frontend`, no k6.
+- **Los requests, los limits y la quota de B y D** (ADR 0043). Ningún contenedor frenado en más del 1 % de sus periodos.
+- **El plan de la campaña,** [`campaign/campaign.toml`](campaign/campaign.toml): 117 ejecuciones, 17 h; en AKS cada hora del plan tarda unos 4 min más.
+- **Cada imagen se firma una sola vez** (ADR 0044): las de terceros llevaban 30 firmas, y Kyverno rechazaba sus pods (fallo 74).
+- **El vecino ruidoso, a la tasa de la campaña, tira la tienda en A** (fallo 75): falla entre el 62 y el 75 % de las páginas del testigo y no hay p95, así que cuenta como peor que cualquier otro (ADR 0032). En C, 22 veces más lentas; en D, 1,08. Con una ejecución de cada uno, y B sin medir.
 
-- **Antes de nada, borrar** lo que quedó del registro de Azure: su grupo, vacío, y un permiso de la identidad en él (ADR 0027).
-- **Que GitHub cree y destruya** con `infra.yaml`, con la red del portátil detrás. Nunca se ha hecho: la sesión 1 fue con la cuenta del usuario.
-- **Calibrar la tasa** y mirar qué se satura allí (en `kind`, el proxy de `frontend`, fallo 38).
-- **Fijar requests, limits y quota** (abajo).
-- **El CD entero:** producción, su dirección pública, el nombre gratuito de Azure, Let's Encrypt (puede negarse: esos nombres cuentan como `azure.com`; su servidor de pruebas es un valor), el staging al lado y un cambio que llega solo.
-- **Una ronda corta** con `experiment.yaml`, que será la primera vez que ese job corre.
-- **La memoria de Prometheus** y los recursos de k6 a la tasa de la campaña.
-
-**Los límites de la campaña (Tarea 8).** Los de hoy no valen: a 50 páginas/s frenan a `frontend` en el 92 % de sus periodos. Criterio (ADR 0012 y 0013): ningún contenedor de B y D frenado en más del 5 % de sus periodos, ni en el último escalón de E1 ni con el testigo; `currencyservice` necesita 500m o más, aunque de media use menos (fallo 57). Cuánta CPU usa cada uno sale de E1 en A. Al cambiarlos: recalcular la quota, revisar los 200m del vecino (son el valor por defecto del `LimitRange`) y mirar si caben, también el staging junto a producción.
+**Antes de la campaña:** el `git tag`; ver qué reserva Azure en cada máquina, que cambia sola (300m ahora, 240 en la sesión 1), y ponerlo en `ci/check.sh`; y no fusionar nada en `main` mientras se mide. La PR 84, con las imágenes firmadas el 29 de diciembre, se fusiona o se cierra antes del tag.
 
 ### Qué cabe en AKS
 
-De los 1.900m que da cada máquina: en la más llena de la tienda, 1.860 con D y el vecino (lo suma `ci/check.sh`); en la de las herramientas, 1.749. **Quedan 40m por máquina de la tienda para los requests de la Tarea 8, y 151 en la otra.** Producción reserva 2.890 de los 3.280m libres entre las dos de la tienda, y el staging, 330.
+De los 1.900m que da cada máquina: en la más llena de la tienda, 1.830 con D y el vecino (lo suma `ci/check.sh`); en la de las herramientas, ~1.690 con la carga y el testigo. **Quedan 70m por máquina de la tienda, y ~210 en la otra.** Producción reserva 2.690 de los 3.160m libres entre las dos de la tienda, y el staging, 330.
 
 ### Presupuesto
 
@@ -131,7 +127,7 @@ Tres máquinas, las 6 CPU que hay: dos `D2ds_v4` para la tienda y una `E2ds_v4` 
 | Concepto | Estimación |
 |---|---|
 | Sesión 1, hecha | ~0,52 € |
-| Sesión 2 | ~2,50 € |
+| Sesión 2, hecha | ~1,70 € |
 | Campaña (~20 h de máquinas en dos sesiones) | ~8 € |
 | Margen | ~70 € |
 
@@ -206,9 +202,9 @@ Una sola batería, en k6, que entra por HTTP en `frontend`: en cada PR con las i
 - **Kyverno 1.20:** `ValidatingPolicy`, porque ya no aplica las `ClusterPolicy`. Escalarlo a 0 borra sus webhooks y desactiva todo: nunca durante la campaña.
 - **No se toca** el límite de llamadas gRPC (fallo 5) ni la memoria de la JVM de `adservice`.
 
-## Tareas 5 y 7 — Terraform 🔄
+## Tareas 5 y 7 — Terraform ✅
 
-- **Tres carpetas, cada una con su estado** (ADR 0018): `budget`, `cluster` y `argocd`; y el arranque, `terraform/bootstrap.sh`, que crea el almacén del estado, la identidad de GitHub y los permisos. El arranque corto (27 de diciembre) aún no se ha ejecutado contra la cuenta.
+- **Tres carpetas, cada una con su estado** (ADR 0018): `budget`, `cluster` y `argocd`; y el arranque, `terraform/bootstrap.sh`, que crea el almacén del estado, la identidad de GitHub y los permisos.
 - **Spain Central,** con Belgium Central de reserva; las tres máquinas, en la misma zona. Lo que la cuenta no puede tener se rechaza en el plan (`limits.tf`).
 - **Nada cambia solo:** la versión de Kubernetes con su parche, y las actualizaciones de Azure, apagadas.
 - **Argo CD se instala en su carpeta y se va con el clúster** (ADR 0039). Lo que cambia en AKS entra con un parámetro, `aks`, y `values/aks/`.
@@ -220,9 +216,9 @@ Una sola batería, en k6, que entra por HTTP en `frontend`: en cada PR con las i
 - **Todo en `ci.yaml`,** con actions fijadas por SHA o una sola orden de Docker, y sin caché de lo que se compila (ADR 0035 y 0042). Cuatro jobs (los 10 servicios, `shop`, `platform` y `analysis`) y un check final, `ci`: un job nuevo va en su `needs`, o no bloquea nada.
 - **Bloquean:** los tests, la cobertura, las carreras de datos, la tienda entera y todo lo de `platform`. **Informan:** linter, formato, Trivy y `govulncheck`.
 - **`ci/check.sh`** llama a cada herramienta y se para en la primera que dice que no. Un escenario nuevo va en sus listas `holds`.
-- **Nadie actualiza las versiones fijadas:** se hace a mano. Una imagen de terceros que corre en B y D se cambia en dos PR: primero la copia (`ci/mirrors.txt`), que firma el CD, y luego quien la usa. Redis 8.12.2 (28 de diciembre de 2026) tiene 9 vulnerabilidades altas, todas de BusyBox.
+- **Nadie actualiza las versiones fijadas:** se hace a mano. Una imagen de terceros que corre en B y D se cambia en dos PR: primero la copia (`ci/mirrors.txt`), que el CD guarda en `others/` y firma una vez, y luego quien la usa. Redis 8.12.2 (28 de diciembre de 2026) tiene 9 vulnerabilidades altas, todas de BusyBox.
 
-## Tarea 8 — Escenarios (Kustomize) 🔄
+## Tarea 8 — Escenarios (Kustomize) ✅
 
 - **Componentes** `mesh`, `chaos`, `security` y `resilience` sobre una base común, que lleva también las imágenes (`images-ghcr`). Un overlay por escenario, cada uno crea su namespace. Dos no se miden: `production` y `staging`.
 - **Reglas** ([por qué](kustomize/README.md)): ninguna etiqueta en los selectores; ningún nombre de namespace dentro de un objeto (fallo 28); los parches nombran su objeto; los escenarios nunca fijan imágenes; nadie escribe un escenario con `replace`, `edit` ni `set` (fallo 31).
@@ -232,7 +228,7 @@ Una sola batería, en k6, que entra por HTTP en `frontend`: en cada PR con las i
 - `timeoutSeconds: 3` en las probes de `cartservice` y `adservice`, en la base; la `startupProbe`, en la resiliencia (fallo 2).
 - El autoescalador mira la CPU de la app y no la del pod: el proxy gasta más (fallo 71). En producción, git no dice cuántos pods tiene `frontend`: así Argo CD no se pelea con él (fallo 72).
 
-## Tarea 10 — CD 🔄
+## Tarea 10 — CD ✅
 
 - **Al fusionar en `main` algo que entra en una imagen,** `cd.yaml` construye las 10, prueba la tienda con ellas, las sube al registro de GitHub con las de terceros que corren en B y D, las analiza y **las firma todas o ninguna** (`ci/publish.sh`, ADR 0023 y 0038). La firma es sin clave, con la identidad del job, y solo vale la del workflow en `main`.
 - **El CD abre una PR con los digests,** y fusionarla es aprobar el despliegue (ADR 0024 y 0028). Su CI espera a que el usuario pulse «Approve workflows to run». Volver atrás es revertirla.
@@ -241,15 +237,15 @@ Una sola batería, en k6, que entra por HTTP en `frontend`: en cada PR con las i
 - **El staging,** a mano y en una sesión (`staging.yaml`, ADR 0030 y 0039): B con las imágenes de esa PR, sus pruebas, y se borra.
 - **Una vulnerabilidad crítica sin arreglo** pararía el CD: si pasa, se acepta con su motivo en un fichero.
 
-## Tarea 11 — Pipeline de Infra 🔄
+## Tarea 11 — Pipeline de Infra ✅
 
-`infra.yaml`, a mano: `plan`, `create` y `destroy`, con Terraform tal cual (ADR 0039). Dos aprobaciones para crear y una para destruir. GitHub entra sin contraseña: Azure cree lo que firma un job del entorno `azure`, que solo admite `main` y pide aprobación. Esas dos reglas son de GitHub: si alguien las quita, Azure sigue abriendo. No puede decir que no queda nada: se mira con `az resource list`.
+`infra.yaml`, a mano: `plan`, `create` y `destroy`, con Terraform tal cual (ADR 0039). Dos aprobaciones para crear y una para destruir. Las dos cosas, hechas de verdad el 29 de diciembre de 2026. GitHub entra sin contraseña: Azure cree lo que firma un job del entorno `azure`, que solo admite `main` y pide aprobación. Esas dos reglas son de GitHub: si alguien las quita, Azure sigue abriendo. No puede decir que no queda nada: se mira con `az resource list`.
 
 ## Tarea 12 — Experimento 🔄
 
 - **`campaign/campaign.py run <plan>`** hace la campaña entera, o lo que falte: despliega cada escenario desde cero, lanza `k6/run.sh`, lo borra, exporta de Prometheus y dice si vale (ADR 0036). `analysis/run.sh` saca el informe.
 - **Los fallos,** `chaos/inject.py` (E2 y E2b) y `isolation/e3.py` (E3): los crean, apuntan cuándo y qué pasó, y los borran (ADR 0041).
-- **Un commit por campaña.** Para AKS falta su plan: `sessions = [3, 2]`, la tasa y los escalones calibrados allí.
+- **Un commit por campaña,** y su plan, `campaign/campaign.toml`.
 - Antes de medir en `kind` mucho rato, reiniciar su API server, que engorda con cada despliegue ([`kind/README.md`](kind/README.md)).
 
 ## Tarea 13 — Argo CD ✅
@@ -259,7 +255,7 @@ Una sola batería, en k6, que entra por HTTP en `frontend`: en cada PR con las i
 - **La revisión se escribe en un solo sitio:** en git siempre `main`; en el clúster, la rama que se prueba o el tag de la campaña.
 - **Quitar un escenario de la lista se llevaría su tienda** (fallo 46): el `ApplicationSet` no puede borrar.
 
-## Tarea 14 — Observabilidad 🔄
+## Tarea 14 — Observabilidad ✅
 
 - **Sin instrumentar el código:** todo sale del kubelet, los proxies, Cilium, Kyverno, `istiod` y k6.
 - **Las consultas son *recording rules*** ([`observability/rules.yaml`](observability/rules.yaml)). Las tres métricas propias, que pidió el tutor: segundos hasta que un pod está listo (ADR 0002), periodos frenados por el límite (ADR 0003) y réplicas expulsadas (ADR 0004).

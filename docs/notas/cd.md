@@ -365,5 +365,5 @@ On 17 December 2026, with C as production:
 
 ## Pending
 
-- **What needs the cluster,** prepared and tried in kind ([above](#the-cd-with-the-cluster)), to be checked in the second session: the staging from GitHub, the production following `main`, the entrance with its public address, the free name of Azure and Let's Encrypt, and how often the new pod pays the signature with three copies of Kyverno.
+- **What needs the cluster:** done on 29 December 2026, all of it, in [the second session](azure-session.md#the-second-session). How often the new pod pays the signature with three copies of Kyverno, only the campaign says: it did in the one run of E2 in D.
 - **A critical vulnerability with no fix** would stop the CD until there is one. If it happens, it is accepted with its reason in a file, as the findings of `kube-linter`.

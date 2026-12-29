@@ -47,5 +47,7 @@ An invalid file is said as a missing trigger («Workflow does not have 'workflow
 
 ## What only the second session says
 
-- That the job works: nothing of it has run in Azure yet. If it doesn't, the same command from the computer of the author.
-- How long a round of AKS really is.
+Said on 29 December 2026 ([how it went](azure-session.md#the-second-session)):
+
+- **The job works:** seven runs in a row, kept in the storage and with their report in the page of the run.
+- **How long a round of AKS is:** those seven, 58 min where the plan says 54, and 68 with the one that was repeated. The rounds of the campaign, ~3 h 20 min in the plan, will be some 4 min longer for each hour.

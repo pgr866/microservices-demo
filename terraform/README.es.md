@@ -15,7 +15,7 @@ Todo lo que se crea en Azure, como código. Por qué es así, y dónde falla sin
 
 ## Una sesión
 
-La primera, el 5 de diciembre de 2026, tuvo las máquinas encendidas 56 minutos, ~0,52 € ([cómo fue](../docs/notas/azure-session.md#the-first-session)).
+La primera, el 5 de diciembre de 2026, tuvo las máquinas encendidas 56 minutos, ~0,52 € ([cómo fue](../docs/notas/azure-session.md#the-first-session)). La segunda, el 29 de diciembre de 2026, fue la primera que creó y destruyó GitHub: 4 h 11 min de máquinas, ~1,70 € ([cómo fue](../docs/notas/azure-session.md#the-second-session)).
 
 **1. Entrar,** con la cuenta de la universidad y su segundo factor:
 
@@ -26,10 +26,9 @@ az account get-access-token --query accessToken -o tsv | cut -d. -f2 | tr '_-' '
 
 El navegador se abre solo. No con `--use-device-code`: desde diciembre de 2026 la universidad no deja entrar con un código («You don't have access to this»). La segunda línea tiene que decir `mfa`. **No sigas sin eso:** una política de la universidad deja crear sin el segundo factor, y se niega a borrar.
 
-**2. El arranque,** para ver que no ha cambiado nada. La primera vez se va el grupo del registro viejo ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)):
+**2. El arranque,** para ver que no ha cambiado nada:
 
 ```sh
-az group delete --name boutique-registry --yes
 terraform/bootstrap.sh
 ```
 

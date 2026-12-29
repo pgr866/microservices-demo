@@ -112,6 +112,6 @@ Four lessons come out of it:
 
 ## Pending
 
-- **AKS:** the numbers, at the rate of the campaign; that the neighbor fits in D next to the system's pods of each node; and that `isolation/e3.py` can read there what the agent of Cilium counts, and Prometheus how long each container waits (Task 7).
+- **AKS:** done, at the rate of the campaign ([the second session](azure-session.md#the-second-session)). The neighbor fits in D, and what it does in A is much more than in kind: most pages fail (fault 75).
 - **The images** of both, from the registry of GitHub and signed (Task 10, also in AKS: [ADR 0027](../adr/0027-aks-reads-the-registry-of-github.md)).
 - **The pilot** in kind, with every experiment of the campaign in a row (Task 12): done ([pilot.md](pilot.md)).

@@ -15,7 +15,7 @@ Everything that is created in Azure, as code. Why it is so, and where it fails w
 
 ## A session
 
-The first one, on 5 December 2026, had the machines on for 56 minutes, ~0.52 € ([how it went](../docs/notas/azure-session.md#the-first-session)).
+The first one, on 5 December 2026, had the machines on for 56 minutes, ~0.52 € ([how it went](../docs/notas/azure-session.md#the-first-session)). The second, on 29 December 2026, was the first one that GitHub created and destroyed: 4 h 11 min of machines, ~1.70 € ([how it went](../docs/notas/azure-session.md#the-second-session)).
 
 **1. Enter,** with the account of the university and its second factor:
 
@@ -26,10 +26,9 @@ az account get-access-token --query accessToken -o tsv | cut -d. -f2 | tr '_-' '
 
 The browser opens by itself. Not with `--use-device-code`: since December 2026 the university lets nobody in with a code («You don't have access to this»). The second line has to say `mfa`. **Don't go on without it:** a policy of the university lets create without the second factor, and refuses to delete.
 
-**2. The bootstrap,** to see that nothing has changed. The group of the old registry goes the first time ([ADR 0027](../docs/adr/0027-aks-reads-the-registry-of-github.md)):
+**2. The bootstrap,** to see that nothing has changed:
 
 ```sh
-az group delete --name boutique-registry --yes
 terraform/bootstrap.sh
 ```
 

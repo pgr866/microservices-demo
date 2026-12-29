@@ -166,4 +166,4 @@ Four lessons come out of it:
 ## Pending
 
 - **The pipeline** that launches it from GitHub Actions: each run is a command of its own (`--run`), and so is each session.
-- **AKS:** the rate and the steps of E1, the limits and the quota sized for them (Task 8), and what changes from one session to another.
+- **AKS:** the rate, the steps of E1, the limits and the quota, done ([ADR 0043](../adr/0043-the-rate-and-the-limits-of-the-campaign.md)). What changes from one session to another, the campaign says.
