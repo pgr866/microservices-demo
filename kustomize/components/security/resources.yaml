@@ -1,10 +1,11 @@
 # The requests and limits of the security factor (scenarios B and D), one patch per Deployment: in A
-# and C the containers of the shop have none (see ../../base/kustomization.yaml). The values are
-# those of the shop first deployed by hand, for now: they are sized again with what each one
-# uses at the rate of the campaign (calibrated in AKS), with room to spare, or H1 would measure a
-# limit set too low rather than the cost of the security factor (at 50 page loads a second, the
-# limit of frontend throttled it in 92 % of the periods; fault 7). The quota of quota-shop.yaml is
-# sized from them.
+# and C the containers of the shop have none (see ../../base/kustomization.yaml).
+#
+# Sized in AKS on 29 December 2026 (ADR 0043), with what each one used in A at 72 page loads a second, one and a half times the
+# rate of the campaign. What it reserves is about that, and has to fit: a pod of each service, their proxies and the noisy
+# neighbor in a machine of 2 CPUs, of which Azure takes 300m (ci/check.sh adds it up). The limits leave room for the bursts that
+# an average doesn't show, or H1 would measure a limit set too low rather than the cost of the security factor (faults 7 and 58):
+# currencyservice needs 500m though it uses 110m (fault 57). The quota of quota-shop.yaml is sized from them.
 #
 # Each patch names its Deployment and its container: a Deployment that isn't in the base fails the
 # render, and a container misspelled adds a container with no image, which the API server refuses
@@ -22,10 +23,10 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: 200m
+              cpu: 100m
               memory: 180Mi
             limits:
-              cpu: 300m
+              cpu: 500m
               memory: 300Mi
 ---
 apiVersion: apps/v1
@@ -39,10 +40,10 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: 200m
+              cpu: 130m
               memory: 64Mi
             limits:
-              cpu: 300m
+              cpu: 500m
               memory: 128Mi
 ---
 apiVersion: apps/v1
@@ -56,10 +57,10 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: 100m
+              cpu: 70m
               memory: 64Mi
             limits:
-              cpu: 200m
+              cpu: 300m
               memory: 128Mi
 ---
 apiVersion: apps/v1
@@ -73,11 +74,11 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: 100m
+              cpu: 150m
               memory: 64Mi
             limits:
-              cpu: 200m
-              memory: 128Mi
+              cpu: 500m
+              memory: 256Mi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -90,7 +91,7 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: 100m
+              cpu: 50m
               memory: 64Mi
             limits:
               cpu: 200m
@@ -107,10 +108,10 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: 100m
+              cpu: 250m
               memory: 64Mi
             limits:
-              cpu: 200m
+              cpu: 800m
               memory: 128Mi
 ---
 apiVersion: apps/v1
@@ -124,7 +125,7 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: 100m
+              cpu: 50m
               memory: 64Mi
             limits:
               cpu: 200m
@@ -141,10 +142,10 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: 100m
+              cpu: 130m
               memory: 64Mi
             limits:
-              cpu: 200m
+              cpu: 400m
               memory: 128Mi
 ---
 apiVersion: apps/v1
@@ -158,10 +159,10 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: 100m
+              cpu: 130m
               memory: 220Mi
             limits:
-              cpu: 200m
+              cpu: 400m
               memory: 450Mi
 ---
 apiVersion: apps/v1
@@ -175,10 +176,10 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: 70m
+              cpu: 50m
               memory: 200Mi
             limits:
-              cpu: 125m
+              cpu: 200m
               memory: 256Mi
 ---
 apiVersion: apps/v1
@@ -192,7 +193,7 @@ spec:
         - name: server
           resources:
             requests:
-              cpu: 100m
+              cpu: 50m
               memory: 64Mi
             limits:
               cpu: 200m
