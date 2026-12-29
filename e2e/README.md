@@ -1,5 +1,7 @@
 # End-to-end tests
 
+*[Español](README.es.md)*
+
 The whole shop with the production images of the 10 services, each run like in Kubernetes (read-only filesystem, no capabilities, no privilege escalation), and [k6](https://k6.io) going through `frontend` as a user would.
 
 - `smoke.js`: every page and form. It checks a full purchase, the cart, the currency change, and errors that must reach the browser with the right status: unknown product 404, invalid form 422, expired card 400, empty cart 400, and a cross-site POST 403. It also checks the security headers, that the session cookie isn't `Secure` and there is no HSTS by plain HTTP and that both are there as the public entrance forwards a request over TLS (`X-Forwarded-Proto: https`), and that the session ID never shows up in the page.

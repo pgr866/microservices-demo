@@ -1,5 +1,7 @@
 # Observability
 
+*[Español](README.es.md)*
+
 How the experiment is measured. Prometheus reads a few numbers every 15 s, the rules of this folder turn them into the ones that each hypothesis needs, Grafana draws them, and a script takes them out to CSV before the cluster is destroyed. No service has a line of code for it, so it is the same in the four scenarios. Prometheus and Grafana come from a chart ([`values/prometheus-values.yaml`](../values/prometheus-values.yaml)); why it is like this, in the [note](../docs/notas/observability.md).
 
 | File | What it is |

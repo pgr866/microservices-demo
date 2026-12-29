@@ -1,5 +1,7 @@
 # productcatalogservice
 
+*[Español](README.es.md)*
+
 The Product Catalog service provides the list of products, product details, and search functionality for the online store.
 
 ## Build and run in production

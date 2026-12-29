@@ -1,5 +1,7 @@
 # Local cluster (kind)
 
+*[Español](README.es.md)*
+
 The cluster on this computer, made with [kind](https://kind.sigs.k8s.io): five nodes, each one a Docker container, set up like the cluster of AKS.
 
 ## Use

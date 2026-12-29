@@ -1,5 +1,7 @@
 # frontend
 
+*[Español](README.es.md)*
+
 The Frontend service is the web shop: an HTTP server that renders the pages (catalog, product, cart, checkout) and calls the other services over gRPC.
 
 ## Build and run in production

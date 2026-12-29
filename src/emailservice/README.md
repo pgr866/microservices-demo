@@ -1,5 +1,7 @@
 # emailservice
 
+*[Español](README.es.md)*
+
 The Email service logs a request to send an order confirmation email. It currently always runs in dummy mode (no email is actually sent).
 
 ## Build and run in production

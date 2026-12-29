@@ -1,5 +1,7 @@
 # The analysis
 
+*[Español](README.es.md)*
+
 What a campaign says about each hypothesis, from its `measures.csv`, with the tests that were fixed before measuring ([ADR 0032](../docs/adr/0032-the-analysis-of-the-campaign.md) and [0037](../docs/adr/0037-the-analysis-with-scipy.md)). Why each test, and what the pilot says, is in the [note](../docs/notas/analysis.md).
 
 ```bash

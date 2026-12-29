@@ -1,5 +1,7 @@
 # GitHub Actions Workflows
 
+*[Español](README.es.md)*
+
 They only read the repository, but for the two jobs of `cd.yaml` and those that get into Azure, and each one says next to it what it may do and why. No password of any cloud is kept here: GitHub signs who each job is, and Azure and the registry believe that. Every action is fixed by its SHA.
 
 - [ci.yaml](ci.yaml): in every pull request and in `main`. Its last job, `ci`, is the check that a pull request has to pass, and waits for the others:

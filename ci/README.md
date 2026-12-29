@@ -1,5 +1,7 @@
 # The CI and the CD
 
+*[Español](README.es.md)*
+
 What the pipelines run besides the checks of each service, which are in its `Dockerfile.dev`. Everything runs in Docker, so it gives the same on any machine. How it is designed is in the notes of the [CI](../docs/notas/ci-platform.md) and the [CD](../docs/notas/cd.md).
 
 | File | What it is |

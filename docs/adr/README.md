@@ -1,5 +1,7 @@
 # Architecture decision records
 
+*[Español](README.es.md)*
+
 Each decision that shapes the experiment or the platform gets a short record here: its context, what was decided and what follows from it. Files are numbered in order (`NNNN-title.md`). A decision that changes isn't rewritten: a new record replaces it, and the old one says `Superseded by NNNN`.
 
 | ADR | Decision |

@@ -1,5 +1,7 @@
 # Load of the campaign (k6)
 
+*[Español](README.es.md)*
+
 [k6](https://k6.io) plays the users of the shop, from inside the cluster, in a namespace of its own. The measurements and why it is like this are in the [note](../docs/notas/load.md); the faults, in the [catalog](../docs/fault-catalog.md) (35 to 38).
 
 | File | What it is |

@@ -1,5 +1,7 @@
 # currencyservice
 
+*[Español](README.es.md)*
+
 The Currency service converts amounts between currencies using a fixed conversion table.
 
 ## Build and run in production
