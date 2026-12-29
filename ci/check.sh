@@ -9,7 +9,7 @@ no() { echo "NO: $*" >&2 && exit 1; }
 git config --global --add safe.directory "$PWD"
 
 step "Every folder of Kustomize renders"
-for folder in kustomize/overlays/* kustomize/policies observability k6 e2e; do
+for folder in kustomize/overlays/*/ kustomize/policies observability k6 e2e; do
   kubectl kustomize "$folder" > "$OUT/$(basename "$folder").yaml"
 done
 

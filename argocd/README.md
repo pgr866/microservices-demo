@@ -1,5 +1,7 @@
 # What Argo CD deploys
 
+*[Español](README.es.md)*
+
 [Argo CD](https://argo-cd.readthedocs.io) runs inside the cluster, compares it with what this repository says, and makes it the same. This folder tells it what to deploy.
 
 | File | What it is |

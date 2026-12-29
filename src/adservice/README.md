@@ -1,5 +1,7 @@
 # adservice
 
+*[Español](README.es.md)*
+
 The Ad service provides advertisements based on context keys. If no context keys are provided, or none match a known category, it returns random ads.
 
 ## Build and run in production

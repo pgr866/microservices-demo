@@ -1,5 +1,7 @@
 # The Azure of the experiment
 
+*[Español](README.es.md)*
+
 Everything that is created in Azure, as code. Why it is so, and where it fails without a word: [the note](../docs/notas/terraform.md). Why three machines, and why these folders: ADR [0017](../docs/adr/0017-three-machines-in-aks.md) and [0018](../docs/adr/0018-terraform-by-what-lives-together.md).
 
 | | What it is | Lives | Costs |

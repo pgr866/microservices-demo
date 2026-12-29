@@ -1,5 +1,7 @@
 # recommendationservice
 
+*[Español](README.es.md)*
+
 The Recommendation service returns up to five random products from the product catalog, excluding whatever products are already in the request.
 
 ## Build and run in production

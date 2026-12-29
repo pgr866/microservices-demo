@@ -1,5 +1,7 @@
 # Isolation (E3)
 
+*[Español](README.es.md)*
+
 Whether the security of B and D isolates, in two parts. They are pods, not experiments of Chaos Mesh, but they run in the same way. The measurements and what they mean are in the [note](../docs/notas/isolation.md); how they go wrong without a word, in the [catalog](../docs/fault-catalog.md) (49 to 52).
 
 | File | What it is |

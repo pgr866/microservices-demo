@@ -1,5 +1,7 @@
 # Kustomize
 
+*[Español](README.es.md)*
+
 [Kustomize](https://kustomize.io/) builds the manifests of each scenario of the experiment from a common base, without templates: every layer is plain YAML, and a `kustomization.yaml` says which files to take and what to change in them. It is built into `kubectl` (`kubectl kustomize`, and `-k` in `apply`, `diff` and `delete`).
 
 ## Layout

@@ -1,5 +1,7 @@
 # The public entrance
 
+*[Español](README.es.md)*
+
 The door of the shop from the internet, by HTTPS. It shows [production](../argocd/README.md#production), and is only there with it ([ADR 0026](../docs/adr/0026-the-public-entrance.md) and [0040](../docs/adr/0040-production-is-a-scenario-of-its-own.md)). Nothing of the experiment goes through it: the campaign has no production, and k6 calls `frontend` inside the cluster.
 
 | File | What it is |

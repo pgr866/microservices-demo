@@ -4,7 +4,7 @@ reports/
 *.test.js
 Dockerfile*
 .dockerignore
-README.md
+**/README*.md
 genproto.sh
 eslint.config.js
 .prettierrc.json

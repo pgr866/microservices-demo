@@ -16,5 +16,6 @@
 
 set -eu
 
-mkdir -p proto
-cp -R ../../protos/* ./proto
+mkdir -p proto/grpc/health/v1
+cp ../../protos/demo.proto proto
+cp ../../protos/grpc/health/v1/health.proto proto/grpc/health/v1

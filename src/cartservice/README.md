@@ -1,5 +1,7 @@
 # cartservice
 
+*[Español](README.es.md)*
+
 The Cart service stores the items in a user's shopping cart in Redis (falling back to an in-memory store if `REDIS_ADDR` isn't set) and exposes it via gRPC.
 
 ## Build and run in production

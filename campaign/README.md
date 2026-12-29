@@ -1,5 +1,7 @@
 # The campaign
 
+*[Español](README.es.md)*
+
 Every experiment, on every scenario, several times, with one command. One run is [`k6/run.sh`](../k6/README.md); here is what goes around it: which runs there are and in which order, and whether each one counts. What the pilot in kind measured is in the [note](../docs/notas/pilot.md).
 
 | File | What it is |

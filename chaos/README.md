@@ -1,5 +1,7 @@
 # The faults of the experiment (Chaos Mesh)
 
+*[Español](README.es.md)*
+
 [Chaos Mesh](https://chaos-mesh.org) provokes the faults of the campaign while the load runs. The measurements and why it is like this are in the [note](../docs/notas/chaos.md); how it goes wrong without a word, in the [catalog](../docs/fault-catalog.md) (39 to 42). The intruder and the noisy neighbor aren't here, because they are pods: [`isolation/`](../isolation/README.md).
 
 | File | What it is |
