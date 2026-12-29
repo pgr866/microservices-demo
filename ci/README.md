@@ -34,8 +34,8 @@ ci/scan.sh /tmp/reports boutique/frontend:e2e                       # the vulner
 
 When something of an image is merged into `main`, [`cd.yaml`](../.github/workflows/cd.yaml):
 
-1. builds the ten images, tries the shop with them, and pushes them to `ghcr.io/pgr866/boutique`, with a copy of those of others that run in B and D;
-2. scans them, and **signs all of them or none:** a critical vulnerability, a secret or an image where Trivy saw no package stops it;
+1. builds the ten images, tries the shop with them, and pushes them to `ghcr.io/pgr866/boutique`, with a copy of those of others that run in B and D, in `others/`;
+2. scans them, and **signs all of them or none,** each one only once: a critical vulnerability, a secret or an image where Trivy saw no package stops it;
 3. opens a pull request with their digests ([ADR 0028](../docs/adr/0028-the-pull-request-of-the-digests.md)). Its CI waits until the author presses «Approve workflows to run», and merging it is the approval to deploy them.
 
 To try the CD against a registry of this computer, with a key of test. It writes the component of the images: put it back at the end.
