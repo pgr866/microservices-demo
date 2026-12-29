@@ -24,6 +24,13 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: cert-manager
+  # AKS adds two conditions to this webhook, so that it doesn't look at what is of AKS. Without this, Argo CD would take them
+  # off again and again (fault 73), and no run of the campaign would count.
+  ignoreDifferences:
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions:
+        - .webhooks[].namespaceSelector.matchExpressions[] | select(.key == "control-plane" or .key == "kubernetes.azure.com/managedby")
   syncPolicy:
     automated:
       prune: true
