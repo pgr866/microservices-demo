@@ -1,6 +1,6 @@
 # A session in Azure, prepared in kind and then done
 
-The cluster of AKS will be on for an hour or two, at 0.40 € an hour, and what it has to answer is whether what was built in kind works there (Task 7). Here, what can be different in a Kubernetes that Microsoft runs though the version is the same, how to know that a network, a mesh and some metrics work and aren't just installed, what kind can rehearse of it and what it can't, how a session that costs money is prepared, and where a «everything is fine» hasn't looked at anything. The criteria, in [ADR 0019](../adr/0019-the-questions-of-a-session.md); how it was used, in [the README of that time](https://github.com/pgr866/microservices-demo/blob/e6da8edb/azure/README.md), since the script that asked went on 27 December 2026 ([ADR 0039](../adr/0039-azure-with-terraform-and-a-few-commands.md)); the whole session, in [`terraform/README.md`](../../terraform/README.md#a-session). **It was done on 5 December 2026:** [how it went, what AKS answered and where the rehearsals were wrong](#the-first-session). And then, [the plan that is checked and the net, in the repository](#the-plan-that-is-checked-and-the-net-in-the-repository), for the second.
+The cluster of AKS will be on for an hour or two, at 0.40 € an hour, and what it has to answer is whether what was built in kind works there (Task 7). Here, what can be different in a Kubernetes that Microsoft runs though the version is the same, how to know that a network, a mesh and some metrics work and aren't just installed, what kind can rehearse of it and what it can't, how a session that costs money is prepared, and where a «everything is fine» hasn't looked at anything. The criteria, in [ADR 0019](../adr/0019-the-questions-of-a-session.md); how it was used, in [the README of that time](https://github.com/pgr866/microservices-demo/blob/e6da8edb/azure/README.md), since the script that asked went on 27 December 2026 ([ADR 0039](../adr/0039-azure-with-terraform-and-a-few-commands.md)); the whole session, in [`terraform/README.md`](../../terraform/README.md#a-session). **It was done on 5 December 2026:** [how it went, what AKS answered and where the rehearsals were wrong](#the-first-session). **And the second one, on 29 December 2026,** with GitHub creating the cluster and at the rate of the campaign: [how it went](#the-second-session). And then, [the plan that is checked and the net, in the repository](#the-plan-that-is-checked-and-the-net-in-the-repository), for the second.
 
 ## The same version isn't the same cluster
 
@@ -194,10 +194,57 @@ And one that said no and was put right in the session: **the intruder didn't fit
 
 ### What still isn't known
 
-- **Whether the identity of GitHub can create and destroy.** This session was from this computer, with the author's account.
+- **Whether the identity of GitHub can create and destroy.** This session was from this computer, with the author's account. ([It can](#the-second-session).)
 - **The bill.** The hours say 0.52 €; the portal, tomorrow.
 - **Any number at the rate of the campaign.** These runs were at half of the rate of kind, on a shop whose limits aren't sized for these machines yet (Task 8).
 - **Whether Microsoft changes something before the next session.** The short round of the second one says whether what is measured still works.
+
+## The second session
+
+On 29 December 2026. The machines were on for 4 h 11 min, ~1.70 €. It was to say whether GitHub can create and destroy, at what rate the campaign is measured and with which limits, and whether the CD and the round of GitHub work. All of it does, after putting right three things that kind couldn't show.
+
+### How it went, the second time
+
+| What | How it went | How long |
+|---|---|---|
+| Enter | The university refuses the code that was used the first time («You don't have access to this»). `az login`, with the browser, does | |
+| The plan alone, from GitHub | 6 to add, for nothing | |
+| Create, from GitHub | Two approvals | The cluster in 7 min 30 s; Argo CD at 10 min |
+| The tools | Healthy at 24 min and not at ~13: [fault 73](../fault-catalog.md#73-a-webhook-that-azure-and-argo-cd-both-write-and-the-policies-that-never-arrive), and the controller of Argo CD without memory with 1 GiB (2 now) | 24 min |
+| The calibration, in A | It holds 80 page loads a second, and not 90: the campaign goes at 48 ([ADR 0043](../adr/0043-the-rate-and-the-limits-of-the-campaign.md)) | 25 min |
+| The new limits, in B and D | No container stopped in more than 1 % of its periods | |
+| Production | Up, with its public address and a certificate of Let's Encrypt; 40 pages of 40. It followed `main` by itself 204 s after a merge | 65 s |
+| The staging, from GitHub | 51 checks of 51, and deleted | 3 min |
+| The noisy neighbor in D | Never got in: [fault 74](../fault-catalog.md#74-an-image-signed-too-many-times). Each image is signed only once now ([ADR 0044](../adr/0044-an-image-is-signed-once.md)) | |
+| The short round, from GitHub | Six runs of seven valid. The neighbor in A wasn't, twice: [fault 75](../fault-catalog.md#75-a-shop-that-hangs-for-longer-than-its-own-deadline) | 68 min |
+| The neighbor again, in C, A and D, from this computer | The three valid | 31 min |
+| Destroy, from GitHub | One approval, 6 destroyed. Left in Azure: the storage of the state, the identity of GitHub and the `NetworkWatcher` | 6 min |
+
+### What the round measured
+
+One run of each says that it can be measured, not how much:
+
+| | AKS | kind |
+|---|---|---|
+| E1 in D, p95 at 24, 48 and 72 | 42, 48 and 70 ms, no page failed | |
+| E2 in D | The witness never noticed; the new pod was ready in 14 s; Kyverno took 4.3 s with it, as it hadn't seen its image | 0 s; 5 s; milliseconds |
+| E2b, purchases that failed | 80 % in C′, 6 % in C | 81-88 %, 8-12 % |
+| E3, the intruder | In A it got in 10 times of 10, and in B 0 of 10, stopped by the NetworkPolicy | The same |
+| E3, the neighbor | In A, 62 to 75 of every 100 pages failed, and there is no p95; C, 22 times slower; D, 1.08. B wasn't measured | A 5.6-8.5 times, C 3.9-5.6, B and D 1.00-1.05 |
+
+### What it leaves written
+
+- **Azure reserves more than three weeks before:** 300m in each machine, and not 240. Its agent `azure-cns` went from 40 to 100m. With the old requests, D and the neighbor didn't fit. It may change again: it is the first thing to look at in the campaign.
+- **The rest is as it was:** the same Kubernetes, Cilium and kernel version, and a newer image of the machines.
+- **The memory of Prometheus:** 245 MiB of its 3 GiB after three hours and a half.
+- **k6:** at most 0.12 of its one CPU and 439 MiB of its 1 GiB for the load, and 0.02 CPU and 91 MiB for the witness.
+- **What went wrong was what kind can't show:** who else writes in an object, three copies of Kyverno that haven't seen an image, machines of two CPUs. That is what a session before the campaign is for.
+
+### What still isn't known, after the second one
+
+- **The bill,** which arrives the next day.
+- **How much anything varies.** One run of each says nothing of it: that is what the five rounds are for.
+- **Whether Azure changes something between the two sessions of the campaign.**
 
 ## The plan that is checked and the net, in the repository
 
@@ -228,5 +275,4 @@ The same day, at home, what the session left that touches what is measured (faul
 
 ## Pending
 
-- **The pipeline that creates and destroys** ([the note](terraform.md#the-pipeline-that-creates-and-destroys)): for real, in the second session.
 - **That the campaign names its cluster too.** Its scripts still use the one that `kubectl` is on.

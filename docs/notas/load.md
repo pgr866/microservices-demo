@@ -31,7 +31,7 @@ The first block of Task 12: the load of the experiment and the user who watches 
 - **A Job per role and run** ([`k6/job.yaml`](../../k6/job.yaml)), in the namespace `k6`, on the `carga` pool, against `frontend.<scenario>.svc.cluster.local`. A Job, not a bare pod: the outcome stays after the pod is gone; not retried: a run that failed is a result. k6 Operator isn't needed.
 - **In the mesh, under restricted Pod Security,** with a NetworkPolicy of its own: out to the DNS, `istiod`, the frontend of the scenarios on 8082 and Prometheus on 9090; in, only Prometheus on 15090. From its own namespace, k6 reached B and D through their NetworkPolicies, mTLS `STRICT` and `AuthorizationPolicy`: `frontend` lets any identity of the mesh in.
 - **Fixed resources:** 1 CPU and 1 GiB for the load, 0.25 CPU and 256 MiB for the witness. At 50 page loads a second the load used 0.06 CPU; at 220, 0.19. It reserved all that it might use until AKS had to fit in three machines; now, 0.25 and 0.1 CPU ([ADR 0017](../adr/0017-three-machines-in-aks.md)).
-- **Every VU of a stall created up front:** rate × (5 s × requests per iteration + 1), so that none is created during a run (fault 36). ~0.7 MiB each.
+- **Every VU of a stall created up front:** rate × (10 s × requests per iteration + 1), so that none is created during a run (fault 36). The 10 s are what k6 waits: it was the 5 s of `frontend` until a `frontend` without CPU didn't cut (fault 75).
 - **[`k6/run.sh`](../../k6/run.sh)** creates the Jobs of a run, waits for them, keeps each log and how each k6 ended, and [`k6/collect.py`](../../k6/collect.py) splits each log into the exact summary of k6 and the witness's page loads, in `results/<run>/`, and says when a run is not valid (iterations dropped).
 - **At rest, the namespace `k6` stays,** with its NetworkPolicy and scripts and no Job, as `monitoring`: a tool of the cluster that doesn't touch the shop. In AKS, Argo CD would keep it, and the pipeline of the experiment creates the Jobs.
 
@@ -114,8 +114,7 @@ B and D at once, each with the load at 20 page loads a second and the witness, 1
 
 ## Pending
 
-- **AKS** (second session): the calibration, what saturates there (the proxy of frontend, or the nodes of `app`), the resources of k6 at that rate, and whether the node of `carga` holds the load and the witness.
-- **The requests and limits of the campaign** (Task 8), with the consumption at that rate: the app of frontend used ~0.36 CPU at 80 page loads a second in kind, over the limit of 200m it has in B and D.
+- **AKS** (done on 29 December 2026): 48 page loads a second, since what saturates at 90 is the node of `frontend`, and with that rate the requests and limits of the campaign ([ADR 0043](../adr/0043-the-rate-and-the-limits-of-the-campaign.md)). k6 used at most 0.12 of its one CPU and 439 MiB of its 1 GiB for the load, and 0.02 CPU and 91 MiB for the witness, on the machine of `carga`.
 - **Chaos Mesh** (done): the fault at minute 2 of the measurement, its start as the origin of both recovery times ([chaos.md](chaos.md)).
 - **The pipeline of the experiment** (Task 12): the whole campaign in a row is one command ([pilot.md](pilot.md)); the pipeline launches it, with its results as artifacts.
 - **Argo CD** (Task 13, done) keeps the namespace `k6` and the remote write of Prometheus; `run.sh` no longer applies them ([argocd.md](argocd.md)).

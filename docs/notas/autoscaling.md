@@ -99,4 +99,4 @@ A scenario that follows git by itself and has an autoscaler fights it (fault 72)
 
 ## Pending
 
-In AKS, seeing it with production in the second session.
+Nothing. In AKS it was seen with production in [the second session](azure-session.md#the-second-session): it reads the CPU a few minutes after the shop is up.

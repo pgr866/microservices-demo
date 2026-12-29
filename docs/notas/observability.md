@@ -126,7 +126,7 @@ A and C at once, each with its watch and its load, and a pod-kill of the catalog
 ## Pending
 
 - **k6 into Prometheus** (Task 12): the latency of each request of the user, exact, and the second recovery time. k6 runs in its own namespace in the campaign: its NetworkPolicy needs the rule for Prometheus, and its proxy the label of the mesh.
-- **The rate of the campaign** (calibrated in AKS): the memory of Prometheus with the series of one scenario at that rate, and whether 15 s is enough between scrapes.
+- **The memory of Prometheus at the rate of the campaign:** 245 MiB of its 3 GiB after three hours and a half of AKS, a round and the calibration among them ([the second session](azure-session.md#the-second-session)).
 - **AKS** (first Azure session, done): the agent of the managed Cilium serves its metrics on 9962; the API server's metrics of admission can't be used there, and the time of the admission comes from Kyverno and istiod (below).
 - **The storage of Prometheus in AKS:** an `emptyDir` here, lost with its pod; whether a disk is worth it for a session of a day, in Task 7.
 - **Argo CD** (Task 13, done) installs the chart with these values and applies `observability/`. The series kept were trimmed again there, to those that something reads ([argocd.md](argocd.md)).

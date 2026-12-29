@@ -4,8 +4,10 @@
 export const WARMUP = __ENV.WARMUP || '3m';
 export const DURATION = __ENV.DURATION || '5m';
 
-// k6 waits 10 s and frontend cuts at 5 s (504): who cuts is always the shop, never k6.
-export const params = (name) => ({ tags: { name }, timeout: '10s' });
+// How long k6 waits for a page, in seconds. frontend cuts at 5 (504), so who cuts is the shop and not k6,
+// unless frontend has no CPU left to do it (fault 75).
+const PATIENCE = 10;
+export const params = (name) => ({ tags: { name }, timeout: `${PATIENCE}s` });
 
 // An answer the user can use. 0 is no answer at all.
 export const ok = (res) => res.status >= 200 && res.status < 400;
@@ -13,12 +15,12 @@ export const ok = (res) => res.status >= 200 && res.status < 400;
 // RATE iterations a second, however long the shop takes: the warm-up and the measurement, as two scenarios
 // of k6, so that the numbers of the second leave the first out. `requests`: those of an iteration.
 //
-// A virtual user (VU) does one iteration at a time. If the shop hangs, each request waits for the 5 s of
-// frontend, and the next iterations need other VUs. They are all created before the start: one created
+// A virtual user (VU) does one iteration at a time. If the shop hangs, each request waits as long as k6
+// lets it, and the next iterations need other VUs. They are all created before the start: one created
 // during a stall comes too late, and its iteration is never sent (fault 36).
 export function constantRate(measure, defaultRate, requests) {
   const rate = Number(__ENV.RATE || defaultRate);
-  const vus = Math.ceil(rate * (5 * requests + 1));
+  const vus = Math.ceil(rate * (PATIENCE * requests + 1));
   const shape = { executor: 'constant-arrival-rate', rate, timeUnit: '1s', preAllocatedVUs: vus, maxVUs: vus };
   return {
     warmup: { ...shape, duration: WARMUP },

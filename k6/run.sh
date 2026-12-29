@@ -37,7 +37,7 @@ seconds() { # 1m30s -> 1*60+30+0 -> 90
 }
 
 # What each role runs, the same for every scenario. CPU is the most that it may use, and RESERVED what it is sure
-# to have. The memory of the load is for its virtual users: enough up to ~180 page loads a second (fault 36).
+# to have. The memory of the load is for its virtual users: enough up to ~110 page loads a second (faults 36 and 75).
 role() {
   case $1 in
     load) SCRIPT=load.js RATE=$LOAD_RATE CPU=1 RESERVED=250m MEMORY=1Gi ;;
