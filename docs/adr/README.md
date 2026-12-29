@@ -48,6 +48,7 @@ Each decision that shapes the experiment or the platform gets a short record her
 | [0040](0040-production-is-a-scenario-of-its-own.md) | Production is a scenario of its own, with every measure in use |
 | [0041](0041-the-faults-in-two-short-scripts.md) | The faults in two short scripts, that only check what gives a run its value |
 | [0042](0042-a-ci-without-a-cache-of-what-is-compiled.md) | A CI without a cache of what is compiled, and with the commands of the READMEs in place of the actions of Docker and of `reviewdog` |
+| [0043](0043-the-rate-and-the-limits-of-the-campaign.md) | The rate of the campaign, 48 page loads a second, and the requests and limits of B and D |
 
 ## Template
 

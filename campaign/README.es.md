@@ -6,10 +6,11 @@ Todos los experimentos, en todos los escenarios, varias veces, con una sola orde
 
 | Archivo | Qué es |
 |---|---|
-| [`pilot.toml`](pilot.toml) | Un plan: qué experimentos, en qué escenarios, cuántas rondas, a qué tasa |
+| [`campaign.toml`](campaign.toml) | El plan de la campaña: qué experimentos, en qué escenarios, cuántas rondas, a qué tasa |
+| [`pilot.toml`](pilot.toml) | El del piloto, en kind |
 | [`campaign.py`](campaign.py) | Recorre un plan. Para cada ejecución: despliega el escenario, hace el experimento, borra el escenario y repite la ejecución si no vale |
 | [`results.py`](results.py) | Dice si cada ejecución vale y cuáles son sus números |
-| [`lab/short.toml`](lab/short.toml) | Un plan corto (~23 min), para después de un cambio que podría mover una medida |
+| [`lab/short.toml`](lab/short.toml), [`lab/aks.toml`](lab/aks.toml) | Dos planes cortos, para después de un cambio que podría mover una medida: en kind (~23 min) y en AKS (~55 min) |
 
 ## Ejecutarla
 
@@ -32,9 +33,9 @@ analysis/run.sh results/pilot/measures.csv                  # lo que dice de cad
 
 ## El plan
 
-El único sitio que dice qué se ejecuta. Una ronda es cada experimento una vez en cada uno de sus escenarios; `sessions = [2]` es una sesión de dos rondas, y la campaña en AKS será `[3, 2]`. El orden sale de `seed`, y cada segunda ronda va al revés ([ADR 0011](../docs/adr/0011-order-and-repetition-of-the-runs.md)). `[reference]` es el escenario A sin ningún fallo, una y otra vez, para ver qué hacen las horas.
+El único sitio que dice qué se ejecuta. Una ronda es cada experimento una vez en cada uno de sus escenarios; `sessions = [3, 2]` son tres rondas en la primera sesión y dos en la segunda. El orden sale de `seed`, y cada segunda ronda va al revés ([ADR 0011](../docs/adr/0011-order-and-repetition-of-the-runs.md)). `[reference]` es el escenario A sin ningún fallo, una y otra vez, para ver qué hacen las horas.
 
-Para AKS, otro archivo: la tasa de su calibración ([ADR 0006](../docs/adr/0006-calibration-of-the-rate.md)), los escalones de E1 a la mitad, una vez y una vez y media esa tasa ([ADR 0012](../docs/adr/0012-what-e1-compares.md)), y un calentamiento de 3 min ([ADR 0013](../docs/adr/0013-the-warm-up.md)).
+El de la campaña lleva la tasa de la calibración en AKS ([ADR 0006](../docs/adr/0006-calibration-of-the-rate.md) y [0043](../docs/adr/0043-the-rate-and-the-limits-of-the-campaign.md)), los escalones de E1 a la mitad, una vez y una vez y media esa tasa ([ADR 0012](../docs/adr/0012-what-e1-compares.md)), y un calentamiento de 3 min ([ADR 0013](../docs/adr/0013-the-warm-up.md)).
 
 ## Lo que deja
 

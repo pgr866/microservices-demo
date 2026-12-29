@@ -48,6 +48,7 @@ Cada decisión que da forma al experimento o a la plataforma tiene aquí un regi
 | [0040](0040-production-is-a-scenario-of-its-own.md) | Producción es un escenario propio, con todas las medidas en uso |
 | [0041](0041-the-faults-in-two-short-scripts.md) | Los fallos en dos scripts cortos, que solo comprueban lo que da valor a una ejecución |
 | [0042](0042-a-ci-without-a-cache-of-what-is-compiled.md) | Un CI sin caché de lo que se compila, y con las órdenes de los README en lugar de las actions de Docker y de `reviewdog` |
+| [0043](0043-the-rate-and-the-limits-of-the-campaign.md) | La tasa de la campaña, 48 páginas por segundo, y los requests y límites de B y D |
 
 ## Plantilla
 
