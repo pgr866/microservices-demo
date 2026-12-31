@@ -47,9 +47,13 @@ Las **descripciones de Protocol Buffers** están en la [carpeta `./protos`](/pro
 
 ## Capturas
 
-| Portada | Página de la compra |
+| Portada | Página de un producto |
 | --- | --- |
-| [![Captura de la portada de la tienda](/docs/img/online-boutique-frontend-1.png)](/docs/img/online-boutique-frontend-1.png) | [![Captura de la página de la compra](/docs/img/online-boutique-frontend-2.png)](/docs/img/online-boutique-frontend-2.png) |
+| [![Captura de la tienda: portada](/docs/img/home.webp)](/docs/img/home.webp) | [![Captura de la tienda: página de un producto](/docs/img/product.webp)](/docs/img/product.webp) |
+| **Carrito vacío** | **Carrito y compra** |
+| [![Captura de la tienda: carrito vacío](/docs/img/cart-empty.webp)](/docs/img/cart-empty.webp) | [![Captura de la tienda: carrito y compra](/docs/img/cart.webp)](/docs/img/cart.webp) |
+| **Pedido hecho** | **Página de error** |
+| [![Captura de la tienda: pedido hecho](/docs/img/order.webp)](/docs/img/order.webp) | [![Captura de la tienda: página de error](/docs/img/error.webp)](/docs/img/error.webp) |
 
 ## El experimento
 

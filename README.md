@@ -47,9 +47,13 @@ The **Protocol Buffers descriptions** are in the [`./protos` folder](/protos/REA
 
 ## Screenshots
 
-| Home Page                                                                                                         | Checkout Screen                                                                                                    |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| [![Screenshot of store homepage](/docs/img/online-boutique-frontend-1.png)](/docs/img/online-boutique-frontend-1.png) | [![Screenshot of checkout screen](/docs/img/online-boutique-frontend-2.png)](/docs/img/online-boutique-frontend-2.png) |
+| Home page | Product page |
+| --- | --- |
+| [![Screenshot of the shop: home page](/docs/img/home.webp)](/docs/img/home.webp) | [![Screenshot of the shop: product page](/docs/img/product.webp)](/docs/img/product.webp) |
+| **Empty cart** | **Cart and checkout** |
+| [![Screenshot of the shop: empty cart](/docs/img/cart-empty.webp)](/docs/img/cart-empty.webp) | [![Screenshot of the shop: cart and checkout](/docs/img/cart.webp)](/docs/img/cart.webp) |
+| **Order placed** | **Error page** |
+| [![Screenshot of the shop: order placed](/docs/img/order.webp)](/docs/img/order.webp) | [![Screenshot of the shop: error page](/docs/img/error.webp)](/docs/img/error.webp) |
 
 ## The experiment
 
