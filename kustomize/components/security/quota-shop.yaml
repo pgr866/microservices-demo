@@ -1,5 +1,5 @@
 # The LimitRange and ResourceQuota of the security factor (scenarios B and D), for the namespace of
-# the shop. See docs/notas/resources.md and docs/notas/security.md.
+# the shop. See docs/notes/resources.md and docs/notes/security.md.
 #
 # LimitRange: per container. Fills in what a container doesn't say, and rejects one that asks for more
 # than the maximum. The intruder of E3 says nothing, and gets its request and its limit from here; the

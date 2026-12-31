@@ -5,7 +5,7 @@
 
 ## Context
 
-The second half of the CI builds the ten images, tries the whole shop and looks for known vulnerabilities ([note](../notas/ci-platform.md)). Two things had to be decided for all of it: what stops a pull request, and whether what is tried is what is scanned.
+The second half of the CI builds the ten images, tries the whole shop and looks for known vulnerabilities ([note](../notes/ci-platform.md)). Two things had to be decided for all of it: what stops a pull request, and whether what is tried is what is scanned.
 
 A vulnerability is published on any day, about code that nobody has touched. Trivy ends with 0 whatever it finds and, if it is told to fail, with the same 1 as when it couldn't download its list.
 

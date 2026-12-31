@@ -26,4 +26,4 @@ Until now the plan was a registry of Azure (ACR Basic) for AKS: the CD would pub
 - **The images are public,** as they already were: the code is public, and Trivy and the CD stop on a secret.
 - **The identity of GitHub has one permission less in Azure,** and nothing to do with a registry: the pipeline of the infrastructure (Task 11) only creates and destroys the cluster and Argo CD.
 - **The project shows less of Azure:** no registry of its own. What it shows instead is one registry for both clusters, with the signatures next to the images.
-- **The first session used ACR, with images pushed from this computer** ([`docs/notas/azure-session.md`](../notas/azure-session.md)): what it said about the permission of the machines to download is history, and the question of the images now asks for those of GitHub.
+- **The first session used ACR, with images pushed from this computer** ([`docs/notes/azure-session.md`](../notes/azure-session.md)): what it said about the permission of the machines to download is history, and the question of the images now asks for those of GitHub.

@@ -11,7 +11,7 @@ E1 loads each scenario in steps, with no fault, and H1 says that the security fa
 - **The security** itself: checking identities, admission, limits that nobody reaches.
 - **A limit set too low.** A CPU limit doesn't cost anything until it is reached, and then it costs everything. What is measured then is the number someone wrote in a file.
 
-Measured in kind on 2026-12-03, one run each, at 10 to 60 page loads a second, with the limits that B has today, and again in B with a single line changed, the limit of `frontend`, from 200m to 1 CPU ([note](../notas/pilot.md)). The slowest pages (p95):
+Measured in kind on 2026-12-03, one run each, at 10 to 60 page loads a second, with the limits that B has today, and again in B with a single line changed, the limit of `frontend`, from 200m to 1 CPU ([note](../notes/pilot.md)). The slowest pages (p95):
 
 - **The mesh:** at 20 a second, 14.6 ms in A0 and 38.0 in A, and twice the CPU for each page (20 and 40 ms).
 - **The security:** at 20 a second, 39.9 ms in B, 5 % more than A, with the same median (29 ms) and no more CPU.

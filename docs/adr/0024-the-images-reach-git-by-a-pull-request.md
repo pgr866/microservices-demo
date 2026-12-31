@@ -5,7 +5,7 @@
 
 ## Context
 
-Argo CD only deploys what is in git. The images of a scenario in AKS are in one place, a component with each image by its digest, which Argo CD adds to each scenario ([Task 8](../../AGENTS.md)); for the first session it was written by hand in a branch. The CD has to write it after each publication that is to be deployed. And `main` takes no direct commit, from nobody, and only by a pull request with the CI green: it is the real boundary of what Argo CD deploys ([argocd.md](../notas/argocd.md)).
+Argo CD only deploys what is in git. The images of a scenario in AKS are in one place, a component with each image by its digest, which Argo CD adds to each scenario ([Task 8](../platform.md#task-8-scenarios-kustomize)); for the first session it was written by hand in a branch. The CD has to write it after each publication that is to be deployed. And `main` takes no direct commit, from nobody, and only by a pull request with the CI green: it is the real boundary of what Argo CD deploys ([argocd.md](../notes/argocd.md)).
 
 Three ways were weighed:
 

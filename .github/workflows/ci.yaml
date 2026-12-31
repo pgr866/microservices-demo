@@ -1,6 +1,6 @@
 # What every pull request has to pass: the ten services, one by one (services), the shop made of their images
 # (shop), what is deployed and run in the cluster, without one (platform), and the analysis of the campaign
-# (analysis). docs/notas/ci.md, docs/notas/ci-platform.md and docs/notas/analysis.md tell how and why.
+# (analysis). docs/notes/ci.md, docs/notes/ci-platform.md and docs/notes/analysis.md tell how and why.
 #
 # There are no scripts here: each step is an action, or one command that also works on any machine with Docker. What
 # decides is in the Dockerfile.dev of each service, in e2e/ and in ci/.

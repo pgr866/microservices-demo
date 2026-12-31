@@ -29,7 +29,7 @@
 
 - **The reason, in detail, of a run that isn't valid.** It would have to be looked for by hand.
 - **Some minutes,** when Chaos Mesh isn't ready or an experiment is left from another run. The campaign deletes what was left before each run.
-- **What each attempt of the intruder was answered,** and how long it took. The note keeps that of [the validation](../notas/isolation.md#the-validation-in-kind).
+- **What each attempt of the intruder was answered,** and how long it took. The note keeps that of [the validation](../notes/isolation.md#the-validation-in-kind).
 
 ## Consequences
 

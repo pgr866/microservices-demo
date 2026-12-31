@@ -27,4 +27,4 @@ It is changed before the campaign, with only the pilot seen, whose two rounds ca
 - **The verdicts are the same.** In the pilot, the 13; in 300 made-up campaigns, every p, and 3,886 verdicts of 3,900. The other 14 are of hypotheses with a run missing, where the version before could say «can't» next to a p that could.
 - **The factors read almost the same:** in the pilot, whether the interval has 1 inside and whether the ART said «differ» agree in 7 of 9. The two that don't are the mix in the CPU and the resilience with the neighbor. With two rounds neither is worth much.
 - An infinite value leaves the factors of H3 without an interval, as it left the ART.
-- How often the tests are wrong was simulated once with the version before, and its answer stays in the [note](../notas/analysis.md): scipy does the same tests.
+- How often the tests are wrong was simulated once with the version before, and its answer stays in the [note](../notes/analysis.md): scipy does the same tests.

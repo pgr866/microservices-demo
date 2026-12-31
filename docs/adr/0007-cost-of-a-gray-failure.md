@@ -23,7 +23,7 @@ The failed requests of the load go next to them, from its summary: over the whol
 
 **In A and B, with one replica,** E2b runs the same, and the fault falls on the only one: the user can't buy anything for 90 s, and Kubernetes does nothing about it. It isn't left out: A against C′ is what the second replica gives against a gray failure, and C′ against C what the circuit breaker adds to it.
 
-Measured in kind on 2026-12-02, at 20 page loads a second ([`docs/notas/chaos.md`](../notas/chaos.md)): 100 % of the purchases failed in A and B, 81 and 83 % in C′, 8 to 12 % in C (three runs) and 13 % in D.
+Measured in kind on 2026-12-02, at 20 page loads a second ([`docs/notes/chaos.md`](../notes/chaos.md)): 100 % of the purchases failed in A and B, 81 and 83 % in C′, 8 to 12 % in C (three runs) and 13 % in D.
 
 ## Consequences
 

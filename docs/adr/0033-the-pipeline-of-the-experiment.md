@@ -5,7 +5,7 @@
 
 ## Context
 
-The campaign is five rounds in two sessions, of 10 and 7 hours ([ADR 0011](0011-order-and-repetition-of-the-runs.md), [the pilot](../notas/pilot.md)), and [`campaign/campaign.py`](../../campaign/campaign.py) runs them with one command, from a checkout at the commit that Argo CD reads, with `kubectl` on the cluster. Task 11 wants it launched from GitHub, so that a session doesn't depend on the computer of the author. What was in the way:
+The campaign is five rounds in two sessions, of 10 and 7 hours ([ADR 0011](0011-order-and-repetition-of-the-runs.md), [the pilot](../notes/pilot.md)), and [`campaign/campaign.py`](../../campaign/campaign.py) runs them with one command, from a checkout at the commit that Argo CD reads, with `kubectl` on the cluster. Task 11 wants it launched from GitHub, so that a session doesn't depend on the computer of the author. What was in the way:
 
 - **GitHub cuts a job at 6 hours.** A session doesn't fit in one.
 - **What one job measured has to reach the next one,** and the session after. The way that GitHub offers, an artifact, is uploaded only by its own action: a step that runs a command doesn't get the credential that it needs (tried in a lab, 18 December 2026). And no code of others sits next to the pass of Azure ([ADR 0020](0020-the-job-that-gets-into-azure.md)): the same job can't have the pass, to get into the cluster, and upload an artifact.

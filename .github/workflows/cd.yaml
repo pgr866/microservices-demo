@@ -1,5 +1,5 @@
 # What goes out when something of an image is merged into main: the images, built once, tried, scanned and signed, all of them or
-# none; and then the pull request with their digests, whose merge is the approval to deploy them (ci/README.md, docs/notas/cd.md).
+# none; and then the pull request with their digests, whose merge is the approval to deploy them (ci/README.md, docs/notes/cd.md).
 #
 #   gh workflow run cd.yaml           # to build again with the same code: what cures most vulnerabilities
 name: CD

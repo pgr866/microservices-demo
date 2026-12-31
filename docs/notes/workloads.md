@@ -58,7 +58,7 @@ Three lessons come out of it:
 
 ## What it means for the experiment
 
-- **E2's kill is still to be decided.** Chaos Mesh's `pod-kill` with no grace period is not a SIGKILL: the apps get SIGTERM and stop in order, as with a normal delete, and in C and D it cuts the `preStop` pause. A real crash is `container-kill`, which restarts the container in the same pod: a different recovery (AGENTS.md, Task 4).
+- **E2's kill is still to be decided.** Chaos Mesh's `pod-kill` with no grace period is not a SIGKILL: the apps get SIGTERM and stop in order, as with a normal delete, and in C and D it cuts the `preStop` pause. A real crash is `container-kill`, which restarts the container in the same pod: a different recovery ([E2](../experiment.md#experiments)).
 - **Both recovery times are needed.** Measured only until the pod is ready, every outage in the table would look shorter than the user saw it; the gap is the gRPC backoff, from 1 s to 2 min. With two replicas (C and D) and with the mesh, it may disappear: to check in those blocks.
 - **The `preStop` pause of the resilience factor works even with one replica:** no errors in rollouts or deletes. A forced kill skips it.
 - **`terminationGracePeriodSeconds` is the 30 s default in the ten services** (seven had 5 s, which left no room for the drain of the code or for the pause). It is a limit, not a wait.
