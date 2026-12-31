@@ -2,7 +2,7 @@
 
 *[English](README.md)*
 
-Un entorno para trabajar en cada servicio, listo para usar: VS Code se abre dentro de un contenedor que tiene el lenguaje, las herramientas y las extensiones. Cómo abrir uno, y qué necesita el host: el [README principal](../README.es.md#devcontainers).
+Un entorno para trabajar en cada servicio, listo para usar: VS Code se abre dentro de un contenedor que tiene el lenguaje, las herramientas y las extensiones. Cómo abrir uno: el [README principal](../README.es.md#devcontainers).
 
 | Carpeta | Lenguaje |
 |---|---|

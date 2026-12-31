@@ -2,7 +2,9 @@
 
 *[English](README.md)*
 
-Una aplicación de Argo CD para cada herramienta: de dónde viene, su versión y su namespace. Sus ajustes están en [`values/`](../../values/README.es.md). La oleada es el orden: lo que está en la oleada 1 espera a que la 0 esté lista.
+Una aplicación de Argo CD para cada herramienta: de dónde viene, su versión y su namespace. Sus ajustes están en [`values/`](../../values/README.es.md). Están siempre instaladas, y siguen a `main` solas.
+
+**La oleada es el orden:** lo que está en la oleada 1 espera a que la 0 esté lista. Primero los tipos de objeto de Istio, luego istiod y Kyverno, y al final las políticas de Kyverno. Los escenarios no van en oleadas: `scenario.py` espera a que las herramientas estén listas.
 
 | Archivo | Oleada | Qué instala |
 |---|---|---|
@@ -25,3 +27,12 @@ Es un chart de Helm solo para decir en un único sitio, [`../tools.yaml`](../too
 helm template argocd/tools                  # lo que recibiría Argo CD en kind
 helm template argocd/tools --set aks=true   # y en AKS
 ```
+
+Una sola, en el clúster, y si algo le falla, el motivo:
+
+```sh
+kubectl get application istiod -n argocd
+kubectl describe application istiod -n argocd     # en Status, Conditions y Operation State
+```
+
+**Una versión nueva** se cambia en su fichero de aquí y llega al fusionarla en `main`. Si trae una imagen que corre en B y D, antes va la imagen, en [`ci/mirrors.txt`](../../ci/README.es.md#las-imágenes).

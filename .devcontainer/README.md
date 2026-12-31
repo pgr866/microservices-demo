@@ -2,7 +2,7 @@
 
 *[Español](README.es.md)*
 
-An environment to work on each service, ready to use: VS Code opens inside a container that has the language, the tools and the extensions. How to open one, and what the host needs: the [main README](../README.md#devcontainers).
+An environment to work on each service, ready to use: VS Code opens inside a container that has the language, the tools and the extensions. How to open one: the [main README](../README.md#devcontainers).
 
 | Folder | Language |
 |---|---|
