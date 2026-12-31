@@ -7,7 +7,7 @@
 
 Argo CD compares what git says with what the cluster has, and can act on the difference by itself: apply each new commit (automated sync), undo what is changed by hand (`selfHeal`) and delete what leaves git (`prune`). That is what one wants from a shop in production. A measurement wants the opposite: that nothing changes while it lasts, whatever the reason. And in kind only two scenarios fit under load, out of six.
 
-What the block measured in kind ([`docs/notas/argocd.md`](../notas/argocd.md)):
+What the block measured in kind ([`docs/notes/argocd.md`](../notes/argocd.md)):
 
 - **A commit arrives when it arrives,** up to 3 min after the push, and is applied then: in the middle of a run, a rollout nobody asked for.
 - **`selfHeal` works against the experiment or not at all.** It undid in under a second a field that git says, and never saw one that git doesn't mention: in A, which writes no `replicas`, the catalog at 0 stayed at 0, with the application Synced and Healthy. So scaling to 0 the scenarios that aren't measured, the plan until now, would have been undone in C and D and ignored in A and B.

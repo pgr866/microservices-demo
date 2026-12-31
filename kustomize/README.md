@@ -1,85 +1,118 @@
-# Kustomize
+# Kustomize: the scenarios
 
 *[Español](README.es.md)*
 
-[Kustomize](https://kustomize.io/) builds the manifests of each scenario of the experiment from a common base, without templates: every layer is plain YAML, and a `kustomization.yaml` says which files to take and what to change in them. It is built into `kubectl` (`kubectl kustomize`, and `-k` in `apply`, `diff` and `delete`).
+[Kustomize](https://kustomize.io/) builds the YAML of each scenario from normal YAML files and a list of changes over them (adding, removing or modifying fields), without templates with blanks to fill in. It comes inside `kubectl`.
 
-## Layout
+## How it works
 
-| Path | What it holds |
+- **Base** ([`base/`](base/kustomization.yaml)): what all the scenarios have in common, the 10 services and Redis.
+- **Component** ([`components/`](components)): a reusable piece that several scenarios include: objects to add and patches to apply. It can't be built on its own.
+- **Overlay** ([`overlays/`](overlays)): the folder that builds a scenario. It takes the base, its list of components and its namespace, which it creates itself.
+- **Patch:** changes objects that already exist, and its **target** says which ones (by kind, name or labels).
+- **Render:** the final YAML. `kubectl kustomize <folder>` shows it, and `kubectl apply -k <folder>` applies it.
+
+**The order of assembly:** first the `resources` (the base and the namespace), then each component in the order of the list, and last the patches of the overlay. A component only sees what came before it: that is why C′ deletes the circuit breaker in the patch of its overlay, which goes last.
+
+## The scenarios
+
+**Only the list of components changes.** Each factor adds exactly the same in its two pairs (from A to B the same as from C to D); if not, the comparison wouldn't measure only the factor. Security and resilience touch different fields, so D comes out the same in any order.
+
+| Overlay | Namespace | `mesh` | `chaos` | `security` | `resilience` |
+|---|---|---|---|---|---|
+| [`a`](overlays/a/kustomization.yaml), the base | `boutique-a` | yes | yes | | |
+| [`b`](overlays/b/kustomization.yaml), security | `boutique-b` | yes | yes | **yes** | |
+| [`c`](overlays/c/kustomization.yaml), resilience | `boutique-c` | yes | yes | | **yes** |
+| [`d`](overlays/d/kustomization.yaml), both | `boutique-d` | yes | yes | **yes** | **yes** |
+| [`a0`](overlays/a0/kustomization.yaml), A without the mesh (only E1) | `boutique-a0` | | | | |
+| [`c-prime`](overlays/c-prime/kustomization.yaml), C without the circuit breaker (only E2b) | `boutique-c-prime` | yes | yes | | yes, with the circuit breaker deleted |
+
+And two that are never measured:
+
+- [`production`](overlays/production/kustomization.yaml): every measure in use at once. D without `chaos`, with the [public entrance](../entrance/README.md), the [autoscaler](../argocd/README.md#the-autoscaler) and a circuit breaker in each service ([ADR 0040](../docs/adr/0040-production-is-a-scenario-of-its-own.md)).
+- [`staging`](overlays/staging/kustomization.yaml): B without `chaos` and with the new images of the CD, to try them before deploying them. As soon as it is healthy, Argo CD launches the tests of the shop inside it ([`e2e/`](../e2e/README.md)). Each app reserves only 10m, to fit next to production ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)).
+
+### The components
+
+| Component | What it adds |
 |---|---|
-| [`base/`](base/kustomization.yaml) | What the four scenarios have in common: the 10 services and `redis-cart`, each with its Deployment, Service and ServiceAccount, and, written once in [`every-pod.yaml`](base/every-pod.yaml), what the eleven pods share: the `app` node pool, a user that isn't root and the least privileges of the container. Without requests and limits, which belong to the security factor. |
-| [`components/images-ghcr`](components/images-ghcr/kustomization.yaml) | The image of each service, by the digest that the CD signed. The base takes it. |
-| [`components/mesh`](components/mesh/kustomization.yaml) | What the mesh adds in the four scenarios: the Istio proxy in every pod of the namespace, and a deadline of 1 s per call to the catalog. |
-| [`components/chaos`](components/chaos/kustomization.yaml) | What lets Chaos Mesh provoke a fault in the scenario (E2, E2b): an annotation on its namespace, the same in the four and C′. It changes nothing else. |
-| [`components/security`](components/security/kustomization.yaml) | The security factor (B and D): the labels of Pod Security Admission and Kyverno on the namespace, the requests and limits of each service, seccomp and no token, the NetworkPolicies, a `LimitRange` and a quota, mTLS `STRICT` and who may call each service. |
-| [`components/resilience`](components/resilience/kustomization.yaml) | The resilience factor (C and D): two replicas of the ten services that keep no state, spread over the nodes, with a pause before stopping and a startup probe; a PDB for each; the circuit breaker of the catalog. |
-| [`policies/`](policies/kustomization.yaml) | What the security factor installs once for the whole cluster, with Kyverno: its three policies, which act on the namespaces that `components/security` labels. |
-| [`overlays/`](overlays) | One per scenario, each in a namespace it creates: `a`, `b`, `c` and `d`, and the variants `a0` (A without the mesh, for the performance test) and `c-prime` (C without the circuit breaker, for the gray failure). And two that are never measured: `production` and `staging`, the staging of the CD. |
+| [`images-ghcr`](components/images-ghcr/kustomization.yaml) | The images signed by the CD, by digest, the same in kind and in AKS; that of Redis is the copy that the CD keeps ([`ci/mirrors.txt`](../ci/mirrors.txt)). The base includes it, so no scenario can have another version. Only the pull request of the CD changes it |
+| [`mesh`](components/mesh/kustomization.yaml) | The label with which Istio puts its proxy in each pod, and the deadline of 1 s for each call to the catalog ([Istio](../values/README.md#istio-the-mesh)) |
+| [`chaos`](components/chaos/kustomization.yaml) | The annotation that opens the namespace to Chaos Mesh. It changes nothing else |
+| [`security`](components/security/README.md) | The security factor |
+| [`resilience`](components/resilience/README.md) | The resilience factor |
 
-| Overlay | Namespace | Components |
-|---|---|---|
-| [`a`](overlays/a/kustomization.yaml) | `boutique-a` | mesh, chaos |
-| [`b`](overlays/b/kustomization.yaml) | `boutique-b` | mesh, chaos, security |
-| [`c`](overlays/c/kustomization.yaml) | `boutique-c` | mesh, chaos, resilience |
-| [`d`](overlays/d/kustomization.yaml) | `boutique-d` | mesh, chaos, security, resilience |
-| [`a0`](overlays/a0/kustomization.yaml) | `boutique-a0` | none |
-| [`c-prime`](overlays/c-prime/kustomization.yaml) | `boutique-c-prime` | mesh, chaos, resilience, without the circuit breaker |
+The policies of Kyverno go in no scenario: they are for the whole cluster and are installed once ([`policies/`](policies/README.md)).
 
-**Production** ([`production`](overlays/production/kustomization.yaml), in `boutique-production`) is every measure of the project in use at once: D without `chaos`, and with the [public entrance](../entrance/README.md), the autoscaler of `frontend` and a circuit breaker for every service ([ADR 0040](../docs/adr/0040-production-is-a-scenario-of-its-own.md)).
+## What the base holds
 
-**The staging of the CD** ([`staging`](overlays/staging/kustomization.yaml), in `boutique-staging`) is B without `chaos`, and with the test of the shop ([`e2e/`](../e2e/README.md)) as a hook of Argo CD: a Job that it runs once everything is synced and healthy, and whose end is that of the sync ([ADR 0030](../docs/adr/0030-the-staging-and-the-way-into-the-cluster.md)). It reserves less CPU than B, to fit next to production.
+Each service has three objects in its file: Deployment, Service and ServiceAccount. What the 11 pods share is written only once, in [`every-pod.yaml`](base/every-pod.yaml).
 
-What holds for the whole mesh (no retries, 1 s to open a connection, the proxy's image and resources) is in the values of `istiod` ([`values/istiod-values.yaml`](../values/istiod-values.yaml)), not here; Kyverno's policies are cluster-wide and installed once ([`policies/`](policies/kyverno-policies.yaml)).
-
-## How the pieces compose
-
-A **component** is a reusable set of changes, objects to add and patches to apply, that an overlay takes; it can't be built on its own. An **overlay** takes the base, creates its namespace and lists its components. Kustomize gathers the `resources` first (the base and the namespace), then applies each component in the order listed, each one to everything gathered so far, and last the overlay's own fields: its patches and its namespace. A component only sees what came before it: a patch that deletes the circuit breaker fails in a component listed before `resilience`, and works in the overlay of C′. The two factors touch different fields, so their order doesn't change the render.
-
-`namespace:` sets the namespace of every object, and renames a Namespace object to it, but never changes a name written inside a field: the host of a VirtualService, the caller of an `AuthorizationPolicy`, the namespace a NetworkPolicy selects. So no file of the base nor of the components writes the name of a namespace: Istio reads short names (`productcatalogservice`, `serviceAccounts: [frontend]`) in the namespace of the rule, and a full name would point every scenario at one namespace (faults 24 and 28 of the [fault catalog](../docs/fault-catalog.md)).
-
-The rules of the overlays (faults 25 to 31):
-
-- No label in a selector: the namespace already tells the scenarios apart.
-- Each patch names its object inside the patch, which fails the render if it doesn't exist. A patch for every Deployment uses a `target` by kind alone, and only if every Deployment needs it (the pod side of security, the `app` pool of the base); one for all but one says the exception in the target, as `labelSelector: app!=redis-cart` for the two replicas.
-- No name of a namespace inside an object. The only one is in the circuit breakers of production, which are for every service of its namespace.
-- A server dry run before each apply by hand, and only Argo CD, or `kubectl apply -k`, writes a scenario: both only remove the fields they put there themselves, and a field written by `replace`, `edit` or `set` stays when git no longer has it, with no diff to show it and the application `Synced` (faults 31 and 43). To bring a scenario back to git, delete it and apply it again.
-- CI checks what each overlay renders, not only that it builds.
-
-## A new scenario
-
-A new overlay goes in the lists `holds` of [`ci/check.sh`](../ci/check.sh), with what it has to have, and is one more line in the list of the ApplicationSet of Argo CD ([`argocd/scenarios`](../argocd/scenarios/templates/scenarios.yaml)), which deploys it from scratch, with the mesh and the policies it needs already there ([`argocd/README.md`](../argocd/README.md#a-scenario)):
-
-```sh
-python3 argocd/scenario.py up boutique-b
-python3 argocd/scenario.py down boutique-b
-```
-
-Each overlay creates its namespace, with the labels its components give it, and it goes with the namespace: also the test pods applied apart.
+- **Pod:** the smallest unit, one or more containers with a shared IP. It is ephemeral: if it is deleted, another one is created with another IP; if only its container dies, it is restarted in the same pod.
+- **Deployment:** declares how many replicas and with which template. It creates a **ReplicaSet** for each version, which keeps those replicas alive: if a pod dies, it creates another at once.
+- **Rollout:** when the template changes, a new ReplicaSet opens replicas while the old one closes them. With 1 replica, the old one doesn't stop until the new one is ready.
+- **Service:** the fixed IP and name with which the service is called ([how](../values/README.md#cilium-the-network)).
+- **ServiceAccount:** the identity of the pod. Each service has its own, to tell it apart in its certificate of the mesh and in the rules of who calls whom.
+- **Probes:** the check that the kubelet does every 10 s, the health call of gRPC (in `frontend`, `/_healthz`; in Redis, a connection). After 3 failures in a row:
+  - the **readiness** probe takes the pod out of its Service: it stops getting traffic without a restart, and comes back if it recovers;
+  - the **liveness** probe restarts the container inside the same pod.
+  - `cartservice` and `adservice` have 3 s to answer instead of 1, because .NET and Java start slowly (fault 2).
+- **Least privileges, in every scenario:** no root (`runAsNonRoot`), no way to escalate (`allowPrivilegeEscalation: false`), no Linux capabilities (`drop: [ALL]`) and a read-only file system.
+- **The `app` pool:** the `nodeSelector` and the toleration that keep the shop on its nodes ([why both](../kind/README.md#how-the-node-of-a-pod-is-chosen)).
+- **Without requests or limits,** which belong to the security factor. Without that, the experiment of the noisy neighbor would make no sense.
+- **Redis** keeps the carts in memory, with a cap of 200 MB, under the limit of its container: when it fills up it drops those that have gone unused the longest, instead of being killed by the kernel. They expire after 48 h.
 
 ## See it before applying it
 
 ```sh
 kubectl kustomize kustomize/overlays/d                          # what it generates; the cluster isn't involved
-kubectl diff -k kustomize/overlays/d                            # what would change in its namespace, field by field
-kubectl apply --dry-run=server -k kustomize/overlays/d          # what the API server would refuse
+kubectl apply --dry-run=server -k kustomize/overlays/d          # whether the API server would accept it, without applying it
+kubectl diff -k kustomize/overlays/d                            # what would change in the cluster, field by field
 ```
 
-The base sets no namespace, so `-n` chooses where it goes; each overlay sets its own. `kubectl diff` asks the API server what `apply` would do, so it also shows what admission would refuse, and prints nothing when the namespace already holds exactly what the overlay generates. It prints nothing either for a field that isn't in git and was written with `kubectl replace`, `edit` or `set`, which stays there (fault 31).
+The last two need the namespace to exist. In a scenario that Argo CD deployed, `diff` always shows its annotation (`argocd.argoproj.io/tracking-id`), which isn't in git: that isn't a change.
 
-Kustomize says nothing about a change that matches nothing, or more than meant: an `images` entry with a name no container has, a patch whose `target` picks no object, or one that picks one too many, as `redis-cart` in a patch of replicas by kind (fault 30). A patch that names its object inside it fails the render when that object doesn't exist. And `kubectl apply` is not a transaction: a label added to the selectors gets every Deployment refused and every Service changed, and the shop goes down (faults 25 to 27; [`docs/notas/kustomize.md`](../docs/notas/kustomize.md), [`docs/notas/scenarios.md`](../docs/notas/scenarios.md)).
+**What sets two scenarios apart,** which is the best way to see a whole factor (here, the resilience one):
 
-## Node pools
+```sh
+diff <(kubectl kustomize kustomize/overlays/a) <(kubectl kustomize kustomize/overlays/c)
+```
 
-The shop runs on the `app` node pool, in kind ([`kind/cluster.yaml`](../kind/cluster.yaml)) and in AKS (Task 7): its nodes carry the label `pool=app` and the taint `pool=app:NoSchedule`, which keeps every other pod off. [`base/every-pod.yaml`](base/every-pod.yaml) gives every Deployment of the base the toleration of that taint, with its value, and a `nodeSelector` on the label: the toleration only lets a pod in, and alone left 2 of 11 pods on the node of the tools (fault 32 of the [fault catalog](../docs/fault-catalog.md)). The overlays inherit them; with two replicas, the spread of the resilience factor counts only the two nodes of `app`, one replica on each.
+## Deploy it
 
-## Images
+Argo CD does it when `scenario.py` asks it to, from scratch and with what is in `main` ([more](../argocd/README.md#a-scenario)):
 
-The base names each image (`boutique/<service>`), and one component that it takes, [`components/images-ghcr`](components/images-ghcr), points the ten at the registry of GitHub, by the digest that the CD signed: the same in kind and in AKS, written by [`ci/publish.sh`](../ci/publish.sh) after signing them, in the pull request of the CD. The overlays never set images, so the scenarios can't run different versions. `redis-cart`'s image is pinned by digest in [`base/cartservice.yaml`](base/cartservice.yaml) where it comes from, Docker Hub, as in `compose.yaml`; the same component points it at the copy that the CD keeps ([`ci/mirrors.txt`](../ci/mirrors.txt)).
+```sh
+python3 argocd/scenario.py up boutique-d
+kubectl get all -n boutique-d                                   # what there is
+kubectl port-forward -n boutique-d svc/frontend 8082:80         # the shop, at http://localhost:8082
+python3 argocd/scenario.py down boutique-d
+```
 
-## CI
+Without Argo CD, the base alone, without any factor. Each overlay sets its namespace, but the base doesn't: `-n` chooses it.
 
-The job `platform` of [`ci.yaml`](../.github/workflows/ci.yaml), in every pull request and without a cluster ([`ci/README.md`](../ci/README.md)):
+```sh
+kubectl create namespace boutique
+kubectl apply -k kustomize/base -n boutique
+kubectl delete namespace boutique
+```
 
-- **The render:** every folder here, and that each scenario has what its factors put there, and no other has it (`holds`, in [`ci/check.sh`](../ci/check.sh)): the mesh, the deadline of the catalog, the security, the two replicas, the circuit breaker, the autoscaler.
-- **The objects:** each field against the schema of its kind, also those of Istio and Kyverno; the bad practices that `kube-linter` knows, but for those that are done on purpose; and the policies of [`policies/`](policies) over each scenario.
+**What is changed by hand isn't always undone.** `kubectl apply` only controls the fields that the YAML writes: one changed with `edit`, `set` or `replace` that git doesn't write stays in the cluster, and neither does `diff` show it nor does Argo CD stop saying `Synced` (faults 31 and 43). To go back to what git says, delete the scenario and deploy it again.
+
+## Silent traps
+
+- **A change that doesn't find its object does nothing, and doesn't say so:** an image or a `target` misspelled. The only clue is an empty `diff`. That is why each patch names its object inside: that way, if it doesn't exist, it fails (faults 25 and 26).
+- **A container misspelled in a patch adds another container,** without an image, because Kustomize joins them by name. This one the API server does refuse.
+- **A patch for «every Deployment» also reaches Redis:** with 2 replicas there would be two Redis with different carts. That is why the one of the replicas leaves it out with `labelSelector: app!=redis-cart` (fault 30).
+- **Short names in the rules of Istio:** `namespace:` sets the namespace of each object, but doesn't change the names written inside. With a full name, the rule of every scenario would point at a single one. With the short one (`productcatalogservice`), the same file works in all of them (faults 24 and 28). The only exception is the circuit breakers of production, which are for every service of its namespace.
+- **No extra label in the selectors:** it isn't needed, because the namespace already tells the scenarios apart. And `kubectl apply` isn't all or nothing: the API server refuses the Deployments, but does change the Services, and the shop goes down (faults 25 to 27).
+
+As Kustomize doesn't warn, the CI looks at it without a cluster: a short list in [`ci/check.sh`](../ci/check.sh) (`holds`) says what each scenario has to have, and that no other has it. The rest is looked at by the schemas, `kube-linter` and Kyverno ([`ci/`](../ci/README.md#the-checks-of-the-platform)). A wrong port in a NetworkPolicy can only be seen in a cluster.
+
+## A new scenario
+
+1. A folder in `overlays/`, which creates its namespace, with the labels that its components give it. When the scenario is deleted, everything inside goes with it, also the test pods created by hand.
+2. What it has to have, in the lists `holds` of [`ci/check.sh`](../ci/check.sh).
+3. A line in the list of Argo CD ([`scenarios.yaml`](../argocd/scenarios/templates/scenarios.yaml)).
+
+The faults mentioned here, with their number, are in the [catalog](../docs/fault-catalog.md); the tests, in the notes of [Kustomize](../docs/notes/kustomize.md) and of [the scenarios](../docs/notes/scenarios.md).

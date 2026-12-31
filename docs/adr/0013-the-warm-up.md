@@ -5,7 +5,7 @@
 
 ## Context
 
-Every run begins with a time that isn't measured, since a shop just deployed is slower. It was 1 min: the slowest pages of the witness had settled in that time when the load was built. The pilot ran every experiment with it ([note](../notas/pilot.md)), and in all the runs of B and D there was a moment, later than that, when the shop went slow for 2 to 4 s (fault 57 of the [catalog](../fault-catalog.md)).
+Every run begins with a time that isn't measured, since a shop just deployed is slower. It was 1 min: the slowest pages of the witness had settled in that time when the load was built. The pilot ran every experiment with it ([note](../notes/pilot.md)), and in all the runs of B and D there was a moment, later than that, when the shop went slow for 2 to 4 s (fault 57 of the [catalog](../fault-catalog.md)).
 
 It is `currencyservice`. After ~10,400 calls, the engine of Node.js compiles again, all at once, what it runs for each of them. That work counts against the CPU limit of the container, 200m, and the service stops for up to 1 s. It happens once for each pod, and only where there is a limit: in B and D. With its one replica, B gets there after 88 s of load; D, with two that get half of the calls each, after 172 s.
 

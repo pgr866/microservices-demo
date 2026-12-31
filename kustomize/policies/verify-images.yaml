@@ -1,4 +1,4 @@
-# Kyverno lets into B and D only the images that the CD of main signed (../../docs/notas/cd.md).
+# Kyverno lets into B and D only the images that the CD of main signed (../../docs/notes/cd.md).
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
 metadata:

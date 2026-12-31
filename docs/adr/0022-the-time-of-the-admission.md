@@ -7,7 +7,7 @@
 
 H4b says that what the security factor adds to the recovery is measured, not assumed to be zero. Most of it would be in the admission of the new pod: before it is stored, the API server runs Pod Security, the LimitRange and the quota inside itself, and asks two webhooks, istiod to add the proxy (the four scenarios) and Kyverno for its policies (B and D; later also the signature of the images, `verifyImages`). Until now it was read from the counters of the API server: how many pods it created and how long they took, a mean over each minute ([`observability/rules.yaml`](../../observability/rules.yaml)).
 
-In AKS the API server is two copies behind one address, each with its own counters, and Prometheus reads whichever answers. In the first session the counter of the pods created went back 27 times in half an hour ([azure-session.md](../notas/azure-session.md#the-first-session)): each time is taken for a restart, and a mean across both copies is a number that means nothing.
+In AKS the API server is two copies behind one address, each with its own counters, and Prometheus reads whichever answers. In the first session the counter of the pods created went back 27 times in half an hour ([azure-session.md](../notes/azure-session.md#the-first-session)): each time is taken for a restart, and a mean across both copies is a number that means nothing.
 
 Three ways out were weighed:
 
@@ -25,7 +25,7 @@ Three ways out were weighed:
 
 **The question `counters` of a session keeps asking whether the API server is one,** by the same sign as the rules. In AKS its «no» is only written down, if its rules say nothing; if they still give numbers, it is put right from here. Whether Kyverno and istiod gave a time for the pod of the kill is asked by `kill`.
 
-**Since 23 December 2026, nobody reads the API server,** nor asks `counters`: in AKS, where the campaign runs, its two rules would always be empty, and what they had to say in kind is in the table below and in the [security note](../notas/security.md).
+**Since 23 December 2026, nobody reads the API server,** nor asks `counters`: in AKS, where the campaign runs, its two rules would always be empty, and what they had to say in kind is in the table below and in the [security note](../notes/security.md).
 
 **Tried in kind on 5 December 2026,** a pod-kill of the catalog in each scenario:
 
@@ -45,4 +45,4 @@ Kyverno tells B and D from A and C; istiod is there in the four.
 - `verifyImages` (Task 10) is inside Kyverno's time, but through a webhook of its own: two questions for each pod, and so Kyverno's time is now divided by the pods ([ADR 0025](0025-the-scenarios-run-the-images-of-the-registry.md)).
 - Three replicas of Kyverno in AKS are three targets, each with its counters: a rate for each and then a sum, so their number doesn't matter.
 - The series of istiod are born with the first pod it injects: before that, empty is right.
-- Section 1 of AGENTS.md (H4) and the numbers of H4b in [`analysis/analysis.py`](../../analysis/analysis.py) say it so.
+- [The design](../experiment.md) (H4) and the numbers of H4b in [`analysis/analysis.py`](../../analysis/analysis.py) say it so.

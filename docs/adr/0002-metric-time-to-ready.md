@@ -5,7 +5,7 @@
 
 ## Context
 
-The tutor asked for two or three metrics that don't come by default with kube-state-metrics, each tied to a hypothesis and obtained without instrumenting the code. H4 measures the recovery after a pod is killed (E2) twice: until the new pod is ready (Kubernetes' view), and until the user who watches is served again (k6's view, Task 12). H4a expects the resilience factor to shorten it; H4b measures, without assuming it is zero, what the security factor adds.
+The thesis has to have two or three metrics that don't come by default with kube-state-metrics, each tied to a hypothesis and obtained without instrumenting the code. H4 measures the recovery after a pod is killed (E2) twice: until the new pod is ready (Kubernetes' view), and until the user who watches is served again (k6's view, Task 12). H4a expects the resilience factor to shorten it; H4b measures, without assuming it is zero, what the security factor adds.
 
 kube-state-metrics gives the state of each pod, `kube_pod_status_ready`, sampled at each scrape: with a scrape every 15 s, a pod that is ready 3 s after the kill shows as ready up to 15 s later. A recovery of 3-4 s can't be read at that resolution. kube-state-metrics also gives two timestamps of each pod, taken from the pod itself: when it was created (`kube_pod_created`) and when its `Ready` condition last turned true (`kube_pod_status_ready_time`).
 

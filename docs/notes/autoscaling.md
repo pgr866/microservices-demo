@@ -44,7 +44,7 @@ The demo of 18 December 2026:
 
 ## Why so
 
-- **Out of the experiment** (AGENTS.md, Task 9): pods that come and go in the middle of a run would change what each scenario is, and the comparison of the four would be of four things that change on their own. And in AKS there is little room: with D, the two machines of the shop kept 140m and 230m free in the first session, and a pod more of `frontend` reserves 120m, so two more at most; with no autoscaler of the machines, a third would wait, `Pending`.
+- **Out of the experiment** ([the design](../experiment.md#method)): pods that come and go in the middle of a run would change what each scenario is, and the comparison of the four would be of four things that change on their own. And in AKS there is little room: with D, the two machines of the shop kept 140m and 230m free in the first session, and a pod more of `frontend` reserves 120m, so two more at most; with no autoscaler of the machines, a third would wait, `Pending`.
 - **metrics-server at rest, and not only during the demo** (decided by the author): AKS has it always, so kind with it is closer to what is measured there; Argo CD keeps it as the other tools, and brings it back if it goes. Its price is that a namespace can't be deleted while it is down (fault 70), which in AKS is the same. Because it changes the cluster where kind measures, the short plan was repeated (below).
 - **With the control, the same load without it** (decided by the author): without it, what the autoscaler gives can't be told from what the run would have done anyway.
 - **The fight with Argo CD, provoked and written down, and the way out in a lab** (decided by the author) (fault 72).

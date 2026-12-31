@@ -5,7 +5,7 @@
 
 ## Context
 
-The shop needs an entrance from the internet, with TLS, for the CD to have a production (Task 10). Nothing of the experiment comes in through it: k6 calls `frontend` inside the cluster, by its Service, by plain HTTP ([ADR 0008](0008-scenarios-deployed-on-request.md) and section 1 of AGENTS.md). In AKS there is one free name, `<label>.<region>.cloudapp.azure.com`, for one address. And in B and D `frontend` only lets in what comes through the mesh, with mTLS `STRICT`.
+The shop needs an entrance from the internet, with TLS, for the CD to have a production (Task 10). Nothing of the experiment comes in through it: k6 calls `frontend` inside the cluster, by its Service, by plain HTTP ([ADR 0008](0008-scenarios-deployed-on-request.md) and [the design](../experiment.md)). In AKS there is one free name, `<label>.<region>.cloudapp.azure.com`, for one address. And in B and D `frontend` only lets in what comes through the mesh, with mTLS `STRICT`.
 
 AGENTS.md said a controller such as Envoy Gateway. Two things had to be decided by the author: which program is the entrance, and which scenario it shows. And two more followed: how `frontend` knows that a request came over TLS, to make its cookies `Secure` and send HSTS, and what the entrance does while that scenario isn't up.
 

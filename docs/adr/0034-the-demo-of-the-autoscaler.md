@@ -11,7 +11,7 @@ Task 9 asks for the autoscaler (HPA) of `frontend` as a demo apart, in kind, out
 - **Each pod has two containers,** the app and the proxy of Istio, which reserves 20m, chosen so that 21 of them fit in AKS, and uses as much CPU as the app or more. Tried by hand: with the CPU of the whole pod, at 20 page loads a second the autoscaler read 112 % where the app alone was at 45 %, and added a pod (fault 71).
 - **kind had no metrics-server,** where the autoscaler reads; AKS brings its own, 0.8.0 in the first session.
 - **A scenario that follows git and has an autoscaler fights it** over the pods (fault 72), and `argocd/scenario.py check` calls a scenario with pods that aren't those of git not valid.
-- **The quota of D** has to let the autoscaler reach its maximum: if it stopped it, that would be how it was sized, not a finding (AGENTS.md, Task 9).
+- **The quota of D** has to let the autoscaler reach its maximum: if it stopped it, that would be how it was sized, not a finding (Task 9).
 
 ## Decision
 
@@ -28,5 +28,5 @@ Task 9 asks for the autoscaler (HPA) of `frontend` as a demo apart, in kind, out
 ## Consequences
 
 - **kind has one tool more at rest,** 3m of CPU and 63 MiB, and is closer to AKS. While metrics-server is down, a namespace isn't deleted (fault 70), so neither is a scenario between two runs; Argo CD brings it back in seconds, and in AKS it is the same. The short plan was repeated in kind with it.
-- **What the demo said in kind:** the autoscaler takes the brake off `frontend` (97 % of its periods braked without it at 100 page loads a second, none with it), each pod more ~50 s after the load goes up, and takes them away 5 min after; but the shop wasn't faster, since the brake moved to the services that it doesn't scale and the nodes of kind share the same CPUs ([note](../notas/autoscaling.md)).
+- **What the demo said in kind:** the autoscaler takes the brake off `frontend` (97 % of its periods braked without it at 100 page loads a second, none with it), each pod more ~50 s after the load goes up, and takes them away 5 min after; but the shop wasn't faster, since the brake moved to the services that it doesn't scale and the nodes of kind share the same CPUs ([note](../notes/autoscaling.md)).
 - **An autoscaler in a scenario that follows git needs the way out of the lab.** If a production ever has one, its template takes it.

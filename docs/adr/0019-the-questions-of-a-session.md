@@ -5,7 +5,7 @@
 
 ## Context
 
-The first session in Azure exists to find out whether the mesh, the network and the metrics work on the Cilium that Microsoft runs, which is the only thing that could force work to be done again (AGENTS.md, section 2). The cluster costs 0.40 € an hour while somebody looks at it and thinks. What was pending was a list of things to check in three places of the documentation, and almost each of them had a script that already did it in kind.
+The first session in Azure exists to find out whether the mesh, the network and the metrics work on the Cilium that Microsoft runs, which is the only thing that could force work to be done again (AGENTS.md). The cluster costs 0.40 € an hour while somebody looks at it and thinks. What was pending was a list of things to check in three places of the documentation, and almost each of them had a script that already did it in kind.
 
 Two things go wrong in a session like that. One is to decide on the spot: whether 30 % of the purchases failing is the circuit breaker working or not, or whether it is worth another hour. The other one is to believe a «yes»: a cluster where nothing is stopped by a NetworkPolicy also lets the probes through, and a neighbor that bothers nobody makes any limit look good.
 

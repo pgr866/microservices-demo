@@ -3,7 +3,7 @@
 // - The calibration (ADR 0006): against A, until the shop saturates. The rate of the campaign is 60 % of the
 //   last step that held.
 // - E1 (ADR 0012): the same few steps against each scenario, all of them (STOP=false).
-// - To see the autoscaler of production work (docs/notas/autoscaling.md).
+// - To see the autoscaler of production work (docs/notes/autoscaling.md).
 //
 // RATES: the page loads a second of each step. STEP: how long each one lasts; its first 30 s don't count,
 // while the shop gets used to the new rate. STOP: whether to end at the first step that fails.

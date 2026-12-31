@@ -5,7 +5,7 @@
 
 ## Context
 
-What is measured, its numbers and what is compared with what were fixed before ([0002](0002-metric-time-to-ready.md), [0005](0005-metric-time-to-served-again.md), [0007](0007-cost-of-a-gray-failure.md), [0010](0010-cost-of-a-noisy-neighbor.md), [0011](0011-order-and-repetition-of-the-runs.md), [0012](0012-what-e1-compares.md), [0022](0022-the-time-of-the-admission.md), [0025](0025-the-scenarios-run-the-images-of-the-registry.md)): five rounds in two sessions, three and two, and each comparison within a round. What was still open is which test answers each question, how a number that couldn't be measured counts, and what five rounds can say at all. It is fixed here, before the campaign, so that no test is chosen for what it gives. The pilot ([note](../notas/pilot.md)), two rounds in one session, is the data to try it on.
+What is measured, its numbers and what is compared with what were fixed before ([0002](0002-metric-time-to-ready.md), [0005](0005-metric-time-to-served-again.md), [0007](0007-cost-of-a-gray-failure.md), [0010](0010-cost-of-a-noisy-neighbor.md), [0011](0011-order-and-repetition-of-the-runs.md), [0012](0012-what-e1-compares.md), [0022](0022-the-time-of-the-admission.md), [0025](0025-the-scenarios-run-the-images-of-the-registry.md)): five rounds in two sessions, three and two, and each comparison within a round. What was still open is which test answers each question, how a number that couldn't be measured counts, and what five rounds can say at all. It is fixed here, before the campaign, so that no test is chosen for what it gives. The pilot ([note](../notes/pilot.md)), two rounds in one session, is the data to try it on.
 
 What weighs:
 
@@ -47,7 +47,7 @@ What weighs:
 ## Consequences
 
 - **With five rounds:** a difference can be shown (p = 0.008, 0.032 after Holm over four), the equivalence of H1 with and without the normal shape, and how much with an interval that covers 97 %. A missing run leaves four against five: p = 0.016 at best, which still passes alone or last in its family.
-- **With the two of the pilot, nothing can be shown to differ,** no interval says how much, and the equivalence rests entirely on the normal shape (one degree of freedom). What it says is in the [note](../notas/analysis.md).
+- **With the two of the pilot, nothing can be shown to differ,** no interval says how much, and the equivalence rests entirely on the normal shape (one degree of freedom). What it says is in the [note](../notes/analysis.md).
 - **The number of rounds doesn't change with what this gives.**
 - The power that `campaign/tables.py` worked out took the margin as ±log 1.1, a little stricter below than 0.90; what it said doesn't change.
 - Not checked until the campaign: a real infinite value, an ART with five rounds of data that aren't made up, and the `ejected` of A, B and C′ as 0 (the rule that gives it came after the pilot, and no gray failure has been measured in them since).

@@ -1,7 +1,5 @@
 # Notes
 
-*[Español](README.es.md)*
-
 One short note per block of Tasks 4 to 14: what the topic is, how it fails and how it is measured. The faults provoked in each block are in the [fault catalog](../fault-catalog.md).
 
 | Note | Block |

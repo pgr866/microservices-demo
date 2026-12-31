@@ -69,7 +69,7 @@ Each one a recording rule, with the label `namespace` for the scenario, tested a
 
 ## The three custom metrics (decided)
 
-The tutor asked for two or three that kube-state-metrics doesn't give, each tied to a hypothesis, without touching the code. Each one has its ADR:
+The thesis has to have two or three that kube-state-metrics doesn't give, each tied to a hypothesis, without touching the code. Each one has its ADR:
 
 - **The seconds from a pod's creation to ready** ([ADR 0002](../adr/0002-metric-time-to-ready.md)), for the recovery (H4a, H4b): from the pod's own timestamps, to the second, where its state sampled every 15 s missed the whole outage of A (fault 34).
 - **The share of periods throttled by the CPU limit** ([ADR 0003](../adr/0003-metric-throttled-periods.md)), for the cost of the limits and the noisy neighbor (H1, H3): 0 where there is no limit, so that A and C stay in the comparison.

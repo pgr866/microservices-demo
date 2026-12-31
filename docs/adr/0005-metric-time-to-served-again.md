@@ -19,7 +19,7 @@ The witness (`k6/witness.js`) writes one line per page load: when it was asked f
 - **Served again** is the first moment after the fault (the fault itself, or the moment a page load was asked for) from which every window of 10 s that starts within the next 30 s is at least as good as the baseline: back, and staying back for 30 s.
 - **The second MTTR** is that moment minus the fault: 0 if the witness never got worse than the baseline.
 
-Measured in kind on 2026-12-01 ([`docs/notas/load.md`](../notas/load.md)): a pod-kill of the catalog in A at 72 page loads a second, the new pod ready at 2 s and the witness, which failed from 0.2 to 2.6 s, served again at 3.1 s; in B, at 4 s and 4.5 s; in D, with two replicas, the new pod ready at 5 s and the witness never touched, 0 s. A freeze of the catalog of 10 s in A, which creates no pod: failures from 0.1 to 9.0 s, served again at 9.5 s.
+Measured in kind on 2026-12-01 ([`docs/notes/load.md`](../notes/load.md)): a pod-kill of the catalog in A at 72 page loads a second, the new pod ready at 2 s and the witness, which failed from 0.2 to 2.6 s, served again at 3.1 s; in B, at 4 s and 4.5 s; in D, with two replicas, the new pod ready at 5 s and the witness never touched, 0 s. A freeze of the catalog of 10 s in A, which creates no pod: failures from 0.1 to 9.0 s, served again at 9.5 s.
 
 ## Consequences
 
